@@ -42,6 +42,12 @@ $ErrorActionPreference = 'Stop'
 
 # Write-Utf8NoBomViaRename: the one writer of install.json for this script and sot-apply.ps1, from this checkout.
 . (Join-Path $PSScriptRoot 'sot-install-layout.ps1')
+# Test-SotPlainHostName, asked of the hub before it is recorded or handed to sotd (functions only).
+. (Join-Path $PSScriptRoot 'sot-hosts.ps1')
+if ($Hub -and -not (Test-SotPlainHostName $Hub)) {
+    Write-Warning "install-manifest: -Hub takes the name ssh knows the hub by, a plain host name ([a-z0-9][a-z0-9._-]*), not '$Hub' - nothing written."
+    exit 1
+}
 
 if (-not $Prefix) { $Prefix = Join-Path $env:LOCALAPPDATA 'sot' }
 if (-not $Repo)   { $Repo = Resolve-Path -Path (Join-Path $PSScriptRoot '..') | Select-Object -ExpandProperty Path }
@@ -69,6 +75,8 @@ $version = $Matches[1]
 $manifest = Join-Path $Prefix 'install.json'
 if (-not $Hub -and (Test-Path -LiteralPath $manifest)) {
     try { $Hub = [string](Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json).hub } catch {}
+    # One an older install recorded unchecked is dropped, not carried on.
+    if ($Hub -and -not (Test-SotPlainHostName $Hub)) { $Hub = '' }
 }
 
 # First topology sync. `sotd topology sync` reads --hub only while no local

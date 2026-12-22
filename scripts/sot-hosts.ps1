@@ -37,6 +37,13 @@
 # non-ASCII byte inside a string literal can mojibake into a phantom quote
 # and fail the whole parse.
 
+# A host name as hosts.toml spells one: `[a-z0-9][a-z0-9._-]*` (the Rust grammar, `is_plain_host_name`). \z and not $,
+# which also matches before a last newline. Every script here asks it of a host name before the name goes to ssh, a
+# record or another program.
+function Test-SotPlainHostName([string]$Name) {
+    return [bool]($Name -cmatch '^[a-z0-9][a-z0-9._-]*\z')
+}
+
 function Get-SotTopologyPlan {
     param(
         # Path to a built sotd(.exe). $null (or missing) is not an error --

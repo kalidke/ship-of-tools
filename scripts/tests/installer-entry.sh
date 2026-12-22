@@ -265,6 +265,41 @@ if ! real_skip "a --be-only run whose frontend cannot start here"; then
 fi
 
 # ---------------------------------------------------------------------------
+# The server a run names goes into the launcher and ssh's arguments: a name outside the one grammar (topology's
+# is_plain_host_name) is refused by the bootstrap before it fetches anything, whatever release it would have run, and by
+# sotd install itself with nothing under the home.
+case_start "entry_refuses_a_server_name_that_is_no_plain_host_name"
+BAD_NAMES=('$(touch F)' 'x"; touch F; "' '-oProxyCommand=x' "a'b" 'a"b' 'a`touch F`' 'a;touch F' 'a b' $'a\nb' $'srv\n' 'me@srv' 'MyServer')
+d="$WORK/e-alias"; entry_fixture "$d"; printf 'v2.0.0\n' > "$d/rel/latest"
+for opt in --backend --hub; do
+    bad=0
+    for name in "${BAD_NAMES[@]}"; do
+        entry_run "$d" "$opt" "$name"
+        [ "$ENTRY_RC $(verdicts)" = "2 1" ] || { bad=$((bad + 1)); printf '      %s %q: exit %s: %s\n' "$opt" "$name" "$ENTRY_RC" "$(last)"; }
+        starts_with "$opt $(printf %q "$name"): the last line is the refusal" "FAIL: options: $opt" "$(last)"
+    done
+    check "$opt: every such name is one refusal, exit 2" "0" "$bad"
+done
+check "and nothing was fetched or run for any of them" "0 no" "$(grep -c . "$d/net.log" || true) $([ -e "$d/home/F" ] || [ -e F ] && echo yes || echo no)"
+entry_run "$d" --backend my-server_2.lab
+check "a plain name goes on to the release's installer" "0 1" "$ENTRY_RC $(logged "$d" 'tag-installer v2.0.0 1 --backend my-server_2.lab')"
+if ! real_skip "the real sotd's refusal of such a name"; then
+    d="$WORK/e-alias-real"; mkdir -p "$d/home"; real_pack "$d"; before="$(tree_of "$d/home")"; bad=0
+    for name in "${BAD_NAMES[@]}"; do
+        sotd_install "$d" "$JQ_TOOLS" --backend "$name"
+        [ "$ENTRY_RC $(verdicts)" = "2 1" ] || { bad=$((bad + 1)); printf '      %q: exit %s: %s\n' "$name" "$ENTRY_RC" "$(last)"; }
+    done
+    check "sotd install refuses each itself, and nothing under the home changed" "0 $before" "$bad $(tree_of "$d/home")"
+    # An older install wrote such a name into its launcher: an update that names no role reads it back and refuses it.
+    mkdir -p "$d/home/.local/share/sot" "$d/home/.local/bin"
+    printf '{\n  "schema": 1,\n  "version": "0.0.1",\n  "daemon": false,\n  "frontend": true\n}\n' > "$d/home/.local/share/sot/install.json"
+    printf 'export SOT_HOST="$(touch F)"\nexport SOT_FRONTEND_BIN="%s/home/.local/share/sot/bin/sot"\n' "$d" > "$d/home/.local/bin/sot-launch"
+    before="$(tree_of "$d/home")"; sotd_install "$d" "$JQ_TOOLS" --archive "$d/pack"
+    check "a recorded one is refused too, naming the option that mends it, and nothing changed" "2 1 1 $before" \
+        "$ENTRY_RC $(verdicts) $(last | grep -c 'FAIL: role: .*--backend' || true) $(tree_of "$d/home")"
+fi
+
+# ---------------------------------------------------------------------------
 case_start "entry_ends_every_exit_in_one_verdict_line"
 d="$WORK/e-verdict"; entry_fixture "$d"; entry_pack "$d" v3.0.0
 entry_run "$d" --version

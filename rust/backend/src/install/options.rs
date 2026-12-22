@@ -65,12 +65,22 @@ fn value<'a>(name: &str, what: &str, rest: &mut impl Iterator<Item = &'a String>
     }
 }
 
+/// The name ssh knows a server by, held to the one grammar of a host name. It goes into the launcher, the record and
+/// ssh's arguments, so any other name is refused here, before a run writes anything.
+fn server<'a>(name: &str, what: &str, rest: &mut impl Iterator<Item = &'a String>) -> Result<String, Stop> {
+    let v = value(name, what, rest)?;
+    if sot_topology::endpoint::is_plain_host_name(&v) {
+        return Ok(v);
+    }
+    Err(Stop::at("options", 2, format!("{name} takes the name ssh knows the server by, a plain host name (lower case letters, digits, '.', '_' and '-', a letter or digit first), not '{}'; a Host entry in ~/.ssh/config gives a server such a name", v.escape_debug())))
+}
+
 fn unix_option<'a>(o: &mut Options, a: &str, rest: &mut impl Iterator<Item = &'a String>) -> Result<(), Stop> {
     match a {
         "--local" => o.role = Some(RoleFlag::Local),
-        "--backend" => o.role = Some(RoleFlag::Remote(value(a, "an ssh alias", rest)?)),
+        "--backend" => o.role = Some(RoleFlag::Remote(server(a, "an ssh alias", rest)?)),
         "--be-only" => o.role = Some(RoleFlag::BeOnly),
-        "--hub" => o.hub = Some(value(a, "an ssh alias", rest)?),
+        "--hub" => o.hub = Some(server(a, "an ssh alias", rest)?),
         "--version" => o.version = Some(value(a, "a value", rest)?),
         "--archive" => o.archive = Some(value(a, "a folder", rest)?.into()),
         "--prefix" => o.prefix = Some(value(a, "a folder", rest)?.into()),
@@ -87,7 +97,7 @@ fn windows_option<'a>(o: &mut Options, a: &str, rest: &mut impl Iterator<Item = 
     match a.to_ascii_lowercase().as_str() {
         "-version" => o.version = Some(value(a, "a value", rest)?),
         "-archive" => o.archive = Some(value(a, "a value", rest)?.into()),
-        "-hub" => o.hub = Some(value(a, "a value", rest)?),
+        "-hub" => o.hub = Some(server(a, "a value", rest)?),
         "-prefix" => o.prefix = Some(value(a, "a value", rest)?.into()),
         "-restartdaemon" => o.restart_daemon = true,
         _ => return Err(Stop::at("options", 2, format!("unknown option: {a}"))),

@@ -68,6 +68,8 @@ refuse() {  # <description> args...
 refuse "empty command" host "$WORK/dir" --
 refuse "missing --" host "$WORK/dir" echo hi
 refuse "empty host" "" "$WORK/dir" -- echo hi
+refuse "a host ssh would read as an option" "-oProxyCommand=true" "$WORK/dir" -- echo hi
+refuse "a host that is no plain host name" 'a;b' "$WORK/dir" -- echo hi
 refuse "empty dir" host "" -- echo hi
 refuse "no arguments"
 

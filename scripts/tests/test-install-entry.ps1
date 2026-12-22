@@ -107,6 +107,11 @@ try {
     Check '7: an option with no value: one FAIL, exit 2' ($script:Code7 -eq 2 -and $script:Verdicts7 -eq 1 -and $script:Last7 -eq 'FAIL: options: -Version needs a value') "$($script:Code7): $($script:Last7)"
 
     # ---- the pack, checked before anything of it runs ----------------------------------------------------------------
+    # The hub goes into the record and ssh's arguments: a name outside the one grammar is refused before a fetch.
+    foreach ($bad7 in '$(calc)', 'x"; calc; "', '-oProxyCommand=calc', "a'b", 'a"b', 'a`b', 'a;b', 'a b', "a`nb", "srv`n", 'me@srv', 'MyServer') {
+        Invoke-Run7 @('-Hub', $bad7)
+        Check "7: -Hub '$($bad7 -replace "`n", '\n')' is refused: one FAIL, exit 2, nothing fetched" ($script:Code7 -eq 2 -and $script:Verdicts7 -eq 1 -and $script:Last7 -like 'FAIL: options: -Hub *' -and $script:Net7.Count -eq 0) "$($script:Code7): $($script:Last7); fetched $($script:Net7 -join ' ')"
+    }
     Add-Type -AssemblyName System.IO.Compression
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     function New-Pack7([string]$Tag, [string]$Sotd) {

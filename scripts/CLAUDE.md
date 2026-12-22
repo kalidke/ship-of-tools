@@ -358,6 +358,13 @@ Guarantees, each with the mechanism it rests on. Install:
   the three; an unrecognized file is never overwritten).
   When a declared frontend's previous record says it had no daemon, adding its own daemon is named as a checked
   detail in the verdict, with no step for the person.
+- A server is named by a plain host name. The value of `--backend`, `--hub` and `-Hub` is held to topology's one grammar
+  (`[a-z0-9][a-z0-9._-]*`, its guarantee 3): `install.sh` and `install.ps1` refuse any other before they fetch anything,
+  so also when the release they would run is one that takes it unchecked, and `sotd install` with its options (`FAIL:
+  options`, exit 2, nothing written). A name typed at the role question, or read from an older install's launcher, is
+  refused before anything of the install is written (this computer's own name too), and `render_remote_launch` writes no
+  other name into the launcher's text, which a shell runs. Limit: a launcher an older release wrote keeps its text until
+  an installer run replaces it.
 - The unit is pinned before any reload (Unix). `sotd topology pin` (`--claim` for this host with no hosts.toml) writes
   the unit's host pin before the unit is written, reloaded or started; a pin that fails stops the run with no unit
   written, and a retire's pin that fails stops it with nothing stopped or reloaded. Boot start is the drop-in, never `enable` (on a shared home an enable links the unit for every host): wired

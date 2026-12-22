@@ -147,7 +147,7 @@ pub fn dial_topology(server: Option<&str>, self_host: &str) -> Result<Option<Top
 /// the dial.
 pub fn pair(server: &str, self_host: &str) -> Result<Topology, String> {
     if !endpoint::is_plain_host_name(server) {
-        return Err(format!("`{server}` is not a plain host name (expected [a-z0-9][a-z0-9._-]*)"));
+        return Err(format!("`{}` is not a plain host name (expected [a-z0-9][a-z0-9._-]*)", server.escape_debug()));
     }
     if server == self_host {
         return Err(format!("`{server}` is this computer's own name, not a server's"));

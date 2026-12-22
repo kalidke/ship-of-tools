@@ -98,6 +98,11 @@ function W([string]$m) { "$(Get-Date -Format o)  $m" | Tee-Object -FilePath $log
 . (Join-Path $PSScriptRoot 'sot-hosts.ps1')
 # Start-SotRedirected and Stop-SotTree, which Invoke-SotWithin's remote reads run through (functions only).
 . (Join-Path $PSScriptRoot 'sot-lease.ps1')
+# The host becomes an argument of ssh, which reads one that begins with `-` as an option.
+if (-not $SkipDaemonVerify -and -not (Test-SotPlainHostName $SshAlias)) {
+    Write-Host "'$SshAlias' is not a plain host name ([a-z0-9][a-z0-9._-]*) - skipping daemon-detach verification"
+    $SkipDaemonVerify = $true
+}
 $repo = Resolve-Path -Path (Join-Path $PSScriptRoot '..')
 $sotdForPlan = $null
 foreach ($cand in @((Join-Path $repo 'rust\target\release\sotd.exe'), (Join-Path $env:LOCALAPPDATA 'sot\bin\sotd.exe'))) {

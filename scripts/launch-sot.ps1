@@ -683,11 +683,6 @@ done
 }
 
 
-# A host name as hosts.toml spells one: `[a-z0-9][a-z0-9._-]*` (the Rust grammar, `is_plain_host_name`).
-function Test-SotPlainHostName([string]$Name) {
-    return [bool]($Name -cmatch '^[a-z0-9][a-z0-9._-]*$')
-}
-
 # Everything the default remote's dial is made of -- which host it is, its
 # socket, and whether it resolved at all -- in ONE function, called at
 # first launch and again on every converge (exit 76) right after the plan

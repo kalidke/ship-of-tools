@@ -35,12 +35,18 @@ try {
     }
 
     # ---- the default remote's host, from SOT_HOST_NAME or SOT_HOST, is a plain host name before it reaches ssh ----
-    $plainFn = $launchAst.Find({ param($n) ($n -is [System.Management.Automation.Language.FunctionDefinitionAst]) -and $n.Name -eq 'Test-SotPlainHostName' }, $true)
-    Check 'launch-sot.ps1 defines Test-SotPlainHostName' ($null -ne $plainFn) 'function not found'
+    # sot-hosts.ps1 holds the function for every script here that takes a host name; each asks it before the name goes on.
+    $hostsAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $repo 'scripts\sot-hosts.ps1'), [ref]$null, [ref]$null)
+    $plainFn = $hostsAst.Find({ param($n) ($n -is [System.Management.Automation.Language.FunctionDefinitionAst]) -and $n.Name -eq 'Test-SotPlainHostName' }, $true)
+    Check 'sot-hosts.ps1 defines Test-SotPlainHostName' ($null -ne $plainFn) 'function not found'
     if ($plainFn) {
         . ([scriptblock]::Create($plainFn.Extent.Text))
         foreach ($ok in 'hub', 'box-1.lab', 'a_b') { Check "plain host name accepted: $ok" (Test-SotPlainHostName $ok) 'refused' }
-        foreach ($bad in '-oProxyCommand=calc', '', 'Upper', 'a b', '../x', 'a@b') { Check "not a plain host name refused: '$bad'" (-not (Test-SotPlainHostName $bad)) 'accepted' }
+        foreach ($bad in '-oProxyCommand=calc', '', 'Upper', 'a b', '../x', 'a@b', '$(calc)', 'a"b', "a'b", 'a`b', 'a;b', "hub`n") { Check "not a plain host name refused: '$bad'" (-not (Test-SotPlainHostName $bad)) 'accepted' }
+    }
+    foreach ($f in 'shutdown-sot.ps1', 'install-shortcut.ps1', 'install-manifest.ps1') {
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $repo "scripts\$f"), [ref]$null, [ref]$null)
+        Check "$f asks Test-SotPlainHostName of the host it is given" (@(Find-Calls $ast 'Test-SotPlainHostName').Count -ge 1) 'no call'
     }
     $dialFn = $launchAst.Find({ param($n) ($n -is [System.Management.Automation.Language.FunctionDefinitionAst]) -and $n.Name -eq 'Update-SotRemoteDial' }, $true)
     Check 'Update-SotRemoteDial asks Test-SotPlainHostName before the host reaches ssh' (($null -ne $dialFn) -and (@(Find-Calls $dialFn 'Test-SotPlainHostName').Count -ge 1)) 'no call'

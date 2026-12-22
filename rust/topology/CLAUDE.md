@@ -51,11 +51,16 @@ of each.
    shell parses, and the remote command is one argv element. `sotd topology sync --hub` takes a plain host name, a
    monitor target cannot begin with `-` (guarantee 1), `sotd stdio-bridge --host` takes a plain host name, and the
    Windows launcher checks `SOT_HOST_NAME` and `SOT_HOST` against the same grammar (`Test-SotPlainHostName`, run by
-   the launcher suite `test-launcher-leases.ps1` in release-gate.yml). Limits: the far end's shell parses the one remote
-   command string (the PATH prelude and `sotd stdio-bridge [--host <h>]`, with the host already checked); the
-   installer's own `ssh <alias> true` takes the alias a person typed and is the installer's, an accepted exception; the
-   shell clients' low-level bridge (`comm/lib/comm-lib-client.sh` `sot_ssh_bridge`) takes its arguments unchecked, its
-   callers check them.
+   the launcher suite `test-launcher-leases.ps1` in release-gate.yml). The grammar has one owner,
+   `endpoint::is_plain_host_name`, and one twin in each place that takes a host name before a `sotd` can be asked:
+   `install.sh`, `install.ps1`, `render_remote_launch` (`scripts/lib/sot-daemon.sh`), `Test-SotPlainHostName`
+   (`scripts/sot-hosts.ps1`, which the launcher, the shutdown, the shortcut and the manifest scripts ask),
+   `_sot_is_plain_host_name` (the comm library, whose `sot_ssh_bridge` asks it itself) and the tests' `on-host.sh`; the
+   suites hold them to one list of refused names. `sotd install` refuses a `--backend`, `--hub` or `-Hub` outside it with
+   the options, before it writes anything, and a recorded or typed one before it writes the install. Limits: the far end's shell parses the one remote
+   command string (the PATH prelude and `sotd stdio-bridge [--host <h>]`, with the host already checked); a
+   `[monitor]` target may be `user@host`, is held only not to begin with `-` (guarantee 1), and reaches ssh as one
+   argument and no shell.
 4. **Every ssh the Rust tree starts turns connection sharing off.** `SSH_OPTS` carries `ControlMaster=no`,
    `ControlPath=none`, `ControlPersist=no` (a command-line option wins over `~/.ssh/config`), so no master forks away
    from the tree its owner ends; `SshRecipe`'s bridges, `sotd topology sync`, the monitor's sampler and the installer's
@@ -307,7 +312,7 @@ One per guarantee. Library paths are under `rust/topology/src/`; daemon-half pat
 |---|---|---|
 | 1 | one grammar and search order | `tests.rs`: `v2_parses`, `two_hubs_fail`, `hub_must_be_listed`, `v2_hub_must_be_a_daemon_host`, `unknown_top_level_key_still_errors`, `unknown_host_key_is_a_collected_warning_not_an_error`, `duplicate_keys_and_labels_fail`, `locate_honours_sot_hosts`, `a_monitor_target_that_reads_as_an_ssh_option_is_refused`, `a_monitor_label_repeated_under_a_second_header_is_refused` |
 | 2 | one writer, serialized | `cli_tests.rs`: `a_sync_ssh_that_waits_forever_says_what_to_check`, `a_sync_ssh_that_refuses_at_once_carries_its_own_reason`; `set_tests.rs`: `add_flag_remove_each_land_atomically_and_broadcast`, `non_hub_daemon_refuses`, `hand_edit_on_disk_is_picked_up_by_the_next_op_and_broadcasts_once`, `concurrent_edits_each_land`, `a_refused_edit_still_announces_the_hand_edit_it_noticed`; `cli_tests.rs`: `sync_replaces_only_the_version_it_read`, `sync_refuses_a_fetched_file_that_does_not_list_self`, `resolve_hub_prefers_the_local_copy_over_a_disagreeing_flag` |
-| 3 | names checked before ssh | `ssh_bridge_tests.rs`: `recipe_rejects_a_leading_dash_in_either_half`, `recipe_rejects_grammar_outside_a_plain_host_name`, `argv_has_no_shell_and_the_stated_option_set`; `cli_tests.rs`: `sync_refuses_a_hub_that_is_not_a_plain_host_name`; the launcher: `scripts/tests/test-launcher-leases.ps1` (Windows PowerShell 5.1, release-gate.yml, not run by the landing job) |
+| 3 | names checked before ssh | `ssh_bridge_tests.rs`: `recipe_rejects_a_leading_dash_in_either_half`, `recipe_rejects_grammar_outside_a_plain_host_name`, `argv_has_no_shell_and_the_stated_option_set`; `cli_tests.rs`: `sync_refuses_a_hub_that_is_not_a_plain_host_name`; the installers: `a_server_is_named_by_a_plain_host_name_or_the_run_is_refused` (`install/options_tests.rs`), `scripts/tests/installer-entry.sh`, `installer-apply.sh`, `test-install-entry.ps1` (Windows); the shell: `comm/tests/test-endpoint-gate.sh`, `scripts/tests/test-on-host.sh`; the launcher: `scripts/tests/test-launcher-leases.ps1` (Windows PowerShell 5.1, release-gate.yml, not run by the landing job) |
 | 4 | sharing off | `ssh_bridge_tests.rs`: `argv_has_no_shell_and_the_stated_option_set`; `relay_units_tests.rs`: `relay_ssh_turns_multiplexing_off_over_an_ssh_config_that_turns_it_on` |
 | 5 | one login per computer | `link/tests.rs`: `one_link_carries_control_rows_and_pages_as_channels`; the window's `net/transport/tests.rs`: `a_remote_host_costs_one_login_for_control_pages_and_rows`; `link/tests.rs`: `a_login_that_ends_before_its_answer_names_its_stderr_line`; `dial_tests.rs`: `a_dropped_dial_takes_its_ssh_tree` (the daemon's start is contained); the exception's reason is the clippy allow's; the release gate's pane-timing route counts one relay hop per window run (`ui/app/native_pane_tests.rs`) |
 | 6 | a link's end ends every channel | `link/tests.rs`: `an_open_on_a_down_link_fails_at_once_and_sends_nothing`, `a_link_end_fails_every_channel_with_link_down`, `the_end_of_channel_zero_ends_the_link`, `an_abandoned_open_closes_the_channel_its_answer_opens`; `lane_client_tests.rs`: `a_link_dial_in_flight_ends_when_its_link_ends`; the window's `the_link_is_up_after_an_accepted_hello_and_down_when_the_session_ends`, `a_refused_hello_leaves_the_link_down` |

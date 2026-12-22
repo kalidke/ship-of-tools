@@ -246,6 +246,8 @@ fn decide(opts: Options, prefix: PathBuf, home: PathBuf) -> Result<Plan, Stop> {
             },
         };
         if let RoleFlag::Remote(alias) = &flag {
+            // The options hold a name to the grammar; one an older install recorded, or this computer's own, stops here.
+            sot_topology::pair(alias, &me).map_err(|why| Stop::new(2, format!("the window here can dial no server by that name: {why}; run this installer again with --backend and the name ssh knows the server by")))?;
             be_alias = Some(alias.clone());
         }
         let r = role::from_flag(&flag);
@@ -403,6 +405,7 @@ fn ask_role(me: &str) -> Result<RoleFlag, Stop> {
             if alias.is_empty() {
                 return Err(Stop::new(1, "backend host is required for the remote layout"));
             }
+            sot_topology::pair(&alias, me).map_err(|why| Stop::new(1, why))?;
             let mut ssh = Command::new("ssh");
             ssh.args(sot_topology::ssh_bridge::SSH_OPTS).args(["-n", &alias, "true"]);
             let ran = cmd::output_within(&mut ssh, sot_topology::ssh_bridge::SSH_LOGIN_BOUND);
