@@ -5,7 +5,9 @@
 //! Anything but a queue run or its help is a session start, which it records in `<dir>/session` and refuses.
 
 use super::*;
+use sot_platform::test_hold::Holds;
 use std::path::PathBuf;
+use std::sync::Mutex;
 use std::time::Instant;
 
 const THREAD: &str = "aaaaaaaa-1111-4222-8333-444444444444";
@@ -73,14 +75,19 @@ esac
 
     /// The stand-in's child once it has started.
     fn child(&self) -> u32 {
-        let deadline = Instant::now() + Duration::from_secs(30);
-        loop {
-            if let Ok(pid) = self.read("child").trim().parse() {
-                return pid;
-            }
-            assert!(Instant::now() < deadline, "the stand-in started no child");
-            std::thread::sleep(Duration::from_millis(20));
+        child_in(&self.file("child"))
+    }
+}
+
+/// The pid in `file` once the stand-in has written it there.
+fn child_in(file: &Path) -> u32 {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        if let Ok(pid) = std::fs::read_to_string(file).unwrap_or_default().trim().parse() {
+            return pid;
         }
+        assert!(Instant::now() < deadline, "the stand-in started no child");
+        std::thread::sleep(Duration::from_millis(20));
     }
 }
 
@@ -129,25 +136,52 @@ exec "$@"
     assert_eq!(s.read("session"), "");
 }
 
+/// The help check and the request share one deadline. On the test's own clock each step takes 6 of the 10 seconds, so
+/// each fits alone and the two together do not. The clock moves only while a step's process is held, so how long a
+/// process takes to start counts for nothing. The request always answers with a good receipt, so a clock restarted for
+/// it accepts.
 #[test]
 fn windows_queue_help_and_request_share_one_deadline() {
     let s = Stand::new();
-    // Each step fits separately in the four seconds, and the two together do not. Only a restarted clock could accept the
-    // receipt. The help step has three seconds to spare, for a loaded computer's process start: with 0.8 s to spare it
-    // once ran out of the bound before the request was entered. A slower computer only makes the two together longer.
-    sot_platform::test_exec::write_executable(&s.file("bin/codex.exe"), r#"#!/bin/sh
+    let holds = Holds::folder(&s.file("holds"));
+    let [help, request] = ["codex.stand-in.help", "codex.stand-in.request"].map(|point| holds.arm(point).hold(1));
+    // The stand-in arrives at a point and waits as a child of the hold tool does, by the files of its folder (platform's
+    // guarantee 16). It is told the folder here, since the queue commands inherit no `SOT_*` variable.
+    let codex = format!(
+        r#"#!/bin/sh
+held() {{
+    : > "{h}/$1.0.at"
+    until [ -e "{h}/$1.0.go" ] || [ -e "{h}/$1.all" ]; do sleep 0.02; done
+}}
 if [ "$2" = --help ]; then
-    sleep 1
+    held codex.stand-in.help
     echo 'queue --thread --message'
 else
-    echo entered > request
-    sleep 3.5
+    held codex.stand-in.request
     echo "Queued message bbbbbbbb-1111-4222-8333-444444444444 for thread $3."
 fi
-"#);
-    let result = windows_queue(sot_containment::process(), s.env().into_iter(), &s.file("row"), THREAD, Duration::from_secs(4));
-    assert_eq!(s.read("row/request"), "entered\n", "the help step must finish");
-    assert!(matches!(result, Queued::Unclear(_)), "{result:?}");
+"#,
+        h = s.file("holds").display()
+    );
+    sot_platform::test_exec::write_executable(&s.file("bin/codex.exe"), codex);
+    let clock = Mutex::new(Instant::now());
+    let now = || *clock.lock().unwrap();
+    // A command is late when the test's clock has passed its bound; the real bound only ends a hung test.
+    let output = |cmd: &mut std::process::Command, left| {
+        let ends = now() + left;
+        let out = sot_containment::process().output(cmd, Duration::from_secs(120))?;
+        if now() < ends { Ok(out) } else { Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "past the deadline")) }
+    };
+    let result = std::thread::scope(|scope| {
+        let run = scope.spawn(|| windows_queue_with(now, output, s.env().into_iter(), &s.file("row"), THREAD, Duration::from_secs(10)));
+        for step in [&help, &request] {
+            step.reached(0);
+            *clock.lock().unwrap() += Duration::from_secs(6);
+            step.release(0);
+        }
+        run.join().unwrap()
+    });
+    assert_eq!(result, Queued::Unclear("past the deadline".into()));
 }
 
 #[test]
@@ -221,14 +255,18 @@ fn an_outcome_that_is_neither_the_acknowledgment_nor_the_launchers_refusal_is_un
     assert_eq!(s.read("queued").matches("arg=queue\n").count(), 4);
 }
 
-/// Rule 5: at the bound the whole tree is ended and the outcome is unclear.
+/// Rule 5: at the bound the whole tree is ended and the outcome is unclear. The wait starts once the stand-in's child
+/// has (the signal's hook runs between the start and the wait), so the bound never ends a tree still being made.
 #[test]
 fn a_queue_command_that_hangs_is_ended_with_its_child_at_the_bound() {
     let s = Stand::new();
     std::fs::write(s.file("mode"), "hang").unwrap();
-    let began = Instant::now();
-    assert!(matches!(s.queue_on(sot_containment::process(), Duration::from_secs(2)), Queued::Unclear(why) if why.contains("did not exit within")));
-    assert!(began.elapsed() < Duration::from_secs(10), "the wait outran its bound: {:?}", began.elapsed());
+    let signal: &'static sot_containment::Signal = Box::leak(Box::new(sot_containment::Signal::new()));
+    let child = s.file("child");
+    *signal.after_adopt.lock().unwrap() = Some(Box::new(move |_| {
+        child_in(&child);
+    }));
+    assert_eq!(s.queue_on(signal, Duration::from_secs(2)), Queued::Unclear("did not exit within 2s".into()));
     assert!(ended(s.child()), "the stand-in's child outlived the bound");
 }
 

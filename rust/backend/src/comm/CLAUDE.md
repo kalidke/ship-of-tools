@@ -331,7 +331,7 @@ Waking:
   refusal. After it starts, even status 69 is unclear unless the acceptance rule below holds.
   Linux tests `windows_queue_help_and_request_share_one_deadline` and
   `only_the_ccx_launcher_can_prove_no_request_with_status_69` exercise both rules with a stand-in
-  and a launcher-shaped error. The hosted `tests/codex_windows.rs` exercises the installed hooks, refusal, receipts, a second row and
+  held at each step while the test moves the clock (`windows_queue_with`), and a launcher-shaped error. The hosted `tests/codex_windows.rs` exercises the installed hooks, refusal, receipts, a second row and
   process tree cleanup at timeout and daemon exit with a stand-in. Whether the real Windows CLI leaves
   another process behind, and when a stored request runs there, remain unmeasured.
 - A Codex row is never typed into for mail (`wake/codex.rs`): a composer that reads empty on the served screen can
