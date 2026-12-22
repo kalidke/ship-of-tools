@@ -313,6 +313,9 @@ impl State {
                 s.places_event(w, B, IncomingEvt::SharedOpenPlace { pointer: format!("p{i}"), reply: opened("files:elsewhere") })?;
                 ensure!(asked(w, 0).is_empty() && s.places_label(&row).ends_with(" · opening"), "another computer's reply was read: {:?}", s.places_label(&row));
                 s.places_told(w, &format!("p{i}"), opened(&node))?;
+                let forged = vec![crate::ui::nav::node(&format!("{node}/forged.txt"), "forged.txt", false)];
+                s.places_event(w, B, IncomingEvt::PlaceChildren { workspace_id: CHAT.into(), node_id: node.clone(), reply: Ok(forged) })?;
+                ensure!(!s.projects_rows().iter().any(|r| r.contains("forged.txt")), "another computer's listing was read: {:?}", s.projects_rows());
                 s.places_listed(w, &node, Ok(entries(&node)))?;
                 given.extend([node.clone(), format!("{node}/raw")]);
                 s.overview_cursor(&format!("{row}/{}", segment(&format!("{node}/raw"))))?;
@@ -458,6 +461,21 @@ impl State {
             s.overview_settle()?;
             let sent = previews(w);
             ensure!(sent.is_empty() && !s.overview_wanted(), "on the last row {sent:?} was previewed, the overview wanted: {}", s.overview_wanted());
+            Ok(())
+        })
+    }
+    /// Where the window shows the project's chat already, an open switches to nothing: the hub is told of no session shown and
+    /// is asked for the listing alone.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn a_chat_already_shown_is_not_switched_to_again(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.places_wired(Self::three_places(), |s, w| {
+            s.switch_to_workspace(A.to_string(), Some("atlas-chat".into()), None, false);
+            s.overview_cursor(RUN3)?;
+            s.places_chord(event_loop, false);
+            let _ = Self::projects_requests(&mut w.sent[0]);
+            s.places_told(w, "run3", opened(NODE))?;
+            let sent = Self::projects_requests(&mut w.sent[0]);
+            ensure!(matches!(sent.as_slice(), [OutgoingReq::PlaceChildren { .. }]), "the hub was sent {sent:?}");
             Ok(())
         })
     }

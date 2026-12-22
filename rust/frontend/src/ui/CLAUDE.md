@@ -2553,8 +2553,8 @@ with its test:
     any row of the project: it says why, or asks to start the chat. On `Opened` the place's row opens, its listing is asked and the window shows the
     chat, by the switch Enter makes on a session's row and only when it is not shown already; the keys and the cursor stay in the tree. Where the hub's list holds no
     such session yet nothing is switched and the row says to press the chord again; where the person has left the mode
-    meanwhile, the reply is held and nothing is switched. Test, the done test:
-    `a_place_opens_as_its_files_with_the_projects_chat_in_the_agent_pane`.
+    meanwhile, the reply is held and nothing is switched. Tests: the done test
+    `a_place_opens_as_its_files_with_the_projects_chat_in_the_agent_pane` and `a_chat_already_shown_is_not_switched_to_again`.
   - On an opened place Right opens the row, asking its listing again, and goes in when it is open, Left closes it, and Enter is Right, as
     on a folder's row beneath it; Enter on a file's row does nothing, as in the Files tree. On a place not opened Right and
     Enter send nothing and the status line names the chord, or says of a type that does not open that it does not. Test:

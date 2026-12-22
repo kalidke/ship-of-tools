@@ -152,7 +152,6 @@ impl Context {
             FilesOrPicker => (nav && self.mode == Mode::Files) || (self.pane == Pane::Nav && self.picker),
             Navigation => nav || self.picker,
             Session => nav && self.mode == Mode::Sessions && self.session,
-            Projects => nav && self.mode == Mode::Projects,
             File => (nav || preview) && file,
             Quarto => (nav || preview) && self.file.as_ref().is_some_and(|p| p.ends_with(".qmd")),
             Julia => nav && self.file.as_ref().is_some_and(|p| p.ends_with(".jl")),
