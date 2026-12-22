@@ -2,6 +2,7 @@
 //! and the placeholder-to-rect pass that places each formula, figure and table.
 
 use crate::ui::*;
+use crate::ui::preview::markdown::CellMath;
 
 /// One per-table cosmic-text buffer hosted as an ExtraArea. `rendered`
 /// is the source text the buffer was last built from; on every redraw
@@ -89,6 +90,56 @@ impl TableBufferEntry {
         (!rows.is_empty() && self.buffer.scroll().line == rows.start && self.rows_shaped(&(rows.start..rows.start + 1)))
             .then(|| top + rows.start as f32 * self.line_h_px)
     }
+
+    /// Where a formula of a cell is painted in the table placed at `rect` and scrolled sideways by `scroll`: over the
+    /// spaces its cell reserves, on the baseline of its row's text, inside its row. `None` while no line of its row is
+    /// drawn, the line of its text is below the last one drawn (the formula would hang below the table) or that line is
+    /// not shaped.
+    fn formula_place(&self, cell: &CellMath, rect: ScreenRect, pane: ScreenRect, scroll: f32) -> Option<ScreenRect> {
+        let (pitch, drawn) = (self.line_h_px, self.rows_in(rect, pane));
+        let row = cell.line - cell.lines / 2;
+        if self.drawn_top(rect.y, &drawn).is_none() || cell.line >= drawn.end || row + cell.lines <= drawn.start {
+            return None;
+        }
+        let line = self.buffer.lines.get(cell.line)?;
+        let layout = line.layout_opt().as_ref()?.first()?;
+        let byte = |col: usize| line.text().char_indices().nth(col).map(|(at, _)| at);
+        let reserved = byte(cell.col)?..byte(cell.col + cell.cols)?;
+        // The leftmost of its spaces, whichever way the row's text runs.
+        let left = layout.glyphs.iter().filter(|g| reserved.contains(&g.start)).map(|g| g.x).reduce(f32::min)?;
+        // The baseline as cosmic-text's `LayoutRun` has it: the line's ascent and descent centered in its height.
+        let baseline = rect.y + cell.line as f32 * pitch + (pitch - layout.max_ascent - layout.max_descent) / 2.0 + layout.max_ascent;
+        let top = rect.y + row as f32 * pitch;
+        let y = (baseline + cell.drop - cell.h).min(top + cell.lines as f32 * pitch - cell.h).max(top);
+        Some(ScreenRect { x: rect.x - scroll + left, y, w: cell.w, h: cell.h })
+    }
+}
+
+/// Each formula of the table cells `pane` shows, by block, with where it is painted: `places` are the tables' (their
+/// index among the page's and their rects), `tables` their buffers.
+pub(in crate::ui) fn cell_formula_places(
+    blocks: &[crate::ui::preview::markdown::MediaBlock],
+    tables: &[TableBufferEntry],
+    places: &[(usize, ScreenRect)],
+    pane: ScreenRect,
+    scroll: f32,
+) -> Vec<(usize, ScreenRect)> {
+    use crate::ui::preview::markdown::MediaBlock;
+    let mut seen = 0;
+    let mut out = Vec::new();
+    for (index, block) in blocks.iter().enumerate() {
+        match block {
+            MediaBlock::Table { .. } => seen += 1,
+            MediaBlock::Math { cell: Some(cell), .. } => {
+                let place = places.iter().find(|(table, _)| table + 1 == seen).and_then(|(table, rect)| {
+                    tables.get(*table)?.formula_place(cell, *rect, pane, scroll)
+                });
+                out.extend(place.map(|place| (index, place)));
+            }
+            _ => {}
+        }
+    }
+    out
 }
 
 /// An entry that holds `rendered` and no shaped text, for the tests of what a kept set is charged.
@@ -273,7 +324,7 @@ impl State {
     pub(in crate::ui) fn dispatch_pending_math(&mut self) {
         let blocks = self.shaped.md().media_blocks.clone();
         for block in blocks {
-            let crate::ui::preview::markdown::MediaBlock::Math { latex, display } = block else {
+            let crate::ui::preview::markdown::MediaBlock::Math { latex, display, .. } = block else {
                 continue;
             };
             let key = (latex.clone(), display);
@@ -286,6 +337,8 @@ impl State {
             }) {
                 tracing::warn!(error = %e,
                     "drop math.render request — channel closed");
+                self.md_media.fail_math(&key);
+                self.window.request_redraw();
                 continue;
             }
             self.md_media.mark_math_pending(key);
@@ -378,7 +431,8 @@ impl State {
     /// paired with the screen rect to paint into (md_rect-relative
     /// + scroll-adjusted). The order matches the shaped buffer's `media_blocks`
     /// so callers can zip the two by index without re-parsing the
-    /// buffer text.
+    /// buffer text. The formulas of table cells have no placeholder here:
+    /// `cell_formula_places` adds them once the tables' rows are shaped.
     ///
     /// `preview_scroll_px` is applied so a placeholder that's scrolled
     /// off-screen produces a rect with `y` < `md_rect.y` — caller culls.
@@ -405,7 +459,9 @@ impl State {
             return out;
         }
         let body_em_px = self.shaped.md().body_em().max(1.0);
-        let mut fffc_idx: usize = 0;
+        // The blocks that have a placeholder of their own, in its order: a cell's formula is placed by its table.
+        let mut placed = self.shaped.md().media_blocks.iter().enumerate()
+            .filter(|(_, block)| !matches!(block, MediaBlock::Math { cell: Some(_), .. }));
         for run in self.shaped.md().buffer.layout_runs() {
             for g in run.glyphs.iter() {
                 // The glyph's start/end span the source text byte
@@ -419,8 +475,7 @@ impl State {
                 if &run.text[g.start..end] != "\u{FFFC}" {
                     continue;
                 }
-                let Some(block) = self.shaped.md().media_blocks.get(fffc_idx) else {
-                    fffc_idx += 1;
+                let Some((block_idx, block)) = placed.next() else {
                     continue;
                 };
                 let rect = match block {
@@ -444,6 +499,7 @@ impl State {
                     MediaBlock::Math {
                         display: false,
                         latex,
+                        ..
                     } => {
                         // Inline: anchor at the FFFC glyph's x position, size
                         // to the cached SVG's natural pixel dimensions, and
@@ -479,13 +535,14 @@ impl State {
                         ScreenRect {
                             x: md_rect.x + g.x,
                             y: svg_top_y,
-                            w: svg_w_px,
+                            // One wider than the pane is drawn at the pane's width, so its place is no wider: the paint
+                            // pass centers a picture in its place, which put it right of the line's start, cut at the edge.
+                            w: svg_w_px.min(md_rect.w),
                             h: svg_h_px,
                         }
                     }
                 };
-                out.push((fffc_idx, rect));
-                fffc_idx += 1;
+                out.push((block_idx, rect));
             }
         }
         out

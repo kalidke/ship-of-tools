@@ -2,7 +2,8 @@
 //! preview, caption, scalebar and table buffers as extra areas.
 
 use crate::ui::*;
-use crate::ui::preview::markdown::media::table_places;
+use crate::ui::preview::markdown::media::{cell_formula_places, table_places};
+use crate::ui::preview::markdown::MediaBlock;
 
 impl State {
     pub(in crate::ui) fn prepare_media(&mut self, show_md: bool, md_rect: ScreenRect, preview_rect: ScreenRect,
@@ -13,7 +14,7 @@ impl State {
         // rasterised yet at the current pane width. Painting happens
         // inside the rpass; do the side-effecty rasterise here
         // while we have &mut self.
-        let media_paint_targets: Vec<(usize, ScreenRect)> = if show_md {
+        let mut media_paint_targets: Vec<(usize, ScreenRect)> = if show_md {
             self.collect_media_paint_targets(md_rect, preview_scroll_px)
         } else {
             Vec::new()
@@ -59,11 +60,17 @@ impl State {
         let body_em_px = self.shaped.md().body_em().max(1.0);
         let generation = self.preview_source.generation();
         let mut wanted = Vec::new();
-        for (block_idx, rect) in &media_paint_targets {
-            let Some(block) = self.shaped.md().media_blocks.get(*block_idx) else {
+        // The formulas of the page's cells are asked for with the others, in view or not, each at the size it has in the
+        // page's text (a formula has one raster, whatever holds it, so a cell's is that one scaled down at the paint).
+        let in_cells = self.shaped.md().media_blocks.iter().enumerate().filter_map(|(index, block)| match block {
+            MediaBlock::Math { cell: Some(cell), .. } => Some((index, cell.in_text())),
+            _ => None,
+        });
+        for (block_idx, rect) in media_paint_targets.iter().copied().chain(in_cells) {
+            let Some(block) = self.shaped.md().media_blocks.get(block_idx) else {
                 continue;
             };
-            let crate::ui::preview::markdown::MediaBlock::Math { latex, display } = block else {
+            let MediaBlock::Math { latex, display, .. } = block else {
                 continue;
             };
             let key = (latex.clone(), *display);
@@ -94,6 +101,15 @@ impl State {
         }
         // The worker draws them, one child for the frame's batch (`MarkdownMedia::request_rasters`).
         self.md_media.request_rasters(&mut self.svg_draws, generation, wanted);
+        if self.md_media.wants_reflow() {
+            // The worker did not take them: the next frame shows their source.
+            self.pacer.mark_dirty();
+        }
+        if show_md && !self.preview_covered() {
+            let blocks = &self.shaped.md().media_blocks;
+            let places = table_places(blocks, &media_paint_targets);
+            media_paint_targets.extend(cell_formula_places(blocks, self.md_media.tables(), &places, preview_rect, self.md_media.table_scroll_px()));
+        }
         media_paint_targets
     }
 

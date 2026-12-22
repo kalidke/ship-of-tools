@@ -143,13 +143,16 @@ impl State {
         self.window.request_redraw();
     }
 
-    /// A math snippet's SVG settled: a picture is uploaded and kept as its raster, a refusal is logged (the snippet is
-    /// not drawn again under this generation), a stale job asks again at the next prepare.
+    /// A math snippet's SVG settled: a picture is uploaded and kept as its raster, a refusal is logged (the snippet has
+    /// failed and shows its source), a stale job asks again at the next prepare.
     fn on_math_settled(&mut self, key: (String, bool), settled: Settled) {
         match settled {
             Settled::Drawn { w, h, rgba } => match Quad::from_rgba8(self.gpu.device(), self.gpu.queue(), self.brushes.pipeline(), &rgba, w, h) {
                 Ok(quad) => self.md_media.set_math_raster(&key, quad),
-                Err(e) => tracing::warn!(error = %e, "math svg upload failed"),
+                Err(e) => {
+                    tracing::warn!(error = %e, "math svg upload failed");
+                    self.md_media.fail_math(&key);
+                }
             },
             Settled::Failed(why) => tracing::warn!(why, "math svg not drawn"),
             Settled::Ignored | Settled::Unhandled => {}

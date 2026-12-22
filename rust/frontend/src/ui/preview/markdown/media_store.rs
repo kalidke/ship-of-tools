@@ -94,6 +94,10 @@ pub(in crate::ui) struct MarkdownMedia {
     /// equation twice or when the user re-loads a partially-fetched
     /// doc before the first replies land.
     math_pending: HashSet<(String, bool)>,
+    /// Formulas whose picture will not come: the render failed, or the drawing did. Reported to the walk as
+    /// `MathMetrics::NOT_DRAWN`, so each shows its source where it stands instead of an empty place, and not asked for
+    /// again until a fresh markdown reply clears them.
+    math_failed: HashSet<(String, bool)>,
     /// Per-fence semantic-overlay cache keyed by `(lang, source_hash)`.
     /// Populated by `IncomingEvt::MarkdownTokens`; consumed by the
     /// CodeBlock walk to overlay tree-sitter base spans with backend-
@@ -247,12 +251,13 @@ impl MarkdownMedia {
                 },
             );
         }
+        out.extend(self.math_failed.iter().map(|key| (key.clone(), MathMetrics::NOT_DRAWN)));
         out
     }
 
     pub(in crate::ui) fn math(&self, key: &(String, bool)) -> Option<&MathSvg> { self.math.get(key) }
     pub(in crate::ui) fn math_handled(&self, key: &(String, bool)) -> bool {
-        self.math.contains_key(key) || self.math_pending.contains(key)
+        self.math.contains_key(key) || self.math_pending.contains(key) || self.math_failed.contains(key)
     }
     pub(in crate::ui) fn mark_math_pending(&mut self, key: (String, bool)) { self.math_pending.insert(key); }
 
@@ -260,11 +265,19 @@ impl MarkdownMedia {
     pub(in crate::ui) fn install_math(&mut self, key: (String, bool), svg: MathSvg) {
         self.math.insert(key.clone(), svg);
         self.math_pending.remove(&key);
+        self.math_failed.remove(&key);
         self.reflow = true;
     }
 
-    /// A render that will not come: the key is settled with no reflow, so it cannot loop.
-    pub(in crate::ui) fn math_failed(&mut self, key: &(String, bool)) { self.math_pending.remove(key); }
+    /// A picture that will not come: the key is settled and one reflow shows its source. It cannot loop, since the walk
+    /// asks for no picture of a failed key.
+    pub(in crate::ui) fn fail_math(&mut self, key: &(String, bool)) {
+        self.math_pending.remove(key);
+        self.reflow |= self.math_failed.insert(key.clone());
+    }
+
+    /// A fresh markdown reply is new evidence: its formulas are asked for again.
+    pub(in crate::ui) fn clear_failed_math(&mut self) { self.math_failed.clear(); }
 
     /// A cached SVG whose raster is neither drawn nor asked of the worker under `generation`.
     pub(in crate::ui) fn math_to_rasterise(&self, key: &(String, bool), generation: u64) -> Option<&MathSvg> {
@@ -272,13 +285,15 @@ impl MarkdownMedia {
     }
 
     /// Asks the worker, in one batch, for each of `wanted` (a key and its pixel size) not yet drawn or asked under
-    /// `generation`; the keys are then asked, so a refusal, a resize or a later frame submits nothing again.
+    /// `generation`; the keys are then asked, so a refusal, a resize or a later frame submits nothing again. A batch the
+    /// worker does not take fails each of its formulas.
     pub(in crate::ui) fn request_rasters(&mut self, draws: &mut SvgDraws, generation: u64, wanted: Vec<((String, bool), (u32, u32))>) {
-        let mut jobs = Vec::new();
+        let (mut jobs, mut asked) = (Vec::new(), Vec::new());
         for (key, (w, h)) in wanted {
             if let Some(entry) = self.math.get_mut(&key).filter(|entry| entry.wants_raster(generation)) {
                 entry.asked = Some(generation);
                 jobs.push((job_key(&key), Job { ask: Ask::Stretch(w, h), svg: entry.svg_bytes.as_slice().into() }));
+                asked.push(key);
             }
         }
         if jobs.is_empty() {
@@ -286,18 +301,24 @@ impl MarkdownMedia {
         }
         if let Err(why) = draws.submit_batch(generation, jobs) {
             tracing::warn!(why, "math svg not drawn");
+            for key in &asked {
+                self.fail_math(key);
+            }
         }
     }
 
     /// One outcome from the worker for a math job, or `None` for another owner's. Only the outcome of the generation
     /// the snippet was asked under counts: a departed generation's `Stale` can arrive after the new one has asked
-    /// again, and a replaced entry was asked of nothing.
+    /// again, and a replaced entry was asked of nothing. A refusal fails the formula.
     pub(in crate::ui) fn settle_drawing(&mut self, done: Done) -> Option<((String, bool), Settled)> {
         let key = math_key(&done.key)?;
         self.math.get(&key).filter(|entry| entry.asked == Some(done.generation))?;
         let settled = match done.outcome {
             Outcome::Drawn { w, h, rgba } => Settled::Drawn { w, h, rgba },
-            Outcome::Refused(why) | Outcome::Ended(why) => Settled::Failed(why),
+            Outcome::Refused(why) | Outcome::Ended(why) => {
+                self.fail_math(&key);
+                Settled::Failed(why)
+            }
             // A `Stale` is of a generation the pane has left, and `wants_raster` asks again under the new one.
             Outcome::Stale | Outcome::Picture { .. } => Settled::Unhandled,
         };
@@ -308,6 +329,11 @@ impl MarkdownMedia {
         if let Some(entry) = self.math.get_mut(key) {
             entry.rasterised = Some(quad);
         }
+    }
+
+    /// The formula's raster, for the paint, which writes its places into it; `None` until it is drawn.
+    pub(in crate::ui) fn math_raster_mut(&mut self, key: &(String, bool)) -> Option<&mut crate::ui::render::quad::Quad> {
+        self.math.get_mut(key)?.rasterised.as_mut()
     }
 
     pub(in crate::ui) fn token_cache(&self) -> &HashMap<(String, u64), Vec<MarkdownToken>> { &self.tokens }
@@ -325,6 +351,9 @@ impl MarkdownMedia {
 
     /// A figure landed or failed: the walk must size its reservation again.
     pub(in crate::ui) fn request_reflow(&mut self) { self.reflow = true; }
+
+    /// Whether a reflow waits for the next frame.
+    pub(in crate::ui) fn wants_reflow(&self) -> bool { self.reflow }
 
     /// The frame's one reflow, taken.
     pub(in crate::ui) fn take_reflow(&mut self) -> bool { std::mem::take(&mut self.reflow) }

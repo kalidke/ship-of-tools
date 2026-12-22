@@ -67,6 +67,13 @@ First paragraph.
 }
 
 #[test]
+fn an_image_label_is_cut_between_characters() {
+    // The 60th byte of this alt text is inside a two-byte letter, where `String::truncate` panics.
+    let p = make_preview(&format!("![a{}](https://example.com/p.png)\n", "é".repeat(40)));
+    assert!(p._spans.iter().any(|(s, _)| *s == format!("⟦image: a{}…⟧", "é".repeat(29))));
+}
+
+#[test]
 fn failed_local_image_collapses_to_compact_line() {
     // Terminal failure (decode error / unresolvable path) is
     // reported by the chrome as 0-size metrics; the walk collapses
@@ -507,7 +514,7 @@ fn a_tables_width_is_known_before_it_is_shaped_and_shaping_never_lowers_it() {
 #[test]
 fn a_tables_place_is_paired_by_its_index_among_the_tables() {
     let table = |rendered: &str| MediaBlock::Table { rendered: rendered.into(), n_lines: 1, line_h_px: 10.0, font_px: 8.0 };
-    let blocks = [MediaBlock::Math { latex: "x".into(), display: true }, table("a"), table("b"), table("c")];
+    let blocks = [MediaBlock::Math { latex: "x".into(), display: true, cell: None }, table("a"), table("b"), table("c")];
     let at = |y: f32| crate::ui::render::quad::ScreenRect { x: 0.0, y, w: 100.0, h: 10.0 };
     // The second table's place is missing: the third is still the third.
     let places = media::table_places(&blocks, &[(0, at(0.0)), (1, at(20.0)), (3, at(60.0))]);
@@ -699,4 +706,211 @@ fn an_inline_formula_that_does_not_fit_the_line_goes_to_the_next_whole() {
     }
     assert!(laid > 500, "the sweep laid out {laid} formulas");
     assert!(begun.elapsed() < std::time::Duration::from_secs(5), "the sweep took {:?}", begun.elapsed());
+}
+
+/// `source` in a pane `pane` px wide and high at scale 1, each formula of `math` (an inline one) at its width, height
+/// and drop.
+fn preview_with_math(fs: &mut FontSystem, source: &str, pane: (f32, f32), math: &[(&str, MathMetrics)]) -> MarkdownPreview {
+    let math: MathMetricsMap = math.iter().map(|(latex, m)| ((latex.to_string(), false), *m)).collect();
+    let highlight = crate::ui::preview::markdown::highlight::HighlightService::new().expect("highlight service init");
+    MarkdownPreview::new(fs, source, pane.0, pane.1, 1.0, &math, &FigureMetricsMap::new(), &highlight, &HashMap::new(), false)
+}
+
+/// What a page shows as text: its spans', and its tables'.
+fn shown_text(p: &MarkdownPreview) -> String {
+    let tables = p.media_blocks.iter().filter_map(|b| match b { MediaBlock::Table { rendered, .. } => Some(rendered.as_str()), _ => None });
+    p._spans.iter().map(|(s, _)| s.as_str()).chain(tables).collect()
+}
+
+/// Every container of a page that can hold a formula, with `$x^2$` (or `$$x^2$$`) in it.
+const FORMULA_CONTAINERS: &[(&str, &str)] = &[
+    ("a paragraph", "a $x^2$ b"),
+    ("a heading", "## a $x^2$ b"),
+    ("a bullet", "- a $x^2$ b"),
+    ("a numbered item", "1. a $x^2$ b"),
+    ("a task", "- [ ] a $x^2$ b"),
+    ("a nested item", "- a\n  - b $x^2$"),
+    ("a block quote", "> a $x^2$ b"),
+    ("a nested quote", "> > a $x^2$ b"),
+    ("a list in a quote", "> - a $x^2$ b"),
+    ("emphasis", "a *b $x^2$* c"),
+    ("strong", "a **b $x^2$** c"),
+    ("strikethrough", "a ~~b $x^2$~~ c"),
+    ("a link's text", "a [b $x^2$](https://example.com) c"),
+    ("a footnote", "a[^1]\n\n[^1]: b $x^2$"),
+    ("a table cell", "| h |\n|---|\n| a $x^2$ b |"),
+    ("a table header", "| a $x^2$ |\n|---|\n| b |"),
+    ("strong in a cell", "| h |\n|---|\n| **a $x^2$** |"),
+    ("a link in a cell", "| h |\n|---|\n| [a $x^2$](https://example.com) |"),
+    ("a display formula in a cell", "| h |\n|---|\n| $$x^2$$ |"),
+    ("a display formula", "$$x^2$$"),
+];
+
+/// A formula is drawn whatever holds it: the walk records its picture in each container, and a link's color never
+/// reaches the placeholder under one. An image's alt text, the one place with no picture, shows the formula's source.
+#[test]
+fn a_formula_is_drawn_in_every_container() {
+    let mut fs = FontSystem::new();
+    let mut missing = Vec::new();
+    for (name, source) in FORMULA_CONTAINERS {
+        let p = preview_with_math(&mut fs, source, (800.0, 600.0), &[]);
+        if !p.media_blocks.iter().any(|b| matches!(b, MediaBlock::Math { latex, .. } if latex == "x^2")) {
+            missing.push(*name);
+        }
+        for (_, attrs) in p._spans.iter().filter(|(s, _)| s.starts_with(MATH_PLACEHOLDER)) {
+            assert_eq!(attrs.color_opt.map(|c| c.a()), Some(0), "the placeholder in {name} is drawn");
+        }
+    }
+    assert_eq!(missing, Vec::<&str>::new(), "containers whose formula has no picture");
+    for source in ["![a **bold** $x^2$](https://example.com/p.png)", "| h |\n|---|\n| ![a **bold** $x^2$](https://example.com/p.png) |"] {
+        let shown = shown_text(&preview_with_math(&mut fs, source, (800.0, 600.0), &[]));
+        assert!(shown.contains("a bold $x^2$"), "{source:?} shows {shown:?}");
+    }
+}
+
+/// A formula whose picture will not come shows its source in every container, and is not asked for.
+#[test]
+fn a_formula_that_cannot_be_drawn_shows_its_source_in_every_container() {
+    let mut fs = FontSystem::new();
+    let highlight = crate::ui::preview::markdown::highlight::HighlightService::new().expect("highlight service init");
+    let failed: MathMetricsMap = [false, true].map(|display| (("x^2".to_string(), display), MathMetrics::NOT_DRAWN)).into();
+    for (name, source) in FORMULA_CONTAINERS {
+        let p = MarkdownPreview::new(&mut fs, source, 800.0, 600.0, 1.0, &failed, &FigureMetricsMap::new(), &highlight, &HashMap::new(), false);
+        let want = if name.contains("display") { "$$x^2$$" } else { "$x^2$" };
+        assert!(shown_text(&p).contains(want), "{name} shows {:?}", shown_text(&p));
+        assert!(!p.media_blocks.iter().any(|b| matches!(b, MediaBlock::Math { .. })), "{name} still waits for a picture");
+    }
+}
+
+/// Where each formula of `p`'s tables is painted with every table shaped, the first at (`x`, `y`) and the pane large
+/// enough for all, by its latex.
+fn cell_formulas(fs: &mut FontSystem, p: &MarkdownPreview, x: f32, y: f32, scroll: f32) -> Vec<(String, crate::ui::ScreenRect)> {
+    let mut places = Vec::new();
+    let mut tables = Vec::new();
+    for block in &p.media_blocks {
+        if let MediaBlock::Table { rendered, n_lines, line_h_px, font_px } = block {
+            places.push((tables.len(), crate::ui::ScreenRect { x, y, w: 700.0, h: *n_lines as f32 * line_h_px }));
+            tables.push(media::table_buffer(fs, rendered.clone(), *font_px, *line_h_px));
+        }
+    }
+    let pane = crate::ui::ScreenRect { x: 0.0, y: 0.0, w: 10_000.0, h: 10_000.0 };
+    media::cell_formula_places(&p.media_blocks, &tables, &places, pane, scroll)
+        .into_iter()
+        .map(|(block, rect)| match &p.media_blocks[block] {
+            MediaBlock::Math { latex, .. } => (latex.clone(), rect),
+            other => panic!("{other:?} placed as a formula"),
+        })
+        .collect()
+}
+
+/// Each formula of a table is painted inside its own cell, at the size of the table's text: right of the text before it
+/// and left of the text after it, between the borders of its column, and inside its row, which a tall formula makes
+/// taller so that it covers no other. Its raster is asked at the size it has in the page's text.
+#[test]
+fn a_cells_formula_is_painted_inside_its_cell() {
+    let mut fs = FontSystem::new();
+    let size = |width_px, height_px, baseline_drop_px| MathMetrics { width_px, height_px, baseline_drop_px };
+    let math = [
+        ("head", size(60.0, 18.0, 4.0)),
+        ("short", size(9.0, 12.0, 1.0)),
+        ("tall", size(40.0, 66.0, 28.0)),
+        ("deep", size(40.0, 18.0, 17.0)),
+        ("long", size(500.0, 18.0, 4.0)),
+    ];
+    let source = "| name | $head$ |\n|---|---|\n| a $short$ b | é $tall$ |\n| $deep$ | $long$ |\n| $short$ x $short$ | last |\n";
+    let p = preview_with_math(&mut fs, source, (800.0, 600.0), &math);
+    let Some(MediaBlock::Table { rendered, n_lines, line_h_px, font_px }) = p.media_blocks.first() else { panic!("a table") };
+    let lines: Vec<&str> = rendered.lines().collect();
+    assert_eq!(lines.len(), *n_lines);
+    let widths: Vec<usize> = lines.iter().map(|line| line.chars().count()).collect();
+    assert!(widths.iter().all(|w| *w == widths[0]), "the borders line up: {widths:?}");
+    // Borders, a header, its separator, a row three lines tall and two of one line.
+    assert_eq!(*n_lines, 1 + 1 + 1 + 3 + 2 + 1, "{rendered}");
+    let advance = crate::ui::render::text::monospace_advance(&mut fs, Metrics::new(*font_px, *line_h_px)).unwrap();
+    let (x, y) = (30.0, 50.0);
+    let got = cell_formulas(&mut fs, &p, x, y, 0.0);
+    assert_eq!(got.iter().map(|(latex, _)| latex.as_str()).collect::<Vec<_>>(), ["head", "short", "tall", "deep", "long", "short", "short"]);
+    // The row (its first line and how many) and the column of each.
+    let rows = [(1, 1), (3, 3), (3, 3), (6, 1), (6, 1), (7, 1), (7, 1)];
+    let columns = [1, 0, 1, 0, 1, 0, 0];
+    let borders: Vec<f32> = lines[1].chars().enumerate().filter(|(_, c)| *c == '│').map(|(col, _)| x + col as f32 * advance).collect();
+    for (((latex, rect), (row, tall)), column) in got.iter().zip(rows).zip(columns) {
+        let natural = math.iter().find(|(name, _)| name == latex).unwrap().1;
+        assert!((rect.w - natural.width_px * 0.85).abs() < 0.01 && (rect.h - natural.height_px * 0.85).abs() < 0.01, "{latex}: {rect:?}");
+        assert!(rect.x > borders[column] + advance && rect.x + rect.w < borders[column + 1] + 0.01, "{latex} at {rect:?} leaves its column {borders:?}");
+        let (top, foot) = (y + row as f32 * line_h_px, y + (row + tall) as f32 * line_h_px);
+        assert!(rect.y >= top - 0.01 && rect.y + rect.h <= foot + 0.01, "{latex} at {rect:?} leaves its row {top}..{foot}");
+    }
+    // No character is under a formula: each covers spaces only.
+    for ((latex, rect), (row, tall)) in got.iter().zip(rows) {
+        let (from, to) = (((rect.x - x) / advance + 0.01).floor() as usize, ((rect.x + rect.w - x) / advance - 0.01).ceil() as usize);
+        for line in &lines[row..row + tall] {
+            let under: String = line.chars().skip(from).take(to - from).collect();
+            assert!(under.trim().is_empty(), "{latex} covers {under:?}");
+        }
+    }
+    let text = lines[4];
+    assert!(text.contains("a ") && text.contains(" b") && text.contains("é "), "the text is on the tall row's middle line: {text:?}");
+    // The sideways scroll moves the formulas with the text.
+    let scrolled = cell_formulas(&mut fs, &p, x, y, 25.0);
+    assert!(got.iter().zip(&scrolled).all(|((_, a), (_, b))| (a.x - 25.0 - b.x).abs() < 0.01 && a.y == b.y));
+    let Some(MediaBlock::Math { cell: Some(cell), .. }) = p.media_blocks.get(1) else { panic!("the header's formula") };
+    assert!((cell.in_text().w - 60.0).abs() < 0.01 && (cell.in_text().h - 18.0).abs() < 0.01);
+}
+
+/// A formula wider or taller than the pane is scaled to it in a cell, whatever size it claims: its column and its row are
+/// as large as what is drawn.
+#[test]
+fn a_cells_formula_larger_than_the_pane_is_scaled_to_it() {
+    let mut fs = FontSystem::new();
+    for (width_px, height_px) in [(3_000.0, 18.0), (20.0, 5_000.0), (1.0e9, 1.0e9)] {
+        let math = [("x", MathMetrics { width_px, height_px, baseline_drop_px: height_px * 0.4 })];
+        let p = preview_with_math(&mut fs, "| h | k |\n|---|---|\n| $x$ | b |\n", (400.0, 300.0), &math);
+        let got = cell_formulas(&mut fs, &p, 0.0, 0.0, 0.0);
+        let [(_, rect)] = &got[..] else { panic!("one formula: {got:?}") };
+        assert!(rect.w <= 400.01 && rect.h <= 300.01, "{width_px} x {height_px}: {rect:?}");
+        assert!((rect.w / rect.h / (width_px / height_px) - 1.0).abs() < 0.01, "its aspect is kept: {rect:?}");
+        assert!((rect.w - 400.0).abs() < 0.01 || (rect.h - 300.0).abs() < 0.01, "it fills the side that limits it: {rect:?}");
+        let Some(MediaBlock::Table { rendered, .. }) = p.media_blocks.first() else { panic!("a table") };
+        assert!(rendered.lines().count() < 25 && rendered.lines().next().unwrap().chars().count() < 70, "{rendered}");
+    }
+}
+
+/// A formula is painted while a line of its row is drawn and its place in the row is known: not for a row scrolled out of
+/// the pane, not for one whose text is not shaped yet, and not in a table that draws nothing this frame. A row of several
+/// lines cut by the pane's top keeps its formula; one whose text is below the pane's last line has none yet.
+#[test]
+fn a_cells_formula_is_painted_only_with_its_row() {
+    let mut fs = FontSystem::new();
+    let math = [("x", MathMetrics { width_px: 20.0, height_px: 14.0, baseline_drop_px: 2.0 })];
+    let source = format!("| h |\n|---|\n{}", "| $x$ |\n".repeat(20));
+    let p = preview_with_math(&mut fs, &source, (400.0, 300.0), &math);
+    let Some(MediaBlock::Table { rendered, n_lines, line_h_px, font_px }) = p.media_blocks.first() else { panic!("a table") };
+    let place = crate::ui::ScreenRect { x: 0.0, y: 0.0, w: 400.0, h: *n_lines as f32 * line_h_px };
+    let pane = crate::ui::ScreenRect { x: 0.0, y: 7.0 * line_h_px, w: 400.0, h: 5.0 * line_h_px };
+    let mut tables = vec![media::table_entry(&mut fs, rendered.clone(), *font_px, *line_h_px)];
+    let rows = tables[0].rows_in(place, pane);
+    assert_eq!(rows, 7..12);
+    let painted = |tables: &[media::TableBufferEntry]| media::cell_formula_places(&p.media_blocks, tables, &[(0, place)], pane, 0.0).len();
+    tables[0].show(&mut fs, rows.clone(), false);
+    assert_eq!(painted(&tables), 0, "no row is shaped, so the table draws nothing");
+    tables[0].show(&mut fs, 7..10, true);
+    assert_eq!(painted(&tables), 3, "the rows shaped");
+    tables[0].show(&mut fs, rows, true);
+    assert_eq!(painted(&tables), 5, "the rows in view");
+
+    let math = [("x", MathMetrics { width_px: 20.0, height_px: 60.0, baseline_drop_px: 25.0 })];
+    let p = preview_with_math(&mut fs, "| h |\n|---|\n| $x$ |\n| $x$ |\n", (400.0, 300.0), &math);
+    let Some(MediaBlock::Table { rendered, font_px, line_h_px, .. }) = p.media_blocks.first() else { panic!("a table") };
+    let tables = |rows| {
+        let mut table = media::table_buffer(&mut FontSystem::new(), rendered.clone(), *font_px, *line_h_px);
+        table.show(&mut FontSystem::new(), rows, false);
+        vec![table]
+    };
+    // The rows take lines 3 to 5 and 6 to 8, their text on 4 and 7.
+    for (first, end, want) in [(5, 7, vec![0]), (5, 8, vec![0, 1]), (6, 7, vec![]), (6, 8, vec![1])] {
+        let pane = crate::ui::ScreenRect { x: 0.0, y: first as f32 * line_h_px, w: 400.0, h: (end - first) as f32 * line_h_px };
+        let got: Vec<usize> = media::cell_formula_places(&p.media_blocks, &tables(first..end), &[(0, place)], pane, 0.0).iter().map(|(block, _)| block - 1).collect();
+        assert_eq!(got, want, "lines {first}..{end}");
+    }
 }

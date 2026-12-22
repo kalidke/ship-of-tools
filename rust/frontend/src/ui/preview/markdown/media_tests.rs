@@ -71,6 +71,76 @@ impl State {
         anyhow::ensure!(children == [EQUATIONS], "the page was drawn by {} children ({children:?}), not one", children.len());
         Ok(())
     }
+
+    /// A formula in a table cell goes the way of every other: asked of the daemon, drawn by the worker's real child and
+    /// painted over its cell's spaces, where the table's sideways scroll takes it. One the daemon will not render and one
+    /// the child will not draw show their source in their cells, and the frames that follow ask for neither again. A
+    /// formula the page shows in several places, a cell and the text among them, is drawn in each, read by pixels; one
+    /// wider than the pane has a place inside it.
+    #[allow(dead_code, reason = "runs only inside a native State, from the premise overlays; no libtest body can construct one")]
+    pub(in crate::ui) fn a_table_cells_formula_is_drawn_and_one_that_will_not_draw_shows_its_source(&mut self) -> anyhow::Result<()> {
+        let source = "| name | $q_{good}$ |\n|---|---|\n| $q_{norender}$ | $q_{nodraw}$ |\n\nFirst $q_{good}$.\n\nThen $q_{good}$.\n\n$q_{wide}$\n";
+        self.show_page("files:cells.md", source);
+        self.redraw()?;
+        let key = |latex: &str| (latex.to_owned(), false);
+        for latex in ["q_{good}", "q_{norender}", "q_{nodraw}", "q_{wide}"] {
+            anyhow::ensure!(self.md_media.math_handled(&key(latex)), "`{latex}` was not asked of the daemon");
+        }
+        self.on_math_rendered("q_{good}".into(), math_shaped_svg(900).into_bytes(), 8.0, false);
+        self.on_math_rendered("q_{wide}".into(), math_shaped_svg(901).replace("9.4ex", "940ex").into_bytes(), 8.0, false);
+        self.on_math_render_failed("q_{norender}".into(), false, "no renderer".into());
+        self.on_math_rendered("q_{nodraw}".into(), b"<svg width=\"3ex\" height=\"2ex\"".to_vec(), 8.0, false);
+        let table = |state: &State| {
+            state.shaped.md().media_blocks.iter().find_map(|block| match block {
+                crate::ui::preview::markdown::MediaBlock::Table { rendered, .. } => Some(rendered.clone()),
+                _ => None,
+            }).unwrap_or_default()
+        };
+        let begun = std::time::Instant::now();
+        let drawn = |state: &State, latex: &str| state.md_media.math(&key(latex)).is_some_and(|e| e.rasterised.is_some());
+        while !(drawn(self, "q_{good}") && drawn(self, "q_{wide}") && table(self).contains("$q_{nodraw}$")) {
+            anyhow::ensure!(begun.elapsed() < std::time::Duration::from_secs(30), "the page came to {}", table(self));
+            self.redraw()?;
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        anyhow::ensure!(table(self).contains("$q_{norender}$") && !table(self).contains("q_{good}"), "{}", table(self));
+        for _ in 0..2 {
+            self.redraw()?;
+        }
+        let blocks = &self.shaped.md().media_blocks;
+        let formulas = blocks.iter().filter(|b| matches!(b, crate::ui::preview::markdown::MediaBlock::Math { .. })).count();
+        anyhow::ensure!(formulas == 4, "{formulas} formulas are pictures, not the three places of one and the wide one");
+        // The places the paint pass draws it at, the cell's inside the table's own.
+        let (md, scroll) = (self.shaped.rect(), self.shaped.scroll_px());
+        let targets = self.prepare_media(true, md, md, scroll);
+        use crate::ui::preview::markdown::MediaBlock;
+        let blocks = &self.shaped.md().media_blocks;
+        let at = |wanted: fn(&MediaBlock) -> bool| targets.iter().find(|(i, _)| wanted(&blocks[*i])).map(|(_, rect)| *rect);
+        let table_at = at(|block| matches!(block, MediaBlock::Table { .. }));
+        let cell_at = at(|block| matches!(block, MediaBlock::Math { cell: Some(_), .. }));
+        let (Some(place), Some(formula)) = (table_at, cell_at) else { anyhow::bail!("no place for the table or its formula: {targets:?}") };
+        anyhow::ensure!(
+            formula.x > place.x && formula.y > place.y && formula.x + formula.w < place.x + place.w && formula.y + formula.h < place.y + place.h,
+            "the formula is painted at {formula:?}, outside its table at {place:?}"
+        );
+        let path = std::env::temp_dir().join(format!("sot-cell-formula-{}.png", std::process::id()));
+        self.capture.request_selfie(path.clone());
+        self.redraw()?;
+        let shot = image::open(&path).map_err(|e| anyhow::anyhow!("the frame was not read back: {e}")).map(|i| i.to_rgba8());
+        let _ = std::fs::remove_file(&path);
+        let shot = shot?;
+        let mut places = 0;
+        for (_, rect) in targets.iter().filter(|(i, _)| matches!(self.shaped.md().media_blocks[*i], MediaBlock::Math { .. })) {
+            anyhow::ensure!(rect.x >= md.x && rect.x + rect.w <= md.x + md.w + 0.5, "a formula's place {rect:?} leaves the pane {md:?}");
+            places += 1;
+            let lit = (rect.y as u32..(rect.y + rect.h) as u32).flat_map(|y| (rect.x as u32..(rect.x + rect.w) as u32).map(move |x| (x, y)))
+                .filter(|(x, y)| shot.get_pixel_checked(*x, *y).is_some_and(|p| p.0[..3].iter().all(|c| *c > 120)))
+                .count();
+            anyhow::ensure!(lit > 0, "the formula is not drawn at {rect:?}: {lit} light pixels there");
+        }
+        anyhow::ensure!(places == 4, "{places} places, not four");
+        Ok(())
+    }
 }
 
 /// A page of `tables` wide tables, each of 12 rows of 8 cells of about 110 characters: about 14,500 characters, and

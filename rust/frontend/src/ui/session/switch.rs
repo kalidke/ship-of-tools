@@ -348,6 +348,7 @@ impl State {
             self.preview_source = Default::default();
             self.pages.set_page(None);
             self.figures.clear_failed();
+            self.md_media.clear_failed_math();
             self.raster.hide();
             self.concept.clear();
             self.preview_requests.reset_concept_follow();

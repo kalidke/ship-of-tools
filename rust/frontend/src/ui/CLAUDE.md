@@ -895,8 +895,8 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   Failures report to the walk as zero-size metrics, are cleared only by a fresh markdown reply or a first visit, and a
   row parks and restores its own.
 - `MarkdownMedia` privately owns the rest of the markdown media. Math and token requests go out only for keys
-  neither cached nor in flight; a reply caches, settles its key and asks for one reflow (a math failure settles with
-  no reflow, so it cannot loop); a figure's landing or failure asks for one too, and the frame takes it once. A table
+  neither cached nor in flight; a reply caches, settles its key and asks for one reflow; a formula whose picture will not
+  come is settled as failed and asks for one too (its rule is below, with the math draws); a figure's landing or failure asks for one too, and the frame takes it once. A table
   set holds an entry for every table of the page, keyed by its rendered text and metrics, each holding every row of
   its table, none shaped at first; a new set returns the shared horizontal scroll to the left, and the scroll is
   clamped each frame to the widest table. Every row is shaped at most once. A row in view is shaped by the first frame
@@ -950,7 +950,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   and metrics never change after it is made, since any change of them lays out every shaped row again. The other
   readers of a page with tables read no table buffer: a selection, its copy and the source lines it shares with the
   agent, and the hit test, read the markdown buffer, where a table is one placeholder that adds no text; cells hold
-  no link (`collect_inline_text` keeps their text). A set is not thrown away for a row's leaving: a set the frame no
+  no link (`table::walk_cell` keeps their text). A set is not thrown away for a row's leaving: a set the frame no
   longer shows is kept (`park`), newest first, within `PARKED_TABLE_BYTES`, 200,000 bytes of rendered table text (the
   text `build_table_block` makes, box-drawing characters and padding included, not the markdown file's bytes), charged
   for every table it holds, whatever rows are shaped. In a reader's terms: one file of the diagnosed size (140,198
@@ -1045,8 +1045,36 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   carries (`settle_drawing`): a departed generation's `Stale` can arrive after the new one asked again, and changes
   nothing; it needs no reset, since the next paint asks again under the new generation. A batch the worker refuses at
   submit (a full queue) leaves its snippets asked, so they are not sent again each frame. The window keeps only the
-  upload (`on_math_settled`). An inline math raster is sized to fit the preview pane's width and its reservation's
-  height, never wider than the pane (`a_formula_wider_than_the_pane_rasterizes_at_the_pane_width`). An inline formula's
+  upload (`on_math_settled`). A formula goes one way whatever holds it: `walk_media::walk_math` is the walk's one arm for
+  it, a table's cells go through the walk as every other container does (`table::walk_cell`), and each formula is a
+  `MediaBlock::Math`, so it is asked for, drawn by the worker and painted by the same code
+  (`markdown::tests::a_formula_is_drawn_in_every_container`: a paragraph, a heading, list items, a task, quotes,
+  emphasis, strong, strikethrough, a link's text, a footnote, a table's cell and header, strong and a link in a cell, and
+  a display formula in one). Only its place differs: a cell's text is a line of a monospace grid in the table's own
+  buffer, where no placeholder can stand, so the walk reserves whole characters of spaces there and records their line
+  and column (`CellMath`), and the paint finds them in the shaped row (`media::cell_formula_places`). A cell's formula is
+  of the table's text size, its raster the one its page's text would use scaled down, on the baseline of its row's text;
+  its column is as wide as it is, and a row whose formula is taller than a line takes as many lines as it needs, an odd
+  number, its text on the middle one, so a formula covers no text and no other row
+  (`a_cells_formula_is_painted_inside_its_cell`). One wider or taller than the pane is scaled to fit it, and its column and
+  row with it (`a_cells_formula_larger_than_the_pane_is_scaled_to_it`); the table's sideways scroll takes it along. It is
+  painted while a line of its row is drawn, from the frame in which the line of its text is, and not before that line is
+  shaped (`a_cells_formula_is_painted_only_with_its_row`). A page whose table holds formulas builds that table's set
+  again when their replies come, since their widths are part of its text. An image has no picture for a formula in its alt
+  text, which shows the source. A formula whose picture will not come (the render failed or could not be sent, the drawing
+  was refused, the worker took no more, or the upload failed: `MarkdownMedia::fail_math`) shows its source where it
+  stands, as inline code between its dollar signs, and never an empty place: the walk is told
+  `MathMetrics::NOT_DRAWN` and records no block, so no reflow asks for it again and it cannot loop; a fresh markdown reply
+  and a row's first visit clear the failures, as they do the figures' (`clear_failed_math`), so each formula is tried again
+  (`a_formula_that_cannot_be_drawn_shows_its_source_in_every_container`,
+  `media_store::tests::a_formula_whose_picture_will_not_come_is_told_to_the_walk_once_until_a_fresh_reply`). While its reply
+  is on the way a formula's place is empty. A picture the page shows in several places, a formula or a figure, is one
+  texture and one draw of all its places (`render/pass/preview.rs`, `picture_places`), since a quad's vertex buffer holds
+  one draw's rectangles (`a_picture_shown_in_several_places_is_one_draw_of_them_all`). The native fixture
+  `a_table_cells_formula_is_drawn_and_one_that_will_not_draw_shows_its_source` runs a cell's formula through the frame and
+  the real drawing child, and reads by pixels that each of its three places on the page is drawn. An inline math raster is sized to fit the preview pane's width and its reservation's
+  height, never wider than the pane (`a_formula_wider_than_the_pane_rasterizes_at_the_pane_width`), and neither is the
+  place it is painted in, so it starts where its line does. An inline formula's
   reservation, its placeholder and the em spaces that hold its width, is one word to the line breaker, joined by
   U+2060 word joiners (`walk_media::WORD_JOINER`): a line breaks before it and never inside it, so a formula that does not fit
   the rest of its line starts the next, and one wider than the pane starts a line at its left edge, where its raster is
@@ -1055,7 +1083,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   build). Without the joiners the breaker broke after the placeholder and after each em space, and cosmic-text lets one
   blank hang past a line's width, so the placeholder stayed at the line's end with its picture cut at the pane's edge and
   the spaces on the next line. Limits: a formula wider than the pane keeps its whole reservation, so the lines of spaces
-  below its scaled picture stay blank; a formula in a table cell is text, not a picture; and a copy of text over a formula
+  below its scaled picture stay blank; and a copy of text over a formula
   carries its spaces and joiners (as it carried the spaces). Tests, in
   media_store_tests.rs (a stand-in draw): `a_math_snippet_is_submitted_once`,
   `a_refused_math_snippet_is_not_submitted_on_later_frames`, `the_snippets_of_a_frame_go_to_the_worker_together`,
@@ -1187,7 +1215,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   while no hold is live and holds nothing. A line re-said by a timer, a frame, a redial, a re-list or a transfer's
   chunks is a state line. What a re-render or a re-fetch the person did not ask for raises goes to the preview's box
   alone (`route_preview_message`'s `box_only`), as the refusal of `d` does: a failed equation always
-  (`markdown::replies::say_math_failure`, every render asks for its equations again), and a preview's fetch failure and
+  (`markdown::replies::say_math_failure`, every reply for the page asks for its failed equations again), and a preview's fetch failure and
   an SVG it could not draw when the latest preview request was a re-fetch for a watcher's change, a reconnect or a row return and no
   request of the person's (a selection, a page turn, a zoom) waits for its answer: `PreviewRequests::issue_refetch`
   keeps `person_waiting` through the re-fetch, which outdates that request and so answers it, and a page turn sets it;

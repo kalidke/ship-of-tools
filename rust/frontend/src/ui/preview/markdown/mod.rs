@@ -34,7 +34,7 @@ mod tests;
 use buffer::{item_anchor_line, normalize_newlines};
 pub(in crate::ui) use source_lines::SourceLines;
 use spans::{attrs_for, hash_source, merge_highlight_spans, push_block_margin, push_break};
-use table::{build_table_block, TABLE_FONT_SCALE};
+use table::{build_table_block, table_metrics, TABLE_FONT_SCALE};
 use walk::walk;
 
 use std::collections::HashMap;
@@ -93,8 +93,15 @@ pub struct MathMetrics {
     /// display blocks this is informational; inline blocks use it to
     /// push the paint rect below the baseline so the equation sits on
     /// the line correctly.
-    #[allow(dead_code)]
     pub baseline_drop_px: f32,
+}
+
+impl MathMetrics {
+    /// What the walk is told of a formula whose picture will not come (`MarkdownMedia::fail_math`): it shows the
+    /// formula's source and reserves nothing. No drawn formula has a negative height.
+    pub(in crate::ui) const NOT_DRAWN: Self = Self { width_px: -1.0, height_px: -1.0, baseline_drop_px: 0.0 };
+
+    fn not_drawn(&self) -> bool { self.height_px < 0.0 }
 }
 
 pub type MathMetricsMap = HashMap<(String, bool), MathMetrics>;
@@ -134,6 +141,9 @@ pub const STRIKE_GLYPH_FLAG: usize = 0x02;
 /// distinction to render block code as a full-pane-width panel (like
 /// GitHub / VS Code) while inline code stays a text-sized pill.
 pub const CODE_BLOCK_FLAG: usize = 0x04;
+/// Set on the spaces the walk reserves for a formula inside a table cell, so `build_table_block` finds where in the
+/// cell's text the formula goes. Never reaches a shaped buffer: a table's buffer has one set of attributes.
+const CELL_MATH_FLAG: usize = 0x08;
 /// Bits used for the flag bitset above; everything at or above
 /// `CODE_BLOCK_ID_SHIFT` carries a 1-based fenced-block identifier so
 /// `code_block_rects()` can stitch multiple per-line layout runs (and
@@ -147,13 +157,16 @@ pub const CODE_BLOCK_ID_SHIFT: usize = 16;
 /// zip these with the FFFC glyphs found in the cosmic-text LayoutRuns
 /// — math, figures, and tables share one ordered list because the
 /// placeholder codepoint is the same for all, so source-order is the
-/// only way to recover the kind at paint time.
+/// only way to recover the kind at paint time. A formula in a table
+/// cell is in the list too, after its table, so that it is asked for,
+/// drawn and painted as every other is; it has no FFFC of its own (its
+/// place is in the table's buffer, `cell`) and the zip passes over it.
 #[derive(Debug, Clone)]
 pub enum MediaBlock {
     /// `$…$` (inline) or `$$…$$` (display) latex routed through the
     /// MathJax sidecar. `display=false` means inline placement; the
     /// walk reserves x-advance for the SVG's natural width.
-    Math { latex: String, display: bool },
+    Math { latex: String, display: bool, cell: Option<CellMath> },
     /// `![alt](url)` — a markdown image. `url` is whatever appeared
     /// inside the parens (relative path, absolute path, or remote URL);
     /// the chrome resolves it against the current markdown file's
@@ -193,6 +206,31 @@ pub enum MediaBlock {
         /// Buffer with `Metrics::new(font_px, line_h_px)`.
         font_px: f32,
     },
+}
+
+/// Where a formula of a table cell goes in its table (the nearest `MediaBlock::Table` before it), and its size there: the
+/// formula's own at the table's font size, or less where that is larger than the pane.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(in crate::ui) struct CellMath {
+    /// The rendered line that holds the row's text, and the characters of it, spaces, that the formula is painted over.
+    line: usize,
+    col: usize,
+    cols: usize,
+    /// The rendered lines the row takes, odd, `line` the middle one: a formula taller than a line makes its row taller,
+    /// so it covers no other row.
+    lines: usize,
+    /// Scaled px.
+    w: f32,
+    h: f32,
+    /// How far it hangs below the baseline of `line`.
+    drop: f32,
+}
+
+impl CellMath {
+    /// The room it has at the size of the page's text, which its raster is drawn at.
+    fn in_text(&self) -> crate::ui::ScreenRect {
+        crate::ui::ScreenRect { x: 0.0, y: 0.0, w: self.w / TABLE_FONT_SCALE, h: self.h / TABLE_FONT_SCALE }
+    }
 }
 
 /// The file lines a run of the walk's spans was rendered from (1-based, the front matter counted).
@@ -273,6 +311,9 @@ struct Ctx {
     /// back into per-block panels. Zero means "not inside a block".
     code_block_id: usize,
     strike: bool,
+    /// True inside a table cell, whose text is one line of a monospace grid (`build_table_block`): a formula reserves
+    /// whole characters there, and an image is its alt text.
+    cell: bool,
     /// List-nesting depth — incremented by each List ancestor so nested
     /// Items render with leading whitespace proportional to depth.
     /// VS Code's markdown preview indents nested bullets ~2 char-widths
@@ -325,6 +366,10 @@ struct WalkState<'a> {
     /// `OutgoingReq::MarkdownTokenize` for any fence that missed the
     /// cache. Each entry is `(lang, source_hash, padded_source)`.
     pending_token_fences: Vec<(String, u64, String)>,
+    /// The advance of a character of a table (scaled px), in which a cell reserves a formula's width.
+    cell_advance: f32,
+    /// The pane, px: a formula in a cell is scaled to fit it.
+    pane: (f32, f32),
     /// The lines a front matter took: comrak numbers the document after it from 1 again.
     line_offset: usize,
     /// Each paragraph's, heading's and code block's span indices and file lines, in order and disjoint.

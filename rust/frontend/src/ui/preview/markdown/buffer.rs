@@ -1,7 +1,7 @@
 //! `MarkdownPreview`'s methods (build, resize, scroll and hit-test math) and its text helpers.
 
 use super::*;
-use crate::ui::render::text::flagged_runs;
+use crate::ui::render::text::{flagged_runs, monospace_advance};
 
 /// Collapse CRLF / lone-CR line endings to LF before handing text to the
 /// shaper. cosmic-text treats a `\r` as its own line break, so a Windows
@@ -91,7 +91,6 @@ impl MarkdownPreview {
         // content past the rect needs to be laid out for scroll to
         // reveal it. Render-time clipping happens via the TextArea's
         // bounds, not the buffer's height.
-        let _ = height;
         buffer.set_size(font_system, Some(width.max(1.0)), None);
 
         let arena = Arena::new();
@@ -124,6 +123,8 @@ impl MarkdownPreview {
             highlight,
             token_cache,
             pending_token_fences: Vec::new(),
+            cell_advance: monospace_advance(font_system, table_metrics(scale)).unwrap_or(BODY_SIZE * TABLE_FONT_SCALE * scale * 0.6),
+            pane: (width.max(1.0), height.max(1.0)),
             line_offset: 0,
             marks: Vec::new(),
         };

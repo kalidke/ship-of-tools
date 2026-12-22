@@ -159,10 +159,10 @@ span ("\n\n", Attrs { color_opt: None, family: SansSerif, stretch: Normal, style
 span ("The note.", Attrs { color_opt: None, family: SansSerif, stretch: Normal, style: Normal, weight: Weight(400), metadata: 0, cache_key_flags: CacheKeyFlags(0x0), metrics_opt: Some(CacheMetrics { font_size_bits: 1102315520, line_height_bits: 1107558400 }) })
 span ("\n\n", Attrs { color_opt: None, family: SansSerif, stretch: Normal, style: Normal, weight: Weight(400), metadata: 0, cache_key_flags: CacheKeyFlags(0x0), metrics_opt: Some(CacheMetrics { font_size_bits: 1102315520, line_height_bits: 1107558400 }) })
 media Table { rendered: "┌───┬───┐\n│ A │ B │\n├═══┼═══┤\n│ 1 │ 2 │\n│ 3 │ 4 │\n└───┴───┘\n", n_lines: 6, line_h_px: 28.050001, font_px: 19.125 }
-media Math { latex: "a+b", display: false }
-media Math { latex: "c+d", display: false }
-media Math { latex: "E = mc^2", display: true }
-media Math { latex: "\\int_0^1 x\\,dx", display: true }
+media Math { latex: "a+b", display: false, cell: None }
+media Math { latex: "c+d", display: false, cell: None }
+media Math { latex: "E = mc^2", display: true, cell: None }
+media Math { latex: "\\int_0^1 x\\,dx", display: true, cell: None }
 media Figure { url: "figs/cached.png", alt: "cached figure" }
 media Figure { url: "figs/pending.png", alt: "pending figure" }
 source "x = 1  # cached fence\n"

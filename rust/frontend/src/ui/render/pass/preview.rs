@@ -7,6 +7,43 @@ use crate::ui::render::scissor::set_scissor;
 
 const BLOCK_PAD_Y: f32 = 4.0;
 
+/// Each picture of the page once, by the first block that shows it, with every place in `targets` (a block's index and its
+/// rect) that shows it and touches `pane`: the places off it are left out, which avoids spending pixels on offscreen
+/// media.
+fn picture_places<'a>(
+    blocks: &'a [crate::ui::preview::markdown::MediaBlock],
+    targets: &[(usize, ScreenRect)],
+    pane: ScreenRect,
+) -> Vec<(&'a crate::ui::preview::markdown::MediaBlock, Vec<ScreenRect>)> {
+    use crate::ui::preview::markdown::MediaBlock;
+    let mut index = std::collections::HashMap::new();
+    let mut out: Vec<(&MediaBlock, Vec<ScreenRect>)> = Vec::new();
+    for (block_idx, rect) in targets {
+        let Some(block) = blocks.get(*block_idx) else {
+            continue;
+        };
+        let picture = match block {
+            MediaBlock::Math { latex, display, .. } => (latex.as_str(), Some(*display)),
+            MediaBlock::Figure { url, .. } => (url.as_str(), None),
+            MediaBlock::Table { .. } => continue,
+        };
+        if rect.y + rect.h < pane.y || rect.y > pane.y + pane.h {
+            continue;
+        }
+        let at = *index.entry(picture).or_insert(out.len());
+        if at == out.len() {
+            out.push((block, Vec::new()));
+        }
+        out[at].1.push(*rect);
+    }
+    out
+}
+
+/// A `w` by `h` picture in the middle of `rect`.
+fn centered(rect: &ScreenRect, w: f32, h: f32) -> ScreenRect {
+    ScreenRect { x: rect.x + ((rect.w - w) * 0.5).max(0.0), y: rect.y + ((rect.h - h) * 0.5).max(0.0), w, h }
+}
+
 impl State {
     pub(in crate::ui) fn paint_preview_png(
         &mut self,
@@ -179,7 +216,7 @@ impl State {
         Ok(())
     }
 
-    pub(in crate::ui) fn paint_media_blocks(&self, mut rpass: &mut wgpu::RenderPass<'_>, preview_rect: ScreenRect,
+    pub(in crate::ui) fn paint_media_blocks(&mut self, mut rpass: &mut wgpu::RenderPass<'_>, preview_rect: ScreenRect,
                           media_paint_targets: Vec<(usize, ScreenRect)>) -> Result<()> {
         // Media paint: math SVGs and figures share this pass since
         // they both ride FFFC placeholders. Paint after the file
@@ -205,43 +242,48 @@ impl State {
         {
             set_scissor(&mut rpass, preview_rect, (self.gpu.config().width, self.gpu.config().height));
         }
-        for (block_idx, rect) in &media_paint_targets {
-            let Some(block) = self.shaped.md().media_blocks.get(*block_idx) else {
-                continue;
-            };
+        // A formula or a figure the page shows in several places is
+        // one texture, and a quad's vertex buffer holds one draw's
+        // rectangles, so each picture is one draw of all its places
+        // (a draw for each place left only the last of them on the
+        // screen, the others empty).
+        let surface = (self.gpu.config().width, self.gpu.config().height);
+        let mut rects = Vec::new();
+        for (block, places) in picture_places(&self.shaped.md().media_blocks, &media_paint_targets, preview_rect) {
+            rects.clear();
             // Resolve the kind-specific source quad + the paint
             // size policy. Math SVGs are pre-rasterised at a size
             // that already fits the row reservation (uniform
             // downscale done at rasterise time), so the paint pass
-            // just centres them inside the rect. Figures are
+            // just centres them inside the rect; a table cell's rect
+            // is smaller by the table's text size, in both sides
+            // alike. Figures are
             // cached at natural pixel size and might exceed the
             // row reservation in either dimension; uniform-scale
             // them to fit on the paint side.
-            let (quad, paint_w, paint_h): (&Quad, f32, f32) = match block {
-                crate::ui::preview::markdown::MediaBlock::Math { latex, display } => {
-                    let key = (latex.clone(), *display);
-                    let Some(entry) = self.md_media.math(&key) else {
-                        continue;
-                    };
-                    let Some(q) = entry.rasterised.as_ref() else {
+            let quad: &mut Quad = match block {
+                crate::ui::preview::markdown::MediaBlock::Math { latex, display, .. } => {
+                    let Some(q) = self.md_media.math_raster_mut(&(latex.clone(), *display)) else {
                         continue;
                     };
                     let (pw, ph) = q.size_px;
-                    let pw_f = (pw as f32).min(rect.w);
-                    let ph_f = (ph as f32).min(rect.h);
-                    (q, pw_f, ph_f)
+                    rects.extend(places.iter().map(|rect| centered(rect, (pw as f32).min(rect.w), (ph as f32).min(rect.h))));
+                    q
                 }
                 crate::ui::preview::markdown::MediaBlock::Figure { url, .. } => {
-                    let Some(entry) = self.figures.get(url) else {
+                    let Some(entry) = self.figures.get_mut(url) else {
                         continue;
                     };
                     let pw = entry.natural_w_px as f32;
                     let ph = entry.natural_h_px as f32;
-                    let s = (rect.w / pw.max(1.0))
-                        .min(rect.h / ph.max(1.0))
-                        .min(1.0)
-                        .max(0.001);
-                    (&entry.quad, pw * s, ph * s)
+                    rects.extend(places.iter().map(|rect| {
+                        let s = (rect.w / pw.max(1.0))
+                            .min(rect.h / ph.max(1.0))
+                            .min(1.0)
+                            .max(0.001);
+                        centered(rect, pw * s, ph * s)
+                    }));
+                    &mut entry.quad
                 }
                 // Tables paint via the extras text path, not the
                 // quad pipeline — buffer is built before
@@ -251,24 +293,7 @@ impl State {
                 // horizontal scroll. Nothing to do in this loop.
                 crate::ui::preview::markdown::MediaBlock::Table { .. } => continue,
             };
-            // Cull rects that fall completely outside the preview
-            // viewport — avoids spending pixels on offscreen media.
-            if rect.y + rect.h < preview_rect.y || rect.y > preview_rect.y + preview_rect.h {
-                continue;
-            }
-            let paint_rect = ScreenRect {
-                x: rect.x + ((rect.w - paint_w) * 0.5).max(0.0),
-                y: rect.y + ((rect.h - paint_h) * 0.5).max(0.0),
-                w: paint_w,
-                h: paint_h,
-            };
-            quad.render(
-                self.gpu.queue(),
-                self.brushes.pipeline(),
-                &mut rpass,
-                paint_rect,
-                (self.gpu.config().width, self.gpu.config().height),
-            )?;
+            quad.render_many(self.gpu.device(), self.gpu.queue(), self.brushes.pipeline(), &mut rpass, &rects, surface)?;
         }
         // Reset scissor so subsequent draws (code panels, strike
         // lines, chrome text) aren't clipped to the preview pane.
@@ -508,5 +533,29 @@ impl State {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{picture_places, ScreenRect};
+    use crate::ui::preview::markdown::MediaBlock;
+
+    #[test]
+    fn a_picture_shown_in_several_places_is_one_draw_of_them_all() {
+        let math = |latex: &str, display| MediaBlock::Math { latex: latex.into(), display, cell: None };
+        let figure = |url: &str| MediaBlock::Figure { url: url.into(), alt: String::new() };
+        let table = MediaBlock::Table { rendered: String::new(), n_lines: 1, line_h_px: 10.0, font_px: 8.0 };
+        // A figure and a formula of one name are two pictures, and so are a formula's inline and display forms.
+        let blocks = [math("x", false), table, figure("x"), math("x", false), math("x", true), figure("x"), math("x", false)];
+        let at = |y: f32| ScreenRect { x: 0.0, y, w: 10.0, h: 10.0 };
+        let targets: Vec<_> = (0..blocks.len()).map(|i| (i, at(20.0 * i as f32))).collect();
+        let pane = ScreenRect { x: 0.0, y: 0.0, w: 100.0, h: 105.0 };
+        let got: Vec<(String, Vec<f32>)> = picture_places(&blocks, &targets, pane)
+            .into_iter()
+            .map(|(block, places)| (format!("{block:?}").split(' ').next().unwrap().to_owned(), places.iter().map(|r| r.y).collect()))
+            .collect();
+        let want = [("Math", vec![0.0, 60.0]), ("Figure", vec![40.0, 100.0]), ("Math", vec![80.0])];
+        assert_eq!(got, want.map(|(kind, places)| (kind.to_owned(), places)), "the last formula is below the pane");
     }
 }

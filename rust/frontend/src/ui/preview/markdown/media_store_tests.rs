@@ -144,6 +144,35 @@ fn a_refused_math_snippet_is_not_submitted_on_later_frames() {
     assert_eq!(bench.given(), 2);
 }
 
+/// Whether the walk is told that `latex` will not be drawn, and whether a reflow waits, which it takes.
+fn failed(media: &mut MarkdownMedia, latex: &str) -> (bool, bool) {
+    (media.math_metrics().get(&key(latex)).is_some_and(|m| m.not_drawn()), media.take_reflow())
+}
+
+#[test]
+fn a_formula_whose_picture_will_not_come_is_told_to_the_walk_once_until_a_fresh_reply() {
+    // The render failed.
+    let mut media = MarkdownMedia::default();
+    media.mark_math_pending(key("x"));
+    assert_eq!(failed(&mut media, "x"), (false, false), "a formula on its way is not failed");
+    media.fail_math(&key("x"));
+    assert_eq!(failed(&mut media, "x"), (true, true));
+    assert!(media.math_handled(&key("x")), "a failed formula is not asked for again");
+    media.fail_math(&key("x"));
+    assert_eq!(failed(&mut media, "x"), (true, false), "a second failure asks no second reflow");
+    media.clear_failed_math();
+    assert_eq!(failed(&mut media, "x"), (false, false));
+    assert!(!media.math_handled(&key("x")), "a fresh reply for the page lets it be asked for again");
+    // The drawing child refused it: told as the render's failure is, though its SVG is cached; a new reply for it ends that.
+    let mut bench = Bench::new();
+    bench.reply("x", "refused");
+    assert_eq!(failed(&mut bench.media, "x"), (false, true));
+    assert!(matches!(bench.settled(1, &["x"]), Settled::Failed(_)));
+    assert_eq!(failed(&mut bench.media, "x"), (true, true));
+    bench.reply("x", "<svg/>");
+    assert_eq!(failed(&mut bench.media, "x"), (false, true));
+}
+
 #[test]
 fn the_snippets_of_a_frame_go_to_the_worker_together() {
     let mut bench = Bench::new();
@@ -185,6 +214,7 @@ fn a_batch_refused_at_submit_is_not_asked_again() {
         std::thread::sleep(Duration::from_millis(30));
     }
     assert_eq!(bench.given(), 2, "the refused snippet was asked again once there was room");
+    assert_eq!(failed(&mut bench.media, "x"), (true, true), "it shows its source instead of an empty place");
 }
 
 #[test]
