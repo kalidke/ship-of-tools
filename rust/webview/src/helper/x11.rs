@@ -77,26 +77,19 @@ impl X {
         }
     }
 
-    /// The next move of the keyboard the X server has told of, oldest first: to the window heard (`true`) or away from it. Two
-    /// kinds of event are no move and are passed over: that the pointer rests over the window while the keyboard comes to a
-    /// window around it or leaves it, and that a program grabs the keyboard or ends its grab (a menu, a window manager's
-    /// shortcut), which leaves the focus where it is.
-    pub fn focus_moved(&self) -> Option<bool> {
+    /// Whether the X server has told of the keyboard since the last call. Only that it did: some events are no move (a pointer
+    /// that rests over the window, a grab of the keyboard), and one read late tells of a move since undone, so where the
+    /// keyboard is is asked of the server (`focused`).
+    pub fn focus_moved(&self) -> bool {
+        let mut told = false;
         unsafe {
             while (self.xlib.XPending)(self.dpy) > 0 {
                 let mut event = std::mem::zeroed::<xlib::XEvent>();
                 (self.xlib.XNextEvent)(self.dpy, &mut event);
-                let kind = event.get_type();
-                if kind != xlib::FocusIn && kind != xlib::FocusOut {
-                    continue;
-                }
-                let told = event.focus_change;
-                if told.detail != xlib::NotifyPointer && told.mode != xlib::NotifyGrab && told.mode != xlib::NotifyUngrab {
-                    return Some(kind == xlib::FocusIn);
-                }
+                told |= matches!(event.get_type(), xlib::FocusIn | xlib::FocusOut);
             }
         }
-        None
+        told
     }
 
     /// The connection's socket, readable when the server has told of something no other call has read yet: every call that waits

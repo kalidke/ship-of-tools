@@ -122,6 +122,9 @@ struct Live {
     bounds: Bounds,
     /// Where the view stands between pages, and what moves it.
     parking: Parking,
+    /// The view has the keys, and whether the page was last told so (`tell_page`).
+    holds: bool,
+    told: bool,
 }
 
 /// The X id of a GTK window.
@@ -279,9 +282,10 @@ impl Live {
             with_live(|l| l.drew());
             glib::Propagation::Proceed
         });
-        let live = Live { view, x, parent, container, inner, keyed, origin, page, bounds, parking: Parking::new() };
+        let live = Live { view, x, parent, container, inner, keyed, origin, page, bounds, parking: Parking::new(), holds: false, told: false };
         live.keys(false);
         live.x.hear_focus(inner);
+        live.x.hear_focus(parent);
         watch(live.x.socket());
         Ok(live)
     }
@@ -408,26 +412,36 @@ impl Live {
     fn moved(&mut self, window: u64) {
         self.page.held.set(0);
         self.page.down_at_focus.set(if window == self.inner { self.x.keys_down() } else { [0; 32] });
-        self.keys(window == self.inner);
+        if window != self.inner {
+            self.holds = false;
+        }
     }
 
     /// A view that leaves the window's sight holds no keys. The X focus goes to the window where the view has it, and stays where it
-    /// is where another program does; X tells of the move (`tell_page`), and a parked view, which stays mapped, would keep the focus
-    /// without it. The view's windows select no key event either, as after `FocusParent`: a view shown again takes no key under the
-    /// pointer until it is given the keys or clicked.
-    fn give_up_keys(&self) {
+    /// is where another program does; a parked view, which stays mapped, would keep the focus without it. The view's windows then
+    /// select no key event, as after `FocusParent`: a view shown again takes no key under the pointer until it is given the keys
+    /// or clicked.
+    fn give_up_keys(&mut self) {
         if self.x.focused() == self.inner {
             self.x.focus(self.parent);
         }
-        self.keys(false);
+        self.holds = false;
     }
 
-    /// The page is told where the keys are by X alone, which tells of every move of them to and from WebKit's window, whoever made
-    /// it: this helper, a click, an unmap, or another program that takes them. Nothing else tells GTK, so the page's belief has
-    /// one source.
-    fn tell_page(&self) {
-        while let Some(held) = self.x.focus_moved() {
-            self.tell_gtk(held);
+    /// The page is told where the keys are, and the view selects keys, by where X says the focus is, whoever moved it: this helper,
+    /// a click, an unmap, or another program. The view has the keys once the focus is on WebKit's window, and has them no more
+    /// once it is anywhere but there or on the window itself. On the window it is on its way: a window manager puts it there at a
+    /// click into the page, and the press, or the window's `FocusView`, gives it back; the page is told nothing of that, and the
+    /// window that keeps it says so (`FocusParent`, or a hide).
+    fn tell_page(&mut self) {
+        if self.x.focus_moved() {
+            let at = self.x.focused();
+            self.holds = at == self.inner || (self.holds && at == self.parent);
+        }
+        if self.holds != self.told {
+            self.told = self.holds;
+            self.keys(self.holds);
+            self.tell_gtk(self.holds);
         }
     }
 

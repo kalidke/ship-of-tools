@@ -871,6 +871,88 @@ fn a_page_hears_another_program_take_the_keys_and_give_them_back() {
     assert!(rig.server.reports("blur").iter().all(|v| v == "false"), "the document was focused at a blur");
 }
 
+/// A window manager puts the keys on the window at a click into the page that has them, and the press, or the window's `FocusView`,
+/// gives them back: the page hears nothing of it, however far apart the two moves are. The window may keep them instead
+/// (`FocusParent`), and they may go on from the window to another program: the page then hears one `blur`.
+#[test]
+fn a_page_whose_keys_pass_through_the_window_hears_only_where_they_end() {
+    let mut rig = Rig::start(None);
+    let url = rig.page_url("/focus");
+    rig.open_helper(&url);
+    rig.tell(Tell::Show);
+    rig.server.wait_report("focusload", |_| true, 30.0);
+    rig.wait_page(RECT);
+    let inner = rig.screen.children(rig.screen.children(rig.xid)[0])[0];
+    rig.tell(Tell::FocusView);
+    heard_more(&rig, "focus", 0, "no focus after FocusView");
+    let (mut focus, mut blur) = heard(&rig);
+    let middle = (RECT.width as i32 / 2, RECT.height as i32 / 2);
+    for click in [true, false, true] {
+        rig.screen.focus_on(rig.xid);
+        assert_eq!(heard(&rig), (focus, blur), "the page was told of keys on their way through the window");
+        if click {
+            rig.screen.click(middle.0, middle.1);
+        } else {
+            rig.tell(Tell::FocusView);
+        }
+        assert_eq!(heard(&rig), (focus, blur), "the page was told of keys that came back to it (click: {click})");
+        assert_eq!(rig.screen.focus(), inner, "the page was not given the keys back");
+    }
+    rig.screen.motion(1500, 900);
+    for to_another in [true, false] {
+        rig.screen.focus_on(rig.xid);
+        assert_eq!(heard(&rig), (focus, blur), "the page was told of keys on their way through the window");
+        if to_another {
+            rig.screen.other_window_takes_the_keys(1500, 900);
+        } else {
+            rig.tell(Tell::FocusParent);
+        }
+        heard_more(&rig, "blur", blur, "no blur when the keys did not come back");
+        blur += 1;
+        assert_eq!(heard(&rig), (focus, blur), "one blur for the keys that did not come back");
+        rig.screen.focus_on(rig.xid);
+        assert_eq!(heard(&rig), (focus, blur), "the page was told of keys the window has");
+        rig.tell(Tell::FocusView);
+        heard_more(&rig, "focus", focus, "no focus when the keys were back");
+        focus = heard(&rig).0;
+    }
+}
+
+/// The view selects key events while its page is told it has the keys, and only then: with the pointer over the page, a key goes to
+/// the window from another program's return until the window gives the view the keys; and a program that puts the keys straight
+/// back on the view the window took them from has the page both told and given them.
+#[test]
+fn the_view_takes_keys_only_while_its_page_is_told_it_has_them() {
+    let mut rig = Rig::start(None);
+    let url = rig.page_url("/page");
+    rig.open_helper(&url);
+    rig.tell(Tell::Show);
+    loaded(&mut rig);
+    rig.wait_page(RECT);
+    let inner = rig.screen.children(rig.screen.children(rig.xid)[0])[0];
+    rig.screen.motion(RECT.width as i32 / 2, RECT.height as i32 / 2);
+    rig.tell(Tell::FocusView);
+    std::thread::sleep(Duration::from_millis(300));
+
+    let other = rig.screen.other_window_takes_the_keys(1500, 900);
+    std::thread::sleep(Duration::from_millis(300));
+    rig.screen.focus_on(rig.xid);
+    std::thread::sleep(Duration::from_millis(300));
+    host_keys(&mut rig);
+    rig.screen.key("a", &[]);
+    assert_eq!(host_keys(&mut rig).len(), 1, "the window did not get a key typed with the pointer over a page that has not the keys");
+    assert!(rig.server.reports("key").is_empty(), "the page took a key it was told it does not have");
+
+    rig.screen.focus_on(other);
+    std::thread::sleep(Duration::from_millis(300));
+    rig.tell(Tell::FocusParent);
+    std::thread::sleep(Duration::from_millis(300));
+    rig.screen.focus_on(inner);
+    std::thread::sleep(Duration::from_millis(300));
+    rig.screen.key("b", &[]);
+    rig.server.wait_report("key", |k| k == "b", 10.0);
+}
+
 /// A hide and a show the window sends together tell the page one `blur` and no `focus`: the move of the keys at the hide is told
 /// before the show, where GTK, still taking the page to have the keys, would give it the focus again.
 #[test]
