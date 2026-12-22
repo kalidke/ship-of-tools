@@ -4433,3 +4433,76 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       in this record.
       Not proven: the Windows view's half, which is compiled and has not run on Windows, with a desktop test no one has
       run; a real person's desktop, a window drawn by hardware, and macOS.
+- What sessions had found wrong in the window, in a pair of computers and in the tests, the night of 2026-12-21,
+    thirty-four commits from several builders, put in one stack on 0691cf87f by one agent, and this record. The commits
+    are named in the order they stand in the stack.
+    - The Linux web view helper, six commits, 0c9d6f85f to 87ca015ca. The crash at another session's accessibility bus
+      (0c9d6f85f, LINUX-VIEW-HELPER-ENDS-AT-ANOTHER-SESSIONS-ACCESSIBILITY-BUS) came from a diagnosis of a helper that ended
+      early in the window's display tests: 40 of 104 runs of another development line, and 9 of 10 runs of `main` with
+      the order forced; it had no separate review. The first key after the home page is shown again (67f8f4ef3,
+      HOME-PAGE-FIRST-KEY-LOST-AT-A-SHOW-AGAIN): its review counted no blocker, two things to fix and three notes, all in
+      the records and the tests; fc2351c92 answers them, but for one sentence of the package page, which this record's
+      commit corrects, and the cases it named that no test covers. A page told of the keys
+      by X's own focus events (3fe496e43, LINUX-VIEW-PAGE-NOT-TOLD-ANOTHER-PROGRAM-HAS-THE-KEYS): its review counted no
+      blocker, three things to fix and one note, that a click into a page that had the keys told it a false `blur` and
+      `focus` in 41 of 1,500 clicks under mutter. That and the key selection that did not follow the focus are fixed in
+      5a7c01008, the missing test is 87ca015ca, and the third was the package page again.
+    - Formulas in a markdown table, two commits, 5980cca05 and f38bfd2d4 (TABLE-CELL-FORMULA-NOT-DRAWN and the faults found
+      with it). The review of the first counted one blocker (a page read again under a full-height drawer had no formula in
+      any cell afterward), five things to fix and three more on rules the contract or the tests did not hold. The second
+      commit is the fixes; no one reviewed it, and the operated look named below ran it.
+    - A session started in a folder of another computer, four commits, 91dc74092 to df8626381, two of them the regenerated
+      hash list of the skills (SPAWN-REMOTE-FOLDER). The review counted no blocker, two things to fix (a daemon that names
+      no computer was taken for this one's; a Windows computer was offered in the manual) and three notes. 5bce4ecf9
+      answers both and the notes on a folder ending in a dot and on the cases with no test; the third, that a local refusal
+      now waits for the daemon's answer, is stated in the contract.
+    - One mark corrected in the defects list, c5dc7aa14: the helper's crash was a red in tests and is a note.
+    - A pair with no `hosts.toml`, ten commits, ba22265b9 to 61586ada3 (BACKEND-PAIR-NEEDS-HUB-HOSTS-TOML). The first review,
+      of ba22265b9 to fd395be92, counted two blockers (the manual and the install runbook called a Windows install good
+      where the server had not answered; no test held the installer's half) and eight things to fix, answered in 1b2b9b18c,
+      c01c076a6 and 7ab100e3d. The second, of those three, counted no blocker, ten things to fix and one note, answered in
+      d11848076, 48c6240be, e6751a7d3 and 61586ada3, but for two filed as open:
+      PAIR-TAKES-A-FILE-WHOSE-HUB-NAME-IS-ANOTHER-COMPUTER and LAUNCHER-SYNCS-TWICE-AT-EVERY-START. The last four commits
+      were in no review.
+    - The Terminal drawer, two commits, c6f9caf7f and 1d9494875 (TERMINAL-DRAWER-DEBUG-WORDS, SESSION-END-SAID-TMUX-ALREADY-GONE,
+      TERMINAL-DRAWER-STARTS-NO-SECOND-SHELL). No separate review.
+    - The page servers' line in the log, one commit, 88656c02b. It began as a diagnosis of a page's equations that hung at a
+      far window, which got the recorded look only by holding the daemon's opens of the page's fonts, and as its patch, an
+      answer of 504 after 30 s. The first review counted one blocker, six things to fix and three notes, and measured that
+      the bound let one browser on a stalled share hold six more threads every 30 s; the bound was taken out. The second,
+      of a form that wrote its line at the thirtieth second, counted one blocker (two untrue sentences of the contract),
+      three things to fix and two notes, and measured that with the log on the stalled share the line could stop a daemon
+      with few threads. The form that landed writes one line, after the wait, on a blocking thread; the fixes are inside the
+      one commit, and no one reviewed that last form. FAR-WINDOW-PAGE-EQUATIONS-HANG stays open.
+    - An operated look at a window built from 87ca015ca, the two commits of the formulas and the four of the far folder: 41
+      things seen working, 6 seen wrong, 2 not seen. Three commits answer three of the six, 6c6333935 (a formula with a
+      mistake, FORMULA-WITH-A-MISTAKE-DRAWN-AS-A-BAR), 3e42f7b6e (WORDS-AFTER-A-WIDE-FORMULA-STARTED-INDENTED) and d27d329e7
+      (LAST-KEY-CELL-SKIPPED-THE-SCROLL-KEYS), and three more of the helper answer two: 49d482433
+      (CHORD-FROM-A-PAGE-LOST-AFTER-A-QUICK-RETURN), 857b5dd96, which states a page's open list as a limit
+      (HOME-KEY-DEAD-WHILE-A-PAGES-LIST-IS-OPEN, open), and 518544e91, which mends a fault 49d482433 had brought. None of
+      the six commits was in a review. The sixth fault, the newest lines a terminal loses when it gets fewer rows, was
+      diagnosed as older than every one of these changes. A fix was built and reviewed that night and left out of the
+      landing, because no real Codex session and no session on a Windows computer had run with it
+      (TERMINAL-FEWER-ROWS-CUT-THE-NEWEST-LINES, open).
+    - Two kinds of test mended, with no separate review. 6b8c79565, the deadline of the Codex queue's help check and request
+      (CODEX-QUEUE-DEADLINE-TEST-BOUND-UNDER-LOAD): the widened margin of that morning had failed again, once in 30 runs of
+      the gate's shard on `main`, met by a diagnosis of another test, one that asks for a page of a shared grant; that test
+      fails on another development line alone, where two tests used one owner number, and `main` needed nothing for it. The
+      last commit gives each shell suite of `comm/tests` and `agents/tests` its own copy of the daemon's program:
+      `test-status-floor.sh` had failed in two of the stacking agent's first three runs under bash 3.2, beside builds in the
+      same folder. The tests of the same kind that were left are WAKE-AND-MAIL-TESTS-RACE-A-FIXED-TIME.
+    - The stacking agent's checks, each on the stack as it stood. With the pair on it (61586ada3): topology's tests, the
+      daemon's unit tests but for the sidecars', the chat's and the capsule's, its integration tests, the shell suites on
+      both bashes with the one failure above, the publish guard's scenarios, the root Julia tests, and the install smokes of a
+      fresh install and of a pair. With the page servers' commit: 134 page tests and 40 of the page channel. With the
+      helper's last commit (518544e91): the helper's suite, 86 tests, 20 of the web view crate without the helper, the
+      window's 1784 unit tests, and its 123 State fixtures twice under a virtual display. On 6b8c79565: 334 tests of mail and
+      the wake, the lints, the compile checks for Windows and macOS, the defects check and the gate's scope check. With the
+      last commit, 33 comm and agents shell suites ran beside a loop of `cargo test` in the same build folder: all passed on
+      the system's bash, and all but one under bash 3.2, `test-spawn-capsule-workspace.sh`, which failed within 2 s of its
+      start. The commit states that limit, a suite that starts in the moment the program is gone.
+    - GATE: to be filled.
+    - The times of the briefs, the builds and the reviews were not kept, so this record gives no minutes. Not proven: all
+      behavior on Windows, the PowerShell scripts among it, which no one has run or parsed; macOS; a real pair, a session on
+      a real second computer, a real desktop and a window drawn by hardware; and a window with the whole landing in it,
+      which no session has operated.
