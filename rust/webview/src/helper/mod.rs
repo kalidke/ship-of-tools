@@ -430,22 +430,27 @@ impl Live {
     /// click into the page, and the press, or the window's `FocusView`, gives it back; the page is told nothing of that, and the
     /// window that keeps it says so (`FocusParent`, or a hide).
     fn tell_page(&mut self) {
-        let moved = self.x.focus_moved();
-        if moved {
-            let at = self.x.focused();
-            self.holds = at == self.inner || (self.holds && at == self.parent);
-        }
-        if self.holds != self.told {
-            self.told = self.holds;
-            self.page.held.set(0);
-            self.page.down_at_focus.set(if self.holds { self.take_keys() } else { [0; 32] });
-            if !self.holds {
-                self.keys(false);
+        loop {
+            let moved = self.x.focus_moved();
+            if moved {
+                let at = self.x.focused();
+                self.holds = at == self.inner || (self.holds && at == self.parent);
             }
-            self.tell_gtk(self.holds);
-        } else if moved && self.holds {
-            // a key may have been released while the focus was on the window, where its release went
-            self.page.only_down(self.x.keys_down());
+            if self.holds != self.told {
+                self.told = self.holds;
+                self.page.held.set(0);
+                self.page.down_at_focus.set(if self.holds { self.take_keys() } else { [0; 32] });
+                if !self.holds {
+                    self.keys(false);
+                }
+                self.tell_gtk(self.holds);
+            } else if !moved {
+                return;
+            } else if self.holds {
+                // a key may have been released while the focus was on the window, where its release went
+                self.page.only_down(self.x.keys_down());
+            }
+            // each question to the server may have taken the event of a later move off the socket, which no one would then be woken for
         }
     }
 

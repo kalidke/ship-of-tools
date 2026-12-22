@@ -918,6 +918,33 @@ fn a_page_whose_keys_pass_through_the_window_hears_only_where_they_end() {
     }
 }
 
+/// Two moves in quick succession, the second at steps of twenty microseconds after the first, which gives the view the keys or
+/// passes them through it: the page is told where the keys end, though the second move comes while the helper is asking the X
+/// server about the first, whose answer takes the second's event off the socket.
+#[test]
+fn a_page_is_told_of_a_move_that_comes_while_the_helper_reads_the_one_before() {
+    let mut rig = Rig::start(None);
+    let url = rig.page_url("/focus");
+    rig.open_helper(&url);
+    rig.tell(Tell::Show);
+    rig.server.wait_report("focusload", |_| true, 30.0);
+    rig.wait_page(RECT);
+    let inner = rig.screen.children(rig.screen.children(rig.xid)[0])[0];
+    let other = rig.screen.other_window_takes_the_keys(1500, 900);
+    rig.screen.motion(1500, 700);
+    for round in 0..60 {
+        let (focus, blur) = (rig.server.reports("focus").len(), rig.server.reports("blur").len());
+        rig.screen.focus_on(inner);
+        heard_more(&rig, "focus", focus, "no focus when the view was given the keys");
+        rig.screen.grab_the_keys(true);
+        let first = Instant::now();
+        while first.elapsed() < Duration::from_micros(20 * (round % 20)) {}
+        rig.screen.focus_on(other);
+        heard_more(&rig, "blur", blur, &format!("no blur {} us after a grab", 20 * (round % 20)));
+        rig.screen.grab_the_keys(false);
+    }
+}
+
 /// The view selects key events while its page is told it has the keys, and only then: with the pointer over the page, a key goes to
 /// the window from another program's return until the window gives the view the keys; and a program that puts the keys straight
 /// back on the view the window took them from has the page both told and given them.

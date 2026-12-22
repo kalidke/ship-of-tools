@@ -114,7 +114,7 @@ URL (a URL carries a grant).
    On the window they are on their way: a window manager puts them there at a click into the page that has them, and the press, or the window's
    `FocusView`, gives them back, so the page is told nothing of the round trip, and hears `blur` when the window keeps them
    (`FocusParent`, a hide) or they go on to another program. The events are read after each use of the view, since a call that waits for the X server reads them off the
-   socket, and by the main loop when they come at another time. A change is given to GTK as the one focus change GDK gives a window it made: wry's container is
+   socket, and by the main loop when they come at another time; each question the reading itself asks the server may take a later one off, so it goes on until none is left. A change is given to GTK as the one focus change GDK gives a window it made: wry's container is
    a window GDK did not make, and GDK follows the X focus of its own toplevels only, so the X focus alone reaches no part of
    GTK. With the change the GTK window turns active and WebKit's view
    takes the focus, so the page hears `focus` when it is given the keys and `blur` when they leave it (WebKit tells
@@ -154,6 +154,7 @@ URL (a URL carries a grant).
    window and `FocusView` or straight to the view, what a give of the window's tells),
    `a_page_whose_keys_pass_through_the_window_hears_only_where_they_end` (the keys put on the window and given back by a click or `FocusView`, kept by it, and
    taken from it by another program), `the_view_takes_keys_only_while_its_page_is_told_it_has_them`,
+   `a_page_is_told_of_a_move_that_comes_while_the_helper_reads_the_one_before` (60 pairs of moves, up to 0.38 ms apart),
    `a_page_hears_nothing_of_the_pointer_over_it_or_of_a_grab_of_the_keyboard` (and one `blur` for a move made during a grab),
    `a_page_hidden_with_the_keys_hears_blur_and_no_focus_at_the_next_show`,
    `a_page_hidden_and_shown_at_once_hears_one_blur_and_no_focus`,

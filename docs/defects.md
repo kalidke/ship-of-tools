@@ -1422,6 +1422,13 @@ owned by `docs/CLAUDE.md`.
   limit. A fix would read the presses before GTK gives them to the grab, leave the list its own keys (Escape and the
   arrows, which are chords of the window too), and close the list before the window hides the page, since a list left open
   keeps the keyboard. The Windows view was not looked at for it.
+- **REFUSED-LINK-OPENS-A-BARE-CONNECTION** [note] At a click on a link the Linux helper refuses (another origin), WebKit has
+  often opened a connection to the link's address already, on which no request is sent: with the test server made to log
+  each accept, 7 of 8 runs at 0c9d6f85f. The likely cause, read in WebKitGTK 2.52.6 and not proven: WebKit connects ahead to a link's target at
+  the click (`linkPreconnectEnabled`, `HTMLAnchorElement.cpp`). No page's address or data goes out on it, and an address off this computer's loopback
+  goes to the dead proxy. `helper_sends_other_origins_outside` fails when that connection closes before the test looks (2
+  of 8 runs there, 1 to 3 of 8 later), since its server records a connection with no request as one for `/`. To decide:
+  turn the setting off in the view, if WebKitGTK lets a program do it, or have the test count requests alone.
 - **STATUS-LINE-WORDS-OF-THE-PROGRAM** [note] Status words that name the program's insides, listed at the fix of
   TERMINAL-DRAWER-DEBUG-WORDS and left: `capsule attach waiting` (`agent_pane/attach.rs`, `start_attach`); a checkpoint
   that could not be restored, with the error's debug form (`capsule/src/attach_client/client.rs`, the client's status);
