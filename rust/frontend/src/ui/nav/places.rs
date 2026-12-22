@@ -280,13 +280,11 @@ impl Places {
 
 type Payload = serde_json::Map<String, serde_json::Value>;
 
-/// A row of a place or beneath one: its name, then the words it says, which its payload holds too, so that the navigation pane
-/// can show them where the row is too narrow for them (`State::cursor_words`).
+/// A row of a place or beneath one: its name, then the words it says.
 fn said(id: &str, kind: &str, name: String, words: Option<String>, has_children: bool, inside: &Payload) -> TreeNode {
     let label = words.iter().fold(name, |name, words| format!("{name} · {words}"));
     let mut node = plain(id, kind, label, has_children);
     node.payload = inside.clone();
-    node.payload.extend(words.map(|words| ("words".to_string(), words.into())));
     node
 }
 

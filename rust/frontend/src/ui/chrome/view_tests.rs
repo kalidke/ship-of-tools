@@ -153,7 +153,7 @@ struct NavFrame<'a> {
     drawer_closed: bool,
     /// The words of a session held for placing.
     placing: Option<&'a str>,
-    /// Projects mode, whose tree the pane holds, with the words of the cursor's row and the question that stands.
+    /// Projects mode, whose tree the pane holds, with what the cursor's row says and the question that stands.
     projects: Option<(Option<&'a str>, Option<&'a str>)>,
     /// Where to leave what the frame says it drew of the tree's rows and of the question.
     drawn: Option<&'a std::cell::RefCell<(Vec<(usize, String)>, String)>>,
@@ -176,7 +176,7 @@ fn paint_chrome_nav(
     let none: Option<String> = None;
     let no_key: Option<KeyCell> = None;
     let placing = nav.placing.map(String::from);
-    let (row_words, asked) = nav.projects.map_or((None, None), |(words, asked)| (words.map(String::from), asked));
+    let (cursor_row, asked) = nav.projects.map_or((None, None), |(row, asked)| (row.map(String::from), asked));
     let prompt = if nav.projects.is_some() { asked.map(|line| (line.to_string(), String::new())) } else { prompt };
     let concept = nav.concept.unwrap_or("c AA06\nBB06").to_string();
     let (preview_name, pinned) = match nav.preview {
@@ -202,7 +202,7 @@ fn paint_chrome_nav(
         overview: nav.overview,
         mode: if nav.projects.is_some() { Mode::Projects } else { Mode::default() },
         placing: &placing,
-        row_words: &row_words,
+        cursor_row: &cursor_row,
         nav_prompt_line: &prompt,
         lease_notice: None,
         nav_line: &none,
@@ -1371,35 +1371,47 @@ fn a_held_session_is_the_navigation_panes_title() {
     assert!(top(None, PaneFocus::Preview).contains("mode: files"), "{:?}", top(None, PaneFocus::Preview));
 }
 
-/// In a pane 36 cells wide the cursor's row of a place is cut, so the words it says, why the place does not open, are read whole
-/// under the status; a row that fits says them itself and nothing is added; and the words of a row the cursor is not on are not
-/// shown. The frame says which rows' text it drew, as it drew it, and the question whole only where the pane holds it.
+/// In a pane 36 cells wide the cursor's row in Projects mode is cut, so what it says is read whole under the status, whatever the
+/// row is of: why a place does not open, the command that joins a workspace, what a long listing left out. A row that fits says it
+/// itself and nothing is added; and a row the cursor is not on is not shown. The frame says which rows' text it drew, as it drew it,
+/// and the question whole only where the pane holds it.
 #[test]
-fn a_cut_places_words_are_read_under_the_status_and_the_frame_says_what_it_drew() {
+fn a_cut_row_of_the_mode_is_read_whole_under_the_status_and_the_frame_says_what_it_drew() {
     let words = "no folder at this address on the hub host-a; it may be gone or on another computer";
     let address = "/mnt/storage/lab/Projects/atlas/2026/run3";
-    let paint = |rows: Vec<NavRow>, words: Option<&str>, asked: Option<&str>, height: u16| {
+    let says = format!("{address} · {words}");
+    let paint = |rows: Vec<NavRow>, says: Option<&str>, asked: Option<&str>, height: u16| {
         let drawn = std::cell::RefCell::default();
-        let frame = NavFrame { alone: Some(height), projects: Some((words, asked)), drawn: Some(&drawn), ..NavFrame::default() };
+        let frame = NavFrame { alone: Some(height), projects: Some((says, asked)), drawn: Some(&drawn), ..NavFrame::default() };
         let lines = paint_nav((0, 0), "ready", rows, frame).0;
         (lines.iter().map(|l| l.trim_end().to_string()).collect::<Vec<_>>(), drawn.into_inner())
     };
     let row = |text: &str, cursor: bool| -> NavRow { (text.to_string(), cursor, false, false, None, 0.0, false, false, None) };
     let whole = |lines: &[String]| lines.join(" ").split_whitespace().collect::<Vec<_>>().join(" ");
 
-    let cut = format!(">       . {address} · {words}");
-    let (lines, (rows, _)) = paint(vec![row("  Data (2)", false), row(&cut, true)], Some(words), None, 30);
-    assert!(whole(&lines).starts_with(&format!("status: ready {words}")), "{lines:#?}");
+    let cut = format!(">       . {says}");
+    let (lines, (rows, _)) = paint(vec![row("  Data (2)", false), row(&cut, true)], Some(&says), None, 30);
+    let tight = |text: &str| text.split_whitespace().collect::<String>();
+    assert!(tight(&lines.concat()).starts_with(&tight(&format!("status: ready {says}"))), "{lines:#?}");
     assert_eq!(rows.len(), 2, "{rows:?}");
     assert!(rows[1].0 == 1 && rows[1].1.ends_with('…') && !rows[1].1.contains(address) && lines.contains(&rows[1].1), "{rows:?} {lines:#?}");
 
-    let (lines, (rows, _)) = paint(vec![row("> . /srv/x · opening", true)], Some("opening"), None, 30);
+    for says in [
+        "Projects · this daemon has joined no shared workspace; join one with `sotd shared join`, giving the invitation on standard input",
+        "Demo lab · the hub's link to the server is down; this may be out of date",
+        "2205 of 7000 entries are not listed, those after frame_04794_of_the_series.txt",
+        "alpha · suggested Atlas · [running] [mail waits] /projects/alpha",
+    ] {
+        let lines = paint(vec![row(&format!("> v {says}"), true)], Some(says), None, 30).0;
+        assert!(whole(&lines).starts_with(&format!("status: ready {says}")), "{lines:#?}");
+    }
+
+    let (lines, (rows, _)) = paint(vec![row("> . /srv/x · opening", true)], Some("/srv/x · opening"), None, 30);
     assert_eq!((whole(&lines).matches("opening").count(), rows), (1, vec![(0, "> . /srv/x · opening".to_string())]), "{lines:#?}");
 
     let question = format!("open {address} in the project's chat on host-a? y: open · any other key leaves it");
-    let (lines, (_, asked)) = paint(vec![row(&cut, true)], Some(words), Some(&question), 30);
-    let tight = |text: &str| text.split_whitespace().collect::<String>();
+    let (lines, (_, asked)) = paint(vec![row(&cut, true)], Some(&says), Some(&question), 30);
     assert!(tight(&asked).contains(&tight(&question)) && tight(&lines.concat()).contains(&tight(address)), "{asked:?} {lines:#?}");
-    let (_, (_, asked)) = paint(vec![row(&cut, true)], Some(words), Some(&question), 3);
+    let (_, (_, asked)) = paint(vec![row(&cut, true)], Some(&says), Some(&question), 3);
     assert!(!tight(&asked).contains(&tight(address)), "a pane too short for the question drew {asked:?}");
 }

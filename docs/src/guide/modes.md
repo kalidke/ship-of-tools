@@ -170,6 +170,9 @@ the session, and nothing of it goes to the shared workspace. Where the sessions 
 computer, each row names its computer. A node that is not a project by type, a paper for example, carries its
 type after its name. Everything you open is kept as you leave it when you switch modes.
 
+Where the pane is too narrow for the row the cursor is on, whatever the row is, all of it is written under the status at the top of the
+pane: the command that joins a workspace on the `Projects` row, for example, or why a place does not open.
+
 The Sandbox holds every other session of every computer this window is connected to, drawn as the
 Sessions list draws them, with the same marks; when the
 window lists sessions of more than one computer, the Sandbox opens onto one row for each
@@ -255,8 +258,7 @@ address in a question at the foot of the pane, and `y` opens the place; any othe
 was changed after your window read it, nothing is opened: the row shows the new address and says so, and the key opens that
 one if you want it.
 
-A place that does not open says why on its row, and where the pane is too narrow for the row, under the status at the top of the
-pane while the cursor is on it:
+A place that does not open says why on its row:
 
 | The row says | Meaning |
 |--------------|---------|

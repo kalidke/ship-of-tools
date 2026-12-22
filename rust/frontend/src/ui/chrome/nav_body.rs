@@ -76,7 +76,7 @@ impl ChromeView<'_> {
         tree_lines: Vec<NavRow>,
         nav_spill_segs_out: &mut Vec<NavSpillSeg>,
     ) -> NavBody {
-        let ChromeView { nav_prompt_line, lease_notice, nav_line, owed_line, status, tree_empty, row_words, mode, mut nav_scroll, .. } = *self;
+        let ChromeView { nav_prompt_line, lease_notice, nav_line, owed_line, status, tree_empty, cursor_row, mode, mut nav_scroll, .. } = *self;
         let owed_drawn;
         let leaving_drawn;
         // Help lives on the focused border; keep the nav header compact.
@@ -94,13 +94,13 @@ impl ChromeView<'_> {
         // leaving line once presented (`Leaving::presented`).
         owed_drawn = line_whole && owed_line.is_some() && nav_line == owed_line;
         leaving_drawn = line_whole;
-        // The cursor's row of a place says why it does not open: where the pane is too narrow for the row, its words are
-        // read here.
-        let cut_words = row_words.as_ref().filter(|_| {
+        // In Projects mode a row can say what a person must do, and the overview stands where a long one would be drawn
+        // out: where the pane is too narrow for the cursor's row, whatever it is of, the row is read whole here.
+        let cut_row = cursor_row.as_ref().filter(|_| {
             use unicode_width::UnicodeWidthStr;
             tree_lines.iter().any(|row| row.1 && UnicodeWidthStr::width(cell_row(&row.0).as_ref()) > nav_w)
         });
-        let status = cut_words.map_or_else(|| status.clone(), |words| format!("{status}\n{words}"));
+        let status = cut_row.map_or_else(|| status.clone(), |row| format!("{status}\n{row}"));
         // The status takes half the list's rows but never fewer than three
         // (`status_spans`), and with the spacer under it is pinned at the
         // list's top, so no scroll hides it; the tree scrolls in the rows

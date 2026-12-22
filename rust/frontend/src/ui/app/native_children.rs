@@ -221,7 +221,7 @@ impl ApplicationHandler for FixturesDriver {
             ("a_place_whose_address_changed_is_not_opened_and_its_row_says_so", State::a_place_whose_address_changed_is_not_opened_and_its_row_says_so),
             ("a_late_reply_changes_the_rows_words_and_nothing_else", State::a_late_reply_changes_the_rows_words_and_nothing_else),
             ("a_place_in_a_chat_that_cannot_be_shown_stays_closed_and_the_reason_is_said", State::a_place_in_a_chat_that_cannot_be_shown_stays_closed_and_the_reason_is_said),
-            ("a_places_words_are_given_to_the_pane_and_a_cut_listings_last_row_previews_nothing", State::a_places_words_are_given_to_the_pane_and_a_cut_listings_last_row_previews_nothing),
+            ("the_cursors_row_is_read_whole_whatever_it_is_of_and_a_cut_listings_last_row_previews_nothing", State::the_cursors_row_is_read_whole_whatever_it_is_of_and_a_cut_listings_last_row_previews_nothing),
             ("a_chat_already_shown_is_not_switched_to_again", State::a_chat_already_shown_is_not_switched_to_again),
         ] {
             if self.outcome.as_ref().is_some_and(|r| r.is_ok()) {

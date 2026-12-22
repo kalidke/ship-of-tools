@@ -457,7 +457,8 @@ impl State {
             s.overview_cursor("projects:t/delta")?;
             s.redraw()?;
             ensure!(s.nav_spill.segments().is_empty(), "the cursor's row is drawn out under the page");
-            let row = (0..40).map(|y| s.chrome_row(y)).find(|r| r.contains("Calibration")).unwrap_or_default();
+            // The name is read whole under the status, above the tree, so the row is the last line that begins with it.
+            let row = (0..40).rev().map(|y| s.chrome_row(y)).find(|r| r.contains("Calibration")).unwrap_or_default();
             let inside: String = row.chars().take((s.pane_rects.nav.x + s.pane_rects.nav.width) as usize).collect();
             ensure!(inside.trim_end().ends_with('\u{2026}'), "the long name ends with no mark: {inside:?}");
             // on the shown session's row the panes show, and the message has its box again

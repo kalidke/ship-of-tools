@@ -122,7 +122,7 @@ fn an_open_project_lists_its_four_place_groups_after_chats_each_place_by_its_add
 }
 
 /// What a place's row says after its address, one row of the table for each line of the rule, in the order that decides: the
-/// first that holds is said, and an opened folder that is listed says nothing. The row's payload holds the words too.
+/// first that holds is said, and an opened folder that is listed says nothing.
 #[test]
 fn a_places_row_says_in_plain_words_why_it_does_not_open() {
     let chat = || facts(&["id-chat"], &["atlas"]);
@@ -155,8 +155,6 @@ fn a_places_row_says_in_plain_words_why_it_does_not_open() {
     let label = |view: &ProjectsView, pointer: &str| {
         let rows = rows(view, &open);
         let row = rows.iter().find(|r| r.node.payload.get("pointer").is_some_and(|p| p == pointer)).expect("the place's row");
-        let words = row.node.payload.get("words").and_then(|w| w.as_str());
-        assert_eq!(row.node.label.split_once(" · ").map(|(_, words)| words), words, "the payload's words");
         (row.node.label.clone(), row.node.has_children)
     };
     for (what, hub, reply, pointer, words) in table {

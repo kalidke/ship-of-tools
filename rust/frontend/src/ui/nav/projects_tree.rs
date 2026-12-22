@@ -201,6 +201,13 @@ impl State {
             .collect()
     }
 
+    /// What the cursor's row says, whole, whatever the row is of: in this mode the overview stands where a long row would be
+    /// drawn out, so a pane too narrow for the row shows it under the status (`ChromeView::cursor_row`).
+    pub(in crate::ui) fn projects_cursor_row(&self) -> Option<String> {
+        let tree = self.nav.tree();
+        tree.rows().get(tree.selected()).filter(|_| self.nav.mode() == Mode::Projects).map(|row| row.node.label.clone())
+    }
+
     /// Opens the cursored row of the Projects tree. A row that is open, or has nothing under it, declines.
     pub(in crate::ui) fn try_expand_projects_row(&mut self) -> bool {
         let Some(row) = self.nav.tree().rows().get(self.nav.tree().selected()) else { return false };

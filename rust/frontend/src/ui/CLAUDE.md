@@ -2316,6 +2316,13 @@ with its test:
   `a_long_projects_row_ends_at_the_panes_edge_with_the_mark` (`chrome/view_tests.rs`: the mode's own rows with a long workspace
   name, status sentence, project name and part name, painted at five pane widths, each ending at the pane's edge with the cut mark
   as every nav row does).
+- Where the pane is too narrow for the cursor's row, the row is read whole under the status, at the top of the pane, where it wraps
+  (`State::projects_cursor_row`, `ChromeView::cursor_row`). A row of this mode can say what a person must do, and the overview stands
+  where another mode draws a long row out over the preview. One rule for every row, whatever it is of: the root row (the command that
+  joins a workspace, the hub or the link that is down), a project, a group, a place and what is beneath it, the row that says what a
+  long listing left out, a computer and a session. It takes the status's own room, half the pane's rows at most, so the tree
+  moves by the lines it adds. Tests: `a_cut_row_of_the_mode_is_read_whole_under_the_status_and_the_frame_says_what_it_drew`
+  (`chrome/view_tests.rs`) and `the_cursors_row_is_read_whole_whatever_it_is_of_and_a_cut_listings_last_row_previews_nothing` (native State fixture).
 - A project's sessions. One pure function decides where each session of each connected computer is listed (`projects::place_of`,
   from the project its daemon keeps, `WorkspaceInfo.project`, and the held tree): a session whose project names the answer's
   workspace (by its id) and a node the answer holds is under that node's `Chats`, at every row of the node; every other session
@@ -2545,9 +2552,7 @@ with its test:
     opened place its listing refused, with the daemon's words, else a repository the folder it opened at, and a folder nothing
     while it is listed and otherwise which key lists it); the
     hub lists no chat for the project. None is an error and none goes to the status line. A folder's row beneath a place says its
-    refused listing the same way. In a pane too narrow for the cursor's row these words are shown whole under the status, at the
-    top of the pane, where they wrap (`State::cursor_words`, from the row's payload; `a_cut_places_words_are_read_under_the_status_and_the_frame_says_what_it_drew`,
-    `chrome/view_tests.rs`). What the hub answered is held at the address and path it was asked at, across reads of the tree while
+    refused listing the same way. A pane too narrow for the row reads it under the status (the cut row's rule, above). What the hub answered is held at the address and path it was asked at, across reads of the tree while
     the place is listed there, and dropped when the hub's connection ends (`note_connection`); `not_listed` reads the tree again. Where a read
     lists the place at another address, one that was open or being opened closes and says that its address changed, and a
     listing asked of the old folder is not taken for the new one's, so a row and the files beneath it are of one address
@@ -2586,7 +2591,7 @@ with its test:
     of it is open and dropped at the close (a late reply too), so the chat's Files tree never sees it. Each entry is a row
     (kind `place_entry`, id the parent row's, `/` and the hub's node id whole, escaped; payload `host`, `workspace_id`,
     `node_id`). The row with which the hub ends a listing it cut (files' contract) is drawn as the others and previews
-    nothing (`a_places_words_are_given_to_the_pane_and_a_cut_listings_last_row_previews_nothing`). Test: `a_places_folders_open_by_their_own_listing_and_leave_the_files_tree_alone`.
+    nothing (`the_cursors_row_is_read_whole_whatever_it_is_of_and_a_cut_listings_last_row_previews_nothing`). Test: `a_places_folders_open_by_their_own_listing_and_leave_the_files_tree_alone`.
   - The boundary, the window's side: a place is opened and listed on the hub's connection alone, by the pointer's id with the
     address its row showed, which the hub compares, and by
     node ids the hub gave, in the session its open answered; the window makes no node id of an address; another computer's reply is not read. What a node id may reach is the daemon's to refuse (files' and shared's

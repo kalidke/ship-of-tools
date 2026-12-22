@@ -107,13 +107,6 @@ impl State {
         self.projects.places().drew(whole);
     }
 
-    /// The words the cursor's row says after its name, on a place's row or one beneath a place, for a pane too narrow to show
-    /// them on the row.
-    pub(in crate::ui) fn cursor_words(&self) -> Option<String> {
-        let node = &self.nav.tree().rows().get(self.nav.tree().selected())?.node;
-        matches!(node.kind.as_str(), "place" | "place_entry").then(|| node.payload.get("words")?.as_str().map(String::from)).flatten()
-    }
-
     /// The hub's reply to an open. Where the person has done nothing since the key, with the cursor and the keys still on the
     /// place, its row opens on its listing and the window shows the chat it is in, the cursor and the keys staying in the tree.
     /// Otherwise, and where the window cannot show the chat, the reply changes what the row says and nothing else, since a switch

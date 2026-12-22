@@ -9,6 +9,7 @@ use crate::net::transport::{IncomingEvt, OpenPlaceReply, ProjectNode, ProjectPla
 use crate::ui::input::keybindings::Modifiers;
 use crate::ui::input::keypress::send_key;
 use anyhow::ensure;
+use std::collections::HashSet;
 use winit::event_loop::ActiveEventLoop;
 use winit::keyboard::{Key, NamedKey};
 
@@ -525,7 +526,7 @@ impl State {
             s.places_told(w, "run3", OpenPlaceReply::Changed { address: "/srv/new/run3".into(), path: None })?;
             let words = format!("its address changed, so it was not opened; {} opens the one shown now", s.bindings.first_label(crate::ui::input::keybindings::Action::ProjectsChat));
             ensure!(s.places_label(RUN3) == format!("/srv/new/run3 · {words}"), "the row says {:?}", s.places_label(RUN3));
-            ensure!(s.cursor_words().as_deref() == Some(words.as_str()), "the pane is given {:?}", s.cursor_words());
+            ensure!(s.projects_cursor_row() == Some(format!("/srv/new/run3 · {words}")), "the pane is given {:?}", s.projects_cursor_row());
             let sent = Self::projects_requests(&mut w.sent[0]);
             ensure!(matches!(sent.as_slice(), [OutgoingReq::SharedProjects { after: Some(9) }]), "after the answer the hub was sent {sent:?}");
             ensure!(s.selected.workspace_id().as_deref() == Some("alpha") && s.projects_cursor() == RUN3, "the window shows {:?}", s.selected.workspace_id());
@@ -617,15 +618,12 @@ impl State {
         })
     }
 
-    /// The words of the cursor's row of a place are given to the pane, which shows them where the row is too narrow, and no other
-    /// row's; and the row that says what a long listing left out is no file: nothing is previewed on it.
+    /// What the cursor's row says is given to the pane whole, which shows it where the row is too narrow, on a row of every kind the
+    /// mode has, the `Projects` row that names the command to join a workspace among them, and in no other mode; and the row that
+    /// says what a long listing left out is no file: nothing is previewed on it.
     #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
-    pub(in crate::ui) fn a_places_words_are_given_to_the_pane_and_a_cut_listings_last_row_previews_nothing(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+    pub(in crate::ui) fn the_cursors_row_is_read_whole_whatever_it_is_of_and_a_cut_listings_last_row_previews_nothing(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
         self.places_wired(Self::three_places(), |s, w| {
-            for (id, words) in [(PAGE, Some("does not open as files")), (RUN3, None), (ATLAS, None)] {
-                s.overview_cursor(id)?;
-                ensure!(s.cursor_words().as_deref() == words, "on {id} the pane is given {:?}", s.cursor_words());
-            }
             s.places_open_run3(w, event_loop)?;
             let mut listed = entries(NODE);
             listed.push(crate::ui::nav::node("left_out:data/run3-1a2b3c4d/x.txt", "7 of 9 entries are not listed, those after raw/", false));
@@ -638,6 +636,32 @@ impl State {
             s.overview_settle()?;
             let sent = previews(w);
             ensure!(sent.is_empty() && !s.overview_wanted(), "on the last row {sent:?} was previewed, the overview wanted: {}", s.overview_wanted());
+
+            // Two computers list a session each, so the Sandbox has a row for each computer.
+            s.on_workspaces(B.to_string(), vec![crate::ui::nav::ws_info("echo", "echo-session")]);
+            for id in ["projects:t/atlas#chats", "projects:sandbox"] {
+                s.nav.mark_expanded(id);
+                s.rebuild_projects_tree();
+            }
+            let each_row = |s: &mut State| -> anyhow::Result<HashSet<String>> {
+                let rows: Vec<(String, String)> = s.nav.tree().rows().iter().map(|r| (r.node.kind.clone(), r.node.label.clone())).collect();
+                for (at, (kind, says)) in rows.iter().enumerate() {
+                    s.nav.select(at);
+                    ensure!(s.projects_cursor_row().as_ref() == Some(says), "on the {kind} row the pane is given {:?}, not {says:?}", s.projects_cursor_row());
+                }
+                Ok(rows.into_iter().map(|(kind, _)| kind).collect())
+            };
+            let kinds = each_row(s)?;
+            let every = ["projects", "project", "project_group", "place", "place_entry", "projects_sandbox", "projects_computer", "session"];
+            ensure!(every.iter().all(|kind| kinds.contains(*kind)), "the tree has rows of {kinds:?} alone");
+            let words = "this daemon has joined no shared workspace; join one with `sotd shared join`, giving the invitation on standard input";
+            s.projects_told(w, A, SharedProjectsReply::NotJoined(words.into()))?;
+            each_row(s)?;
+            s.nav.select(0);
+            ensure!(s.projects_cursor_row() == Some(format!("Projects · {words}")), "nothing joined: {:?}", s.projects_cursor_row());
+            s.enter_mode(Mode::Files);
+            ensure!(s.projects_cursor_row().is_none(), "in Files mode the pane is given {:?}", s.projects_cursor_row());
+            s.enter_mode(Mode::Projects);
             Ok(())
         })
     }

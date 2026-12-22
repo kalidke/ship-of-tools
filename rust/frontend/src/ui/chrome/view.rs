@@ -65,9 +65,9 @@ pub(super) struct ChromeView<'a> {
     pub(super) mode: Mode,
     /// The words of the session held for placing in Projects mode, which the navigation pane's title says.
     pub(super) placing: &'a Option<String>,
-    /// The words of the cursor's row of a place (`State::cursor_words`): where the row is too narrow for its text, they are
-    /// shown whole under the status.
-    pub(super) row_words: &'a Option<String>,
+    /// What the cursor's row says in Projects mode (`State::projects_cursor_row`): where the pane is too narrow for the row,
+    /// it is shown whole under the status.
+    pub(super) cursor_row: &'a Option<String>,
     pub(super) nav_prompt_line: &'a Option<(String, String)>,
     pub(super) lease_notice: Option<&'static str>,
     pub(super) nav_line: &'a Option<String>,
