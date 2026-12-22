@@ -107,6 +107,10 @@ sot-platform = { path = "../platform", features = ["test-support"] }
 # `start_paused` test runtimes: the connect-reply bound is tested at its real 30 s on a paused clock.
 tokio = { workspace = true, features = ["test-util"] }
 
+# The X server's own pointer, for the native fixture that clicks in the shipped page: a press and its release apart.
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+x11-dl = "2"
+
 # Windows-only: force the relaunched window to the OS foreground. winit's
 # focus_window() is blocked by the Win32 foreground lock for a freshly
 # spawned process (ADR 0017 self-relaunch), so we do the AttachThreadInput

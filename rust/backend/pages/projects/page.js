@@ -90,7 +90,20 @@ const learn = () => { const D = V.digest(input()); if (D) T.notTaken = D.notTake
 let skin = null, queue = null, START = null;
 const back = () => $('cards-start');
 const me = () => String(((SH.shown && link.raw()) || { me: {} }).me.member || '');
+// A press of the pointer on something of the page is a click only if that element is still there at the release, and the first
+// press into the page changes the address (&keys) between the two: a draw asked for meanwhile waits for the click. It waits
+// PRESS_MS at most, since the release may never reach the page (the button let go outside it, the page hidden meanwhile).
+const PRESS_MS = 1000, PRESS = { down: false, draw: false, frag: false, timer: 0 };
+document.addEventListener('pointerdown', () => { clearTimeout(PRESS.timer); PRESS.down = true; PRESS.timer = setTimeout(released, PRESS_MS); }, true);
+function released() {
+  if (!PRESS.down) return;
+  clearTimeout(PRESS.timer); PRESS.down = false;
+  // after the click, which the browser makes in the same turn as the release
+  setTimeout(() => { const { draw, frag } = PRESS; PRESS.draw = PRESS.frag = false; if (frag) fragmentChanged(); else if (draw) redraw(); }, 0);
+}
+for (const e of ['pointerup', 'pointercancel']) document.addEventListener(e, released, true);
 function redraw() {
+  if (PRESS.down) { PRESS.draw = true; return; }
   if (!SH.first || !skin) return;
   SESS = byProject(ROWS);
   // a fragment asks for what to show once the projects it names are read, and again when what it resolves to changes
@@ -301,7 +314,10 @@ document.addEventListener('keydown', (e) => {
   e.preventDefault(); SB.at = rows[to].dataset.session; rows[to].focus();
 });
 function fragmentChanged() {
-  WIN.frag = parseFragment(); WIN.on = !!WIN.frag; WIN.sig = '';
+  if (PRESS.down) { PRESS.frag = true; return; }
+  // told where the keys are and nothing else: what the page shows stays, a move of the person's not yet answered included
+  const row = (f) => JSON.stringify({ ...f, keys: false }), was = WIN.frag && row(WIN.frag);
+  WIN.frag = parseFragment(); WIN.on = !!WIN.frag; if (!WIN.frag || was !== row(WIN.frag)) WIN.sig = '';
   if (WIN.mode !== WIN.on) { WIN.mode = WIN.on; skin.show({ column: !WIN.on, takeKeys: !WIN.on, ...(WIN.on ? {} : { mark: '' }) }); }
   const sb = !!WIN.frag && WIN.frag.kind === 'sandbox';
   if (!sb && sandbox.contains(document.activeElement)) document.activeElement.blur();   // a row of a page no longer shown holds no keys

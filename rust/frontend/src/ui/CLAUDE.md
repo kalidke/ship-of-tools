@@ -2574,7 +2574,8 @@ with its test:
   `WEBVIEW_HELPER_REQUIRED` is set), and
   `the_shipped_page_runs_in_the_overview_through_the_helper_under_x11` (the release's own page through the same helper: every file of its folder asked for
   and found, no request at another address, and the record, the projects and the sessions read, before and after the cursor opens a project;
-  skipped and required as the walk is). The page in the Windows view has been run by no one.
+  skipped and required as the walk is), and `the_first_click_into_the_shipped_page_from_the_tree_acts` (the X server's pointer presses a link of
+  that page while the keys are in the tree and lets go once the page has seen `&keys`: the link is told to the window). The page in the Windows view has been run by no one.
 - Places: a project's repositories and folders, opened as files beside its chat. The owner is `nav/places.rs` (`Places`, a private
   field of `ProjectsView`, no `impl State`): what the hub said of each open, the listings of what is open, and every word and row
   made of them; `nav/places_tree.rs` is the glue. A place opens only by a key a person presses on its row, only once a frame has

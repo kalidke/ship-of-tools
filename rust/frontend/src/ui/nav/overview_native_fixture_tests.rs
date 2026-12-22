@@ -802,6 +802,66 @@ impl State {
         Ok(())
     }
 
+    /// The first click into the shipped page, the keys in the tree, does what was clicked. The window tells the page that it
+    /// has the keys at the press, by the `&keys` of its address, and the page may draw again for it before the release: here the
+    /// button is let go once the page has seen that address (well within the second the page holds a press for), and the link
+    /// clicked is told to the window.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn the_first_click_into_the_shipped_page_from_the_tree_acts(&mut self) -> anyhow::Result<()> {
+        #[cfg(target_os = "linux")]
+        return self.first_click_into_the_shipped_page();
+        #[cfg(not(target_os = "linux"))]
+        Ok(())
+    }
+
+    #[cfg(target_os = "linux")]
+    fn first_click_into_the_shipped_page(&mut self) -> anyhow::Result<()> {
+        self.overview_beside_the_helper(|this| {
+            let (port, log) = shipped_page::serve(sot_platform::host::paths::resource_dir("rust/backend/pages/projects"), true)?;
+            this.overview_wired(|s, w, _made| {
+                s.overview_page = PaneView::of_window(&s.window, &s.wake);
+                ensure!(s.overview_page.unavailable().is_none(), "the helper beside the program was not found: {:?}", s.overview_page.unavailable());
+                s.overview_told(w, A, ProjectsPageReply::Granted(format!("http://127.0.0.1:{port}/nonce/index.html")))?;
+                let last = |verb: &str| log.lock().unwrap().iter().rev().find(|a| a.verb.as_deref() == Some(verb)).map(|a| a.sent.clone());
+                let hash = || last("probe.hash").and_then(|sent| sent["hash"].as_str().map(str::to_string)).unwrap_or_default();
+                let wait = |what: &str, done: &dyn Fn() -> bool, s: &mut State| -> anyhow::Result<()> {
+                    let end = std::time::Instant::now() + std::time::Duration::from_secs(30);
+                    while !done() {
+                        ensure!(std::time::Instant::now() < end, "{what} did not come: {:?}, the view's end {:?}", log.lock().unwrap(), s.overview.ended());
+                        std::thread::sleep(std::time::Duration::from_millis(5));
+                        s.redraw()?;
+                    }
+                    Ok(())
+                };
+                s.overview_cursor("projects:t/atlas")?;
+                ensure!(s.try_expand_projects_row(), "Atlas did not open");
+                s.overview_settle()?;
+                // everything the page draws from has been answered, so the link lies where it was last told
+                wait("a read after the first", &|| last("shared.read").is_some_and(|sent| !sent["after"].is_null()), s)?;
+                wait("the sessions", &|| last("states").is_some(), s)?;
+                wait("the link", &|| last("probe.link").is_some(), s)?;
+                ensure!(s.focus_prompts.focus() == PaneFocus::NavTree && !hash().contains("&keys"), "the keys are not in the tree: {}", hash());
+                let link = last("probe.link").unwrap_or_default();
+                let (cells, c) = (s.overview_cells().0, &s.canvas);
+                let window = s.window.inner_position()?;
+                let at = |origin: f32, cell: u16, size: f32, inside: &str| (origin + f32::from(cell) * size).ceil() as i32 + link[inside].as_f64().unwrap_or(-1.0) as i32;
+                let (x, y) = (window.x + at(c.origin_x(), cells.x, c.cell_w(), "x"), window.y + at(c.origin_y(), cells.y, c.cell_h(), "y"));
+                let pointer = shipped_page::Pointer::open()?;
+                pointer.at(x, y);
+                pointer.button(true);
+                let told = wait("the keys in the page's address", &|| hash().ends_with("&open&keys"), s);
+                pointer.button(false);
+                told?;
+                let acted = wait("the link's act", &|| last("select").is_some(), s);
+                pointer.at(0, 0);
+                acted?;
+                let sent = last("select").unwrap_or_default();
+                ensure!(sent["node"] == "beacon" && sent["open"] == true, "the link of Beacon told the window {sent}");
+                Ok(())
+            })
+        })
+    }
+
     #[cfg(target_os = "linux")]
     fn shipped_page_through_the_helper(&mut self) -> anyhow::Result<()> {
         use std::collections::BTreeSet;
@@ -809,17 +869,7 @@ impl State {
         let folder = sot_platform::host::paths::resource_dir("rust/backend/pages/projects");
         let shipped = std::fs::read_dir(&folder)?.map(|e| Ok(e?.file_name().to_string_lossy().into_owned())).collect::<std::io::Result<BTreeSet<String>>>()?;
         self.overview_beside_the_helper(|this| {
-            let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
-            let port = listener.local_addr()?.port();
-            let log: Arc<Mutex<Vec<shipped_page::Asked>>> = Arc::default();
-            let kept = log.clone();
-            std::thread::spawn(move || {
-                // a thread for each connection: a browser opens several, and one that sends nothing yet holds no other
-                for stream in listener.incoming().flatten() {
-                    let (kept, folder) = (kept.clone(), folder.clone());
-                    std::thread::spawn(move || shipped_page::answer(stream, &folder, &kept));
-                }
-            });
+            let (port, log) = shipped_page::serve(folder, false)?;
             let files = |log: &Arc<Mutex<Vec<shipped_page::Asked>>>| -> BTreeSet<String> { log.lock().unwrap().iter().filter(|a| a.verb.is_none()).map(|a| a.path.clone()).collect() };
             let reads = |log: &Arc<Mutex<Vec<shipped_page::Asked>>>, verb: &str, after: Option<u64>| {
                 log.lock().unwrap().iter().filter(|a| a.verb.as_deref() == Some(verb) && (after.is_none() || a.after == after)).count()
@@ -861,12 +911,12 @@ impl State {
     }
 }
 
-/// The stand-in for the hub's page server in the shipped page's own test.
+/// The stand-in for the hub's page server in the shipped page's own tests, and the pointer that clicks in it.
 #[cfg(target_os = "linux")]
 mod shipped_page {
     use serde_json::{json, Value};
     use std::io::{BufRead, BufReader, Read, Write};
-    use std::sync::Mutex;
+    use std::sync::{Arc, Mutex};
 
     /// The made-up record's revision.
     pub(super) const REVISION: u64 = 7;
@@ -878,11 +928,86 @@ mod shipped_page {
         pub(super) host: String,
         pub(super) verb: Option<String>,
         pub(super) after: Option<u64>,
+        pub(super) sent: Value,
         pub(super) found: bool,
     }
 
+    /// Added to the end of the page's last script where a test clicks in it: it posts the page's address at each change, once
+    /// the page's own listener has run, and where Beacon's link lies, in the view's pixels, each time that changed; the link is
+    /// scrolled into view first, as a person does in a window this small.
+    const PROBE: &str = r#"
+;(() => {
+  const tell = (verb, more) => fetch(location.pathname + location.search, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ verb, ...more }) });
+  addEventListener('hashchange', () => tell('probe.hash', { hash: location.hash }));
+  let was = '';
+  setInterval(() => {
+    const link = [...document.querySelectorAll('.cd-ph-links .cd-ln')].find((b) => b.textContent.includes('Beacon'));
+    if (!link) return;
+    if (!was) link.scrollIntoView({ block: 'center' });
+    const r = link.getBoundingClientRect(), at = { x: (r.x + r.width / 2) * devicePixelRatio, y: (r.y + r.height / 2) * devicePixelRatio };
+    if (JSON.stringify(at) !== was) { was = JSON.stringify(at); tell('probe.link', at); }
+  }, 50);
+})();
+"#;
+
+    /// Serves the page's folder on a port of its own, with the probe where `probe` says so: the port, and every request.
+    pub(super) fn serve(folder: std::path::PathBuf, probe: bool) -> std::io::Result<(u16, Arc<Mutex<Vec<Asked>>>)> {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+        let port = listener.local_addr()?.port();
+        let log: Arc<Mutex<Vec<Asked>>> = Arc::default();
+        let kept = log.clone();
+        std::thread::spawn(move || {
+            // a thread for each connection: a browser opens several, and one that sends nothing yet holds no other
+            for stream in listener.incoming().flatten() {
+                let (kept, folder) = (kept.clone(), folder.clone());
+                std::thread::spawn(move || answer(stream, &folder, &kept, probe));
+            }
+        });
+        Ok((port, log))
+    }
+
+    /// The pointer of the X server this window is on, moved and pressed as a mouse does it.
+    pub(super) struct Pointer {
+        xlib: x11_dl::xlib::Xlib,
+        xtest: x11_dl::xtest::Xf86vmode,
+        display: *mut x11_dl::xlib::Display,
+    }
+
+    impl Pointer {
+        pub(super) fn open() -> anyhow::Result<Pointer> {
+            let (xlib, xtest) = (x11_dl::xlib::Xlib::open()?, x11_dl::xtest::Xf86vmode::open()?);
+            // SAFETY: a null name is the display of the environment; the answer is checked before any use.
+            let display = unsafe { (xlib.XOpenDisplay)(std::ptr::null()) };
+            anyhow::ensure!(!display.is_null(), "the X display did not open");
+            Ok(Pointer { xlib, xtest, display })
+        }
+
+        pub(super) fn at(&self, x: i32, y: i32) {
+            // SAFETY: the display is open until this drops.
+            unsafe {
+                (self.xtest.XTestFakeMotionEvent)(self.display, -1, x, y, 0);
+                (self.xlib.XSync)(self.display, 0);
+            }
+        }
+
+        pub(super) fn button(&self, down: bool) {
+            // SAFETY: as in `at`.
+            unsafe {
+                (self.xtest.XTestFakeButtonEvent)(self.display, 1, i32::from(down), 0);
+                (self.xlib.XSync)(self.display, 0);
+            }
+        }
+    }
+
+    impl Drop for Pointer {
+        fn drop(&mut self) {
+            // SAFETY: opened in `open`, closed once.
+            unsafe { (self.xlib.XCloseDisplay)(self.display) };
+        }
+    }
+
     /// Answers one connection's one request from the page's folder, or from the record, and keeps what was asked.
-    pub(super) fn answer(stream: std::net::TcpStream, folder: &std::path::Path, kept: &Mutex<Vec<Asked>>) {
+    fn answer(stream: std::net::TcpStream, folder: &std::path::Path, kept: &Mutex<Vec<Asked>>, probe: bool) {
         let mut stream = BufReader::new(stream);
         let (mut line, mut host, mut length) = (String::new(), String::new(), 0);
         if stream.read_line(&mut line).unwrap_or(0) == 0 {
@@ -904,7 +1029,7 @@ mod shipped_page {
         let mut words = line.split(' ');
         let (method, target) = (words.next().unwrap_or_default(), words.next().unwrap_or_default());
         let path = target.strip_prefix("/nonce/").unwrap_or(target).to_string();
-        let mut asked = Asked { path, host, verb: None, after: None, found: false };
+        let mut asked = Asked { path, host, verb: None, after: None, sent: Value::Null, found: false };
         let mut body = Vec::new();
         let mut kind = "application/json";
         if method == "POST" {
@@ -916,8 +1041,12 @@ mod shipped_page {
             if let Some(answer) = said(asked.verb.as_deref().unwrap_or_default(), asked.after) {
                 (asked.found, body) = (asked.path == "index.html", answer.to_string().into_bytes());
             }
+            asked.sent = sent;
         } else if let Some(file) = Some(folder.join(&asked.path)).filter(|_| !asked.path.contains('/')).and_then(|p| std::fs::read(p).ok()) {
             (asked.found, body) = (true, file);
+            if probe && asked.path == "page.js" {
+                body.extend_from_slice(PROBE.as_bytes());
+            }
             kind = match asked.path.rsplit('.').next() {
                 Some("html") => "text/html; charset=utf-8",
                 Some("css") => "text/css; charset=utf-8",
@@ -935,6 +1064,7 @@ mod shipped_page {
     fn said(verb: &str, after: Option<u64>) -> Option<Value> {
         let record = |kind: &str, id: &str, fields: Value| json!({ "kind": kind, "id": id, "fields": fields, "made": { "position": 10, "at": 1_900_000_000, "for": "m-a" }, "changed": {} });
         Some(match verb {
+            "select" | "probe.hash" | "probe.link" => json!({ "ok": true }),
             "states" => json!({ "ok": true, "rows": [], "reply_scope": { "scope": "all" }, "shared": true, "replies": [] }),
             "shared.read" | "shared.projects" if after == Some(REVISION) => json!({ "ok": true, "revision": REVISION, "unchanged": true, "connected": true }),
             "shared.projects" => json!({

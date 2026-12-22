@@ -442,9 +442,23 @@ try {
       const n13 = H.selects.length; await reloadAt('#projects'); f = await wait((x) => x.cards === 2 && x.marked.length === 1);
       ok(!!f && f.marked.join() === 'cobble' && f.outline === BLUE + ' 3px solid' && f.kb === 0 && !f.onSkin && H.selects.length === n13, 'F13: opened with #projects: the leftmost card is outlined, the keys are not taken and nothing is posted', JSON.stringify(f));
       // 14: a flag of the address the page does not know, between those it knows: the same as without it
-      const same14 = async (plain, odd) => { const see = async (h) => { await setHash('#sandbox'); await wait((x) => x.sandbox); await setHash(h); await P.pause(400); return JSON.stringify({ ...(await facts()), hash: '', at: await at10() }); }; const a = await see(plain), b = await see(odd); return a === b ? '' : a + ' ' + b; };
-      const n14 = H.selects.length, d14 = [await same14('#project=cobble&keys', '#project=cobble&goal=g1&keys'), await same14('#project=cobble&open', '#project=cobble&task=t2&open'), await same14('#projects', '#projects&task=t2')].join('');
+      // The page opened anew shows its stored sessions until the hub answers, so the two are compared once it has.
+      await setHash('#sandbox'); await wait((x) => x.sandbox && x.sbRows.join() === 'elsewhere-row');
+      // what an address shows, read until it is what the test asks for, or 15 s have gone
+      const see14 = async (h, test) => { await setHash('#sandbox'); await wait((x) => x.sandbox); await setHash(h); let is = ''; for (let t = 0; t < 15000; t += 50) { const x = { ...(await facts()), hash: '', at: await at10() }; is = JSON.stringify(x); if (test(x, is)) break; await P.pause(50); } return is; };
+      const same14 = async (plain, odd, test) => { const a = await see14(plain, test), b = await see14(odd, (x, is) => is === a); return a === b ? '' : a + ' ' + b; };
+      const n14 = H.selects.length, d14 = [await same14('#project=cobble&keys', '#project=cobble&goal=g1&keys', (x) => x.marked.join() === 'cobble' && x.at.kb === 'cobble' && x.at.on), await same14('#project=cobble&open', '#project=cobble&task=t2&open', (x) => x.screen === 'project' && x.h1 === 'Cobble survey' && !x.kb && !x.at.on), await same14('#projects', '#projects&task=t2', (x) => x.screen === 'line' && x.marked.length === 1 && !x.kb && !x.at.on)].join('');
       ok(!d14 && H.selects.length === n14, 'F14: #project=cobble&goal=g1&keys, #project=cobble&task=t2&open and #projects&task=t2 show what they show without the flag the page does not know, and post nothing', d14 + JSON.stringify(H.selects.slice(n14)));
+      // 15: the first press into the page from the window's tree brings &keys between the press and the release
+      await setHash('#project=cobble&open'); await wait((x) => x.h1 === 'Cobble survey');
+      await P.evaluate(`document.addEventListener('mousedown', () => { history.replaceState(null, '', '#project=cobble&open&keys'); window.dispatchEvent(new Event('hashchange')); }, { once: true, capture: true }); true`);
+      const tab15 = '.cd-surface [role="tab"][aria-selected="false"]', words15 = await P.evaluate(`document.querySelector('${tab15}').textContent`);
+      await P.click(tab15);
+      ok(await until(P, `(document.querySelector('.cd-surface [role="tab"][aria-selected="true"]') || {}).textContent === ${JSON.stringify(words15)}`, 3000), 'F15: a click into the page while the window\u2019s tree has the keys does what was clicked', words15);
+      // 16: a press whose release never reaches the page holds the page back for a second at most
+      await P.evaluate(`document.querySelector('.cd-surface h1').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); true`);
+      await setHash('#project=plot'); f = await wait((x) => x.screen === 'line' && x.marked.join() === 'plot', 5000);
+      ok(!!f, 'F16: after a press with no release the page still follows the address', JSON.stringify(await facts()));
       ok(quiet(P) && asked(P, H).ok && !H.changes.length, 'F: no script error, only its own files and address asked (verbs: ' + [...new Set(H.posts.map((x) => x && x.verb))].sort().join(', ') + '), and no record changed' + how, P.log.join(' | ') + JSON.stringify(asked(P, H)));
     } finally { await P.close(); }
     // 8: with no fragment, as before
