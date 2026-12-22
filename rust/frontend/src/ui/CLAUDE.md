@@ -2072,6 +2072,8 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   fallthrough and mouse tracking. Selection survives release and switches, and a resize that moves no row; it is
   cells, so fewer rows, and any resize of a view scrolled back (it snaps to the live tail), drop it
   (`agent_pane::owner_tests::a_selection_never_copies_text_a_resize_moved_under_it`).
+  With no selection the copy chord goes to the program, a `Ctrl+c` to it (docs/defects.md item
+  COPY-CHORD-AFTER-A-DROPPED-SELECTION-INTERRUPTS).
   A pane that gets fewer rows keeps its newest lines (the capsule contract's guarantee 6;
   `agent_pane::owner_tests::a_text_size_change_keeps_the_newest_lines_painted`, and for the Terminal drawer
   `drawer::terminal::drawer::tests::a_shorter_drawer_keeps_the_newest_lines`).

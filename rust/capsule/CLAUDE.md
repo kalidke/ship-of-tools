@@ -120,15 +120,18 @@ A test of a Windows or macOS arm runs on the hosted runner for its OS;
    different older rows; the cursor's row after a resize is the same under this rule and under the cut at the bottom that
    releases through 0.7.6 make, so that output lands on the same rows in both, but for output placed by a cursor saved
    before the resize (saved on row 5 of 12, then 10 rows: row 3 here, row 5 there). Limits: a program that names rows on
-   the normal screen and is not told where its cursor went (the supervisor answers no cursor position query) can leave
-   old rows of its box in the text for good when the terminal loses more rows than stand below its cursor, in the
-   driver's own pane too, as in tmux and VTE (docs/defects.md item SHORTER-TERMINAL-LEAVES-OLD-BOX-ROWS); a viewer that
-   is not the driver, which every window is from a wake typed for mail until its next key, resizes only its copy, and
-   such a program then writes on other rows of that copy; the next key resizes the terminal, but it neither removes box
-   rows that moved up with lines put in above the box nor repairs a pane that is back at the terminal's own size
-   (docs/defects.md item WATCHING-WINDOW-RESIZED-DRAWS-ON-OTHER-ROWS). Not run yet, and to be run before this rule goes
-   to `main`: a real Codex session, and a session on a Windows computer, each made shorter by ten rows or more and taller
-   again, once by the driver and once after a mail wake with no key typed since. At
+   the normal screen and is not told where its cursor went can leave old rows of its box in the text for good when the
+   terminal loses more rows than stand below its cursor, in the driver's own pane too. A terminal behaves so at a loss of
+   rows: tmux 3.6 and VTE 0.84, given the same bytes and sizes, left the same rows (35 to 23 rows with the cursor two rows
+   above the foot three, 35 to 33 with it on the last row two), and the cut at the bottom lost the newest lines instead.
+   But a terminal answers a cursor position query, by which a program can learn its row, and the supervisor answers none
+   (`src/capsule/producer/host_handshake.rs`). A viewer that is not the driver, which every window is from a wake typed
+   for mail until its next key, resizes only its copy, and such a program then writes on other rows of that copy; the
+   next key resizes the terminal, but it neither removes box rows that moved up with lines put in above the box nor
+   repairs a pane that is back at the terminal's own size (docs/defects.md item
+   WATCHING-WINDOW-RESIZED-DRAWS-ON-OTHER-ROWS). Not run, and first seen in use: a real Codex session, and a session on a
+   Windows computer, made shorter by ten rows or more and taller again, by the driver and after a mail wake with no key
+   typed since. At
    most `MAX_CONNECTIONS` (8) connections are served and the ninth gets no slot; a connection has a reader and a writer
    thread, and a connection's slot returns only when both have ended and its stream is closed on
    every side, because dropping the slot is the connection's one ending (it removes the run's clone of the stream,

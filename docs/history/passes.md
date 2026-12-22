@@ -4483,7 +4483,7 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       the six commits was in a review. The sixth fault, the newest lines a terminal loses when it gets fewer rows, was
       diagnosed as older than every one of these changes. A fix was built and reviewed that night and left out of the
       landing, because no real Codex session and no session on a Windows computer had run with it
-      (TERMINAL-FEWER-ROWS-CUT-THE-NEWEST-LINES, open).
+      (TERMINAL-FEWER-ROWS-CUT-THE-NEWEST-LINES, which the next record's landing closes).
     - Two kinds of test mended, with no separate review. 6b8c79565, the deadline of the Codex queue's help check and request
       (CODEX-QUEUE-DEADLINE-TEST-BOUND-UNDER-LOAD): the widened margin of that morning had failed again, once in 30 runs of
       the gate's shard on `main`, met by a diagnosis of another test, one that asks for a page of a shared grant; that test
@@ -4508,3 +4508,35 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       behavior on Windows, the PowerShell scripts among it, which no one has run or parsed; macOS; a real pair, a session on
       a real second computer, a real desktop and a window drawn by hardware; and a window with the whole landing in it,
       which no session has operated.
+- A terminal with fewer rows keeps its newest lines, 2026-12-21 and 2026-12-22, three commits by one builder from a
+    diagnosis and its patch, and this record. One fresh reviewer read the first commit and ran it.
+    - b153af948 is the rule (TERMINAL-FEWER-ROWS-CUT-THE-NEWEST-LINES): the vt100 fork's `Grid::set_size` takes the rows
+      below the cursor first and then moves the top rows to the scrollback, and a restart puts the cursor on the last row in
+      use before it sets its size. It differs from the patch in one thing: the alternate screen keeps its cut at the bottom.
+      Its tests were red on the old grid, and the alternate screen's on the patch. Because a session's supervisor outlives an
+      update, the built window ran over the session in all four pairings of this change and the commit before it, with a
+      shell and three stand-ins, as the driver and not.
+    - The review counted four things a person would meet (class A), five of rules, records and tests (B) and eight notes (C).
+      Its one blocker was in the records: they said that no line shows twice and that a window that is not the driver is
+      right again at its next key. Done with A: the box rows a program leaves behind are stated in the contract; the window
+      that is not the driver, with its likeliest case, a session on Windows, is WATCHING-WINDOW-RESIZED-DRAWS-ON-OTHER-ROWS;
+      and c8b355655 drops the agent pane's selection where a resize moves rows. Done with B: 22b22fca8 corrects the three
+      sentences and adds the test of the rule's two halves, red with a mutant that moves one row too many, which also pins
+      the cursor's row the pairings rest on. Of C, two are fixes that would be landings of their own (a window that takes the
+      session's input back when its pane changes size, and an answer to a program's cursor position query); six asked
+      nothing. The second and third commits were in no review.
+    - The change was first held back for a run with real programs. The same bytes and sizes were then given to tmux 3.6 and
+      VTE 0.84, in ten orders of sizes and output: at every loss of rows they left the same box rows as this grid. At a gain
+      they bring lines back from the scrollback, which in those orders left out two of the newest lines or put them out of
+      order, so that was not taken over. tmux shows a smaller client a part of its window, which this window does not. With
+      that the change went onto `main`, its first run with a real agent program left to a candidate's use.
+    - The three commits were moved onto b641854ca. On them: the workspace build; the fork's 195 tests, the capsule's 249, the
+      window's 1787 unit tests and 32 of its other test binary, the daemon's `capsule_workspaces` (65) and `comm_wake` (49);
+      the two lint lines; the compile checks for Windows and macOS; the defects check and the gate's scope check. In the
+      built window under a virtual display, with real key presses: the text larger and smaller, a drawer at full height and
+      closed, a switch to a session and back at a smaller pane, the Terminal drawer leaving full height, a selection held
+      while the pane got shorter, and a stand-in's box as the driver and not. It showed one thing more, a copy chord after
+      the selection was dropped (COPY-CHORD-AFTER-A-DROPPED-SELECTION-INTERRUPTS, open).
+    - GATE: to be filled.
+    - The times of the briefs, the builds and the review were not kept, so this record gives no minutes. Not proven: Windows
+      and macOS, where it is compiled alone; a real Codex or Claude Code session; two windows on one session at once.

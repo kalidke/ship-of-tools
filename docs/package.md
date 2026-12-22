@@ -525,11 +525,31 @@ and a click on another program's window with no window manager. Of the six seen 
 each seen fixed in the built window by the session that fixed it: the white bar of a formula with a mistake, the indented
 words after a wide formula, the one `Ctrl+h` from a page that did nothing, and the last-key cell, which did not follow the
 keys that move a wide table sideways (LAST-KEY-CELL-SKIPPED-THE-SCROLL-KEYS, Closed). The fifth is the home page's key
-while a page's list is open, stated above as a limit. The sixth is not fixed, and is older than the landing, with the
-same code in v0.7.6: making the text larger over a full shell in the agent pane removed its newest lines for good, as
-whatever gives a terminal fewer rows does, a shorter window among them (TERMINAL-FEWER-ROWS-CUT-THE-NEWEST-LINES, open).
-No session has operated a window with the whole landing in it: the pair, the Terminal drawer, the log's line and the fixes
-of what that run saw came after it.
+while a page's list is open, stated above as a limit. The sixth, older than the landing and in v0.7.6 too, is
+that making the text larger over a full shell in the agent pane removed its newest lines for good; the next landing, told
+next, closes it. No session has gone through the whole of that landing in a window: the pair, the Terminal drawer, the
+log's line and the fixes of what that run saw came after it, and a later run, told next, had all of it and looked at the
+terminals alone.
+On `main` since 2026-12-22, used by no person: a terminal that gets fewer rows keeps its newest lines, in the agent pane,
+in the Terminal drawer and in the session's own screen, where a larger text size, a shorter window, a switch from a
+larger pane, the Terminal drawer leaving full height and a session's restart had each cut them for good
+(TERMINAL-FEWER-ROWS-CUT-THE-NEWEST-LINES, Closed). The rows below the cursor go first, then the top rows move to the
+scrollback; when the terminal gets more rows again they are blank ones below, and the oldest lines stay one scroll up. A
+full-screen program's screen is still cut at the bottom, and it draws itself again. A narrower terminal still cuts the
+right end of every line for good (TERMINAL-FEWER-COLUMNS-CUT-LINES, open). A selection in the agent pane is dropped when
+the pane gets fewer rows, where a copy would have given other text; the copy chord pressed after that is a `Ctrl+c` to
+the program (COPY-CHORD-AFTER-A-DROPPED-SELECTION-INTERRUPTS, open). The session that built it saw each of those ways to
+fewer rows keep the lines in the built window under a virtual display on Linux with real key presses, with a window and a
+session of this change and of the commit before it in each pairing, since a running session keeps its old program through
+an update: neither pairing loses more than before, and a session started before the update cuts its own screen until it is
+started again. A reviewer, with a stand-in for a program that keeps a box at the foot of the screen and draws it at rows
+it names by number, saw old rows of that box stay in the conversation for good after a loss of rows. tmux 3.6 and VTE
+0.84, given the same bytes and the same sizes, leave the same rows, so that is how terminals behave, and the capsule's
+contract states it. What they do not do: in a window that does not set the terminal's size, as every window is after a
+wake typed for mail until its next key, such a program draws on other rows while the pane is smaller than the terminal
+(WATCHING-WINDOW-RESIZED-DRAWS-ON-OTHER-ROWS, a note). No one has run a real Codex session or a session on a Windows
+computer made shorter by ten rows or more and taller again, by the window that sets the size and after a mail wake: the
+candidate's first use is that run.
 A session that uses the shared workspace reported on 2026-12-17 a fault of it that the second candidate
 carries: between the server's answer to a person's change and the next read, the hub's answers held the change
 nowhere (SHARED-ANSWERED-CHANGE-ABSENT-UNTIL-THE-NEXT-READ, Closed). On `main` since 2026-12-20, used by no person
