@@ -19,6 +19,8 @@
 :where(.cd) :is(h1, h2, h3, h4, p) { margin: 0; }
 :where(.cd) ul { list-style: none; margin: 0; padding: 0; }
 .cd code, .cd-path { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; font-size: 13px; }
+/* an address has no spaces to break at */
+.cd-path, .cd-link { overflow-wrap: anywhere; }
 .cd-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .cd-icon { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; vertical-align: -2px; margin-right: 5px; }
 .cd-icon circle[r="1.6"] { fill: currentColor; stroke: none; }
@@ -26,9 +28,10 @@
 .cd-small, .cd-src { color: var(--cd-dim); font-size: 13px; }
 
 /* ---------------------------------------------------------------- the bar */
-.cd-bar { flex: none; display: flex; align-items: center; gap: 16px; padding: 8px 20px; background: var(--cd-bar); border-bottom: 1px solid var(--cd-edge); font-size: 14px; position: relative; z-index: 6; }
-.cd-brand { display: flex; align-items: center; gap: 8px; font-weight: 600; color: #f6f9ff; white-space: nowrap; }
-.cd-star { width: 12px; height: 12px; background: #f3d27a; clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%); }
+/* what does not fit beside the rest goes to a next line, whole; the acts on the page stay together, at the right */
+.cd-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 8px 20px; background: var(--cd-bar); border-bottom: 1px solid var(--cd-edge); font-size: 14px; position: relative; z-index: 6; }
+.cd-brand { display: flex; align-items: center; gap: 8px; font-weight: 600; color: #f6f9ff; min-width: 0; }
+.cd-star { flex: none; width: 12px; height: 12px; background: #f3d27a; clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%); }
 /* the page's own elements (the button of its own drawer), at the bar's start */
 .cd-bar-page { display: flex; align-items: center; gap: 8px; flex: none; }
 .cd-bar-page:empty { display: none; }
@@ -37,10 +40,11 @@
 .cd-crumb.on { color: #f6f9ff; font-weight: 600; }
 .cd-crumb:hover { color: #fff; text-decoration: underline; }
 .cd-sep { color: #8a909c; }
-.cd-bar-said { margin-left: auto; color: var(--cd-dim-dark); font-size: 13px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cd-bar-said { flex: 9999 1 auto; text-align: right; color: var(--cd-dim-dark); font-size: 13px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cd-bar-acts { flex: 1 0 auto; max-width: 100%; display: flex; justify-content: flex-end; align-items: center; gap: 16px; white-space: nowrap; }
 .cd-make { position: relative; }
-.cd-pop { position: absolute; right: 0; top: calc(100% + 8px); z-index: 20; width: 340px; }
-.cd-keys-b { width: 28px; height: 28px; border-radius: 50%; border: 1px solid rgba(169, 182, 204, .5); color: var(--cd-on-dark); text-align: center; }
+.cd-pop { white-space: normal; position: absolute; right: 0; top: calc(100% + 8px); z-index: 20; width: 340px; }
+.cd-keys-b { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 1px solid rgba(169, 182, 204, .5); color: var(--cd-on-dark); text-align: center; }
 .cd-mine-b { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 8px; background: var(--cd-card); color: var(--cd-ink); font-weight: 600; }
 .cd-mine-b.on { background: #fff; box-shadow: 0 0 0 2px #cfc6b0; }
 .cd-mine-b kbd { font: 600 13px/1 ui-monospace, Menlo, monospace; color: var(--cd-faint); border: 1px solid var(--cd-card-edge); border-radius: 4px; padding: 2px 4px; }
@@ -316,7 +320,8 @@
 .cd-rail-i.d1 button { padding-left: 22px; } .cd-rail-i.d2 button { padding-left: 36px; } .cd-rail-i.d3 button { padding-left: 50px; }
 .cd-rail-i button:hover { background: rgba(255, 255, 255, .08); color: #fff; }
 .cd-rail-i.here button { background: var(--cd-card); color: var(--cd-ink); }
-.cd-surface { flex: 1; min-width: 0; overflow-y: auto; padding: 14px var(--cd-pad) 60px; scrollbar-color: #4a5a78 #0a1020; }
+/* it is what the words for a screen reader (.cd-sr, placed) are placed in: they scroll with it, and add no height to the layout around it */
+.cd-surface { position: relative; flex: 1; min-width: 0; overflow-y: auto; padding: 14px var(--cd-pad) 60px; scrollbar-color: #4a5a78 #0a1020; }
 .cd-panel { background: var(--cd-card); color: var(--cd-ink); border: 1px solid var(--cd-card-edge); border-radius: 10px; padding: 14px 16px; box-shadow: 0 14px 28px -18px rgba(0, 0, 0, .9); }
 .cd-ph-k { display: flex; align-items: center; gap: 10px; }
 /* the title holds the keys when the page opens; its outline hugs the words, so it does not read as a field to type in */
@@ -339,7 +344,6 @@
 .cd-pbody { flex: 1 1 var(--cd-w); min-width: 0; display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--cd-gap); }
 .cd-pmain, .cd-pside, .cd-goals { display: contents; }
 .cd-pcards .cd-panel, .cd-pcards .cd-goal { flex: none; width: var(--cd-w); max-width: 100%; }
-.cd-pcards .cd-path { overflow-wrap: anywhere; }
 .cd-tabs { display: flex; gap: 4px; }
 .cd-tabs [role=tab] { padding: 6px 14px; border-radius: 8px 8px 0 0; color: var(--cd-dim-dark); font-weight: 600; border-bottom: 2px solid transparent; }
 .cd-tabs [role=tab][aria-selected="true"] { color: #fff; border-bottom-color: #f4f1ea; }

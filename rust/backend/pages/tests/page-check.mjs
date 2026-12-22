@@ -43,6 +43,12 @@
 // a hub without the verb (HTTP 400) the line is in the view's own order, the verb is asked exactly once, and no error is shown.
 // An address flag the page does not know (F14), and members of the shared.projects answer it does not know (G), change nothing.
 // And, in the Queue (part Q): Ctrl+Right opens the current card's decision page in Ship of Tools, as its button says.
+// And, in a narrow window (part N, 710 px, on a project's own screen and on the line): every button of the bar stands whole inside
+// the page with its words on one line, and the Queue's drawer starts where the bar ends; in Ready to check a space stands between a
+// task's title and its person; a long address wraps in the task list, which has nothing to scroll sideways; and the count on the
+// Tasks button, the open tasks with the person's name on them in every project, stays as it is while the list is opened, closed and
+// asked other questions, and follows a change of a task. A click on a task in Ready to check leaves the page where it stands, the bar whole
+// in sight; and the Sandbox page stands alone, at this width and at 1366 px, the line of cards away until the address is another.
 // (Part F runs at 1280x560, where the other projects lie below the first screen.)
 // A check waits on the page's own marks (data-drawn, data-screen, the mark on the project the keys are on), never on a fixed
 // time. The computer may be under heavy load: each wait is long, and ends the moment its mark is there.
@@ -556,6 +562,74 @@ try {
       ok(H2.projectsAsked.length === 1 && noError, 'G: the verb was asked exactly once, even after a new revision, and the person was shown no error', JSON.stringify(H2.projectsAsked));
       ok(quiet(Q) && asked(Q, H2).ok, 'G: no script error, only its own files and address asked', Q.log.join(' | ') + JSON.stringify(asked(Q, H2)));
     } finally { await Q.close(); }
+  }
+
+  // ------------------------------------------------------------------------------------------------ a narrow window
+  {
+    const H = hub(), add = (kind, id, fields) => H.other(Object.entries(fields).map(([field, value]) => ({ kind, id, field, expected: null, value })));
+    const LONG = '/home/u/storage/survey/2030/north_bank/imaging/second_season/sheets_as_scanned/uncorrected';
+    add('task', 'n1', { node: 'cobble', title: 'Check the outside page', state: 'ready', assignee: 'm-gardener', result: LONG + '/page' });
+    add('task', 'n2', { node: 'plot', title: 'Fence the plot', state: 'open', assignee: 'm-gardener' });
+    for (const n of ['n3', 'n4']) add('task', n, { node: 'cobble', title: 'Sweep the bed ' + n, state: 'open' });
+    add('pointer', 'np', { node: 'cobble', type: 'folder', address: LONG, role: 'data' });
+    const P = await open({ dir: build, file: PAGE, size: [710, 700], channel: H.channel }), how = ' at 710x700';
+    // each button of the bar: whether it is inside the page, holds its words uncut on one line, and is not squeezed
+    const bar = () => P.evaluate(`(() => { const b = document.querySelector('.cd-bar'), W = document.documentElement.clientWidth, seen = [...b.querySelectorAll('button')].filter((e) => e.getClientRects().length);
+      const odd = seen.filter((e) => { const r = e.getBoundingClientRect(), g = document.createRange(); g.selectNodeContents(e); const t = [...g.getClientRects()].filter((x) => x.width > 0);
+        return r.left < 0 || r.right > W || r.width < 28 || t.some((x) => x.left < r.left - .5 || x.right > r.right + .5) || Math.max(...t.map((x) => x.top)) - Math.min(...t.map((x) => x.top)) > 12; }).map((e) => { const r = e.getBoundingClientRect(); return e.innerText.trim() + ' ' + Math.round(r.left) + ' to ' + Math.round(r.right); });
+      const n = b.querySelector('.cd-mine-b .cd-n'), nr = n && n.getBoundingClientRect(), q = document.getElementById('queue-drawer');
+      return { names: seen.map((e) => e.innerText.trim()), odd, count: n && nr.right <= W && nr.width >= 22 ? n.textContent : '', over: b.scrollWidth > b.clientWidth, queueGap: q && !q.hidden ? Math.round(q.getBoundingClientRect().top - b.getBoundingClientRect().bottom) : null }; })()`);
+    const whole = (b) => !b.odd.length && !b.over && ['New project', '?'].every((w) => b.names.includes(w)) && b.names.some((w) => w.startsWith('Tasks')) && b.names.some((w) => w.startsWith('Queue')) && b.count !== '';
+    const count = () => P.evaluate(`(document.querySelector('.cd-mine-b .cd-n') || {}).textContent || ''`), after = async (act) => { const n = await drawn(P); await act(); await until(P, `+document.querySelector('.cd').dataset.drawn > ${n}`, 5000); return count(); };
+    try {
+      ok(await started(P) && await until(P, `!!document.querySelector('.lq-b') && document.body.innerText.includes('Fence the plot')`), 'N: the page starts' + how, P.log.join(' | '));
+      await P.evaluate(`location.hash = '#projects'; true`); await until(P, `!document.querySelector('.cd-rail') && !!document.querySelector('.cd-marked')`);
+      let b = await bar();
+      ok(whole(b), 'N: on the line of cards every button of the bar is whole, on one line and inside the page, with the count of tasks' + how, JSON.stringify(b));
+      await P.key('q'); b = await bar();
+      ok(b.queueGap === 0, 'N: the Queue\u2019s drawer starts where the bar ends on the line', JSON.stringify(b)); await P.key('q');
+      const on = [await count()];
+      await P.evaluate(`location.hash = '#project=cobble&open'; true`); await until(P, `document.querySelector('#cards-stage').dataset.screen === 'project'`); await until(P, `!document.querySelector('.lq-s').hidden`);
+      b = await bar();
+      ok(whole(b) && b.names.includes('Cobble survey'), 'N: on a project\u2019s own screen every button of the bar is whole, on one line and inside the page, with the count of tasks' + how, JSON.stringify(b));
+      await P.key('q'); b = await bar();
+      ok(b.queueGap === 0, 'N: the Queue\u2019s drawer starts where the bar ends in a project', JSON.stringify(b)); await P.key('q');
+      const ready = await P.evaluate(`(() => { const li = document.querySelector('.cd-readyb li'), [t, w] = [li.querySelector('.cd-jumpb'), li.querySelector('.cd-who-n')], g = document.createRange(); g.selectNodeContents(t); const a = [...g.getClientRects()].at(-1), c = w.getBoundingClientRect();
+        return { text: li.textContent, shown: li.innerText, gap: c.top < a.bottom - 4 ? c.left - a.right : 99 }; })()`);
+      ok(ready.text === 'Check the outside page Gardener' && ready.shown === ready.text && ready.gap >= 3, 'N: in Ready to check a space stands between the task\u2019s title and its person, in the words and as drawn', JSON.stringify(ready));
+      const still = () => P.evaluate(`(() => { const c = document.querySelector('.cd'), b = document.querySelector('.cd-bar').getBoundingClientRect(), s = document.querySelector('.cd-surface'); return { bar: Math.round(b.top), foot: Math.round(b.bottom), cd: c.scrollTop, more: c.scrollHeight - c.clientHeight, page: document.scrollingElement.scrollTop, surface: s.scrollTop > 0 }; })()`), was = await still();
+      await P.click('.cd-readyb .cd-jumpb'); await until(P, `!!document.querySelector('.cd-task.flash')`); const is = await still();
+      const seen = await P.evaluate(`(() => { const r = document.querySelector('.cd-task.flash').getBoundingClientRect(); return r.top >= document.querySelector('.cd-bar').getBoundingClientRect().bottom && r.bottom <= innerHeight; })()`);
+      ok(seen && is.bar === was.bar && is.foot === was.foot && !is.cd && !is.page && !was.more && was.bar >= 0, 'N: a click on a task in Ready to check brings the task in sight and leaves the bar whole where it was; only the project\u2019s own part scrolls', JSON.stringify([was, is, seen]));
+      on.push(await count(), await after(() => P.key('t')));
+      const list = await P.evaluate(`(() => { const d = document.querySelector('.cd-drawer.open'), r = d.getBoundingClientRect(), ps = [...d.querySelectorAll('.cd-path')].filter((e) => e.textContent.includes('/home/u/')); return { text: ps.map((e) => e.innerText), out: ps.filter((e) => [...e.getClientRects()].some((x) => x.right > r.right)).length, sideways: d.scrollWidth - d.clientWidth }; })()`);
+      ok(list.text.length === 2 && list.text.includes(LONG) && !list.out && list.sideways <= 0, 'N: in the task list a long address, of a place and of a result, stays inside the list, the place\u2019s whole, and nothing scrolls sideways', JSON.stringify(list));
+      on.push(await after(() => P.click('.cd-drawer [data-ui="here"][data-here="0"]')), await after(() => P.click('.cd-drawer [data-ui="mine"][data-mine="0"]')), await after(() => P.key('Escape')));
+      ok(on.join() === '3,3,3,3,3,3', 'N: the count on the Tasks button is the person\u2019s open tasks in every project, and opening the list, asking it for every project and for everyone\u2019s, and closing it leave it as it is', on.join());
+      add('task', 'n2', { state: 'done' });
+      ok(await until(P, `(document.querySelector('.cd-mine-b .cd-n') || {}).textContent === '2'`, 6000), 'N: a task of the person\u2019s marked done in another project is taken off the count', await count());
+      ok(quiet(P) && asked(P, H).ok, 'N: no script error, only its own files and address asked', P.log.join(' | ') + JSON.stringify(asked(P, H)));
+    } finally { await P.close(); }
+  }
+  for (const size of [[1366, 768], [710, 700]]) {
+    const H = hub(), P = await open({ dir: build, file: PAGE, size, channel: H.channel }), how = ` at ${size.join('x')}`;
+    H.rows = [{ handle: 'elsewhere-row', state: 'idle', summary: 'a session on nothing of these', status: '', status_at: '2030-03-04T08:00:00-07:00', last_seen: '2030-03-04T08:59:00-07:00', host: 'invented-host', row: 'elsewhere', repo: 'Unlisted thing' }];
+    const shown = () => P.evaluate(`(() => { const box = (id) => { const e = document.getElementById(id), r = e.getBoundingClientRect(); return e.getClientRects().length ? [Math.round(r.top), Math.round(r.bottom)] : null; }, out = [...document.querySelectorAll('.cd-card')].filter((e) => e.getClientRects().length);
+      return { stage: box('cards-stage'), sandbox: box('cards-sandbox'), note: Math.round(document.getElementById('cards-note').getBoundingClientRect().bottom), foot: innerHeight, cards: out.map((e) => e.dataset.pid || 'sandbox'), outlined: out.filter((e) => getComputedStyle(e).outlineStyle !== 'none').length }; })()`);
+    try {
+      await started(P); await P.evaluate(`location.hash = '#project=plot'; true`); await until(P, `(document.querySelector('.cd-marked') || { dataset: {} }).dataset.pid === 'plot'`);
+      await P.evaluate(`location.hash = '#sandbox'; true`); await until(P, `!document.getElementById('cards-sandbox').hidden && !!document.querySelector('#cards-sandbox [data-session]')`);
+      const a = await shown();
+      ok(!a.stage && !!a.sandbox && a.sandbox[0] === a.note && a.sandbox[1] === a.foot && a.cards.join() === 'sandbox' && !a.outlined, 'N: the Sandbox page stands alone, from the note to the foot of the page, and no project\u2019s card is in sight or outlined' + how, JSON.stringify(a));
+      const q = () => P.evaluate(`Math.round(document.getElementById('queue-drawer').getBoundingClientRect().top)`), qAt = [];
+      await until(P, `!!document.getElementById('queue-drawer')`); await P.key('q'); await until(P, `!document.getElementById('queue-drawer').hidden`); qAt.push(await q());
+      await P.evaluate(`location.hash = '#project=plot'; true`); await until(P, `document.getElementById('cards-sandbox').hidden`); qAt.push(await q(), await P.evaluate(`Math.round(document.querySelector('.cd-bar').getBoundingClientRect().bottom)`));
+      await P.evaluate(`location.hash = '#sandbox'; true`); await until(P, `!document.getElementById('cards-sandbox').hidden`); qAt.push(await q()); await P.key('q'); await until(P, `document.getElementById('queue-drawer').hidden`);
+      ok(qAt[0] === a.note && qAt[3] === a.note && Math.abs(qAt[1] - qAt[2]) <= 1, 'N: the Queue on the Sandbox page opens under the note, and under the bar once the line is back' + how, JSON.stringify([a.note, qAt]));
+      await P.evaluate(`location.hash = '#project=plot'; true`); await until(P, `document.getElementById('cards-sandbox').hidden`); const b = await shown();
+      ok(!!b.stage && !b.sandbox && b.stage[1] === b.foot && b.cards.includes('plot') && b.outlined === 1, 'N: another address brings the line of cards back whole, with its card outlined' + how, JSON.stringify(b));
+      ok(quiet(P) && asked(P, H).ok, 'N: no script error, only its own files and address asked' + how, P.log.join(' | ') + JSON.stringify(asked(P, H)));
+    } finally { await P.close(); }
   }
 } catch (err) { fail++; console.log('FAIL it threw: ' + (err.stack || err)); }
 console.log(`\n${pass} passed, ${fail} failed`);

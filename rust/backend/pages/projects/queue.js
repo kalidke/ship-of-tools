@@ -9,7 +9,7 @@
 // pressed in the Queue (T, N, ?) are passed to the skin.
 // Its rows are the answer of the page's own channel, asked every 3 s. A decision page opens in Ship of Tools and not in this
 // page, whose content policy frames nothing.
-//   window.ProjectsQueue.mount({ frame, root, skin, host, redraw, source, title, person, onRows, projects })
+//   window.ProjectsQueue.mount({ frame, root, skin, host, redraw, source, title, person, onRows, shown, projects })
 //     frame     the element the skin's root stands in, positioned; the drawer is put in it, below the skin's bar
 //     root      the skin's root;  skin  the skin (its room, key, layered, top and focusKeys);  host  the skin's host
 //     redraw    the page's own redraw, after the button is given to the skin
@@ -17,6 +17,7 @@
 //     person    () => the person's name, for a question that begins with it
 //     title     what a disabled answer says while the Queue is not live
 //     onRows    (rows, live) => called each time the Queue has drawn its rows, for a page that shows the sessions too
+//     shown     () => the element that stands in the layout's place, where the page shows another there (its own by default)
 //     projects  () => the projects' answer the page drew, so that inside a project the Queue holds that project's rows
 //   -> a Promise of the Queue ({ open(on), isOpen, drawer, button }), or null when queue-common.js is not there
 (() => {
@@ -63,6 +64,7 @@ async function mount(o) {
     scopeId = sc ? sc.id : '';
     button.querySelector('.lq-s').hidden = !sc;
     list.render(sc ? every.filter(sc.has) : every, !!Q.rows, Q.state);
+    place();   // the button's words changed: the bar may have another line
     $('queue-empty').textContent = !Q.rows ? 'No question to show.' : sc ? 'Nothing waits on you in this project.' : 'The Queue is empty.';
     const base = o.source(!!Q.rows, Q.missed, Q.gone);
     const s = $('queue-source'); s.textContent = sc ? `${sc.name}: what waits on you in this project. On the home page the Queue holds everything that waits on you.${base ? ' ' + base : ''}`
@@ -85,7 +87,7 @@ async function mount(o) {
   }
   document.addEventListener('visibilitychange', () => { clearTimeout(timer); timer = 0; if (!document.hidden) ask(); });
   // below the skin's bar, beside its screens
-  const place = () => { const r = root.getBoundingClientRect(), f = frame.getBoundingClientRect(); drawer.style.top = `${Math.max(0, r.top - f.top + skin.top)}px`; };
+  const place = () => { const r = (o.shown ? o.shown() : root).getBoundingClientRect(), f = frame.getBoundingClientRect(); drawer.style.top = `${Math.max(0, r.top - f.top + skin.top)}px`; };
   // each time the skin has drawn: the drawer's place, and its rows again when the project in front changed
   new MutationObserver(() => { place(); const sc = scopeNow(); if ((sc ? sc.id : '') !== scopeId) render(); }).observe(root, { attributes: true, attributeFilter: ['data-drawn'] });
   window.addEventListener('resize', place);

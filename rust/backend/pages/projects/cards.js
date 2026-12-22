@@ -30,8 +30,9 @@
 //                               none. Never called for what skin.show did.
 //     host.bar                  optional: elements of the page's own (a button of its own drawer), kept at the bar's start
 //     host.keys                 optional: the page's own keys, [[key, words]], said with the skin's in its line of keys
-//   skin.draw({ projects, project, list, everyone, tops })   the view's answers, any of them may be null; tops, where the
-//                             page gives it, holds the project's answer for each project at the top level, by node id
+//   skin.draw({ projects, project, list, everyone, tops, yours })   the view's answers, any of them may be null; tops, where the
+//                             page gives it, holds the project's answer for each project at the top level, by node id; yours,
+//                             where the page gives it, how many open tasks in every project have the person's name
 //   skin.show({ screen, drawer, tab, at, path, focus, mark, others, column, takeKeys, keys })   put the skin on a screen ('line' or 'project'),
 //                             a project in focus; path, the projects gone through to at, at last, is the way back from it, kept as
 //                             it is where the person went into at themselves. With the keys elsewhere (a page that shows the line beside a tree of its own):
@@ -140,7 +141,7 @@ function create(root, host) {
   // show asked the line to scroll to once it is drawn (seek), whether a project's screen has its column and whether the line
   // takes the keys by itself, and whether a key of the person's is being handled (act)
   const S = { screen: 'line', path: [], tab: 'goals', drawer: false, keys: false, form: '', target: '', folds: new Set(), clear: '', said: '', saidAt: '', saidBad: false,
-    busy: false, keyed: false, back: '', key: null, point: null, jump: '', lineAt: '', left: 0, mark: '', any: false, last: '', sel: '', seek: '', column: true, take: true, held: null, heldAt: '', act: false, view: { projects: null, project: null, list: null, everyone: null, tops: null }, actions: new Map() };
+    busy: false, keyed: false, back: '', key: null, point: null, jump: '', lineAt: '', left: 0, mark: '', any: false, last: '', sel: '', seek: '', column: true, take: true, held: null, heldAt: '', act: false, view: { projects: null, project: null, list: null, everyone: null, tops: null, yours: null }, actions: new Map() };
   root.classList.add('cd');
   const timers = { dwell: 0, leave: 0 };
   const DRAWER_W = 400, ROOM = 300;   // the task list's width, and the least room the line keeps beside the drawers
@@ -450,7 +451,7 @@ const kind = (p) => `<span class="cd-kind">${icon(p.type)}${esc(p.typeWords)}</s
   function readyHtml(p) {
     const all = [...p.goals.flatMap((g) => g.open), ...p.rest.open].filter((t) => t.state === 'ready');
     if (!all.length) return '';
-    return `<section class="cd-panel cd-readyb"><h3 class="cd-sec">Ready to check</h3><ul>${all.map((t) => `<li><button type="button" class="cd-jumpb" data-ui="jump" data-key="${esc(t.key)}">${esc(t.text)}</button>`
+    return `<section class="cd-panel cd-readyb"><h3 class="cd-sec">Ready to check</h3><ul>${all.map((t) => `<li><button type="button" class="cd-jumpb" data-ui="jump" data-key="${esc(t.key)}">${esc(t.text)}</button> `
       + `<span class="cd-who-n">${esc(t.ownerName)}</span></li>`).join('')}</ul></section>`;
   }
   // The page of the project in front, as cards of the line's width (.cd-pcards): the project's own card, then in the room to its
@@ -538,20 +539,22 @@ const kind = (p) => `<span class="cd-kind">${icon(p.type)}${esc(p.typeWords)}</s
     const A = P(), L = S.view.list, make = (A && A.make) || (L && L.make);
     const crumbs = [`<button type="button" data-ui="line" class="cd-crumb${S.screen === 'line' ? ' on' : ''}">Projects</button>`,
       ...(S.screen === 'project' ? S.path.map((at, i) => { const e = entryAt(at); return `<span class="cd-sep" aria-hidden="true">&#8250;</span><button type="button" data-ui="crumb" data-i="${i}" class="cd-crumb${i === S.path.length - 1 ? ' on' : ''}">${esc(e ? e.name : S.view.project && S.view.project.name)}</button>`; }) : [])];
-    const n = L && L.mine ? L.open : null;
+    // the person's open tasks in every project, whatever the task list was last asked: the page's own count of them (view.yours), or
+    // the list's while it is the whole list of the person's
+    const V = S.view, n = V.yours != null ? V.yours : L && L.mine && !L.here ? L.open : null;
     return `<div class="cd-bar"><div class="cd-brand"><span class="cd-star" aria-hidden="true"></span>${esc(((A && A.ws) || (L && L.ws) || 'Projects').replace(/^./, (c) => c.toUpperCase()))}</div>`
       + '<div class="cd-bar-page"></div>'
       + `<nav class="cd-crumbs" aria-label="The way you came">${crumbs.join('')}</nav>`
       + `<span class="cd-bar-said" role="status">${S.saidAt === '' ? esc(S.said) : ''}</span>`
-      + (make ? `<div class="cd-make">${control(make, 'New project', 'cd-ghost')}${S.form === make.id ? `<div class="cd-pop">${form(make)}</div>` : ''}</div>` : '')
+      + '<div class="cd-bar-acts">' + (make ? `<div class="cd-make">${control(make, 'New project', 'cd-ghost')}${S.form === make.id ? `<div class="cd-pop">${form(make)}</div>` : ''}</div>` : '')
       + `<button type="button" class="cd-keys-b" data-ui="keys" aria-expanded="${S.keys}" title="Keys (?)">?</button>`
-      + `<button type="button" class="cd-mine-b${S.drawer ? ' on' : ''}" data-ui="drawer" aria-expanded="${S.drawer}" title="The task list (T)">Tasks${n != null ? `<span class="cd-n">${n}</span>` : ''}<kbd>T</kbd></button></div>`
+      + `<button type="button" class="cd-mine-b${S.drawer ? ' on' : ''}" data-ui="drawer" aria-expanded="${S.drawer}" title="The task list (T)">Tasks${n != null ? `<span class="cd-n">${n}</span>` : ''}<kbd>T</kbd></button></div></div>`
       + (S.keys ? `<div class="cd-keys" role="note"><b>Keys</b> ${ownKeys().join('')}<span>${kb('T')} the task list</span><span>${kb('Shift')}+${kb('&#8592;')}${kb('&#8594;')} the previous or next project</span>`
         + `<span>${kb('&#8592;')}${kb('&#8593;')}${kb('&#8594;')}${kb('&#8595;')} move</span><span>${kb('Enter')} go in</span>${S.held == null ? `<span>${kb('Esc')} back, or close</span>` : `<span>${kb('Backspace')} back, or close</span><span>${kb('Esc')} to the tree of projects</span>`}<span>${kb('N')} new task</span><span>${kb('Space')} done</span><span>${kb('?')} these keys</span>`
         + `${A && A.rule ? `<p>${esc(A.rule)}</p>` : ''}${Object.entries((A && A.terms) || {}).filter(([k]) => k !== 'main').map(([, w]) => `<p>${esc(w)}</p>`).join('')}</div>` : '');
   }
   function draw(view) {
-    if (view) S.view = { projects: view.projects || null, project: view.project || null, list: view.list || null, everyone: view.everyone || null, tops: view.tops || null };
+    if (view) S.view = { projects: view.projects || null, project: view.project || null, list: view.list || null, everyone: view.everyone || null, tops: view.tops || null, yours: view.yours ?? null };
     S.actions = new Map();
     // what a person typed, and where they were, survive a draw
     const keep = new Map([...root.querySelectorAll('[data-in]')].filter((e) => !(S.clear && e.dataset.in.startsWith(S.clear + ':'))).map((e) => [e.dataset.in, e.type === 'checkbox' ? e.checked : e.value]));

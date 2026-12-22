@@ -78,10 +78,11 @@ function front(i) {
   if (!ids.includes(T.at)) T.at = ids[0] || '';
   return T.at;
 }
-// tops: each top-level project's own answer, for the cards
+// tops: each top-level project's own answer, for the cards; yours: the count of the person's open tasks in every project, which does
+// not follow what the task list was last asked
 function view() {
   const i = input(), at = front(i), P = V.projects(i, { at });
-  return { projects: P, project: V.project(i, at), list: V.list(i, { at, here: T.here, mine: T.mine }), everyone: at ? V.list(i, { at, here: true, mine: false }) : null,
+  return { projects: P, project: V.project(i, at), list: V.list(i, { at, here: T.here, mine: T.mine }), yours: V.list(i, { at }).open, everyone: at ? V.list(i, { at, here: true, mine: false }) : null,
     tops: Object.fromEntries(P.main.map((id) => [id, V.project(i, P.projects[id].at)])) };
 }
 const learn = () => { const D = V.digest(input()); if (D) T.notTaken = D.notTaken; };
@@ -343,7 +344,7 @@ skin = window.ProjectsSkins.cards.create(stage, host);
 fragmentChanged();
 window.ProjectsPage = { state: () => ({ at: T.at, mine: T.mine, here: T.here, top: clone(T.top), shown: SH.shown, connection: SH.state, why: SH.why, gone: SH.gone, drawn: SH.first, stored: !!store, screen: skin.screen, inWindow: WIN.on }), view, host, skin, poll };
 const LQ = window.ProjectsQueue;
-window.ProjectsPage.queue = !LQ ? Promise.resolve(null) : LQ.mount({ frame: document.body, root: stage, skin, host, redraw, onRows: (rows) => sessionsFrom(rows), projects: () => view().projects,
+window.ProjectsPage.queue = !LQ ? Promise.resolve(null) : LQ.mount({ frame: document.body, root: stage, shown: () => (stage.hidden ? sandbox : stage), skin, host, redraw, onRows: (rows) => sessionsFrom(rows), projects: () => view().projects,
   // the person's name as the record has it, for a question that begins with it; '' until the record is read
   person: () => String(((SH.shown && link.raw()) || { me: {} }).me.name || ''),
   title: 'Ship of Tools has not answered yet',

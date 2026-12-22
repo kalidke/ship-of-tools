@@ -9,4 +9,6 @@ body.cards-page { margin: 0; display: flex; flex-direction: column; overflow: hi
 .cards-note button { font: inherit; color: #e0dccf; background: none; border: 1px solid rgba(190, 196, 210, .45); border-radius: 5px; padding: 0 .6em; cursor: pointer; }
 .cards-note button[hidden] { display: none; }
 #cards-stage { flex: 1; min-height: 0; position: relative; }
+/* the stage is the layout's own root, whose display would win over the attribute */
+#cards-stage[hidden] { display: none; }
 #cards-stage .cd { height: 100%; min-height: 0; }
