@@ -291,8 +291,9 @@ of each.
    the daemon may be another computer's. A daemon built before the field, or a value that is no string, prints no
    line, and the state's fields alone are never worded here. It is the one command that reads the state on a computer
    with no `hosts.toml`, where `sotd status` answers nothing. A `link` row explains that it is the computer's daemon's mail link and
-   points to its window for sessions; a window (`fe`) with no session declaration keeps the "declares no sessions"
-   line, and other roles keep their existing output (`tests/test-sot-fe-version.sh`). **Shipped tools outside this
+   points to its window for sessions; the window (`fe`) of the daemon's own computer, which declares its sessions to
+   every daemon but that one, points to that computer's `comm-list.sh`; any other window with no session declaration
+   keeps the "declares no sessions" line, and other roles keep their existing output (`tests/test-sot-fe-version.sh`). **Shipped tools outside this
    folder's ownership still open daemon-owned paths, and this guarantee does not cover them:** the work-state hooks
    (`comm-status.sh`, `comm-status-heartbeat.sh`, `comm-status-idle.sh`) and the turn auditor, rows' and messaging's, test
    the registry and the inbox and keep turn marks and a signature under the comm folder's `state/` (docs/defects.md: WORK-STATE-HOOKS-READ-FILES); the Windows launcher's stop helper reads `held.json` (docs/defects.md: WIN-LAUNCHER-HELD-JSON). Test: `tests/test-tools-wire-only.sh` (the registry and inbox folders the tools are told of

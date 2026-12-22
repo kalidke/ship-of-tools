@@ -438,6 +438,25 @@ case_a_mail_link_does_not_claim_its_computer_declares_no_sessions() {
     return 0
 }
 
+case_a_window_on_the_daemons_own_computer_points_to_its_list() {
+    # A window declares its sessions to every daemon but its own computer's, whose rows they are.
+    stage_reply "version.query" '{"v":1,"id":2,"kind":"res","op":"version.query","payload":{"daemon":{"app_version":"0.7.0","protocol":4,"host":"host-a"},"clients":[{"client_id":"fe-a","app_version":"0.7.0","host":"host-a","role":"fe","name":"fe@host-a","active":true},{"client_id":"fe-b","app_version":"0.6.6","host":"host-b","role":"fe","name":"fe@host-b","active":false}]}}'
+    stage_reply "workspace.list" '{"v":1,"id":3,"kind":"res","op":"workspace.list","payload":{"workspaces":[]}}'
+    start_stub_daemon
+    run_version
+    stop_stub_daemon
+
+    [ "$VER_RC" -eq 0 ] || { echo "  expected exit 0, got $VER_RC. Output:\n$VER_OUT"; return 1; }
+    local own_detail far_detail
+    own_detail="$(printf '%s\n' "$VER_OUT" | awk '/^fe@host-a[[:space:]]/ { getline; print; exit }')"
+    far_detail="$(printf '%s\n' "$VER_OUT" | awk '/^fe@host-b[[:space:]]/ { getline; print; exit }')"
+    [ "$own_detail" = "  (the window of this daemon's own computer: comm-list.sh there lists its sessions)" ] \
+        || { echo "  the daemon's own computer's window must point to that computer's list: $VER_OUT"; return 1; }
+    contains "$far_detail" "declares no sessions" \
+        || { echo "  another computer's window keeps its undeclared-sessions line: $VER_OUT"; return 1; }
+    return 0
+}
+
 case_daemon_uptime_prints_in_the_build_column() {
     # Session-listing brief: `uptime_s` is what makes a daemon restart's
     # forgetting of the disconnected-box map VISIBLE -- 10800s = 3h.
@@ -589,6 +608,7 @@ check "the comm scripts row prints 'unknown' when the VERSION stamp is missing" 
 check "declared sessions print indented under their fe row, columns stay intact"           case_declared_sessions_print_indented_under_their_fe_row_and_columns_stay_intact
 check "an absent sessions key prints the never-declared placeholder line"                  case_absent_sessions_key_prints_the_declares_no_sessions_placeholder
 check "a mail link points to its window while the window keeps its missing-sessions line" case_a_mail_link_does_not_claim_its_computer_declares_no_sessions
+check "the window of the daemon's own computer points to that computer's list"             case_a_window_on_the_daemons_own_computer_points_to_its_list
 check "the daemon's uptime prints in the build column"                                     case_daemon_uptime_prints_in_the_build_column
 check "a daemon predating the uptime field prints no 'up' suffix"                          case_daemon_predating_uptime_field_prints_no_up_suffix
 check "the update line prints what the daemon tells, and nothing for an older daemon"      case_the_update_line_prints_what_the_daemon_tells_and_nothing_for_an_older_daemon

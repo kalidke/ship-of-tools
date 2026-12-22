@@ -105,6 +105,32 @@ fn list_shows_the_windows_this_computers_daemon_names_and_says_why_when_none() {
     assert!(empty.stdout.contains("  (none: no window is attached to this computer's daemon now"), "{}", empty.stdout);
 }
 
+/// A window declares its computer's sessions to every daemon but that computer's own, whose rows they are. The list of a
+/// computer with a window and rows of its own says its window's sessions are the ones above, never that it declares none.
+#[cfg(unix)]
+#[test]
+fn list_points_this_computers_own_window_to_the_sessions_above_it() {
+    let mut t = TestHome::new();
+    t.self_file(&t.nopane(), "me-box1");
+    t.live("me-box1", &t.root());
+    let dir = tempfile::tempdir().unwrap();
+    let sock = dir.path().join("d.sock");
+    t.set("SOT_SOCKET", &sock);
+    let served = roster_daemon(&sock, json!({
+        "daemon": {"app_version": "0.7.0", "protocol": 4, "host": "box1"},
+        "clients": [
+            {"client_id": "w1", "app_version": "0.7.0", "protocol": 4, "host": "box1", "role": "fe", "name": "fe@box1"},
+            {"client_id": "w2", "app_version": "0.6.6", "protocol": 4, "host": "box2", "role": "fe", "name": "fe@box2"}
+        ]
+    }));
+    let o = list(&t.env, &[]);
+    served.join().unwrap();
+    let after = |who: &str| o.stdout.lines().skip_while(|l| !l.starts_with(who)).nth(1).unwrap_or("").to_string();
+    assert!(o.stdout.contains("  @me-box1"), "{}", o.stdout);
+    assert_eq!(after("  fe@box1"), "    (this computer's own window: its sessions are listed above)", "{}", o.stdout);
+    assert!(after("  fe@box2").contains("declares no sessions"), "{}", o.stdout);
+}
+
 /// A computer that reaches the hub over ssh (a window's computer) lists the hub's rows; the hub itself and a server
 /// sharing its home (a socket relay) do not, since their registry is the hub's.
 #[test]

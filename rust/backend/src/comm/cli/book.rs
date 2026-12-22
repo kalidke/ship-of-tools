@@ -233,7 +233,8 @@ fn hub_row_lines(hub: &str, ep: &str, rows: Result<Vec<sot_protocol::WorkspaceLi
 }
 
 /// The windows attached to this computer's own daemon, asked by one `version.query` (no other program, no text to
-/// parse): a header naming the daemon, then each window with the sessions its box declared; or one line saying why
+/// parse): a header naming the daemon, then each window with the sessions its box declared, or, for this computer's own
+/// window, a word that its sessions are the ones listed above; or one line saying why
 /// there is none to show: no daemon here, a daemon that did not answer, or a daemon with no window attached.
 fn attached_windows(env: &Env, now: u64) -> Vec<String> {
     const REACH: &str = "a send still reaches the hub";
@@ -257,6 +258,8 @@ fn attached_windows(env: &Env, now: u64) -> Vec<String> {
         };
         lines.push(format!("  {who:<20} {:<28} {}", c.app_version, if c.active { "active" } else { "idle" }));
         match &c.sessions {
+            // A window declares its sessions to every daemon but its own computer's, which has them as rows.
+            None if c.host.as_deref() == Some(v.daemon.host.as_str()) => lines.push("    (this computer's own window: its sessions are listed above)".into()),
             None => lines.push("    (declares no sessions: an older frontend, or no daemon on that box)".into()),
             Some(s) if s.is_empty() => lines.push("    (no sessions)".into()),
             Some(s) => {
