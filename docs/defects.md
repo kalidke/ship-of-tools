@@ -2005,6 +2005,14 @@ owned by `docs/CLAUDE.md`.
 
 ## shared
 
+- **PLACE-OF-ANOTHER-ROLE-HAS-NO-ROW-IN-THE-TREE** [session] Seen on 2026-12-21 by the session that writes the Projects page, on
+  the 0.8 line: a place of a project that is no repository and whose role is none of `data`, `results` and `references` has no
+  row in the tree of Projects mode, and nothing says that it was left out. `place_of` (`rust/shared/src/projects.rs`) gives a
+  repository the group `code` whatever its role and any other place the group its role names, and drops the rest, so
+  `shared.projects` does not carry them. Such places are a Slack channel or a web page added in the page with its role left as
+  the form offers it (`development`), and a folder recorded earlier with the role `development`; the page lists them. A folder
+  added in the page now starts as `data`. No fix is decided.
+
 ## records
 
 - **MANUAL-WINDOWS-WHO-STAGES** [note] From reading code while planning the update's mark, 2026-11-22; not checked on a Windows computer: the manual's updating page (`docs/src/guide/updating.md`) says that on Windows the frontend stages the update and `launch-sot.ps1` applies it, while the window's own check (`rust/frontend/src/selfupdate.rs`, `guard`) leaves updates to the backend wherever the install records a daemon. Which of the two is true of a Windows install today decides the sentence, and whose mark such a computer's window shows (its daemon's, or its own check's).

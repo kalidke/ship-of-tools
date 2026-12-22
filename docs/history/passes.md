@@ -4480,3 +4480,45 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       answering, for which the tests hold a stand-in. Built and not on the branch: the overview showing the page that ships with a
       release, four commits that wait for the page's files. Unbuilt: several kept chats for one project, and goals and
       tasks in the tree.
+- Projects mode on the branch `line/0.8`, continued, 2026-12-21: from bece8894f to 19b12bf1a, 21 commits of code and three of
+    records, not on `main`. The times of the builds were not kept.
+    - The operated window. A session operated the window built at 5c7830fb2 under a virtual display on Linux, with no
+      window manager, real key presses, and stand-ins for the agent, for the workspace's server and for the overview's
+      page. It saw 29 things working, 7 wrong and 10 not seen. Five of the seven were fixed by one builder, a commit each: the
+      `Projects` row's reason cut at the pane's edge, the command that joins a workspace with it
+      (36b288f5d, PROJECTS-ROW-REASON-CUT-AT-THE-PANE-EDGE); the status line saying that a place was not opened while it
+      was open (488e12d64, PLACE-NOT-OPENED-SAID-OVER-AN-OPEN-PLACE); the file keys silent on a place's row (ee1074423,
+      PROJECTS-TREE-KEYS-SILENT-ON-A-PLACE); a closed place that did not say which key lists it (adf8056fb,
+      CLOSED-PLACE-ROW-SAID-NOTHING-UNTIL-THE-TREE-CHANGED); and the help over the overview titled as the preview's
+      (e92fc3419, HELP-OVER-THE-OVERVIEW-TITLED-PREVIEW-TEXT). The sixth, a tree that stayed wrong after the workspace's
+      server came back, was fixed by another builder (8ff35743b, PROJECTS-TREE-STAYED-STALE-AFTER-THE-SERVER-CAME-BACK): the
+      hub's daemon tells each window that its answer may have changed. Its builder saw the reported order run right in
+      three runs of three in the built window, before the commit was moved onto the page's; 048b76f5b mends a test of a
+      restarted link that looked too early. The seventh, a line of the program's own state on the status line when the
+      Terminal drawer opens, is in `main`'s code too and is not fixed on this branch.
+    - The two red gates. The whole local gate at 5c7830fb2 failed on a test that compared measured times
+      (PROJECT-TREE-GROWTH-TEST-MEASURED-TIME), which bece8894f replaced with a count of steps. The whole local gate at
+      8033503d6 failed on one test of the page server alone, 1,849 of its shard passing: two tests had written the same
+      made-up owner number for their page grants, and the cleanup of one ended the grant of the other
+      (PAGE-GRANT-TESTS-SHARED-AN-OWNER). a181066ca takes one of the numbers from a counter and adds a test that fails on a
+      number written in two places. No person could meet it: the daemon takes every owner from one counter.
+    - The release's own page in the overview. The op `projects.page` and its grant, 4f0a5fed4 and d815bc48a; the overview
+      showing the page of the hub's release with no setting, b95254493; a link that leaves the page opened in the browser,
+      2e80ba2fa; the page, 7874452ab to ba2ca4f86 (5); and a window's test that runs the shipped page through the web view helper,
+      8c9d21b5e. It had no separate review; its builder ran it in the built window under a virtual display on Linux, the
+      page beside the tree among what it saw. The maintainer decided on 2026-12-21 that the page's source is added to this
+      public repository, with plain names.
+    - The page's three deliveries, by the session that writes it. The first was the page whole, 41 files: eleven that are
+      served, 29 of its tests and its contract, to which the builder added one sentence, with 363 worked cases
+      (7874452ab to ba2ca4f86). The second changed the page and its browser check: with the keys in the tree the first click on a link,
+      a tab or a button only gave the page the keys, as that session saw in the built window in 7 clicks of 7, and now it
+      acts (acb5d164b, whose entry in `docs/defects.md` is Closed). The third changed the form that adds a place: it
+      offers the roles results and references, and a folder is sent as data unless a role is chosen, with seven more cases,
+      370 in all (19b12bf1a). What stays open of it is PLACE-OF-ANOTHER-ROLE-HAS-NO-ROW-IN-THE-TREE.
+    - The checks at 048b76f5b, as the builder reported them, none failing: the window's unit tests, 1,812; the State
+      fixtures under a virtual display, 189, twice; the daemon's unit suite, 2,071, twice, and every daemon integration
+      target; shared 151 and wire 226; the lints; and the Windows and macOS cross-checks. The page's 370 worked cases
+      passed in node at 19b12bf1a, run for this record, and its browser check, 144 checks, was run by its own session.
+    - GATE: to be filled.
+    - Not proven: any person's use; the page in the Windows view, which no one has run; a window of the branch on macOS,
+      where no web view is made; the real server of the shared workspace and a real agent in a project's chat.
