@@ -254,6 +254,7 @@ impl State {
         if host != *self.selected.host() {
             self.status.end_carry();
         }
+        self.status.end_session_words();
         self.selected.select(host, slug.clone());
         self.row_presentation.select_host_default(&self.row_directory, self.selected.host());
         // (round 2, finding 14): project the declaration

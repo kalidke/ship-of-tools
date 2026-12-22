@@ -14,6 +14,7 @@ mod transfer;
 
 pub(in crate::ui) use paths::*;
 pub(in crate::ui) use prompt::*;
+pub(in crate::ui) use reveal::shown_file_words;
 pub(in crate::ui) use reveal_walk::RevealWalk;
 pub(in crate::ui) use file_ops::*;
 

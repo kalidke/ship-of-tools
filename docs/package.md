@@ -533,7 +533,7 @@ drawer after its shell had ended, and the log's line about a slow file, since no
 installs and the start of a session on another computer show nothing in that window and were not run in it.
 It noted two things more: the Terminal drawer's shell, in a window started without the launcher, starts in the home folder
 and not in the project's, as the manual had said (TERMINAL-DRAWER-STARTS-OUTSIDE-THE-PROJECT, Closed), and the status line
-goes on calling a file an agent showed pending once it is drawn (SHOWN-FILE-LINE-READS-PENDING-AFTER-IT-SHOWS, open).
+goes on calling a file an agent showed pending once it is drawn (SHOWN-FILE-LINE-READS-PENDING-AFTER-IT-SHOWS, Closed).
 On `main` since 2026-12-22, in a landing of three changes used by no person, the first: a terminal that gets fewer rows
 keeps its newest lines, in the agent pane, in the Terminal drawer and in the session's own screen, where a larger text
 size, a shorter window, a switch from a larger pane, the Terminal drawer leaving full height and a session's restart had

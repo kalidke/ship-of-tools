@@ -1276,13 +1276,21 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   (`resume_view_if_active`) and a switch to a row of another computer (`retarget_workspace`) end that hold
   (`StatusLine::end_carry`), so the connection line replaces the carried line at once (the carried word was on the
   line since it was written). The idle tick runs `State::expire_status_hold`, which ends an elapsed hold once and
-  rebuilds the connection line, at most about 1 s late; a row switch on the same computer does not end a hold. The
+  rebuilds the connection line, at most about 1 s late; a row switch on the same computer does not end a hold, but for the
+  words about the session shown (`set_for_session`: the two of a file its command showed), which every switch takes back
+  (`StatusLine::end_session_words` in `retarget_workspace`), also where a disconnect line carries them. Those two are
+  `nav ← agent (pending) · <path>`, from the switch to a session that owes a file until the file's reply is installed
+  (`State::pending_file_shows`, for a reply with the bytes already shown too), and then `nav ← agent · <path>`, the word a
+  file shown in the session on screen has from the start (`a_held_files_words_end_when_it_shows_and_stay_with_their_session`,
+  a native State fixture). A held file that another session's command showed is named over any session, as something to
+  switch to (`result ready · <session> · <path> — switch to view`, `session/badge.rs`). The
   clock is an argument wherever the owner reads it (`set_at`, `show_state_at`, `carried`, `set_carrying`,
   `expire_hold`, and `route_preview_message`'s `now`); `set` and `show_state` read it for their callers. Tests:
   `chrome::status_line::tests::{words_hold_the_line_against_a_state_line_until_their_hold_ends,
   newer_words_replace_held_words_at_once_and_hold_from_their_own_time, a_hold_ends_once_at_its_time,
   a_clear_empties_the_line_and_ends_its_hold, a_word_written_again_and_again_keeps_its_first_hold,
-  the_same_words_after_their_hold_ended_hold_the_line_again, a_reconnect_ends_the_hold_of_a_disconnect_line_that_carries_a_word}`,
+  the_same_words_after_their_hold_ended_hold_the_line_again, a_reconnect_ends_the_hold_of_a_disconnect_line_that_carries_a_word,
+  a_switch_ends_the_words_about_the_session_left_and_no_others}`,
   `session::replies::tests::{a_disconnect_with_nothing_held_gives_way_to_the_connection_line,
   each_disconnect_line_that_carries_a_word_holds_the_line_again}`,
   `preview::markdown::replies::tests::two_broken_equations_saved_again_and_again_never_hold_the_status_line`,
