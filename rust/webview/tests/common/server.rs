@@ -1,6 +1,7 @@
 //! The page server the helper's tests and the Windows view's desktop tests share: one loopback-and-LAN listener that serves
 //! the test pages, keeps every request, and collects what the pages report back.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -33,24 +34,29 @@ pub struct Req {
 pub struct Server {
     pub port: u16,
     log: Arc<Mutex<Vec<Req>>>,
+    /// `/held` is answered while this is set.
+    answers_held: Arc<AtomicBool>,
 }
 
 impl Server {
     /// On every IPv4 address of this computer, so a request that left the loopback would arrive.
     /// Serves `/page` (PAGE_HTML), the pages the guards tests load, `/download`, `/redirect?to=`, `/link?to=` and
-    /// `/frames?to=`, `/close`, `/hang` (never answered while a test runs), and `/rep/<name>?v=<value>` and `/probe?via=<name>` for what pages report.
+    /// `/frames?to=`, `/close`, `/hang` (never answered while a test runs), `/held` (answered once `answer_held` is called), and `/rep/<name>?v=<value>` and `/probe?via=<name>` for what pages report.
     pub fn start() -> Server {
         let listener = std::net::TcpListener::bind("0.0.0.0:0").unwrap();
         listener.set_nonblocking(true).unwrap();
         let port = listener.local_addr().unwrap().port();
         let log = Arc::new(Mutex::new(Vec::new()));
         let kept = log.clone();
+        let answers_held = Arc::new(AtomicBool::new(false));
+        let answers = answers_held.clone();
         std::thread::spawn(move || {
             let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
             runtime.block_on(async move {
                 let listener = tokio::net::TcpListener::from_std(listener).unwrap();
                 sot_platform::identity::peer_owner::serve_own(listener, "webview-helper-test", move |mut stream| {
                     let kept = kept.clone();
+                    let answers = answers.clone();
                     async move {
                         let mut head = [0u8; 4096];
                         let n = stream.read(&mut head).await.unwrap_or(0);
@@ -61,6 +67,9 @@ impl Server {
                         if path.starts_with("/hang") {
                             tokio::time::sleep(Duration::from_secs(120)).await;
                         }
+                        while path.starts_with("/held") && !answers.load(Ordering::SeqCst) {
+                            tokio::time::sleep(Duration::from_millis(5)).await;
+                        }
                         let reply = page_for(&path, lan_address().as_deref());
                         let _ = stream.write_all(reply.as_bytes()).await;
                         let _ = stream.shutdown().await;
@@ -69,7 +78,12 @@ impl Server {
                 .await;
             });
         });
-        Server { port, log }
+        Server { port, log, answers_held }
+    }
+
+    /// Answers each `/held` asked so far, and those asked while `on`.
+    pub fn answer_held(&self, on: bool) {
+        self.answers_held.store(on, Ordering::SeqCst);
     }
 
     pub fn requests(&self) -> Vec<Req> {
@@ -183,6 +197,13 @@ fn page_for(path: &str, lan: Option<&str>) -> String {
         let body = "<!doctype html><meta charset=utf-8><script>function m(){return innerWidth+'x'+innerHeight}\
              fetch('/rep/head?v='+m(),{cache:'no-store'});addEventListener('load',function(){fetch('/rep/load?v='+m(),{cache:'no-store'})})</script>";
         ("text/html", "", body.to_string())
+    } else if path.starts_with("/slowkeys") {
+        // PAGE_HTML, busy with each press of Control from its ask of `/held` until that is answered: the engine has the page's
+        // answer for that key only then, and `answered` is reported after it. Each key reports as `typed` all the page got so far, in
+        // its order, which the arrival of two reports does not tell
+        let busy = "<script>var typed=[];addEventListener('keydown',function(e){typed.push(e.key);rep('typed',typed.join(' '));if(e.key!='Control')return;\
+             var x=new XMLHttpRequest();x.open('GET','/held',false);x.send();setTimeout(function(){rep('answered',1)},0)})</script>";
+        ("text/html", "", format!("{PAGE_HTML}{busy}"))
     } else if path.starts_with("/page") {
         ("text/html", "", PAGE_HTML.to_string())
     } else if path.starts_with("/other") {

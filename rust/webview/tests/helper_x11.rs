@@ -704,6 +704,81 @@ fn a_view_hidden_with_the_keys_takes_none_under_the_pointer_when_shown_again() {
     rig.server.wait_report("key", |k| k == "z", 10.0);
 }
 
+/// A rig whose page is busy with each `Control` until the server answers it (`/slowkeys`), given the keys, with `Ctrl+H` the
+/// window's chord.
+fn page_slow_with_control() -> Rig {
+    let mut rig = Rig::start(None);
+    let url = rig.page_url("/slowkeys");
+    let chord = Chord { ctrl: true, alt: false, shift: false, super_: false, key: ChordKey::Char('h') };
+    rig.open_helper_with(&[], RECT, &url, vec![chord]);
+    rig.tell(Tell::Show);
+    loaded(&mut rig);
+    rig.wait_page(RECT);
+    rig.screen.motion(1500, 900);
+    rig.tell(Tell::FocusView);
+    std::thread::sleep(Duration::from_millis(150));
+    rig
+}
+
+/// The first key after a view is shown again reaches its page, though the page answered an earlier key only once the view was
+/// hidden: `Ctrl+H` hides the page that holds the keys, and the page is told the `Control` of that chord and answers it when it
+/// can. The page is held busy until the view is unmapped, so its answer comes after the hide in every round.
+#[test]
+fn the_first_key_after_a_show_again_reaches_the_page_that_answered_the_last_one_late() {
+    let mut rig = page_slow_with_control();
+    let container = rig.screen.children(rig.xid)[0];
+    let mut typed = Vec::new();
+    for (round, letter) in ["m", "n", "o"].into_iter().enumerate() {
+        rig.server.answer_held(false);
+        rig.screen.key("h", &["Control_L"]);
+        wait_until("the page was not told the chord's Control", || rig.server.requests().iter().filter(|r| r.path == "/held").count() > round);
+        assert_eq!(told(&mut rig), round + 1, "the chord was not told");
+        // the window's answer to the chord, then the page's to the key
+        rig.tell(Tell::FocusParent);
+        rig.tell(Tell::Hide);
+        wait_until("the view was not hidden", || !rig.screen.mapped(container));
+        rig.server.answer_held(true);
+        wait_until("the page did not answer the key", || rig.server.reports("answered").len() > round);
+        std::thread::sleep(Duration::from_millis(300));
+
+        rig.tell(Tell::Show);
+        rig.tell(Tell::FocusView);
+        rig.wait_page(RECT);
+        std::thread::sleep(Duration::from_millis(150));
+        rig.screen.key(letter, &[]);
+        rig.screen.key("x", &[]);
+        typed.extend(["Control", letter, "x"]);
+        let got = rig.server.wait_report("typed", |t| t.matches('x').count() > round, 20.0);
+        assert_eq!(got, typed.join(" "), "the page did not get each key once, in round {round}");
+    }
+    assert!(host_keys(&mut rig).is_empty(), "the window saw keys typed at the page");
+}
+
+/// Keys typed while the page is busy with an earlier one reach it once each: the earlier one comes back to the view when the page
+/// has answered it, after newer presses, and is not given to the page again.
+#[test]
+fn keys_typed_at_a_busy_page_reach_it_once() {
+    let mut rig = page_slow_with_control();
+    rig.screen.key("Control_L", &[]);
+    wait_until("the page was not told Control", || rig.server.saw("/held"));
+    rig.screen.key("a", &[]);
+    rig.screen.key("b", &[]);
+    std::thread::sleep(Duration::from_millis(300));
+    rig.server.answer_held(true);
+    rig.server.wait_report("typed", |t| t.ends_with('b'), 20.0);
+    std::thread::sleep(Duration::from_millis(300)); // the page's answers come back to the view
+    rig.screen.key("c", &[]);
+    assert_eq!(rig.server.wait_report("typed", |t| t.ends_with('c'), 20.0), "Control a b c");
+}
+
+fn wait_until(what: &str, done: impl Fn() -> bool) {
+    let end = Instant::now() + Duration::from_secs(20);
+    while !done() {
+        assert!(Instant::now() < end, "{what}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 /// A view hidden while it is parked gives up the keys it was given there, before it is unmapped: a session left for one whose
 /// page is slow (an image of it is never answered), and that one left before its page has come. The page that had the keys
 /// hears `blur`, the X focus is on the window and a typed key reaches it, with the view still parked, so none of it waits for

@@ -11,6 +11,7 @@ use std::process::ExitCode;
 use std::rc::Rc;
 
 use gtk::glib;
+use gtk::glib::prelude::ToValue;
 use gtk::glib::translate::{from_glib_full, ToGlibPtr};
 use gtk::prelude::{Cast, ObjectExt, WidgetExt};
 use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle, WindowHandle, XlibWindowHandle};
@@ -63,6 +64,9 @@ struct Page {
     /// The keys that were down when the keyboard came to the view (a bit for each hardware key), until each is released: a
     /// press of one is the person's earlier press going on, and is taken and not told as a chord.
     down_at_focus: Cell<[u8; 32]>,
+    /// The X time of the newest press WebKit was given, and whether the press now with it is that one, given for the first time.
+    newest_press: Cell<Option<u32>>,
+    first_time: Cell<bool>,
 }
 
 impl Page {
@@ -71,6 +75,16 @@ impl Page {
         if !self.ended.replace(true) {
             say(&Event::Gone(words.into()));
             gtk::main_quit();
+        }
+    }
+
+    /// WebKit is about to be given the press made at `time`. It is given a press a second time when its page has not taken it, and
+    /// newer ones may have been typed meanwhile: such a press is never newer than the newest.
+    fn given(&self, time: u32) {
+        let newer = self.newest_press.get().is_none_or(|newest| time.wrapping_sub(newest) as i32 > 0);
+        self.first_time.set(newer);
+        if newer {
+            self.newest_press.set(Some(time));
         }
     }
 }
@@ -209,8 +223,22 @@ impl Live {
                     }
                     glib::Propagation::Stop
                 }
-                None => glib::Propagation::Proceed,
+                None => {
+                    held.given(key.time());
+                    glib::Propagation::Proceed
+                }
             }
+        });
+        // WebKit lets a press pass by, and this handler runs, as the second pass of a key (or under a script's dialog, where a press
+        // given again passes by again): the page has answered that it did not take it, and WebKit marks its next press as that one
+        // and has GTK deliver the key again. GTK delivers no press to a window that is not viewable, so an answer that comes after
+        // a hide leaves the mark, and the first key typed once the view is shown again would be let pass in its place. That one is
+        // given again: the mark is spent, and the page gets it. WebKit has no call that clears the mark, and says nothing of an
+        // answer still to come.
+        let passed = page.clone();
+        wk.connect_local("key-press-event", true, move |args| {
+            let (Ok(view), Ok(event)) = (args[0].get::<gtk::Widget>(), args[1].get::<gtk::gdk::Event>()) else { return Some(false.to_value()) };
+            Some((passed.first_time.get() && view.event(&event)).to_value())
         });
         // The release ends the hold; so does the keyboard moving between the view and the window, where it would not come.
         let held = page.clone();

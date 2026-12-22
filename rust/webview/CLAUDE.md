@@ -121,7 +121,11 @@ URL (a URL carries a grant).
    focus goes to the window where the view has it, and stays where it is where another program has it; GTK is told the keys
    are gone, since otherwise it gives the page the focus again at the next show, with the keys at the window; and the key
    selection comes off the view's windows, as at `FocusParent`, so a view shown again takes no key, a pointer resting over
-   it included, until the window gives it the keys or a click does. X gives a key to the deepest window under the pointer that selects it, at or below the focus
+   it included, until the window gives it the keys or a click does. Each key typed at a view that holds the keys reaches its page
+   once, the first after a show again included, whenever the page answered the keys before it: WebKitGTK marks its next press as
+   the second pass of a key its page did not take, and GTK drops that pass where the view is unmapped by then, so the helper
+   gives a press again that WebKit let pass and had not been given before (told by its X time: a press no newer than the newest
+   given is a second pass, so of two presses made in one millisecond the second is not given again). X gives a key to the deepest window under the pointer that selects it, at or below the focus
    window, so the view's two X windows select no key event from `Open` until `FocusView` and again after `FocusParent`: a
    pointer resting over a view that does not hold the keys takes none of the window's. A press in the page gives the view the keyboard (the
    helper's button-press handler, no window manager needed), as `FocusView` does (the page hears `focus`, its document focused), and the helper says `TookKeys`, once for each press, one while the view has the keys already included, and
@@ -137,6 +141,9 @@ URL (a URL carries a grant).
    `a_page_hidden_with_the_keys_hears_blur_and_no_focus_at_the_next_show`,
    `a_view_hidden_with_the_keys_takes_none_under_the_pointer_when_shown_again` (the keys given, a hide with no `FocusParent`, a show,
    the pointer over the view: the window gets the key and the page does not),
+   `the_first_key_after_a_show_again_reaches_the_page_that_answered_the_last_one_late` (a page held busy with the `Control` of the
+   chord that hides it until its view is unmapped, three rounds), `keys_typed_at_a_busy_page_reach_it_once` (two keys typed before
+   the page answers an earlier one),
    `a_view_hidden_while_parked_gives_up_the_keys_at_once` (the page hears `blur`, and the X focus and a typed key are the
    window's, with the view still mapped), `a_hide_leaves_the_keys_with_another_program_that_took_them`,
    `the_windows_calls_leave_the_keys_with_another_program` (a hide, a show and `FocusView`, then `FocusParent`; then a return, another view of the window and a press),
