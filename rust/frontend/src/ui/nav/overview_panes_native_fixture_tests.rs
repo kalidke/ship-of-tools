@@ -4,11 +4,11 @@
 //! the window_minimized target's fixtures child (`ui/app/native_children.rs`).
 
 use super::native_fixture_tests::{answer, Wired, A, B};
-use super::overview_fixture_tests::{at, chord_of, navigations, Views};
+use super::overview_fixture_tests::{at, chord_of, navigations, Views, OVERVIEW};
 use super::*;
-use crate::net::transport::SharedProjectsReply;
+use crate::net::transport::{ProjectsPageReply, SharedProjectsReply};
 use crate::ui::home::Event as HomeEvent;
-use crate::ui::home_drive::{native_fixture::URL, recorder::{Call, Probe}};
+use crate::ui::home_drive::recorder::{Call, Probe};
 use crate::ui::input::keybindings::Modifiers;
 use crate::ui::input::keypress::{page_chord, send_key};
 use crate::ui::persist::settings::PresetMode;
@@ -84,7 +84,7 @@ impl State {
 
     /// The overview never comes up over a pane that has the keys: with the focus on the agent pane, or on the preview with a file
     /// being edited in it, the panes stay and no page is given the keys, when the shown session's row goes with its computer's
-    /// connection (the hub, or another computer) and comes back, and when the home page's grant arrives with the cursor on a
+    /// connection (the hub, or another computer) and comes back, and when the page's grant arrives with the cursor on a
     /// project's row. The keys back in the tree bring the overview up, without them.
     #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
     pub(in crate::ui) fn the_overview_never_comes_up_over_a_pane_that_has_the_keys(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
@@ -126,12 +126,12 @@ impl State {
             })?;
         }
         // the grant arriving while the person types to the agent, the cursor on a project's row
-        self.overview_wide(|s, _w, made| {
-            s.home = crate::ui::home::HomeBase::new();
+        self.overview_wide(|s, w, made| {
+            s.overview = Default::default();
             s.overview_cursor("projects:t/delta")?;
             s.set_focus(PaneFocus::Llm);
             s.redraw()?;
-            s.home_event(HomeEvent::Granted(Ok(URL.to_string())));
+            s.overview_told(w, A, ProjectsPageReply::Granted(OVERVIEW.to_string()))?;
             s.redraw()?;
             s.redraw()?;
             ensure!(!s.overview_shown() && !probe_of(made).is_some_and(|p| given(&p)), "the grant brought the overview up over the agent pane");
@@ -185,15 +185,14 @@ impl State {
         })
     }
 
-    /// A window that starts in the mode says nothing of the overview until the hub's hello: the words then are true of what the
-    /// hub answered, each cause once, and they leave the line when the overview shows.
+    /// A window that starts in the mode says nothing of the overview until the hub has answered for its page, before its hello and
+    /// between the ask and the answer: the words then are true of what the hub answered, each cause once, and they leave the line
+    /// when the overview shows.
     #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
     pub(in crate::ui) fn a_window_that_starts_in_the_mode_says_nothing_until_the_hub_answers(&mut self) -> anyhow::Result<()> {
         for refused in [false, true] {
             self.overview_wired(|s, w, _made| {
-                s.home = crate::ui::home::HomeBase::new();
                 s.hosts.host_connected.remove(A);
-                s.note_page_slots(&A.to_string(), false);
                 s.overview = Default::default();
                 s.status.set("before".to_string());
                 s.redraw()?;
@@ -201,16 +200,19 @@ impl State {
                 ensure!(s.status.text() == "before" && !s.overview_wanted(), "before the hub's hello the status says {:?}", s.status.text());
                 s.projects_connection(w, A, true)?;
                 s.redraw()?;
-                ensure!(s.status.text().contains("has not granted the home page"), "after the hello the status says {:?}", s.status.text());
+                ensure!(!s.status.text().contains("overview") && !s.overview_wanted(), "between the ask and its answer the status says {:?}", s.status.text());
+                s.overview_told(w, A, ProjectsPageReply::Unsupported)?;
+                s.redraw()?;
+                ensure!(s.status.text().contains("older than this window"), "an older hub's answer: the status says {:?}", s.status.text());
                 if refused {
-                    s.home_event(HomeEvent::Granted(Err("the page is outside every session".into())));
+                    s.overview_told(w, A, ProjectsPageReply::Refused("this install has no Projects page".into()))?;
                     s.redraw()?;
-                    ensure!(s.status.text().contains("the page is outside every session"), "the refusal's own cause was not said: {:?}", s.status.text());
+                    ensure!(s.status.text().contains("this install has no Projects page"), "the refusal's own cause was not said: {:?}", s.status.text());
                     s.status.set("later".to_string());
                     s.redraw()?;
                     ensure!(s.status.text() == "later", "the cause was said again: {:?}", s.status.text());
                 } else {
-                    s.home_event(HomeEvent::Granted(Ok(URL.to_string())));
+                    s.overview_told(w, A, ProjectsPageReply::Granted(OVERVIEW.to_string()))?;
                     s.redraw()?;
                     ensure!(s.overview_shown() && !s.status.text().contains("overview"), "the overview shows and the status still says {:?}", s.status.text());
                 }

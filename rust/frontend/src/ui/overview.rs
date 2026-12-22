@@ -1,7 +1,7 @@
-//! The Projects mode's overview: the home base's page shown on the right side of the window, told which row the tree's cursor
-//! is on. The owner holds what the window knows of it (the address the view holds and the fragment last given, whether a
-//! view stands, what has been said since the mode was entered) and returns what to do; it draws nothing and touches no
-//! view. No `impl State` lives here (`overview_drive.rs`).
+//! The Projects mode's overview: the Projects page of the hub's own release, shown on the right side of the window and told
+//! which row the tree's cursor is on. The owner holds what the window knows of it (what the hub answered for the page, the
+//! address the view holds and the fragment last given, whether a view stands, what has been said since the mode was entered)
+//! and returns what to do; it draws nothing and touches no view. No `impl State` lives here (`overview_drive.rs`).
 
 use crate::ui::nav::TreeRow;
 use crate::ui::PaneFocus;
@@ -16,9 +16,25 @@ pub(in crate::ui) enum Effect {
     Navigate(String),
 }
 
+/// What the hub answered for its release's own Projects page.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(in crate::ui) enum Page {
+    /// Not asked, or asked and not answered: nothing is known, so nothing is said.
+    #[default]
+    Awaited,
+    /// The page's address (no fragment), as the window reaches it.
+    Granted(String),
+    /// The hub's daemon is older than the page.
+    Older,
+    /// The hub gave none, or the window cannot reach it, in plain words.
+    Refused(String),
+}
+
 #[derive(Default)]
 pub(in crate::ui) struct Overview {
-    /// The home base's address (no fragment) the view holds, `None` while it stands empty or no view stands.
+    /// What the hub last answered for the page.
+    page: Page,
+    /// The page's address (no fragment) the view holds, `None` while it stands empty or no view stands.
     loaded: Option<String>,
     /// The fragment last given the view, without the leading `#`.
     fragment: String,
@@ -35,6 +51,32 @@ pub(in crate::ui) struct Overview {
 }
 
 impl Overview {
+    /// The hub is asked for its page again: a page it granted stays the page until it answers, and anything else it said is no
+    /// longer known to be true.
+    pub(in crate::ui) fn asked(&mut self) {
+        if !matches!(self.page, Page::Granted(_)) {
+            self.page = Page::Awaited;
+        }
+    }
+
+    /// The hub's answer. The address the view holds already changes nothing; another one (the hub's daemon was started again,
+    /// which ended the last) sends the view that holds a page there at once, shown or hidden, with the fragment last given.
+    #[must_use]
+    pub(in crate::ui) fn told(&mut self, page: Page) -> Option<Effect> {
+        self.page = page;
+        let Page::Granted(base) = &self.page else { return None };
+        if self.loaded.as_ref()? == base {
+            return None;
+        }
+        self.loaded = Some(base.clone());
+        Some(Effect::Navigate(address(base, &self.fragment)))
+    }
+
+    /// What the hub last answered for the page.
+    pub(in crate::ui) fn page(&self) -> &Page {
+        &self.page
+    }
+
     /// The mode was entered: a view that ended is made again at the next need, and a cause is said again.
     pub(in crate::ui) fn entered(&mut self) {
         self.ended = None;
@@ -85,15 +127,16 @@ impl Overview {
         self.said.as_deref()
     }
 
-    /// The overview is wanted at `base` with the fragment `now`, the cursor's row and the keys' place as they are: the first need
-    /// makes the view on that address, and a view that stands empty, or holds another grant's address, is sent to it.
+    /// The overview is wanted with the fragment `now`, the cursor's row and the keys' place as they are: the first need makes the
+    /// view on the page's address, and a view that stands empty is sent to it. Nothing where the hub granted no page.
     #[must_use]
-    pub(in crate::ui) fn wanted(&mut self, base: &str, now: &str) -> Option<Effect> {
-        if self.built && self.loaded.as_deref() == Some(base) {
+    pub(in crate::ui) fn wanted(&mut self, now: &str) -> Option<Effect> {
+        let Page::Granted(base) = &self.page else { return None };
+        if self.built && self.loaded.is_some() {
             return None;
         }
-        (self.loaded, self.fragment) = (Some(base.to_string()), now.to_string());
         let to = address(base, now);
+        (self.loaded, self.fragment) = (Some(base.clone()), now.to_string());
         Some(if std::mem::replace(&mut self.built, true) { Effect::Navigate(to) } else { Effect::Build(to) })
     }
 
@@ -123,7 +166,7 @@ impl Overview {
 /// What ends the fragment while the overview has the keys; an id's own `&` is escaped, so nothing else ends so.
 const KEYS: &str = "&keys";
 
-/// The overview's address: the home base's with the window's fragment.
+/// The overview's address: the page's with the window's fragment.
 fn address(base: &str, fragment: &str) -> String {
     format!("{base}#{fragment}")
 }

@@ -1,47 +1,67 @@
-//! The overview's glue to the window: the decider, the frame's placing of the three views, the fragment given at a cursor's
+//! The overview's glue to the window: the ask for its page at the hub's hello and the reply, the decider, the frame's placing of the three views, the fragment given at a cursor's
 //! settle, the keys. The owner is `overview.rs`; the view is `PaneView`, the one the preview's page has.
 
-use crate::ui::overview::{self, Effect};
+use crate::net::transport::ProjectsPageReply;
+use crate::ui::overview::{self, Effect, Page};
 use crate::ui::preview::web_drive::{pane_page_bounds, pane_rect};
 use crate::ui::*;
 
 /// What keeps the overview from showing.
 enum Lack {
-    /// The hub has not answered the window's hello, so whether it can show one is not known: nothing is said of it.
+    /// The hub has not answered for its page, so whether there is one is not known: nothing is said of it.
     Unanswered,
     /// A cause, in plain words.
     Says(String),
 }
 
 impl State {
-    /// The home base's address without a fragment, which the overview loads.
-    fn overview_base(&self) -> Option<String> {
-        self.home.address().map(|url| url.split('#').next().unwrap_or(url).to_string())
+    /// The hub's hello: ask it for its release's own Projects page, where a view can be made at all, whatever the settings name. No
+    /// other computer is asked. The hello is the one moment to ask: a window's grant ends when its daemon ends or forgets the
+    /// window, and either is followed by a hello.
+    pub(in crate::ui) fn ask_overview_page(&mut self, hello_host: &HostKey) {
+        if !self.overview_page.available() || self.hub_host().as_ref() != Ok(hello_host) {
+            return;
+        }
+        self.overview.asked();
+        if let Err(e) = self.send_to(hello_host, OutgoingReq::ProjectsPage) {
+            tracing::warn!(error = %e, "failed to dispatch the overview's projects.page");
+        }
     }
 
-    /// Why no overview can show, or `None`: where no view can be made at all, where the hub's daemon keeps no place for a page,
-    /// where no `[home] page` is set or its grant is refused or not given, and after the view's end.
+    /// The answer for the page, taken from the hub alone and reached as any page a daemon serves is.
+    pub(in crate::ui) fn on_projects_page(&mut self, event_host: &HostKey, reply: ProjectsPageReply) {
+        if self.hub_host().as_ref() != Ok(event_host) {
+            return;
+        }
+        let page = match reply {
+            ProjectsPageReply::Granted(url) => self
+                .ensure_proxy_for_url(event_host, &url, crate::ui::page_proxy::PageSource::Served)
+                .map_or_else(|| Page::Refused("the page proxy to the hub is not open".to_string()), Page::Granted),
+            ProjectsPageReply::Unsupported => Page::Older,
+            ProjectsPageReply::Refused(words) => Page::Refused(format!("the hub gave no overview page: {words}")),
+        };
+        if let Some(Effect::Navigate(url)) = self.overview.told(page) {
+            self.overview_page.navigate(&url);
+        }
+        self.window.request_redraw();
+    }
+
+    /// Why no overview can show, or `None`: after the view's end, where no view can be made on this window at all, and where the
+    /// hub's daemon is older than the page, gave none or cannot be reached for it. Until the hub answers it is not known.
     fn overview_lack(&self) -> Option<Lack> {
+        let none = |why: &str| Some(Lack::Says(format!("overview \u{b7} none, the panes show on every row: {why}")));
         if let Some(words) = self.overview.ended() {
             return Some(Lack::Says(format!("overview \u{b7} its view ended: {words}")));
         }
-        if self.settings.home_page.is_none() {
-            return Some(Lack::Says("overview \u{b7} none: set [home] page in settings.toml, and the panes show on every row".to_string()));
+        if let Some(why) = self.overview_page.unavailable() {
+            return none(why);
         }
-        if let Some(why) = self.home_view_unavailable() {
-            // what the hub's daemon keeps is known from its hello alone
-            let connected = |hub: HostKey| self.hosts.host_connected.get(&hub) == Some(&true);
-            if self.home_view.unavailable().is_none() && !self.hub_host().is_ok_and(connected) {
-                return Some(Lack::Unanswered);
-            }
-            return Some(Lack::Says(format!("overview \u{b7} none, the panes show on every row: {why}")));
+        match self.overview.page() {
+            Page::Granted(_) => None,
+            Page::Awaited => Some(Lack::Unanswered),
+            Page::Older => none("the hub's daemon is older than this window and has no overview page"),
+            Page::Refused(words) => none(words),
         }
-        self.overview_base().is_none().then(|| {
-            Lack::Says(match self.home.refusal() {
-                Some(words) => format!("overview \u{b7} none, the panes show on every row: {words}"),
-                None => "overview \u{b7} none yet: the hub has not granted the home page".to_string(),
-            })
-        })
     }
 
     /// The decider: in Projects mode, with an overview that can show, the right side shows it on every row but the shown
@@ -137,7 +157,7 @@ impl State {
 
     /// Run in the frame's upkeep: the overview's view follows the mode. Leaving the mode hides and empties it; in the mode
     /// a cause that keeps it from showing is said once at each entry; where it is wanted its view is made at the first
-    /// need, or sent to the home base's address when that is another than the one it holds.
+    /// need, or sent to the page's address where it stands empty.
     pub(in crate::ui) fn sync_overview(&mut self) {
         let up = self.overview_wanted();
         self.overview.looked(up);
@@ -162,8 +182,10 @@ impl State {
             }
             None => {}
         }
-        let (Some(base), true) = (self.overview_base(), self.overview_wanted()) else { return };
-        match self.overview.wanted(&base, &self.overview_fragment()) {
+        if !self.overview_wanted() {
+            return;
+        }
+        match self.overview.wanted(&self.overview_fragment()) {
             Some(Effect::Build(url)) => {
                 let context = crate::ui::input::help::Context::web_chords();
                 let chords = self.bindings.view_chords_where(|a| context.allows(a));

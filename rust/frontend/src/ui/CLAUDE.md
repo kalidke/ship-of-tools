@@ -2435,26 +2435,34 @@ with its test:
   their own (`ChatStart`); each acts once, and none passes from a page
   (`the_projects_keys_are_primary_chords_of_the_projects_tree_and_act_once`, `input/keybindings_tests.rs`).
 - The overview (`overview.rs`, the owner, no `impl State`; `overview_drive.rs`, the glue). Beside the tree the panes show a page, the
-  home base's own `[home] page`, loaded a second time in a view of its own (a third view with the home base's and the preview
-  page's; each kept to one `PaneView`). Rule 1, the decider: on every row of this mode but the shown session's own and those of a place opened in it, the panes
+  Projects page of the hub's own release, in a view of its own (a third view with the home base's and the preview
+  page's; each kept to one `PaneView`). The page: at each hello of the hub (`State::hub_host`), where the home page's grant is asked, the window
+  sends the hub `projects.page` (`ask_overview_page`), another computer nothing, and only where a view can be made (`PaneView::available`);
+  it depends on no setting. The answer (`IncomingEvt::ProjectsPage`, `on_projects_page`) is read from the hub alone, goes through the page
+  proxy as any served page does, and is held by `Overview` in a private field (`overview::Page`): `Awaited` (not asked, or not answered),
+  `Granted` with the address, `Older` or `Refused` with words. An ask keeps a page already granted until the answer, so a reconnect touches
+  nothing, and makes any other answer `Awaited` again. The same address again changes nothing; another one (the hub's daemon was started
+  again, which ends every grant) sends the view that holds a page there at once, shown or hidden, with the fragment last given. Nothing of the
+  home base has a part in it: with `[home] page` unset, naming another page, refused, or on a hub that keeps no place for it, the
+  overview is the same, and the home key's page keeps its own setting, ask and rights. Rule 1, the decider: on every row of this mode but the shown session's own and those of a place opened in it, the panes
   the overview covers show the overview, and on the shown session's row and those they show the session's panes
   (`State::overview_wanted`: the mode is Projects, an overview can be shown, and the cursor is not on a session row whose host and
   slug, or host and listed identity, are the shown session's, since the window holds it by either, `is_shown_session`). It never comes
   up over a pane that has the keys, whatever moved the cursor's row or made an overview possible (a computer's connection that ended
-  took the row away, the home page's grant arrived, a sentence typed in the tree moved the focus): with the focus on the agent pane it would
+  took the row away, the page's grant arrived, a sentence typed in the tree moved the focus): with the focus on the agent pane it would
   cover the panes show on every row, and with the focus on the preview what was up when the focus came there stays
   (`Overview::is_up`; `looked` keeps what each frame and each move of the focus found). The focus back in the tree, or in the drawer,
-  brings the overview up. Where no overview can be shown the panes show on every row and the status line says why once for each entry to the mode: no view can be made on this window, no `[home] page`, the hub's daemon keeps
-  no place for a page, the grant is not given or was refused (in the hub's words), the view could not be made, or the view ended (`overview_lack`). What the hub's
-  daemon keeps is known from its hello, so until that is answered nothing is said of it (`Lack::Unanswered`; the root row says that the hub is not connected); a second cause in one entry is
+  brings the overview up. Where no overview can be shown the panes show on every row and the status line says why once for each entry to the mode: no view can be made on this window (the
+  platform's words), the hub's daemon is older than the page (`overview · none, the panes show on every row: the hub's daemon is older than this window and has no
+  overview page`), it gave none (in its words), the page's proxy is not open, the view could not be made, or the view ended (`overview_lack`). Before the hub's
+  hello, and between the ask and its answer, nothing is said of the page (`Lack::Unanswered`; the root row says that the hub is not connected); a second cause in one entry is
   said too, and the words leave the status line when an overview can show.
   The shown session's row is its row under its project's `Chats` as in the Sandbox, at each place its project is listed.
   Rule 2, one view at a time: the home base's page, the preview's page and the overview never show together, and each show hides
   the other two first (`State::place_views` is the one place any of them is placed; the home key hides the other two before the
-  owner decides). Rule 3, the view's life: it is made at the first frame that needs it, at the home base's granted address and the
+  owner decides). Rule 3, the view's life: it is made at the first frame that needs it, at the page's granted address and the
   cursor row's fragment, never at the window's start; leaving the mode hides it and sends it `about:blank`; the next entry sends it
-  the address with the fragment of the cursor's row and the keys as they are then, since every address is a full statement of the state; a new grant
-  reaches the next show in the same way; after the view's end (`Gone`) the panes show and
+  the address with the fragment of the cursor's row and the keys as they are then, since every address is a full statement of the state, and to the address of the last grant; after the view's end (`Gone`) the panes show and
   the next entry makes another. Rule 4, the address: the page is told the cursor's row in the address's fragment, by the one
   function `overview::fragment`, in four forms: `#projects` on the root row or none, `#others` on `Others`, `#sandbox` on the
   Sandbox, a computer's row under it and a session's row there, and `#project=<path>` on a node's row, its group rows, a session's
@@ -2511,6 +2519,7 @@ with its test:
   `chrome/view_tests.rs`): `the_overview_follows_the_cursor_and_the_shown_sessions_row_shows_its_panes` (the done test),
   `the_fragment_names_the_rows_path_and_whether_it_is_open` (a table, with the `&keys` leg),
   `every_show_of_a_view_hides_the_other_two_first`,
+  `the_overviews_page_is_asked_of_the_hub_alone_at_its_hello`, `the_overview_shows_the_releases_page_whatever_the_home_page_is`,
   `where_no_overview_can_be_shown_the_panes_show_on_every_row_and_the_status_says_why`,
   `a_window_that_starts_in_the_mode_says_nothing_until_the_hub_answers`,
   `the_overview_is_built_at_first_need_emptied_on_leaving_the_mode_and_built_again_after_its_end`,
@@ -2626,7 +2635,8 @@ with its test:
     open of a row and not as its files change. An address with characters no cell shows, such as a zero-width one, looks like the
     address without them. What the window holds of an open lasts until the hub's
     connection ends; the next open finds the link the hub made and writes nothing. No person has opened a place in a window.
-- Limits: the overview is the home base's page and no page of its own is built here; `Primary+o` and widgets, and the
+- Limits: this repository holds no Projects page yet, so a hub answers that its install has none and the panes show on every row, saying so,
+  unless its daemon was started with `SOT_RESOURCE_ROOT` naming a folder that has one (pages' contract); `Primary+o` and widgets, and the
   fragment forms `&group`, `&session` and `&view` are later pieces. The tree sends the daemon
   the session lists, the read, a session's place, a project's chat's create and the open and listings of a project's places, and the page verbs are the page's (`goto`, `select`,
   `shared.projects`); it starts no session and makes no file in this mode, places one session at a time, asks nothing about a project

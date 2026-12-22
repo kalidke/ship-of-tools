@@ -6,7 +6,7 @@
 
 use super::native_fixture_tests::{answer, Wired, A, B};
 use super::*;
-use crate::net::transport::SharedProjectsReply;
+use crate::net::transport::{IncomingEvt, ProjectsPageReply, SharedProjectsReply};
 use crate::ui::home_drive::{native_fixture::URL, recorder::{Call, Probe}, Made, ViewHolder};
 use crate::ui::input::keybindings::Modifiers;
 use crate::ui::input::keypress::{page_chord, send_key};
@@ -18,6 +18,9 @@ use winit::keyboard::{Key, NamedKey};
 
 pub(super) type Views = std::rc::Rc<std::cell::RefCell<Vec<Made>>>;
 
+/// The release's own Projects page, as the hub granted it: at the rights listener, and never the home page's address (`URL`).
+pub(super) const OVERVIEW: &str = "http://127.0.0.1:1241/release/index.html";
+
 /// The page of the preview's `a.html`, as the grant gave it.
 const PAGE: &str = "http://127.0.0.1:1236/nonce/a.html";
 
@@ -27,7 +30,7 @@ pub(super) fn navigations(probe: &Probe) -> Vec<String> {
 }
 
 pub(super) fn at(fragment: &str) -> String {
-    format!("{URL}#{fragment}")
+    format!("{OVERVIEW}#{fragment}")
 }
 
 pub(super) fn chord_of(made: &Views, key: sot_webview::ChordKey) -> Option<usize> {
@@ -35,7 +38,7 @@ pub(super) fn chord_of(made: &Views, key: sot_webview::ChordKey) -> Option<usize
 }
 
 impl State {
-    /// Projects mode on `host-a`, the hub, with the home page granted, the tree's answer held, the cursor on the root row with
+    /// Projects mode on `host-a`, the hub, with its Projects page granted, and a home page of another address, the tree's answer held, the cursor on the root row with
     /// the keys in the navigation pane, `alpha` of `host-a` the shown session and a recording view for the overview, which
     /// no frame has yet asked for. `body` runs and the window is put back as it was.
     pub(super) fn overview_wired(&mut self, body: impl FnOnce(&mut Self, &mut Wired, &Views) -> anyhow::Result<()>) -> anyhow::Result<()> {
@@ -44,6 +47,7 @@ impl State {
             s.home_event(crate::ui::home::Event::Granted(Ok(URL.to_string())));
             let (page, made) = PaneView::recording();
             (s.overview_page, s.overview) = (page, Default::default());
+            s.overview_told(w, A, ProjectsPageReply::Granted(OVERVIEW.to_string()))?;
             s.switch_to_workspace(A.to_string(), Some("alpha".into()), None, false);
             s.enter_mode(Mode::Projects);
             s.projects_told(w, A, SharedProjectsReply::Tree(answer(7)))?;
@@ -55,6 +59,13 @@ impl State {
             (s.overview_page, s.overview) = (PaneView::recording().0, Default::default());
             result
         })
+    }
+
+    /// A computer's answer for its Projects page, through the window's own event queue.
+    pub(super) fn overview_told(&mut self, wired: &Wired, host: &str, reply: ProjectsPageReply) -> anyhow::Result<()> {
+        wired.tell(host, IncomingEvt::ProjectsPage { reply })?;
+        self.drain_events();
+        Ok(())
     }
 
     /// The cursor on the row with this id.
@@ -186,25 +197,136 @@ impl State {
         })
     }
 
-    /// Where no overview can be made, on every row the panes show, and the status line says why, once at each entry to the mode.
+    /// The hub alone is asked for its Projects page, at its hello, whatever the home page is, and by a window where a view can be
+    /// made: another computer's hello asks nothing, and its answer is not read. Until the hub answers, and with an answer the
+    /// window has already, the view is not touched; another address, after the hub's daemon was started again, sends the view that
+    /// stands there with the fragment it was last given; and no view is made before a frame needs one.
     #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
-    pub(in crate::ui) fn where_no_overview_can_be_shown_the_panes_show_on_every_row_and_the_status_says_why(&mut self) -> anyhow::Result<()> {
-        type Cause = (&'static str, fn(&mut State), &'static str);
-        let table: [Cause; 7] = [
-            ("no view can be made on this window", |s| s.home_view = ViewHolder::recording_where_none_can_be_made("web views work only under X11 here").0, "web views work only under X11 here"),
-            ("no [home] page is set", |s| s.settings.home_page = None, "set [home] page"),
-            ("the hub's daemon keeps no place for a page", |s| s.note_page_slots(&A.to_string(), false), "keeps no place for the page"),
-            ("the home page's grant is not given yet", |s| s.home = crate::ui::home::HomeBase::new(), "has not granted the home page"),
-            ("the home page's grant was refused", |s| {
+    pub(in crate::ui) fn the_overviews_page_is_asked_of_the_hub_alone_at_its_hello(&mut self) -> anyhow::Result<()> {
+        fn asks(w: &mut Wired) -> [usize; 2] {
+            [0, 1].map(|i| State::projects_requests(&mut w.sent[i]).iter().filter(|r| matches!(r, OutgoingReq::ProjectsPage)).count())
+        }
+        self.overview_wired(|s, w, made| {
+            s.enter_mode(Mode::Files);
+            s.overview = Default::default();
+            s.settings.home_page = None;
+            let _ = asks(w);
+            s.projects_connection(w, B, true)?;
+            ensure!(asks(w) == [0, 0], "another computer's hello asked for the page");
+            s.projects_connection(w, A, true)?;
+            ensure!(asks(w) == [1, 0], "the hub's hello did not ask the hub once, with no home page set");
+            let held = std::mem::replace(&mut s.monitor, crate::ui::drawer::monitor::MonitorPane::new(Some("elsewhere-hub".into())));
+            s.projects_connection(w, A, true)?;
+            s.monitor = held;
+            ensure!(asks(w) == [0, 0], "a computer was asked while the declared hub is not dialed");
+            let viewable = std::mem::replace(&mut s.overview_page, PaneView::recording_where_none_can_be_made("no view anywhere"));
+            s.projects_connection(w, A, true)?;
+            s.overview_page = viewable;
+            ensure!(asks(w) == [0, 0], "the hub was asked for a page no view can show");
+
+            // another computer's answer is not the hub's; the hub's is, and it makes no view by itself
+            s.overview_told(w, B, ProjectsPageReply::Granted("http://127.0.0.1:1241/other/index.html".into()))?;
+            s.enter_mode(Mode::Projects);
+            s.nav.select(0);
+            s.redraw()?;
+            ensure!(!s.overview_wanted() && made.borrow().is_empty(), "another computer's page was taken for the hub's");
+            s.enter_mode(Mode::Files);
+            s.overview_told(w, A, ProjectsPageReply::Granted(OVERVIEW.to_string()))?;
+            s.redraw()?;
+            ensure!(made.borrow().is_empty(), "the answer made a view before the mode needed one");
+            s.enter_mode(Mode::Projects);
+            s.nav.select(0);
+            s.redraw()?;
+            ensure!(made.borrow().len() == 1 && made.borrow()[0].url == at("projects"), "the first need made {:?}", made.borrow().iter().map(|m| m.url.clone()).collect::<Vec<_>>());
+            s.overview_cursor("projects:t/delta")?;
+            s.overview_settle()?;
+
+            // the hub's next hello asks again: the same address changes nothing, before the answer and after it
+            let probe = made.borrow()[0].probe.clone();
+            let before = probe.calls();
+            s.projects_connection(w, A, true)?;
+            ensure!(asks(w)[0] == 1 && s.overview_wanted(), "the hub's next hello, or the wait for its answer, took the overview away");
+            s.overview_told(w, A, ProjectsPageReply::Granted(OVERVIEW.to_string()))?;
+            s.redraw()?;
+            ensure!(probe.calls() == before, "the same address again drove the view: {:?}", &probe.calls()[before.len()..]);
+            // another address: the view that stands goes there, on the row it was last told
+            let moved = "http://127.0.0.1:1241/started-again/index.html";
+            s.overview_told(w, A, ProjectsPageReply::Granted(moved.to_string()))?;
+            ensure!(probe.calls()[before.len()..] == [Call::Navigate(format!("{moved}#project=delta"))], "a new address: {:?}", &probe.calls()[before.len()..]);
+            s.overview_settle()?;
+            ensure!(made.borrow().len() == 1 && s.overview_shown() && probe.calls().len() == before.len() + 1, "the frame after it drove the view again: {:?}", &probe.calls()[before.len()..]);
+            Ok(())
+        })
+    }
+
+    /// The overview shows the release's page whatever the home page is: none set, one of another address, one the hub refused, and
+    /// one a hub that keeps no place for it was never asked for; and what becomes of the home page does not touch it.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn the_overview_shows_the_releases_page_whatever_the_home_page_is(&mut self) -> anyhow::Result<()> {
+        type Home = (&'static str, fn(&mut State));
+        let table: [Home; 4] = [
+            ("no home page is set", |s| {
+                s.settings.home_page = None;
+                s.home = crate::ui::home::HomeBase::new();
+            }),
+            ("another home page is granted", |_| {}),
+            ("the home page was refused", |s| {
                 s.home = crate::ui::home::HomeBase::new();
                 s.home_event(crate::ui::home::Event::Granted(Err("the page is outside every session".into())));
-            }, "the page is outside every session"),
-            ("the view cannot be made", |s| s.overview_page = PaneView::recording_unable("the engine would not start"), "the engine would not start"),
-            ("the view ended", |_| {}, "the engine ended"),
+            }),
+            ("the hub keeps no place for a home page", |s| s.note_page_slots(&A.to_string(), false)),
+        ];
+        for (what, home) in table {
+            self.overview_wired(|s, _w, made| {
+                home(s);
+                s.status.set("before".to_string());
+                s.redraw()?;
+                ensure!(s.overview_shown() && made.borrow().len() == 1 && made.borrow()[0].url == at("projects"), "{what}: the view made {:?}", made.borrow().iter().map(|m| m.url.clone()).collect::<Vec<_>>());
+                ensure!(s.status.text() == "before", "{what}: the status says {:?}", s.status.text());
+                let before = made.borrow()[0].probe.calls();
+                s.home_event(crate::ui::home::Event::Granted(Ok("http://127.0.0.1:1241/home-again/index.html".into())));
+                s.redraw()?;
+                ensure!(s.overview_shown() && made.borrow()[0].probe.calls() == before, "{what}: a home page's grant drove the overview: {:?}", made.borrow()[0].probe.calls());
+                Ok(())
+            })?;
+        }
+        Ok(())
+    }
+
+    /// Where no overview can be made, on every row the panes show, and the status line says why, once at each entry to the mode; while
+    /// the hub has not answered nothing is said.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn where_no_overview_can_be_shown_the_panes_show_on_every_row_and_the_status_says_why(&mut self) -> anyhow::Result<()> {
+        type Cause = (&'static str, fn(&mut State, &Wired) -> anyhow::Result<()>, &'static str);
+        let table: [Cause; 7] = [
+            ("no view can be made on this window", |s, _| {
+                s.overview_page = PaneView::recording_where_none_can_be_made("web views work only under X11 here");
+                Ok(())
+            }, "none, the panes show on every row: web views work only under X11 here"),
+            ("the hub has not answered", |s, _| {
+                s.overview = Default::default();
+                Ok(())
+            }, ""),
+            ("the hub's daemon is older than the page", |s, w| s.overview_told(w, A, ProjectsPageReply::Unsupported),
+                "none, the panes show on every row: the hub's daemon is older than this window and has no overview page"),
+            ("the hub refused", |s, w| s.overview_told(w, A, ProjectsPageReply::Refused("this install has no Projects page".into())),
+                "none, the panes show on every row: the hub gave no overview page: this install has no Projects page"),
+            ("the page's proxy is not open", |s, w| {
+                // a remote hub whose transport the window does not know: there is no dial to proxy the page through
+                s.proxies.note_connected(&A.to_string(), true);
+                let told = s.overview_told(w, A, ProjectsPageReply::Granted("http://127.0.0.1:1241/again/index.html".into()));
+                s.proxies.note_connected(&A.to_string(), false);
+                told
+            }, "none, the panes show on every row: the page proxy to the hub is not open"),
+            ("the view cannot be made", |s, _| {
+                s.overview_page = PaneView::recording_unable("the engine would not start");
+                Ok(())
+            }, "the engine would not start"),
+            ("the view ended", |_, _| Ok(()), "the engine ended"),
         ];
         for (what, cause, words) in table {
-            self.overview_wired(|s, _w, made| {
-                cause(s);
+            self.overview_wired(|s, w, made| {
+                cause(s, w)?;
                 s.status.set(String::new());
                 s.redraw()?;
                 if what == "the view ended" {
@@ -217,7 +339,8 @@ impl State {
                     s.redraw()?;
                     ensure!(!s.overview_wanted() && !s.overview_shown(), "{what}: the overview showed on {row}");
                 }
-                ensure!(s.status.text().contains(words), "{what}: the status says {:?}, not {words:?}", s.status.text());
+                let said = |s: &State| if words.is_empty() { s.status.text().is_empty() } else { s.status.text().contains(words) };
+                ensure!(said(s), "{what}: the status says {:?}, not {words:?}", s.status.text());
                 // said once: a later word stays
                 s.status.set("later".to_string());
                 s.redraw()?;
@@ -231,7 +354,7 @@ impl State {
                 if what == "the view ended" {
                     ensure!(made.borrow().len() == 2 && s.overview_shown(), "{what}: the next entry did not build the view again");
                 } else {
-                    ensure!(s.status.text().contains(words), "{what}: not said at the next entry: {:?}", s.status.text());
+                    ensure!(said(s), "{what}: at the next entry the status says {:?}", s.status.text());
                 }
                 Ok(())
             })?;
@@ -240,11 +363,11 @@ impl State {
     }
 
     /// The view is made at the first need and never at the window's start; leaving the mode hides it and empties it; the next
-    /// entry sends it to the page with the cursor's own fragment; a new grant's address reaches the next show with the
-    /// fragment of its row; after the view's end it is made again at the next entry.
+    /// entry sends it to the page with the cursor's own fragment; a new grant's address reaches a hidden view at once, and the
+    /// next show tells it its row; after the view's end it is made again at the next entry.
     #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
     pub(in crate::ui) fn the_overview_is_built_at_first_need_emptied_on_leaving_the_mode_and_built_again_after_its_end(&mut self) -> anyhow::Result<()> {
-        self.overview_wired(|s, _w, made| {
+        self.overview_wired(|s, w, made| {
             s.enter_mode(Mode::Files);
             s.redraw()?;
             ensure!(made.borrow().is_empty(), "a view was made outside the mode");
@@ -268,15 +391,15 @@ impl State {
             s.redraw()?;
             ensure!(made.borrow().len() == 1 && navigations(&probe).last() == Some(&at("others")) && s.overview_shown(), "the next entry: {:?}", probe.calls());
 
-            // a new grant is given at the next show with the fragment of its row: hidden on the shown session's row, then shown
+            // a new grant while it is hidden on the shown session's row: the page is loaded there, and the next show tells its row
             s.projects_follow_shown_session();
             s.redraw()?;
             ensure!(!s.overview_shown(), "the shown session's row kept the overview");
-            let moved = "http://127.0.0.1:1236/nonce/other.html";
-            s.home_event(crate::ui::home::Event::Granted(Ok(moved.to_string())));
-            ensure!(navigations(&probe).last() == Some(&at("others")), "a hidden view was sent the new grant before its show");
+            let moved = "http://127.0.0.1:1241/started-again/index.html";
+            s.overview_told(w, A, ProjectsPageReply::Granted(moved.to_string()))?;
+            ensure!(navigations(&probe).last() == Some(&format!("{moved}#others")) && !s.overview_shown(), "the new grant, hidden: {:?}", navigations(&probe));
             s.overview_cursor("projects:t/delta")?;
-            s.redraw()?;
+            s.overview_settle()?;
             ensure!(navigations(&probe).last() == Some(&format!("{moved}#project=delta")) && s.overview_shown(), "the new grant at the next show: {:?}", navigations(&probe));
 
             // the view's end: the panes show, and the next entry makes another
@@ -586,10 +709,10 @@ impl State {
                 log.lock().unwrap().iter().filter_map(|l| l.split("/seen?h=").nth(1)?.split(' ').next().map(str::to_string)).collect()
             };
             let loads = |log: &Arc<Mutex<Vec<String>>>| log.lock().unwrap().iter().filter(|l| l.contains("/nonce/index.html")).count();
-            self.overview_wired(|s, _w, _made| {
+            self.overview_wired(|s, w, _made| {
                 s.overview_page = PaneView::of_window(&s.window, &s.wake);
                 ensure!(s.overview_page.unavailable().is_none(), "the helper beside the program was not found: {:?}", s.overview_page.unavailable());
-                s.home_event(crate::ui::home::Event::Granted(Ok(format!("http://127.0.0.1:{port}/nonce/index.html"))));
+                s.overview_told(w, A, ProjectsPageReply::Granted(format!("http://127.0.0.1:{port}/nonce/index.html")))?;
                 let wait = |what: &str, want: &[&str], s: &mut State| -> anyhow::Result<()> {
                     let end = std::time::Instant::now() + std::time::Duration::from_secs(30);
                     while seen(&log) != want {

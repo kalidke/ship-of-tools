@@ -120,7 +120,7 @@ home key always brings the native window back, even when the page has lost the k
 Limits: while the page has the keys the window sees none of your keys, mouse or wheel, so a session's command that picks
 the window you used last may pick another window. On Windows the window's last picture shows for a moment (30 to 50 ms, measured once with a Windows web view at scale 2)
 before the native window is drawn again. A session on another computer than the one the window shows is refused when you
-choose it in the page: the computer that holds it names its daemon in the refusal. On Linux the page is shown by the helper `sot-webview`, which stands beside `sot` and needs `libwebkit2gtk-4.1-0`, and only in an X11 window (under Wayland, or with the helper or its library missing, the key opens the page in the browser and the status line says why). Only the page you named has the shared-workspace and reply rights; any other document of its folder that it links to is
+choose it in the page: the computer that holds it names its daemon in the refusal. On Linux the page is shown by the helper `sot-webview`, which stands beside `sot` and needs `libwebkit2gtk-4.1-0`, and only in an X11 window (under Wayland, or with the helper or its library missing, the key opens the page in the browser and the status line says why). Of the documents in your page's folder only the page you named has the shared-workspace and reply rights; any other that it links to is
 shown sandboxed, so it has neither, and it loses `localStorage`, `sessionStorage`, cookies and workers (it can still
 `fetch`, download, open a tab and submit a form; see [Previews](previews.md)). The rights follow the page you named
 whatever markup it takes in, so that page must not insert another document's HTML into itself. A link in the page to another address opens in your
@@ -129,7 +129,7 @@ the page's view ends.
 
 With no page set, `Ctrl+h` says how to set one, and while the computer that holds the page is not connected, it says so and opens nothing.
 
-In Projects mode the same page is loaded a second time, in a view of its own, beside the navigation pane, and is told which row the cursor is on (see [Modes](modes.md#The-overview)); the home key and `Ctrl+h` do the same to it as to a page in the preview: the page hides before the home base shows.
+In Projects mode the home key does the same to the [overview](modes.md#The-overview) as to a page in the preview: it hides before the home base shows.
 
 ## The Navigation Pane
 

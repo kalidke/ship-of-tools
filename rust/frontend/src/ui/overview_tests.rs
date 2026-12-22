@@ -90,15 +90,27 @@ fn the_overview_is_hidden_where_the_previews_page_would_be() {
     assert!(pane_page_bounds(false, full, false, None).is_none(), "nothing decided on it");
 }
 
-/// The owner makes the view at the first need on the cursor's address, sends a view that stands empty or holds another grant's
-/// address to the home base's with the fragment of the moment, gives a fragment once and only where it differs, forgets the page when
-/// the mode is left, and says a cause once at each entry.
+/// The owner makes the view at the first need on the cursor's address and not before the hub granted a page, sends a view that
+/// stands empty to the page with the fragment of the moment, sends one that holds another grant's address to the new one at once with
+/// the fragment last given, gives a fragment once and only where it differs, forgets the page when the mode is left, and says a cause
+/// once at each entry. A page granted stands through the next ask, and any other answer is not known again until the hub gives one.
 #[test]
 fn the_owner_gives_each_address_once_and_says_each_cause_once_at_an_entry() {
     let mut o = Overview::default();
     assert_eq!(o.settled("projects"), None, "no view, nothing to give");
-    assert_eq!(o.wanted("http://h/a", "projects"), Some(Effect::Build("http://h/a#projects".into())));
-    assert_eq!(o.wanted("http://h/a", "sandbox"), None, "wanted again: a view that stands is not asked to move");
+    let granted = |url: &str| Page::Granted(url.to_string());
+    assert!(*o.page() == Page::Awaited && o.wanted("projects").is_none(), "no page, no view");
+    for refused in [Page::Older, Page::Refused("why".into())] {
+        assert_eq!(o.told(refused.clone()), None);
+        assert!(*o.page() == refused && o.wanted("projects").is_none(), "{refused:?} makes no view");
+        o.asked();
+        assert_eq!(*o.page(), Page::Awaited, "asked again, {refused:?} is not known any more");
+    }
+    assert_eq!(o.told(granted("http://h/a")), None, "a grant makes no view");
+    o.asked();
+    assert_eq!(*o.page(), granted("http://h/a"), "a page granted stands while the hub is asked again");
+    assert_eq!(o.wanted("projects"), Some(Effect::Build("http://h/a#projects".into())));
+    assert_eq!(o.wanted("sandbox"), None, "wanted again: a view that stands is not asked to move");
     assert_eq!(o.settled("projects"), None, "the fragment last given");
     assert_eq!(o.settled("others"), Some(Effect::Navigate("http://h/a#others".into())));
     assert_eq!(o.settled("others"), None, "once");
@@ -110,12 +122,14 @@ fn the_owner_gives_each_address_once_and_says_each_cause_once_at_an_entry() {
     assert!(o.left(), "a view holding a page is emptied");
     assert!(!o.left(), "once");
     assert_eq!(o.settled("x"), None, "an empty view is given nothing");
-    assert_eq!(o.wanted("http://h/a", "sandbox"), Some(Effect::Navigate("http://h/a#sandbox".into())), "the row and the keys as they are now, not as last given");
+    assert_eq!(o.wanted("sandbox"), Some(Effect::Navigate("http://h/a#sandbox".into())), "the row and the keys as they are now, not as last given");
     assert_eq!(o.settled("sandbox"), None, "which the settle finds given");
-    assert_eq!(o.wanted("http://h/b", "projects&keys"), Some(Effect::Navigate("http://h/b#projects&keys".into())), "a new grant's address");
+    assert_eq!(o.told(granted("http://h/a")), None, "the same address again");
+    assert_eq!(o.told(granted("http://h/b")), Some(Effect::Navigate("http://h/b#sandbox".into())), "a new grant's address, with the fragment last given");
+    assert_eq!(o.wanted("projects"), None, "which the next frame finds loaded");
     o.gone("the engine ended".into());
     assert_eq!(o.ended(), Some("the engine ended"));
-    assert_eq!(o.wanted("http://h/b", "projects"), Some(Effect::Build("http://h/b#projects".into())), "a view made again");
+    assert_eq!(o.wanted("projects"), Some(Effect::Build("http://h/b#projects".into())), "a view made again");
     o.entered();
     assert_eq!(o.ended(), None);
     assert_eq!(o.say_once("why".into()), Some("why".into()));
@@ -125,5 +139,8 @@ fn the_owner_gives_each_address_once_and_says_each_cause_once_at_an_entry() {
     o.entered();
     assert_eq!(o.said(), None);
     assert_eq!(o.say_once("another why".into()), Some("another why".into()), "again at the next entry");
+    assert!(o.left());
+    assert_eq!(o.told(granted("http://h/c")), None, "a view that stands empty is sent nothing at the grant");
+    assert_eq!(o.wanted("others"), Some(Effect::Navigate("http://h/c#others".into())), "and goes to the new address at the next need");
     assert!(!o.keys_left(false) && !o.keys_left(true) && o.keys_left(false) && !o.keys_left(false));
 }

@@ -378,8 +378,16 @@ impl PaneView {
         Self::recording_with(Some(words)).0
     }
 
+    /// One on a window where no view can be made at all, with the platform's words.
+    pub(in crate::ui) fn recording_where_none_can_be_made(words: &'static str) -> Self {
+        Self::holding(ViewHolder::recording_where_none_can_be_made(words)).0
+    }
+
     fn recording_with(unable: Option<&'static str>) -> (Self, std::rc::Rc<std::cell::RefCell<Vec<crate::ui::home_drive::Made>>>) {
-        let (holder, made) = ViewHolder::recording(unable);
+        Self::holding(ViewHolder::recording(unable))
+    }
+
+    fn holding((holder, made): (ViewHolder, std::rc::Rc<std::cell::RefCell<Vec<crate::ui::home_drive::Made>>>)) -> (Self, std::rc::Rc<std::cell::RefCell<Vec<crate::ui::home_drive::Made>>>) {
         (Self { holder, placed: None, rect: None, given: None, chords: Vec::new(), told: Vec::new(), focused: false, keys: false, clicked_from: None }, made)
     }
 }

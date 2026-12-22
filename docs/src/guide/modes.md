@@ -295,9 +295,12 @@ finds the link already made.
 
 #### The overview
 
-Beside the tree, the preview and the agent pane are replaced by one pane, titled `overview`, which shows your
-home page (`[home] page`, [Configuration](../ref/config.md)) a second time, in a web view of its own, and tells it where the
-cursor is. The terminal of the agent pane is not resized and goes on running under it. On the row of the session you are in,
+Beside the tree, the preview and the agent pane are replaced by one pane, titled `overview`, which shows
+the Projects page that comes with Ship of Tools, in a web view of its own, and tells it where the
+cursor is. It needs no setting: the window asks the hub for the page of the hub's own release, and your home page (`[home] page`,
+[Configuration](../ref/config.md)) has no part in it. The page may read and change the shared workspace the hub has joined and answer any session's
+question, as your home page may. (Unbuilt: the page itself is not part of an install yet, so the status line says that the hub's install has none, and
+the preview and the agent pane show on every row.) The terminal of the agent pane is not resized and goes on running under it. On the row of the session you are in,
 under its project's `Chats` or in the Sandbox, and on a place opened in that session and the files under it, the preview and the
 agent pane show as usual; on every other row the overview
 shows. The cursor goes to the session's row when you switch to the session or start typing into it, and stays where it is inside such a place.
@@ -310,13 +313,12 @@ computer's row and a session's row there, and `#project=<path>` on a project's r
 session, a place or a part under them, where
 the path is the project's identifiers from the top level joined by `/`, each escaped as in a web address; `&open` follows
 it when the project's row is open. `&keys` follows last while the overview has the keys, and only then: when they go, the
-page is told the same address without it at once, even where the page is hidden. The page may take it out itself. A page may ask the window for three things: to go to a session (`goto`), to move the cursor to a project, open
+page is told the same address without it at once, even where the page is hidden. The page may take it out itself. The page can ask for three things: to go to a session (`goto`), to move the cursor to a project, open
 or closed (`select`, which an empty name sends to the `Projects` row), and the projects the hub holds
 (`shared.projects`). `Ctrl+ArrowRight` from the tree, or a click into the page, gives the overview the keys, and
 `Ctrl+ArrowLeft`, `Escape` or a click on the window gives them back; the window's own keys still act from inside the page, as they do for a page in the preview.
 
-Where the window cannot show a web view (macOS, and Linux under Wayland), where no `[home] page` is set, where the hub's daemon is too old to serve
-the page, or after the view has ended, the preview and the agent pane show on every row, and the status line says why, once each time you enter
+Where the window cannot show a web view (macOS, and Linux under Wayland), where the hub's daemon is older than the page or gives none, or after the view has ended, the preview and the agent pane show on every row, and the status line says why, once each time you enter
 the mode.
 
 ## Switching, focus, and layout keys

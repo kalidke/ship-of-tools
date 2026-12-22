@@ -196,8 +196,9 @@ entry's address, cannot post with the entry's rights (the daemon refuses its pos
 such as `localhost`), and the entry's address is no page at the plain port. Entries that hold a right still share one
 origin with each other, and every page at `127.0.0.1` shares cookies with the others, since a browser ignores the port
 for them.
-The window grants it only to the one page that `[home] page`
-names in its `settings.toml`, and only if that page uses relative URLs; any other page is not opened, and the daemon's refusal names relative paths. The shared-workspace verbs `shared.read`, `shared.change` and `shared.dismiss` answer a page without that right
+Two pages have it. One is the page that `[home] page`
+names in the window's `settings.toml`, by the window's word, and only if that page uses relative URLs; any other page asked for with it is not opened, and the daemon's refusal names relative paths.
+The other is the release's own Projects page, which the [overview](modes.md#The-overview) shows, by the daemon's own word: a window asks for it without naming a page or a right. The shared-workspace verbs `shared.read`, `shared.change` and `shared.dismiss` answer a page without that right
 403 `no_shared_scope`, and one with it 409 `not_joined` until this computer's daemon has joined a shared workspace with `sotd shared join`; once it has, they read and change the workspace's records.
 
 The typing rechecks the mark and the target handle and uses the wake's free-prompt gate, sharing one typing attempt
