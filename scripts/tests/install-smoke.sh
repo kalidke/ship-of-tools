@@ -289,7 +289,7 @@ case "$SCENARIO" in
         printf '[host.desktop]\nfrontend = true\n' >> "$PAIR_SRV/.config/sot/hosts.toml"
         pair_window window-unreached-hub "$SMOKE/desktop"
         case "$RC:$LAST" in
-            "0:ONE STEP LEFT: see to the hosts.toml on 'srv', which this computer could not take ("*"names its hub \`labbox\`"*) ;;
+            "0:ONE STEP LEFT: mend what kept this computer from asking 'srv' for its hosts.toml or taking it ("*"names its hub \`labbox\`"*) ;;
             *) die "window-unreached-hub: the last line is '$LAST' (exit $RC)" ;;
         esac
         pair_dials window-unreached-hub "$SMOKE/desktop" ;;

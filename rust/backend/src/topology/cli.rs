@@ -39,9 +39,9 @@ Usage: sotd topology <subcommand>
                         Refused if the fetched file does not parse or does
                         not list this box; nothing written when it equals
                         the local copy. A hub that holds no file is no
-                        failure on a box that holds none (a pair). A first
-                        copy is taken only where ssh here reaches its hub by
-                        the name the file gives it.
+                        failure on a box that holds none (a pair). A box that
+                        runs a window takes a first copy only where ssh here
+                        reaches its hub by the name the file gives it.
   apply [--yes]         hub only: converge two systemd --user unit
                         families (enable/disable) plus each instance's
                         ConditionHost drop-in with the declared list —
@@ -220,10 +220,14 @@ fn sync(hub: Option<String>) -> Result<(), String> {
     let fetched = topology::parse(&text).map_err(|e| format!("hub `{hub}`: fetched hosts.toml rejected, keeping the local copy: {e}"))?;
     refuse_if_not_listed(&fetched, &me)?;
     // The first copy is fetched by the name a person gave, and every dial after it goes by the hub's name in the file. A
-    // window that works by the first is not moved onto a name ssh here does not know.
-    if local.is_none() && fetched.hub != hub && !self_is_hub(&me, &fetched.hub) {
+    // window that works by the first is not moved onto a name ssh here does not know; a computer with no window dials
+    // nothing by that name (the hub's tunnel reaches its daemon), so it is asked nothing.
+    let window = fetched.host(&me).is_some_and(|h| h.frontend);
+    if window && local.is_none() && fetched.hub != hub && !self_is_hub(&me, &fetched.hub) {
         let named = &fetched.hub;
         fetch_hosts(&mut std::process::Command::new("ssh"), named, topology::ssh_bridge::SSH_LOGIN_BOUND).map_err(|why| {
+            // One line, since the installer's last line carries this one: ssh's words may be several.
+            let why = why.split_whitespace().collect::<Vec<_>>().join(" ");
             format!(
                 "the hosts.toml on `{hub}` names its hub `{named}`, and ssh here does not reach it by that name ({why}); nothing was written. \
                  Give ssh here that name, with a `Host {named}` entry in ~/.ssh/config that has the HostName and User of `{hub}`, and sync again"

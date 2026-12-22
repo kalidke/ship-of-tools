@@ -112,9 +112,9 @@ fn a_sync_with_a_server_that_holds_no_file_is_no_failure_of_a_pair() {
     assert_eq!(std::fs::read_to_string(laptop.path("config/sot/hosts.toml")).unwrap(), copy);
 }
 
-/// A working pair whose server gains a `hosts.toml` is never moved onto a file its window cannot use: one whose hub ssh
-/// here does not reach by the name the file gives it, or one that leaves this computer out. The pair stands, and the
-/// sync says what is missing; with that mended, the file is taken.
+/// A working pair whose server gains a `hosts.toml` is not moved onto one whose hub ssh here does not reach by the name
+/// the file gives it, nor onto one that leaves this computer out. The pair stands, and the sync says what is missing; with
+/// that mended, the file is taken. Not covered, and open: a name that reaches another computer than the hub.
 #[test]
 fn a_pair_takes_its_servers_file_only_where_its_window_can_use_it() {
     let laptop = Laptop::new();
@@ -135,6 +135,20 @@ fn a_pair_takes_its_servers_file_only_where_its_window_can_use_it() {
     assert!(ok && laptop.has_hosts(), "{out}{err}");
     let (_, out, err) = laptop.sotd(&plan);
     assert!(out.contains("dial labbox ssh:labbox\n") && out.contains("dial third ssh:labbox/third\n") && !out.contains("myserver"), "{out}{err}");
+}
+
+/// A computer that runs a daemon and no window dials nothing by the hub's name: the hub's tunnel reaches it. It joins by
+/// whatever name ssh here has for the hub.
+#[test]
+fn a_computer_with_no_window_joins_by_its_own_name_for_the_hub() {
+    let member = Laptop::new();
+    let file = "hub = \"labbox\"\n[host.labbox]\ndaemon = true\n[host.mylaptop]\ndaemon = true\n";
+    member.server_hosts(file);
+    let (ok, out, err) = member.sotd(&["topology", "sync", "--hub", "myserver"]);
+    assert!(ok && err.is_empty(), "{out}{err}");
+    assert_eq!(std::fs::read_to_string(member.path("config/sot/hosts.toml")).unwrap(), file);
+    let (ok, out, err) = member.sotd(&["topology", "relay-endpoint"]);
+    assert!(ok && out.starts_with("unix:") && out.contains("sot-relay"), "{out}{err}");
 }
 
 #[test]

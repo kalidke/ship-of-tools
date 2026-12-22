@@ -148,7 +148,7 @@ Guarantees, each with the mechanism it rests on:
   `scripts/` path (the gate's own scripts widen the run to whole) and the Rust paths the installer is built from
   (`install`, `update`, `topology`, `updater`, `main.rs` and the files beside it); a change only to the pack's own
   inputs, such as `rust/capsule` or `rust/platform`, does not trigger it. Measured on a warm depot: 2 minutes for the fresh
-  install and 1 to 3 for the pair, run beside the other jobs. Its limit: it is a debug build on the gate host's libc, not the release archive, and
+  install and 3 to 4 for the pair, run beside the other jobs. Its limit: it is a debug build on the gate host's libc, not the release archive, and
   `fresh-be-only`, the update scenarios and the Windows smoke stay in release.yml.
 - The hosted runs are two. rust.yml, on main after each batch of merges (since 2026-10-26, the maintainer's decision; a
   red run is fixed forward in the next landing or its landing reverted), is the build and the unit tests sharded on all three systems by
@@ -366,7 +366,8 @@ Guarantees, each with the mechanism it rests on. Install:
   (`[a-z0-9][a-z0-9._-]*`, its guarantee 3): `install.sh` and `install.ps1` refuse any other before they fetch anything,
   so also when the release they would run is one that takes it unchecked, and `sotd install` with its options (`FAIL:
   options`, exit 2, nothing written). A name typed at the role question, or read from an older install's launcher, is
-  refused before anything of the install is written (this computer's own name too), and `render_remote_launch` writes no
+  refused before anything of the install is written (this computer's own name too), and so is, on Windows, the one the
+  record names where there is no `hosts.toml`; the words say how ssh gives the server another name (`pair::usable`), and `render_remote_launch` writes no
   other name into the launcher's text, which a shell runs. Limit: a launcher an older release wrote keeps its text until
   an installer run replaces it.
 - The unit is pinned before any reload (Unix). `sotd topology pin` (`--claim` for this host with no hosts.toml) writes
@@ -423,7 +424,9 @@ Guarantees, each with the mechanism it rests on. Install:
   the server, why, and what to do there, since the window's computer may be installed first. Where the daemon answers
   and the server holds a file this computer did not take (its hub is a name ssh here does not know, or it does not
   parse), that is the step. A server's file that leaves this computer out is `FAIL: enroll`, which says that the window
-  goes on dialing that server and shows none of the group's others. Limits: a Windows update left armed asks nothing
+  goes on dialing that server and shows none of the group's others. No install passes on a window left with no server it was
+  asked to dial: a `hosts.toml` here that gives it no dial, where the sync could not mend it, is `FAIL: enroll` on every
+  system. Limits: a Windows update left armed asks nothing
   until the next run, and `install-shortcut.ps1` run by hand syncs and asks nothing; on Unix, `--hub` naming a computer
   that holds no file stops the run, since it asks for that file. Tests: `install::pair::tests`,
   `tests/installer-wrapper.sh` (`a_backend_wrapper_dials_its_alias`), `tests/test-topology-plan.sh` and `.ps1`,

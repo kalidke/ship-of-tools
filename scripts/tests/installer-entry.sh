@@ -295,8 +295,29 @@ if ! real_skip "the real sotd's refusal of such a name"; then
     printf '{\n  "schema": 1,\n  "version": "0.0.1",\n  "daemon": false,\n  "frontend": true\n}\n' > "$d/home/.local/share/sot/install.json"
     printf 'export SOT_HOST="$(touch F)"\nexport SOT_FRONTEND_BIN="%s/home/.local/share/sot/bin/sot"\n' "$d" > "$d/home/.local/bin/sot-launch"
     before="$(tree_of "$d/home")"; sotd_install "$d" "$JQ_TOOLS" --archive "$d/pack"
-    check "a recorded one is refused too, naming the option that mends it, and nothing changed" "2 1 1 $before" \
-        "$ENTRY_RC $(verdicts) $(last | grep -c 'FAIL: role: .*--backend' || true) $(tree_of "$d/home")"
+    check "a recorded one is refused too, and nothing changed" "2 1 $before" "$ENTRY_RC $(verdicts) $(tree_of "$d/home")"
+    # The name ssh knows the server by is the one just refused: the way on is another name for it, from a Host entry.
+    check "the last line names the Host entry that gives the server a name to use, and the option that takes it" "1 0" \
+        "$(last | grep -c 'FAIL: role: .*Host.*~/.ssh/config.*--backend' || true) $(last | grep -c 'the name ssh knows the server by' || true)"
+fi
+
+# ---------------------------------------------------------------------------
+# --hub fetches the group's file through ssh (a stand-in that knows the hub as srv alone). A window dials the hub by the
+# name the file gives it, so a computer with one is refused there, and the last line, which an agent reports, says why.
+case_start "entry_says_why_a_hub_was_refused"
+if ! real_skip "a --hub whose own name ssh here does not know"; then
+    d="$WORK/e-hub"; mkdir -p "$d/home" "$d/stubs"; real_pack "$d"
+    cat > "$d/stubs/ssh" <<'SSH'
+#!/bin/sh
+while :; do case "$1" in -o) shift 2 ;; -*) shift ;; *) break ;; esac; done
+[ "$1" = srv ] || { printf 'a banner of two lines\nssh: Could not resolve hostname %s\n' "$1" >&2; exit 255; }
+printf 'hub = "labbox"\n[host.labbox]\ndaemon = true\n[host.laptop]\nfrontend = true\n'
+SSH
+    chmod +x "$d/stubs/ssh"; before="$(tree_of "$d/home")"
+    sotd_install "$d" "$d/stubs:$JQ_TOOLS" --hub srv
+    check "one refusal, and nothing under the home changed" "1 1 $before" "$ENTRY_RC $(verdicts) $(tree_of "$d/home")"
+    check "it names the hub, ssh's reason and the Host entry" "1" \
+        "$(last | grep -c 'FAIL: role: .*srv.*names its hub .labbox.*Could not resolve hostname labbox.*Host labbox' || true)"
 fi
 
 # ---------------------------------------------------------------------------

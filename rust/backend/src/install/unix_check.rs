@@ -110,8 +110,6 @@ pub(super) fn check(plan: &Plan, restarted: bool, state: Option<state::Choice>, 
         let sync = sotd_at(&plan.sotd(), &["topology", "sync", "--hub", &hub]);
         if let Some(line) = super::super::pair::enroll(&hub, alias, &plan.me, &sync, found) {
             found.item(Mark::Ok, line);
-        } else if !sync.ok() && !matches!(sot_topology::load(), Ok(None)) && !sotd_at(&plan.sotd(), &["topology", "plan", "--self", &plan.me]).ok() {
-            found.fail("enroll", format!("could not read the hosts.toml on '{hub}': {}", sync.last_said()));
         }
     }
 }
