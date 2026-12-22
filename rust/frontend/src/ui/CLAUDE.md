@@ -2069,7 +2069,9 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   `read_clipboard_text`), made at first use and kept for the process's life, since on Linux (X11) a copy is served
   by the handle that set it; a handle whose write failed is made again at the next use.
   Pending resize tracks geometry without sending; page/wheel routing preserves local scrollback, alternate-screen
-  fallthrough and mouse tracking. Selection survives release, switches and resizing, as cells: the text under it can move.
+  fallthrough and mouse tracking. Selection survives release and switches, and a resize that moves no row; it is
+  cells, so fewer rows, and any resize of a view scrolled back (it snaps to the live tail), drop it
+  (`agent_pane::owner_tests::a_selection_never_copies_text_a_resize_moved_under_it`).
   A pane that gets fewer rows keeps its newest lines (the capsule contract's guarantee 6;
   `agent_pane::owner_tests::a_text_size_change_keeps_the_newest_lines_painted`, and for the Terminal drawer
   `drawer::terminal::drawer::tests::a_shorter_drawer_keeps_the_newest_lines`).
