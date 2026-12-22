@@ -11,6 +11,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use sot_platform::host::paths::ensure_private_dir;
 use sot_platform::host::{read_regular, write_durable_private};
+use tokio::sync::watch;
 
 use crate::address::{is_folder_address, is_repo_path, repository_address};
 use crate::sign::MAX_BODY;
@@ -254,7 +255,9 @@ pub struct Store {
     gone: BTreeSet<(String, String)>,
     /// How many answers this open store has recorded: what `recorded` gives.
     recorded: u64,
-    revision: u64,
+    /// The one count of everything a page or a window shows of this store. It is held in the channel it is told on, so it
+    /// cannot move without telling (`revisions`).
+    revision: watch::Sender<u64>,
     /// The revision of the specification the last read said the server follows, in memory only: the next read, which
     /// a link makes at once, gives it again, and a copy written by an older hub has no place for it.
     server: Option<u64>,
@@ -286,7 +289,7 @@ impl Store {
             settled: Vec::new(),
             gone: BTreeSet::new(),
             recorded: 0,
-            revision: now.map_or(1, |d| d.as_millis() as u64),
+            revision: watch::Sender::new(now.map_or(1, |d| d.as_millis() as u64)),
             server: None,
         };
         let path = folder.join(OUTBOX);
@@ -385,7 +388,13 @@ impl Store {
     }
 
     pub fn revision(&self) -> u64 {
-        self.revision
+        *self.revision.borrow()
+    }
+
+    /// Wakes whenever the revision moves, whatever moved it; several moves before a look are one. It holds nothing of the
+    /// store, and ends with it.
+    pub fn revisions(&self) -> watch::Receiver<u64> {
+        self.revision.subscribe()
     }
 
     /// The revision of the specification the server's last read said it follows; none while unknown.
@@ -405,7 +414,7 @@ impl Store {
 
     /// Moves the revision for something the store cannot see: a connect or a disconnect.
     pub fn moved(&mut self) {
-        self.revision += 1;
+        self.revision.send_modify(|r| *r += 1);
     }
 
     /// Applies a read's answer in memory. Returns whether anything a page shows changed. The caller calls `flush`.
@@ -447,7 +456,9 @@ impl Store {
         // The server's revision is whatever the last answer said, an absent one included. It is not in the copy's file,
         // so it moves the page's count and writes nothing.
         changed |= std::mem::replace(&mut self.server, answer.revision) != answer.revision;
-        self.revision += u64::from(changed);
+        if changed {
+            self.moved();
+        }
         changed
     }
 
@@ -541,7 +552,7 @@ impl Store {
         let path = self.folder.join(OUTBOX);
         write_durable_private(&path, &bytes).map_err(|e| StoreError::Io(path, e))?;
         self.mine = next;
-        self.revision += 1;
+        self.moved();
         Ok(())
     }
 

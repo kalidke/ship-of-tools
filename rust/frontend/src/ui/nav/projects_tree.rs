@@ -22,30 +22,41 @@ impl State {
         self.read_projects();
     }
 
-    /// One `shared.projects` read to the hub, carrying the revision held. A declared hub this window does not dial is
-    /// asked nothing: the root row says so.
-    pub(in crate::ui) fn read_projects(&self) {
+    /// One `shared.projects` read to the hub, carrying the revision held, and never two out at once (`wants_read`). A declared
+    /// hub this window does not dial is asked nothing: the root row says so. Nor is one whose connection is down, since its
+    /// return reads.
+    pub(in crate::ui) fn read_projects(&mut self) {
         let Ok(hub) = self.hub_host() else { return };
+        if self.hosts.host_connected.get(&hub) != Some(&true) || !self.projects.wants_read(&hub) {
+            return;
+        }
         if let Err(e) = self.send_to(&hub, OutgoingReq::SharedProjects { after: self.projects.revision() }) {
             tracing::warn!(target: "sot::ui::nav::projects", error = %e, "drop shared.projects request; channel closed");
+            let _ = self.projects.read_over(&hub);
         }
     }
 
-    /// A computer's connection came up while the mode shows (its sessions are listed by `drain_events`' rebuild): a read
-    /// that a connection's end left unanswered gives no event, so the hub is asked again when it is the one that connected.
-    pub(in crate::ui) fn projects_connected(&self, host: &HostKey) {
+    /// A computer's answer may be another than the one held: its connection came up (a read that a connection's end left
+    /// unanswered gives no event), or its daemon told that what it answers changed (`shared.changed`). The tree is read again
+    /// where that computer is the hub and the mode shows; entering the mode reads by itself.
+    pub(in crate::ui) fn read_projects_of(&mut self, host: &HostKey) {
         if self.nav.mode() == Mode::Projects && self.hub_host().as_ref() == Ok(host) {
             self.read_projects();
         }
     }
 
-    /// The hub's reply. Only the hub's answer is read; the rows are rebuilt when it changed them and the mode shows.
+    /// The hub's reply. Only the hub's answer is read; the rows are rebuilt when it changed them and the mode shows, and the
+    /// tree is read once more where it was wanted while this read was out.
     pub(in crate::ui) fn on_shared_projects(&mut self, host: &HostKey, reply: SharedProjectsReply) {
         if self.hub_host().as_ref() != Ok(host) {
             return;
         }
+        let again = self.projects.read_over(host);
         if self.projects.told(reply) {
             self.rebuild_projects_tree();
+        }
+        if again {
+            self.read_projects_of(host);
         }
     }
 

@@ -22,6 +22,12 @@ fn the_projects_read_is_a_shared_op_of_the_table() {
 }
 
 #[test]
+fn the_change_of_the_shared_workspace_is_an_event_of_the_table() {
+    assert_eq!(op::SHARED_CHANGED, "shared.changed");
+    assert!(op::ALL.contains(&op::SHARED_CHANGED));
+}
+
+#[test]
 fn the_open_place_op_is_a_shared_op_of_the_table() {
     assert_eq!(op::SHARED_OPEN_PLACE, "shared.open_place");
     assert!(op::ALL.contains(&op::SHARED_OPEN_PLACE));

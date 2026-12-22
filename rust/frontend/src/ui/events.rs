@@ -15,6 +15,7 @@ impl State {
             self.row_directory.clear_destroyed(host);
             self.places_link_ended(host);
             let _ = self.projects.start_over(host);
+            let _ = self.projects.read_over(host);
         }
     }
 
@@ -199,6 +200,7 @@ impl State {
                 crate::net::transport::IncomingEvt::HubLink { down } => self.hub_link_marks.told(&event_host, down),
                 crate::net::transport::IncomingEvt::Chat(evt) => self.on_chat(&event_host, evt),
                 crate::net::transport::IncomingEvt::SharedProjects { reply } => self.on_shared_projects(&event_host, reply),
+                crate::net::transport::IncomingEvt::SharedChanged => self.read_projects_of(&event_host),
                 crate::net::transport::IncomingEvt::SharedOpenPlace { pointer, reply } => self.on_shared_open_place(&event_host, &pointer, reply),
                 crate::net::transport::IncomingEvt::PlaceChildren { workspace_id, node_id, reply } => self.on_place_children(&event_host, workspace_id, node_id, reply),
                 crate::net::transport::IncomingEvt::ChatCounts(counts) => self.post_counts.told(&event_host, counts),

@@ -418,8 +418,8 @@ pub enum OutgoingReq {
     ChatChannels { workspace: Option<String> },
     ChatPair { row: String, workspace: Option<String>, channel: Option<sot_protocol::ops::ChatChannel> },
     /// The hub's project tree (`shared.projects`, wire's guarantee 19), asked with the revision the window holds: the reply
-    /// is `IncomingEvt::SharedProjects`, `Unchanged` when nothing moved. A read: replayable, and a connection that ends
-    /// first gives no event, so the owner asks again at `Connected`.
+    /// is `IncomingEvt::SharedProjects`, `Unchanged` when nothing moved. A connection that ends
+    /// first gives no event, and its owner asks again at `Connected`; so it is not replayable, or two would be out there.
     SharedProjects { after: Option<u64> },
     /// Open one place of a project (`shared.open_place`, wire's guarantee 19), named by its pointer's id with the address and
     /// path its row showed, as files of the project's chat: the reply is `IncomingEvt::SharedOpenPlace`. The daemon opens it
@@ -511,13 +511,13 @@ impl OutgoingReq {
     /// it is written on the connection current when it is dequeued, or on none (`Outbox::retire`), and a write that
     /// got no answer ends as the unknown outcome its kind already has (`PendingGuard`). One arm per variant, so a new
     /// kind decides. The marked arms (the `false` ones) each already have an outcome for a connection that
-    /// ended, or (`ChatWatch`, `ChatHistory`, `ChatFile`) are asked again by their owner on the next connection. The other writes stay replayable
+    /// ended, or (`ChatWatch`, `ChatHistory`, `ChatFile`, `SharedProjects`) are asked again by their owner on the next connection. The other writes stay replayable
     /// because a connection's end gives their callers no outcome yet, so ending one unsent would leave its caller
     /// waiting; they are queued with their owners (`ConceptWrite`, `FileWrite`, `FileDelete`, `DirCreate`,
     /// `FileUpload`, `WorkspaceCreate`, `WorkspacePlace`, `WorkspaceDestroy`, `ToggleHidden`, `AgentSend`, `ReplInterrupt`).
     pub(crate) fn replayable(&self) -> bool {
         match self {
-            OutgoingReq::DocsOpen { slot: sot_protocol::PageSlot::Preview, .. } | OutgoingReq::ReturnPreview { .. } | OutgoingReq::PageWords { .. } | OutgoingReq::PageReply { .. } | OutgoingReq::SelectionSet { .. } | OutgoingReq::FeShown(_) | OutgoingReq::ChatPost { .. } | OutgoingReq::ChatPostFile { .. } | OutgoingReq::ChatConnect { .. } | OutgoingReq::ChatPair { .. } | OutgoingReq::ChatWatch { .. } | OutgoingReq::ChatHistory { .. } | OutgoingReq::ChatFile { .. } | OutgoingReq::ReplEval { .. } | OutgoingReq::ReplRunFile { .. } => false,
+            OutgoingReq::DocsOpen { slot: sot_protocol::PageSlot::Preview, .. } | OutgoingReq::ReturnPreview { .. } | OutgoingReq::PageWords { .. } | OutgoingReq::PageReply { .. } | OutgoingReq::SelectionSet { .. } | OutgoingReq::FeShown(_) | OutgoingReq::ChatPost { .. } | OutgoingReq::ChatPostFile { .. } | OutgoingReq::ChatConnect { .. } | OutgoingReq::ChatPair { .. } | OutgoingReq::ChatWatch { .. } | OutgoingReq::ChatHistory { .. } | OutgoingReq::ChatFile { .. } | OutgoingReq::SharedProjects { .. } | OutgoingReq::ReplEval { .. } | OutgoingReq::ReplRunFile { .. } => false,
             OutgoingReq::ResultTree { .. }
             | OutgoingReq::TreeChildren { .. }
             | OutgoingReq::TreeRoot { .. }
@@ -556,7 +556,6 @@ impl OutgoingReq {
             | OutgoingReq::QuartoOpen { .. }
             | OutgoingReq::ChatResolve { .. }
             | OutgoingReq::ChatWorkspaces
-            | OutgoingReq::SharedProjects { .. }
             | OutgoingReq::SharedOpenPlace { .. }
             | OutgoingReq::PlaceChildren { .. }
             | OutgoingReq::ChatChannels { .. }

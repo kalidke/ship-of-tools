@@ -461,7 +461,7 @@ name is in this crate's one op table.
     contract) has a word of its own: `HelloRes.keeps_page_slots`, defaulted and left out when false, since the candidate before
     the places answers `takes_shown` and drops the slot (`a_hello_reply_without_keeps_page_slots_reads_false`).
 
-19. **The shared workspace's eight ops are in the one table, their payloads raw JSON.** `shared.join` (`{"invitation"}`, an
+19. **The shared workspace's eight ops and its one event are in the one table, their payloads raw JSON.** `shared.join` (`{"invitation"}`, an
     invitation's text; the reply `{ok, workspace, member}` or `{error}` with words that never hold the invitation),
     `shared.status` (`{}`; the reply `{line}`), `shared.node` (`{type, name}`; the reply `{ok, node}` or `{error}`) and
     `shared.invite` (`{node, level, name, days?}`; the reply `{ok, invitation}`, which holds the invitation's one-time
@@ -489,6 +489,11 @@ name is in this crate's one op table.
     `pointer`, and opened whatever its record named, finds none in this request, and this daemon finds no `place` in that
     window's; each answers `bad_request` and opens nothing.
     The handlers of all eight are the daemon's shared service's (`rust/shared/CLAUDE.md`, guarantees 16, 19, 20, 21, 22 and 23);
+    The event is `shared.changed`, a server push to a window's connection, its payload `{}`: what `shared.projects` answers may
+    have changed, and the window that holds a tree reads it again. It carries nothing of the workspace, so there is no second form of the
+    answer to keep true, and it adds no protocol number: a window built before it takes it as any unknown evt, logged at debug, and reads
+    the tree when it did before, and a window whose daemon predates it is told nothing and does the same (`the_change_of_the_shared_workspace_is_an_event_of_the_table`;
+    who sends it and when is the shared service's, guarantee 22).
     `shared.projects` answers `{error, code}` with the page verbs' `not_joined` while nothing is joined or running, and the table's
     first-frame test covers all eight with every other op (`ops/op_table_tests.rs`: `the_projects_read_is_a_shared_op_of_the_table`, `the_open_place_op_is_a_shared_op_of_the_table`). Limit: no decoder here bounds the invitation; the CLI reads at most
     8 KiB and the service decodes it with the crate's grammar.

@@ -16,7 +16,7 @@ use crate::lifecycle::retire::{retire, Registry};
 
 const PEM: &str = include_str!("../../shared/src/fixtures/a.pem");
 const KEY: &str = include_str!("../../shared/src/fixtures/a.key");
-const WS: &str = "0f1e2d3c4b5a69788796a5b4c3d2e1f0";
+pub(crate) const WS: &str = "0f1e2d3c4b5a69788796a5b4c3d2e1f0";
 const OTHER_WS: &str = "1f1e2d3c4b5a69788796a5b4c3d2e1f0";
 const ME: &str = "a1a2a3a4a5a6a7a8a9aaabacadaeaf00";
 const OTHER_MEMBER: &str = "b1b2b3b4b5b6b7b8b9babbbcbdbebf00";
@@ -24,7 +24,7 @@ const TASK: &str = "11111111111111111111111111111111";
 const CODE: &str = "c0c1c2c3c4c5c6c7c8c9cacbcccdcecf";
 
 #[derive(Clone)]
-struct Seen {
+pub(crate) struct Seen {
     path: String,
     keyid: String,
     /// The `created` of the request's signature, in seconds.
@@ -32,16 +32,25 @@ struct Seen {
     body: Json,
 }
 
-struct Fake {
-    addr: String,
+pub(crate) struct Fake {
+    pub(crate) addr: String,
     seen: Arc<Mutex<Vec<Seen>>>,
     /// Connections whose client left while the request was held.
     left: Arc<AtomicUsize>,
     /// While set, a join is answered only once this is cleared.
     hold_join: Arc<AtomicBool>,
+    /// Accepts the connections; aborted, the port listens no more.
+    accepting: tokio::task::JoinHandle<()>,
 }
 
 impl Fake {
+    /// The server goes away: nothing listens at its address until another is started there.
+    pub(crate) async fn away(self) -> String {
+        self.accepting.abort();
+        let _ = self.accepting.await;
+        self.addr
+    }
+
     fn count(&self, path: &str) -> usize {
         lock(&self.seen).iter().filter(|s| s.path == path).count()
     }
@@ -70,6 +79,10 @@ fn normal(seen: &Seen) -> Option<(u16, Json)> {
 }
 
 async fn fake(answer: impl Fn(&Seen) -> Option<(u16, Json)> + Send + Sync + 'static) -> Fake {
+    fake_at("127.0.0.1:0", answer).await
+}
+
+pub(crate) async fn fake_at(address: &str, answer: impl Fn(&Seen) -> Option<(u16, Json)> + Send + Sync + 'static) -> Fake {
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let config = rustls::ServerConfig::builder_with_provider(provider)
         .with_protocol_versions(&[&rustls::version::TLS13])
@@ -77,13 +90,13 @@ async fn fake(answer: impl Fn(&Seen) -> Option<(u16, Json)> + Send + Sync + 'sta
         .with_no_client_auth()
         .with_single_cert(vec![CertificateDer::from_pem_slice(PEM.as_bytes()).unwrap()], PrivateKeyDer::from_pem_slice(KEY.as_bytes()).unwrap())
         .unwrap();
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let listener = TcpListener::bind(address).await.unwrap();
     let addr = listener.local_addr().unwrap().to_string();
     let (acceptor, answer) = (TlsAcceptor::from(Arc::new(config)), Arc::new(answer));
     let (seen, left) = (Arc::new(Mutex::new(Vec::new())), Arc::new(AtomicUsize::new(0)));
     let hold_join = Arc::new(AtomicBool::new(false));
     let (seen_by, left_by, hold_by) = (seen.clone(), left.clone(), hold_join.clone());
-    tokio::spawn(async move {
+    let accepting = tokio::spawn(async move {
         while let Ok((tcp, _)) = listener.accept().await {
             let (acceptor, answer, seen, left, hold) = (acceptor.clone(), answer.clone(), seen_by.clone(), left_by.clone(), hold_by.clone());
             tokio::spawn(async move {
@@ -129,10 +142,10 @@ async fn fake(answer: impl Fn(&Seen) -> Option<(u16, Json)> + Send + Sync + 'sta
             });
         }
     });
-    Fake { addr, seen, left, hold_join }
+    Fake { addr, seen, left, hold_join, accepting }
 }
 
-fn invitation(workspace: &str, addr: &str) -> String {
+pub(crate) fn invitation(workspace: &str, addr: &str) -> String {
     invitation_of(workspace, &[addr])
 }
 
@@ -151,7 +164,7 @@ async fn read(service: &Arc<SharedService>, after: Option<u64>) -> Json {
     on_a_thread(move || (ops.read)(after)).await.unwrap_or_else(|e| panic!("read refused: {}", e.words))
 }
 
-async fn until(what: &str, mut ready: impl AsyncFnMut() -> bool) {
+pub(crate) async fn until(what: &str, mut ready: impl AsyncFnMut() -> bool) {
     let end = std::time::Instant::now() + Duration::from_secs(10);
     while !ready().await {
         assert!(std::time::Instant::now() < end, "{what}: not within 10 s");
@@ -160,7 +173,7 @@ async fn until(what: &str, mut ready: impl AsyncFnMut() -> bool) {
 }
 
 /// A service whose folder is in a temporary directory, joined to `server`.
-async fn joined(server: &Fake) -> (tempfile::TempDir, Arc<SharedService>) {
+pub(crate) async fn joined(server: &Fake) -> (tempfile::TempDir, Arc<SharedService>) {
     let dir = tempfile::tempdir().unwrap();
     let service = SharedService::new(dir.path().join("shared"));
     assert_eq!(service.join(&invitation(WS, &server.addr)).await, Ok((WS.to_string(), ME.to_string())));
@@ -406,6 +419,32 @@ async fn a_join_again_starts_the_new_link_only_when_no_operation_holds_the_old_o
     assert!(!service.line().contains("stopped"), "{}", service.line());
 }
 
+/// Whether the reader has been told since it was last asked.
+async fn told(reader: &mut Reader) -> bool {
+    tokio::time::timeout(Duration::from_millis(200), reader.changed()).await.is_ok()
+}
+
+#[tokio::test]
+async fn a_join_again_that_an_operation_outlasts_stops_the_workspace_and_a_reader_is_told_why_at_its_end() {
+    let server = fake(normal).await;
+    let (_dir, service) = joined(&server).await;
+    until("a read held", async || server.count("/v1/read") >= 2).await;
+    let held = service.current().expect("running");
+    let mut reader = service.reader();
+    let (again, text) = (service.clone(), invitation(WS, &server.addr));
+    let rejoin = tokio::spawn(async move { again.join(&text).await });
+    until("the old workspace taken out", async || service.current().is_none()).await;
+    assert!(!told(&mut reader).await, "told before the join's outcome");
+    // The bound of the wait for the operation passes at once on the test's clock.
+    tokio::time::pause();
+    let why = rejoin.await.unwrap().unwrap_err();
+    assert!(why.contains("was still held"), "{why}");
+    assert!(told(&mut reader).await, "the outcome was not told");
+    let refused = service.projects(None, &Workspaces::new()).await.err().map(|r| r.words);
+    assert!(refused.as_ref().is_some_and(|words| words.contains("is not running") && words.contains("was still held")), "{refused:?}");
+    drop(held);
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_join_answered_with_another_member_is_refused_and_the_workspace_keeps_running() {
     let joins = Arc::new(AtomicUsize::new(0));
@@ -464,7 +503,7 @@ async fn a_join_answered_clock_is_corrected_once_and_then_joined() {
     assert_eq!(sent[0].keyid, sent[1].keyid);
 }
 
-const NODE_A: &str = "d1d2d3d4d5d6d7d8d9dadbdcdddedf01";
+pub(crate) const NODE_A: &str = "d1d2d3d4d5d6d7d8d9dadbdcdddedf01";
 const NODE_B: &str = "d1d2d3d4d5d6d7d8d9dadbdcdddedf02";
 const NODE_OLD: &str = "d1d2d3d4d5d6d7d8d9dadbdcdddedf03";
 const NODE_SOLO: &str = "d1d2d3d4d5d6d7d8d9dadbdcdddedf04";
@@ -1243,7 +1282,7 @@ async fn the_older_server_words_are_told_only_while_the_servers_revision_is_unkn
     assert!(!words.contains("older") && words.contains("the field title is not known"), "{words}");
 }
 
-const NODE_C: &str = "d1d2d3d4d5d6d7d8d9dadbdcdddedf06";
+pub(crate) const NODE_C: &str = "d1d2d3d4d5d6d7d8d9dadbdcdddedf06";
 const NODE_PERSON: &str = "d1d2d3d4d5d6d7d8d9dadbdcdddedf05";
 const NODE_OWN: &str = "d1d2d3d4d5d6d7d8d9dadbdcdddedf04";
 
@@ -1280,6 +1319,23 @@ async fn tree_of(service: &Arc<SharedService>, payload: Json, rows: &Workspaces)
     let frames = projects_op(1, payload, service, rows).await.unwrap();
     assert_eq!((frames.len(), frames[0].0.op.as_str()), (1, "shared.projects"));
     frames[0].0.payload.clone()
+}
+
+/// The copy's revision moved once, as any change of what the service answers moves it.
+pub(crate) async fn moved(service: &SharedService) {
+    service.current().expect("a workspace running").link.store().lock().await.moved();
+}
+
+/// A server that keeps links, holding the small lab: Drift is part of the workspace and Loose is part of nothing. A read that
+/// does not wait is answered at once, as a link that has had no answer yet asks, also where the copy already holds the records.
+pub(crate) fn keeping_links() -> impl Fn(&Seen) -> Option<(u16, Json)> + Send + Sync + 'static {
+    let mut first = whole_with(lab(None));
+    first["revision"] = json!(11);
+    let inner = recording(first, Arc::new(AtomicBool::new(true)), None);
+    move |seen| match &seen.body {
+        read if seen.path == "/v1/read" && !read["since"].is_null() && read["wait"] == json!(0) => Some((200, json!({ "since": read["since"], "revision": 11, "records": [] }))),
+        _ => inner(seen),
+    }
 }
 
 fn texts(v: &Json) -> Vec<&str> {

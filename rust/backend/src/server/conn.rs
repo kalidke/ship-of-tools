@@ -5,7 +5,7 @@
 use super::dispatch::{dispatch, Shared};
 use super::events::{
     recv_or_pending, write_agent_message, write_chat_event, write_fe_command, write_monitor_tick,
-    write_preview_changed, write_repl_frame, write_topology_changed, write_chat_counts, write_update_state, write_workspace_changed,
+    write_preview_changed, write_repl_frame, write_shared_changed, write_topology_changed, write_chat_counts, write_update_state, write_workspace_changed,
 };
 use super::hello::{admit_hello, handle_hello, parse_first_frame, register_hello, Admitted, HelloRefusal};
 use super::reply::{finish_dispatch, write_reply, Jobs, OutTx, OFFLOOP_CONCURRENCY};
@@ -407,6 +407,9 @@ where
     // sequence. Both read memory only: no hello and no event waits on the disk.
     let (update, mut update_rx) = services.update.reader();
     let update = Some(update);
+    // A window is told when what `shared.projects` answers changes, from before it can have read it: no other connection
+    // holds the tree.
+    let mut shared_rx = shared.window.then(|| services.shared_ws.reader());
     // A connection that reads the counts of new posts is given the state with the reader of each change after it, in one step.
     let counts = hello.reads_chat_counts.then(|| chat_watch.read_counts());
     let hello_reply = handle_hello(hello_id, hello, &services.session, &services.files_mode, services.label.as_deref(), &services.clients, running, update).await;
@@ -427,7 +430,7 @@ where
         let frame = match select_once(
             tx, &mut read_fut, &mut out_rx, &mut watcher_rx, &mut ws_events_rx, &mut topo_changed_rx,
             &mut agent_events_rx, &mut link, &mut fe_command_rx, &mut repl_frame_rx, &mut monitor_rx,
-            &mut chat_watch, &mut update_rx, &mut jobs, read_deadline, deadline_armed, monitor_subscribed, &active_workspace, &services.workspaces,
+            &mut chat_watch, &mut update_rx, &mut shared_rx, &mut jobs, read_deadline, deadline_armed, monitor_subscribed, &active_workspace, &services.workspaces,
             &client_guard, &services.clients, &shared.repl_numbers, reads_color,
         )
         .await?
@@ -500,7 +503,7 @@ async fn select_once<R, W, F>(
     agent_events_rx: &mut broadcast::Receiver<AgentMessage>, link: &mut Option<crate::comm::mail::links::LinkEnd>,
     fe_command_rx: &mut broadcast::Receiver<FeCommandEvt>, repl_frame_rx: &mut broadcast::Receiver<ReplFrameMsg>,
     monitor_rx: &mut Option<broadcast::Receiver<HostLatest>>, chat_watch: &mut crate::chat::watch::Watcher,
-    update_rx: &mut crate::update::Reader, jobs: &mut JoinSet<()>,
+    update_rx: &mut crate::update::Reader, shared_rx: &mut Option<crate::shared_service::Reader>, jobs: &mut JoinSet<()>,
     read_deadline: tokio::time::Instant, deadline_armed: bool, monitor_subscribed: bool,
     active_workspace: &Option<String>, workspaces: &Workspaces, client_guard: &Option<crate::clients::ClientGuard>,
     clients: &Clients,
@@ -572,6 +575,10 @@ where
             write_update_state(tx, state).await?;
             Ok(Woke::Again)
         }
+        () = async { match shared_rx { Some(shared) => shared.changed().await, None => std::future::pending().await } } => {
+            write_shared_changed(tx).await?;
+            Ok(Woke::Again)
+        }
         counts = crate::chat::watch::counts_changed(&mut chat_watch.counts) => {
             write_chat_counts(tx, counts).await?;
             Ok(Woke::Again)
@@ -616,6 +623,10 @@ pub async fn handle_ping(req_id: u64) -> Result<HandlerOutput> {
 #[cfg(test)]
 #[path = "conn_select_once_wire_tests.rs"]
 mod select_once_wire_tests;
+
+#[cfg(test)]
+#[path = "conn_shared_tests.rs"]
+mod shared_tests;
 
 #[cfg(test)]
 #[path = "conn_update_tests.rs"]

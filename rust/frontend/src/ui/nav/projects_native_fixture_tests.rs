@@ -253,7 +253,7 @@ impl State {
             anyhow::ensure!(s.projects_rows() == held, "unchanged changed the rows: {:?}", s.projects_rows());
             // The hub's connection coming up asks again, as a read a connection's end left unanswered gives no event.
             let _ = Self::projects_requests(&mut w.sent[0]);
-            s.projects_connected(&A.to_string());
+            s.read_projects_of(&A.to_string());
             let again = Self::projects_reads(&mut w.sent[0]);
             anyhow::ensure!(again == [Some(7)], "the hub's reconnect read {again:?}");
             Ok(())
@@ -313,6 +313,94 @@ impl State {
             anyhow::ensure!(again == [Some(7)], "the reconnect read {again:?}, not once with revision 7");
             anyhow::ensure!(s.projects_rows() == held, "the connection back left the root as {:?}", s.projects_rows()[0]);
             Ok(())
+        })
+    }
+
+    /// The hub's daemon started while the workspace's server was away, so the tree read then says the link is down and has
+    /// Flint at the top level. The hub tells the window that what it answers changed: the tree is read again, with no key
+    /// pressed, and the answer replaces both, the cursor and the open rows where they were. A reason in place of a tree
+    /// follows the same way. Another computer's telling, and the hub's while another mode shows, read nothing.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn the_tree_follows_what_the_hub_tells_with_no_key_pressed(&mut self, _event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.projects_wired(A, |s, w| {
+            let tell = |s: &mut Self, w: &Wired, host: &str| -> anyhow::Result<()> {
+                w.tell(host, IncomingEvt::SharedChanged)?;
+                s.drain_events();
+                Ok(())
+            };
+            s.enter_mode(Mode::Projects);
+            let early = ["flint", "delta", "atlas", "ember"].map(String::from).to_vec();
+            s.projects_told(w, A, SharedProjectsReply::Tree(ProjectsRead { connected: false, server_revision: None, top: early, others: vec![], ..answer(5) }))?;
+            s.projects_cursor_on("projects:t/atlas")?;
+            s.nav.mark_expanded("projects:t/atlas");
+            s.rebuild_projects_tree();
+            let early = s.projects_rows();
+            anyhow::ensure!(early[0].contains("link to the server is down") && early.contains(&"  Flint".to_string()), "the tree read with the server away: {early:?}");
+            let _ = Self::projects_requests(&mut w.sent[0]);
+            tell(s, w, B)?;
+            let read = (Self::projects_reads(&mut w.sent[0]), Self::projects_reads(&mut w.sent[1]));
+            anyhow::ensure!(read == (vec![], vec![]), "another computer's telling read {read:?}");
+            tell(s, w, A)?;
+            let read = Self::projects_reads(&mut w.sent[0]);
+            anyhow::ensure!(read == [Some(5)], "the hub's telling read {read:?}, not once after revision 5");
+            s.projects_told(w, A, SharedProjectsReply::Tree(answer(7)))?;
+            let rows = s.projects_rows();
+            anyhow::ensure!(rows[0] == "Projects · Demo lab" && !rows.contains(&"  Flint".to_string()), "after the read: {rows:?}");
+            anyhow::ensure!(s.projects_cursor() == "projects:t/atlas" && rows.contains(&"    Subprojects (2)".to_string()), "the cursor is on {} in {rows:?}", s.projects_cursor());
+            // A reason in place of a tree: the workspace is joined while the row says none is.
+            s.projects_told(w, A, SharedProjectsReply::NotJoined("no shared workspace is joined here".into()))?;
+            tell(s, w, A)?;
+            let read = Self::projects_reads(&mut w.sent[0]);
+            anyhow::ensure!(read == [None], "with no tree held the telling read {read:?}");
+            s.projects_told(w, A, SharedProjectsReply::Tree(answer(8)))?;
+            anyhow::ensure!(s.projects_rows()[0] == "Projects · Demo lab", "the root says {:?}", s.projects_rows()[0]);
+            s.enter_mode(Mode::Files);
+            let _ = Self::projects_requests(&mut w.sent[0]);
+            tell(s, w, A)?;
+            let read = Self::projects_reads(&mut w.sent[0]);
+            anyhow::ensure!(read.is_empty(), "outside the mode the telling read {read:?}");
+            Ok(())
+        })
+    }
+
+    /// The window never has two reads of the tree out: what asks for one while one is out is answered by one more, sent at the
+    /// reply. A read whose connection ended is out no more, and none is sent while the hub is not connected, since its return
+    /// reads.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn one_read_of_the_tree_is_out_at_a_time(&mut self, _event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.projects_wired(A, |s, w| {
+            let mut reads = |s: &mut Self, w: &mut Wired, what: &str, want: &[Option<u64>]| -> anyhow::Result<()> {
+                s.drain_events();
+                let read = Self::projects_reads(&mut w.sent[0]);
+                anyhow::ensure!(read == want, "{what}: read {read:?}, not {want:?}");
+                Ok(())
+            };
+            s.enter_mode(Mode::Projects);
+            reads(s, w, "the entry", &[None])?;
+            for _ in 0..3 {
+                w.tell(A, IncomingEvt::SharedChanged)?;
+            }
+            reads(s, w, "three tellings while the entry's read is out", &[])?;
+            s.projects_told(w, A, SharedProjectsReply::Tree(answer(5)))?;
+            reads(s, w, "the reply", &[Some(5)])?;
+            s.projects_told(w, A, SharedProjectsReply::Unchanged { revision: 5, suggested: vec![] })?;
+            reads(s, w, "the last reply, nothing asked meanwhile", &[])?;
+            // Asked again while one is out, and the mode left before the reply: the next entry reads.
+            w.tell(A, IncomingEvt::SharedChanged)?;
+            w.tell(A, IncomingEvt::SharedChanged)?;
+            reads(s, w, "a telling", &[Some(5)])?;
+            s.enter_mode(Mode::Files);
+            s.projects_told(w, A, SharedProjectsReply::Unchanged { revision: 5, suggested: vec![] })?;
+            reads(s, w, "a reply after the mode was left", &[])?;
+            s.enter_mode(Mode::Projects);
+            reads(s, w, "the next entry", &[Some(5)])?;
+            // The connection ends with that read out; the mode entered again meanwhile sends nothing to a hub that is away.
+            s.projects_connection(w, A, false)?;
+            s.enter_mode(Mode::Files);
+            s.enter_mode(Mode::Projects);
+            reads(s, w, "an entry while the hub is away", &[])?;
+            s.projects_connection(w, A, true)?;
+            reads(s, w, "the hub's return", &[Some(5)])
         })
     }
 

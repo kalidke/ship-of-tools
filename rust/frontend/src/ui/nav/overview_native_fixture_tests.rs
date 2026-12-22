@@ -554,6 +554,7 @@ impl State {
             ensure!(reads == [Some(7)], "the keys leaving read {reads:?}, not once after revision 7");
             s.redraw()?;
             ensure!(Self::overview_reads(w).is_empty(), "the hub was read again with no change");
+            s.projects_told(w, A, SharedProjectsReply::Unchanged { revision: 7, suggested: vec![] })?;
             s.dispatch_fe_command(Some(&A.to_string()), FeCommand::ProjectsSelect { node: "ember".into(), open: false });
             let reads = Self::overview_reads(w);
             ensure!(reads == [Some(7)], "a select read {reads:?}");

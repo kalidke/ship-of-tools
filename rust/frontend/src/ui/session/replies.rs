@@ -100,7 +100,7 @@ impl State {
         self.resubscribe_monitor(&event_host);
         self.ask_home_grant(&event_host);
         self.ask_overview_page(&event_host);
-        self.projects_connected(&event_host);
+        self.read_projects_of(&event_host);
         self.pane_web_event(crate::ui::preview::web::Event::Reconnected(event_host.clone()));
         self.resume_view_if_active(event_host);
     }

@@ -236,9 +236,16 @@ daemon is older than this mode, when the server refused the read, when `hosts.to
 hub this window does not connect to (the row names it), and while the window's connection to the
 hub is down (the row says the hub is not connected). If the window had read the tree before the
 connection went down, the tree stays as it was last read and the row adds that it may be out of
-date; the window reads the tree again as soon as the connection is back. The window reads it when
-you enter the mode, when the connection to the hub returns, when the keys leave the overview (below), after a
-selection the page makes and when a place you open turns out to be no longer listed or to have another address by then, and at no other time. The mode only
+date; the window reads the tree again as soon as the connection is back.
+
+While the mode shows, the tree follows the hub by itself: when the hub's link to the workspace's server
+goes down or comes back, when a change to the workspace reaches the hub, and when the hub joins a workspace, the
+hub tells the window and the window reads the tree again, with no key pressed. While that link is down the
+`Projects` row says that the tree may be out of date. If the server was already out of reach when the hub's
+daemon started, projects that belong under `Others` can be listed at the top level until the link is up. The
+window also reads the tree when you enter the mode, when the connection to the hub returns, when the keys leave the
+overview (below), after a selection the page makes, and when a place you open turns out to be no longer listed or to have
+another address by then. With a hub's daemon older than this, those are the only times. The mode only
 reads the workspace; a session reads and changes it with the commands described in
 [Shared workspace](shared-workspace.md).
 

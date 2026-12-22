@@ -2298,6 +2298,20 @@ with its test:
   `an_ids_separators_are_escaped_in_its_rows_identity`, `an_answer_with_no_top_level_has_the_root_other_projects_and_the_sandbox`,
   and `a_cycle_is_opened_by_key_presses_and_no_further_by_itself` (the cycle opened three levels deep by Right, and left alone by a
   computer's list and by the hub's answer repeated).
+- The tree a person looks at follows the hub without their doing anything. The hub's daemon tells the window that what it answers may
+  have changed (`shared.changed`, wire's guarantee 19: the link to the workspace's server went down or came up, a read brought
+  records, a workspace was joined or stopped), and while the mode shows the window reads the tree again (`read_projects_of`, which a
+  hub's reconnect uses too); so the root row's words, the top level and every row are the hub's present answer, with the cursor and
+  the open rows kept by their identity as at every rebuild. The tree is read then, on entry to the mode, on a hub reconnect while the mode shows, when the keys
+  leave the overview, after a page's select the window applied (rule 8 below), and when the hub answers an open that the place is no longer listed or that
+  its address changed (Places, below), and at no other time, so never at a pace.
+  At most one read is out: what asks for the tree while one is out is answered by one more, sent at the reply
+  (`ProjectsView::wants_read`, `read_over`), and none is sent while the hub's connection is down, since its return reads. Another
+  computer's telling, and one while another mode shows, read nothing: an entry reads. The overview's page is not told: it reads
+  through its own verbs. Tests (native State fixtures): `the_tree_follows_what_the_hub_tells_with_no_key_pressed`,
+  `one_read_of_the_tree_is_out_at_a_time`. Limits: a daemon that predates the event tells nothing, so there the tree is as old
+  as the last of the other reads; a row whose place in the tree changed with the answer has another identity, so a cursor on it is
+  where a rebuild puts a cursor whose row is gone.
 - The status word on the root row says, in plain words, what the hub said: `reading the hub` until the first answer (the Sandbox
   is already there); the workspace's name (the answer's `workspace_name`, never its id: with no name the root row says only
   `Projects`), with `the hub's link to the server is down; this may be out of date` when the answer says its link is down; `the hub's daemon is older than this mode` for the unsupported answer; the daemon's own words,
@@ -2306,11 +2320,8 @@ with its test:
   `hosts.host_connected`; every connection event rebuilds the rows): with a hub the window dials and its connection down,
   the root row says `the hub <name> is not connected` over any answer that is not a tree, and over a held tree says
   `the hub <name> is not connected; this tree may be out of date` after the workspace's name, keeping the tree as last read
-  (the link-down words are then the connection's); the connection coming up asks again at once (the `projects_connected`
-  read above), so the note is gone once it is up, and the answer that follows replaces the tree or says it is unchanged. The tree is read on
-  entry to the mode, on a hub reconnect while the mode shows, when the keys leave the overview, after a page's select the window applied (rule 8 below), and when
-  the hub answers an open that the place is no longer listed or that its address changed (Places, below), and at no other
-  time; so the link's state on the root row is as of the last read. Tests: `the_root_row_says_what_the_hub_said_and_with_no_tree_only_the_sandbox_is_beneath_it`,
+  (the link-down words are then the connection's); the connection coming up asks again at once (the
+  read above), so the note is gone once it is up, and the answer that follows replaces the tree or says it is unchanged. Tests: `the_root_row_says_what_the_hub_said_and_with_no_tree_only_the_sandbox_is_beneath_it`,
   `the_hubs_connection_down_keeps_a_held_tree_and_says_so_and_its_return_reads_again` (native State fixture, the connection
   events through the window's queue), the native fixture above (its fixtures carry a real-looking id beside a name, so a row that drew the id fails), and
   `a_long_projects_row_ends_at_the_panes_edge_with_the_mark` (`chrome/view_tests.rs`: the mode's own rows with a long workspace

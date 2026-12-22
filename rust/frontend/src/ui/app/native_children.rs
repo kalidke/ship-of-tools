@@ -174,6 +174,8 @@ impl ApplicationHandler for FixturesDriver {
             ("the_actions_that_pass_their_key_on", State::the_actions_that_pass_their_key_on),
             ("a_projects_mode_lists_the_persons_top_level_then_other_projects_then_every_session_in_the_sandbox", State::a_projects_mode_lists_the_persons_top_level_then_other_projects_then_every_session_in_the_sandbox),
             ("a_cycle_is_opened_by_key_presses_and_no_further_by_itself", State::a_cycle_is_opened_by_key_presses_and_no_further_by_itself),
+            ("the_tree_follows_what_the_hub_tells_with_no_key_pressed", State::the_tree_follows_what_the_hub_tells_with_no_key_pressed),
+            ("one_read_of_the_tree_is_out_at_a_time", State::one_read_of_the_tree_is_out_at_a_time),
             ("p_enters_the_projects_mode_and_shift_p_pins", State::p_enters_the_projects_mode_and_shift_p_pins),
             ("shift_arrows_choose_a_top_level_project_in_the_projects_tree", State::shift_arrows_choose_a_top_level_project_in_the_projects_tree),
             ("enter_on_a_sandbox_session_shows_it", State::enter_on_a_sandbox_session_shows_it),

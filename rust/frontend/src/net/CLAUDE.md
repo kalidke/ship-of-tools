@@ -98,8 +98,10 @@ through the channel types below.
   which name `sotd shared join`, for code `not_joined`), or `Refused(words)` for any other error and for an answer that does
   not parse. A node's `places` are `ProjectPlace {pointer, group, kind, address, path, opens}` (`kind` from the JSON's `type`),
   read one member of the list at a time: one with a member missing or of the wrong type is no place, and its neighbors, its
-  node and the tree read as before; an older daemon's node has none. A read, so it is replayable and a connection that ends first gives no event: the owner asks again at
-  `Connected`. The Projects mode reads the event (fe-ui's contract, "Projects mode"). Tests (`ops/shared_tests.rs`):
+  node and the tree read as before; an older daemon's node has none. A connection that ends first gives no event: the owner asks again at
+  `Connected`, so the request is not replayable, or two reads would be out on the next connection. The daemon's telling that the answer may have changed
+  (`shared.changed`, the same guarantee) is `IncomingEvt::SharedChanged`, whatever its payload holds
+  (`reply_tests::a_shared_changed_evt_is_its_own_event_whatever_it_carries`); a daemon that predates it sends none. The Projects mode reads the event (fe-ui's contract, "Projects mode"). Tests (`ops/shared_tests.rs`):
   `the_request_carries_the_revision_held_and_waits_for_its_reply`,
   `a_tree_answer_is_read_whole_and_a_short_answer_reads_with_defaults`,
   `an_unchanged_answer_names_the_revision_and_holds_no_tree`,
@@ -181,7 +183,7 @@ through the channel types below.
   every waiting one that is not replayable when a connection ends (`run_protocol`) and when the next is about to send its
   hello (`run_session`), with the one outcome its kind already gives a connection that ended (`PendingGuard`: `page.reply`
   is `unknown`, an eval its error frame), so a request is never written on a later connection and never reports twice.
-  Marked: `page.reply`, `repl.eval`, `repl.run_file`, `chat.post` (`unknown`), `selection.set` (`Ended`), a words request (`Ended`), `chat.watch` and `chat.history` (no event: the chat owner watches again on every `Connected`, and a replayed read could be taken as the new watch's snapshot; the drawer's own page or thread read (B5) is dropped the same way and must ask again on `Connected`), `chat.file` (no event: its owner asks again on `Connected`). Limit: the other writes (`ConceptWrite`, `FileWrite`,
+  Marked: `page.reply`, `repl.eval`, `repl.run_file`, `chat.post` (`unknown`), `selection.set` (`Ended`), a words request (`Ended`), `chat.watch` and `chat.history` (no event: the chat owner watches again on every `Connected`, and a replayed read could be taken as the new watch's snapshot; the drawer's own page or thread read (B5) is dropped the same way and must ask again on `Connected`), `chat.file` and `shared.projects` (no event: the owner of each asks again on `Connected`). Limit: the other writes (`ConceptWrite`, `FileWrite`,
   `FileDelete`, `DirCreate`, `FileUpload`, `WorkspaceCreate`, `WorkspacePlace`, `WorkspaceDestroy`, `ToggleHidden`, `AgentSend`,
   `ReplInterrupt`) stay replayable, because a connection's end gives their callers no outcome yet; a request sent during
   the few milliseconds of the next connection's hello and preamble is that connection's. Tests in transport/outbox_tests.rs:

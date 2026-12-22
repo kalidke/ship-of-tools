@@ -31,8 +31,8 @@ async fn line(after: Option<u64>) -> (String, bool) {
 async fn the_request_carries_the_revision_held_and_waits_for_its_reply() {
     assert_eq!(line(None).await, (r#"{"v":4,"id":9,"kind":"req","op":"shared.projects","payload":{}}"#.to_string(), true));
     assert_eq!(line(Some(41)).await, (r#"{"v":4,"id":9,"kind":"req","op":"shared.projects","payload":{"after":41}}"#.to_string(), true));
-    // A read: it may be written again on a later connection, and none ends it with an event.
-    assert!(OutgoingReq::SharedProjects { after: Some(1) }.replayable());
+    // Its owner asks again at `Connected`, so one written again on the next connection would be a second read out there.
+    assert!(!OutgoingReq::SharedProjects { after: Some(1) }.replayable());
 }
 
 #[test]

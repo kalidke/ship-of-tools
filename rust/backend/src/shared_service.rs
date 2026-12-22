@@ -16,7 +16,7 @@ use sot_protocol::{op, Frame, ProjectRef};
 use sot_shared::{is_folder_address, is_id, is_repo_path, needs_revision, new_id, owner, project_tree, settable, Owner, Place, Client, Code, Invitation, Joined, Key, Link, LinkState, Offer, Pin, Record, Refusal, Refused, Set, SharedStore, Store, StoreError, Terms};
 use sot_shared::Value as Field;
 use tokio::runtime::Handle;
-use tokio::sync::Mutex as AsyncMutex;
+use tokio::sync::{watch, Mutex as AsyncMutex};
 use tokio::time::timeout;
 
 use crate::lifecycle::retire::Participant;
@@ -72,6 +72,10 @@ pub(crate) struct SharedService {
     running: Mutex<Option<Arc<Running>>>,
     /// Why a workspace on disk is not running, in words; set at the start, never by a delete.
     trouble: Mutex<Option<String>>,
+    /// Touched when a workspace has come into service, or was found not to run: with the copy's revision, all that changes
+    /// what `shared.projects` answers (`Reader`). Not when a join takes the old workspace out, whose outcome is told a
+    /// moment later, nor at the daemon's end: a window told then would read `not_joined` and drop the tree it holds.
+    settled: watch::Sender<()>,
     /// One join at a time.
     joining: AsyncMutex<()>,
     closed: AtomicBool,
@@ -79,6 +83,37 @@ pub(crate) struct SharedService {
     ended: Mutex<Weak<Running>>,
     /// What `git` said of each row's folder, for `shared.projects`' `suggested` and `shared.open_place` (`shared_suggest.rs`).
     suggest: Suggest,
+}
+
+/// Tells one connection of each change of what `shared.projects` answers. It holds no running workspace, so it keeps none
+/// from being let go.
+pub(crate) struct Reader {
+    service: Arc<SharedService>,
+    settled: watch::Receiver<()>,
+    /// The running copy's revision; none while nothing runs.
+    copy: Option<watch::Receiver<u64>>,
+}
+
+impl Reader {
+    /// Waits until the answer may have changed since the last call returned; changes that came together are one. Dropping
+    /// the wait loses none.
+    pub(crate) async fn changed(&mut self) {
+        let copy = async {
+            let moved = match &mut self.copy {
+                Some(copy) => copy.changed().await.is_ok(),
+                None => false,
+            };
+            // Nothing runs, or this copy is let go: what comes next into service is told by `settled`.
+            if !moved {
+                std::future::pending::<()>().await;
+            }
+        };
+        tokio::select! {
+            // The service this reader holds keeps the channel open.
+            _ = self.settled.changed() => self.copy = self.service.revisions(),
+            () = copy => {}
+        }
+    }
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -100,6 +135,7 @@ impl SharedService {
             root,
             running: Mutex::new(None),
             trouble: Mutex::new(None),
+            settled: watch::Sender::new(()),
             joining: AsyncMutex::new(()),
             closed: AtomicBool::new(false),
             ended: Mutex::new(Weak::new()),
@@ -120,8 +156,21 @@ impl SharedService {
     /// Opens the joined folder again, when there is one, and sets or clears `trouble` from the result.
     async fn restore(&self) -> Result<(), String> {
         let opened = self.reopen().await;
-        *lock(&self.trouble) = opened.clone().err();
+        let was = std::mem::replace(&mut *lock(&self.trouble), opened.clone().err());
+        if was != opened.clone().err() {
+            self.settled.send_replace(());
+        }
         opened
+    }
+
+    /// What tells one connection that `shared.projects`' answer may have changed, from now on.
+    pub(crate) fn reader(self: &Arc<Self>) -> Reader {
+        let settled = self.settled.subscribe();
+        Reader { copy: self.revisions(), settled, service: self.clone() }
+    }
+
+    fn revisions(&self) -> Option<watch::Receiver<u64>> {
+        self.current().map(|running| running.link.revisions())
     }
 
     async fn reopen(&self) -> Result<(), String> {
@@ -153,6 +202,8 @@ impl SharedService {
         }
         tracing::info!(workspace = %running.workspace, "shared workspace: started");
         *slot = Some(running);
+        drop(slot);
+        self.settled.send_replace(());
         Ok(())
     }
 
@@ -204,14 +255,19 @@ impl SharedService {
         blocking(move || write_durable_private(&file, &bytes).map_err(|e| format!("the file {} cannot be written: {e}", file.display()))).await?;
         // The new link starts only when nothing holds the old one: two links over one outbox would each send its first change.
         let old = lock(&self.running).take();
-        if let Some(old) = old {
-            if !let_go(old).await {
-                let why = format!("the link of the workspace {} was still held by an operation after {} seconds and is stopped; join again to start it", m.workspace, LET_GO_WITHIN.as_secs());
-                *lock(&self.trouble) = Some(why.clone());
-                return Err(why);
-            }
-        }
-        let started = launch(&m, key, store).await?;
+        let gone = match old {
+            Some(old) => let_go(old).await,
+            None => true,
+        };
+        let started = if gone {
+            launch(&m, key, store).await
+        } else {
+            Err(format!("the link of the workspace {} was still held by an operation after {} seconds and is stopped; join again to start it", m.workspace, LET_GO_WITHIN.as_secs()))
+        };
+        let started = started.inspect_err(|why| {
+            *lock(&self.trouble) = Some(why.clone());
+            self.settled.send_replace(());
+        })?;
         self.install(started).map_err(|_| format!("the shared workspace {} is joined, and the daemon is ending, so it starts with the daemon's next start", m.workspace))?;
         Ok((m.workspace, m.member))
     }
@@ -865,4 +921,4 @@ impl Participant for SharedService {
 
 #[cfg(test)]
 #[path = "shared_service_tests.rs"]
-mod tests;
+pub(crate) mod tests;

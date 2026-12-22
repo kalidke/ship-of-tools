@@ -602,6 +602,9 @@ pub enum IncomingEvt {
     Chat(ChatEvt),
     /// A `shared.projects`' reply: the hub's project tree, or why there is none (`ops/shared.rs`). The Projects mode reads it.
     SharedProjects { reply: SharedProjectsReply },
+    /// A `shared.changed` evt: what this daemon's `shared.projects` answers may have changed, so a holder of its tree reads
+    /// it again. It says nothing of what changed. A daemon that predates it sends none.
+    SharedChanged,
     /// A `shared.open_place`'s reply, for the pointer that was asked (`ops/shared.rs`): the chat's session and the node to
     /// list, or why the place does not open.
     SharedOpenPlace { pointer: String, reply: OpenPlaceReply },

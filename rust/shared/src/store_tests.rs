@@ -362,6 +362,28 @@ fn the_revision_moves_for_a_change_and_not_for_a_read_that_changed_nothing() {
     assert_eq!(store.revision(), r + 6);
 }
 
+#[test]
+fn a_reader_of_the_revision_is_woken_by_every_move_of_it_and_by_nothing_else() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(dir.path());
+    let mut reader = store.revisions();
+    let mut woken = |store: &Store| {
+        let woken = reader.has_changed().unwrap();
+        assert_eq!(*reader.borrow_and_update(), store.revision());
+        woken
+    };
+    assert!(!woken(&store), "nothing moved yet");
+    store.apply_read(&read(false, vec![task(TASK, "a")], "1"));
+    assert!(woken(&store), "a read's records");
+    store.apply_read(&read(false, vec![task(TASK, "a")], "2"));
+    assert!(!woken(&store), "a read that brought nothing");
+    store.queue(title(TASK, "x"), 1, "page").unwrap();
+    assert!(woken(&store), "a change of the person's own");
+    store.moved();
+    store.moved();
+    assert!(woken(&store) && !woken(&store), "two moves before a look are one");
+}
+
 #[cfg(unix)]
 #[test]
 fn both_files_are_owner_only() {

@@ -606,6 +606,11 @@ pub mod op {
     /// or `{"ok": true, "revision", "unchanged": true}` when `after` is the copy's revision, or `{"error": <words>,
     /// "code"?}` (`not_joined` while nothing is joined or running). Every member of an answer is optional to its reader.
     pub const SHARED_PROJECTS: &str = "shared.projects";
+    /// Server to client push, to a window's connection: what `shared.projects` answers may have changed (the copy's
+    /// revision moved, with a read's records or with the state of the link to the server; or a workspace started, or was
+    /// found not to run). Payload `{}`: it carries nothing of the workspace, and the window reads again. Several changes
+    /// before a connection's next frame are one. A window that does not know the op ignores it like any unknown evt.
+    pub const SHARED_CHANGED: &str = "shared.changed";
     /// A window opens one place of a project, a pointer that `shared.projects` listed, as files of the project's chat:
     /// payload `{"pointer"}`, the pointer's id. Reply `{"ok": true, "opened": true, "workspace_id", "node_id", "folder"}`,
     /// the chat's session and the node its files list; `{"ok": true, "opened": false, "why", "words"?}` for a place that

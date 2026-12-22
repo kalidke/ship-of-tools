@@ -362,6 +362,7 @@ impl State {
             // Nothing of the opens is held when the hub is back.
             s.projects_connection(w, A, true)?;
             ensure!(!s.nav.tree().rows().iter().any(|r| r.node.kind == "place" && r.node.has_children), "an open outlived the connection: {:?}", s.projects_rows());
+            s.projects_told(w, A, SharedProjectsReply::Unchanged { revision: 9, suggested: vec![] })?;
             // A place the hub lists no more has the tree read again, with the revision held.
             let _ = Self::projects_requests(&mut w.sent[0]);
             s.overview_cursor(&format!("{DATA}/p2"))?;

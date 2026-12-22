@@ -763,6 +763,18 @@ async fn docs_open_reply_carries_its_slot() {
     assert!(matches!(events.as_slice(), [IncomingEvt::DocsOpened { result: Ok(_) }]), "{events:?}");
 }
 
+/// A `shared.changed` evt is its own event, tagged with its host, whatever its payload holds, since it is read for nothing.
+#[test]
+fn a_shared_changed_evt_is_its_own_event_whatever_it_carries() {
+    for payload in [serde_json::json!({}), serde_json::json!({ "added_later": 1 }), serde_json::Value::Null] {
+        let (evt_tx, evt_rx) = std::sync::mpsc::channel();
+        let mut pending: HashMap<u64, PendingKind> = HashMap::new();
+        handle_response_frame(Frame::evt(op::SHARED_CHANGED, payload), None, &mut pending, &evt_tx, &"hub".to_string());
+        let told: Vec<(HostKey, IncomingEvt)> = evt_rx.try_iter().collect();
+        assert!(matches!(told.as_slice(), [(host, IncomingEvt::SharedChanged)] if host == "hub"), "{told:?}");
+    }
+}
+
 /// A `chat.counts` evt is the one typed event with the hub's counts, tagged with its host; a payload that is no counts
 /// (one count more than the wire's bound included) is a warning and no event, never the generic one.
 #[test]

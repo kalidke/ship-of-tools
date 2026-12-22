@@ -274,7 +274,9 @@ restart begins with no correction and no remembered address. The store has no ne
     milliseconds, so no open gives a number an earlier open gave (a page that held an older number reads the whole view),
     and moves by one for a read that changed something, a change queued, answered or refused, a change dismissed (when
     it had something to remove) and `moved()`, which the caller calls for a connect or a disconnect; a read that changed
-    nothing does not move it. `view()` returns a `View` that borrows the store and serializes as the `records`,
+    nothing does not move it. The number is held in the `tokio::sync::watch` channel it is told on, so none of these moves it
+    without waking a reader (`Store::revisions()`; several moves before a look are one;
+    `a_reader_of_the_revision_is_woken_by_every_move_of_it_and_by_nothing_else`). `view()` returns a `View` that borrows the store and serializes as the `records`,
     `names`, `waiting` (each change's id, time and sets), `conflicts` and `refused` of the page's `shared.read` answer,
     with no copy. Limits: refused changes and conflicts are bounded only by the outbox's 1 MiB at the next `queue` and
     by what the person leaves undismissed; an answer with fewer results than the change has sets takes the change off the
@@ -349,7 +351,8 @@ restart begins with no correction and no remembered address. The store has no ne
     server's sentence for `unavailable`), `Connected` (the server answered the last read or send, a refusal the link
     handles included) or `Stopped(words)`. `changed_at`, in seconds since 1970, is when the state last changed; the page's
     `connection_changed_at` is read from it. `copy` is the words of a failed write of the copy while one fails.
-    `Link::watch()` is a `tokio::sync::watch` receiver of the status. Each change of the status calls the store's
+    `Link::watch()` is a `tokio::sync::watch` receiver of the status, and `Link::revisions()` one of the store's revision, from
+    the call on and without the store's lock. Each change of the status calls the store's
     `moved()`, so a page that watches the store's revision sees a connect, a disconnect or a failed write as it sees a
     read. The state is one value for both connections: whichever of the two last had an answer or a failure set it.
     Limits: a link that was dropped is not marked stopped (its status is no longer read); the state does not say which
@@ -404,7 +407,7 @@ daemon's own.
     since a new key would end the membership), opens the store and starts the link. Any failure is one sentence in the
     daemon's log and in the status line, `not running`, and the files are not touched; the daemon serves without the
     workspace and the page verbs answer `not_joined` with "the shared workspace on this computer is not running:
-    <why>". A join opens the folder again and sets or clears that trouble from the result, so a folder put right while
+    <why>". A join that could not start the link again says so the same way (guarantee 15). A join opens the folder again and sets or clears that trouble from the result, so a folder put right while
     the daemon runs joins without a restart, and one still not usable refuses the join with the words. Limit: the first
     `joined.json` found is the workspace; two are not expected and not checked for.
 18. **The page verbs always have their capability, and it answers from the store with the page's own deadlines.** The
@@ -618,8 +621,26 @@ daemon's own.
     `a_daemon_that_has_joined_nothing_answers_the_shared_verbs_not_joined_naming_the_command` (`tests/page_channel.rs`,
     which proves the op is in the dispatch). Each was seen red by a mutant (the unchanged answer removed, an `after` read as
     none, the code left out of a refusal, `server_revision` left out, a tree of the wrong copy, the op left out of the
-    dispatch). Limits: the tree is the copy's, which can trail the server by the link's delay; the daemon keeps nothing
-    for a window between reads.
+    dispatch).
+    **A window is told when that answer may have changed**, by the event `shared.changed`, which carries nothing (wire's
+    guarantee 19): the window reads again itself. The answer changes with the copy's revision (a read's records, the server's
+    revision becoming known, a change of the link's state, a change of the person's own) and with which workspace runs: one that
+    came into service, or was found not to run (a join that found the folder unusable, or that could not start the new link).
+    `SharedService::reader()` gives a connection both in one `Reader`, which holds no running workspace, so it keeps none from
+    being let go. The server's loop takes one for each window at its hello, before the hello's reply, and for no other connection, and writes one frame
+    for each wake; changes that come together before a frame is written are one frame, so a link that flaps tells at most once
+    for each change and nothing is told twice. Two moments are not told, since a window that read then would be answered
+    `not_joined` and drop the tree it holds: a join taking the old workspace out, whose outcome is told when it is known, and the
+    daemon's end. The suggestions follow the sessions too, whose changes are not told here. A page is not told: it has no channel for an event, and its next `shared.read` or
+    `shared.projects` with `after` sees the revision moved. Tests, over a served connection and a server that goes away and
+    comes back (`server/conn_shared_tests.rs`): `a_window_is_told_when_the_server_comes_back_after_a_start_without_it` (the link's
+    coming up and the first read's records are two changes, so once or twice), `one_change_is_told_once_to_each_window_and_to_nothing_else`,
+    `a_join_is_told_and_the_daemons_end_is_not`; and
+    `a_join_again_that_an_operation_outlasts_stops_the_workspace_and_a_reader_is_told_why_at_its_end`. Each was seen red before the
+    event was sent or by a mutant (every connection told, a start or a failed join not told, the end told).
+    Limits: the tree is the copy's, which can trail the server by the link's delay; the daemon keeps nothing
+    for a window between reads but what it has not yet told; until a read has told the server's revision, as while the server is
+    away after a start, the starting set is the one of a server that keeps no links.
 23. **A place of a project is opened only as files of that project's chat, through a link the hub makes beneath the chat's
     folder following no link, and only at the address its row showed.** `shared.open_place` (`{place: {pointer, address,
     path?}}`, wire's guarantee 19; `SharedService::open_place` and `shared_place.rs`) opens one place that `shared.projects`

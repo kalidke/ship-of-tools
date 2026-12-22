@@ -225,6 +225,16 @@ where
     write_frame_to(tx, &Frame::evt(op::CHAT_COUNTS, serde_json::to_value(counts)?), None).await
 }
 
+/// One telling that what `shared.projects` answers may have changed, as one `shared.changed` evt frame that carries nothing:
+/// the window reads the tree itself. A telling not yet written holds every later change, so this event never needs
+/// `bus.lost`.
+pub(super) async fn write_shared_changed<W>(tx: &mut W) -> Result<()>
+where
+    W: tokio::io::AsyncWrite + Unpin,
+{
+    write_frame_to(tx, &Frame::evt(op::SHARED_CHANGED, serde_json::json!({})), None).await
+}
+
 /// Translates one relayed agent message into an `agent.message` evt frame on
 /// the wire. Returns `Ok(true)` if a frame was written, `Ok(false)` if the
 /// receiver was closed (keep the connection alive); a lagged one writes `bus.lost`.

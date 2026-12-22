@@ -53,6 +53,7 @@ pub struct Link {
     store: SharedStore,
     addresses: Arc<StdMutex<Addresses>>,
     status: watch::Receiver<Status>,
+    revisions: watch::Receiver<u64>,
     queued: Arc<Notify>,
     task: JoinHandle<()>,
 }
@@ -68,9 +69,9 @@ impl Link {
         store: SharedStore,
     ) -> Result<Link, Error> {
         let client = Client::new(pin)?;
-        let (workspace, known) = {
+        let (workspace, known, revisions) = {
             let held = store.lock().await;
-            (held.workspace().to_string(), held.addresses())
+            (held.workspace().to_string(), held.addresses(), held.revisions())
         };
         let (status, watcher) = watch::channel(Status {
             state: LinkState::Connecting(None),
@@ -97,6 +98,7 @@ impl Link {
             store,
             addresses: list,
             status: watcher,
+            revisions,
             queued,
             task,
         })
@@ -138,6 +140,14 @@ impl Link {
     /// Changes whenever the state does.
     pub fn watch(&self) -> watch::Receiver<Status> {
         self.status.clone()
+    }
+
+    /// The store's revision, for a reader that waits for it to move (`Store::revisions`): with a read's records, a change of
+    /// the person's own and a change of this link's state alike. What moved before this call is not told.
+    pub fn revisions(&self) -> watch::Receiver<u64> {
+        let mut revisions = self.revisions.clone();
+        revisions.mark_unchanged();
+        revisions
     }
 }
 

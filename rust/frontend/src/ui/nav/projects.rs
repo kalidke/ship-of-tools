@@ -95,6 +95,14 @@ pub(in crate::ui) struct ProjectsView {
     owed: Option<Owed>,
     held: Option<Held>,
     keepers: HashSet<HostKey>,
+    reading: Option<Reading>,
+}
+
+/// A read of the tree is out: the hub it was asked of, and whether the tree is wanted again since, for one more read at the
+/// reply. The answer on its way may have been made before what asked again.
+struct Reading {
+    hub: HostKey,
+    again: bool,
 }
 
 /// A session held for placing: its computer, its workspace id and the name it is said by.
@@ -120,6 +128,21 @@ struct Owed {
 }
 
 impl ProjectsView {
+    /// The tree is wanted from this hub: whether a read is to be sent now. While one is out none is, and the reply asks for it.
+    pub(in crate::ui) fn wants_read(&mut self, hub: &HostKey) -> bool {
+        if let Some(out) = self.reading.as_mut().filter(|r| r.hub == *hub) {
+            out.again = true;
+            return false;
+        }
+        self.reading = Some(Reading { hub: hub.clone(), again: false });
+        true
+    }
+
+    /// The read out to this hub is over, answered or ended with its connection: whether the tree was wanted again meanwhile.
+    pub(in crate::ui) fn read_over(&mut self, hub: &HostKey) -> bool {
+        self.reading.take_if(|r| r.hub == *hub).is_some_and(|r| r.again)
+    }
+
     /// The revision of the tree held, to send as `after`; none while the answer is not a tree.
     pub(in crate::ui) fn revision(&self) -> Option<u64> {
         match &self.answer {
