@@ -249,7 +249,21 @@ pub(super) fn queue(signal: &'static sot_containment::Signal, ccx: &Path, env: &
 /// Use the launch resolver alone. Neither probe nor request inherits a row or starts a session.
 #[cfg(any(windows, all(test, target_os = "linux")))]
 fn windows_queue(signal: &'static sot_containment::Signal, vars: impl Iterator<Item = (OsString, OsString)>, cwd: &Path, thread: &str, within: Duration) -> Queued {
-    let deadline = Instant::now() + within;
+    windows_queue_with(Instant::now, |cmd, left| signal.output(cmd, left), vars, cwd, thread, within)
+}
+
+/// [`windows_queue`] with the clock its one deadline is read on and the wait that holds each command to what is left of
+/// it, so a test moves the time between the two commands.
+#[cfg(any(windows, all(test, target_os = "linux")))]
+fn windows_queue_with(
+    now: impl Fn() -> Instant,
+    output: impl Fn(&mut std::process::Command, Duration) -> std::io::Result<std::process::Output>,
+    vars: impl Iterator<Item = (OsString, OsString)>,
+    cwd: &Path,
+    thread: &str,
+    within: Duration,
+) -> Queued {
+    let deadline = now() + within;
     let env: Vec<_> = vars.filter(|(key, _)| {
         let name = key.to_string_lossy().to_ascii_uppercase();
         !name.starts_with("SOT_") && !matches!(name.as_str(), "SOTD_BIN" | "CODEX_THREAD_ID" | "CODEX_SESSION_ID")
@@ -263,9 +277,9 @@ fn windows_queue(signal: &'static sot_containment::Signal, vars: impl Iterator<I
     let run = |args: &[&str], left| {
         let mut cmd = std::process::Command::new(&argv[0]);
         cmd.args(&argv[1..]).arg("queue").args(args).current_dir(cwd).env_clear().envs(env.iter().map(|(k,v)| (k,v)));
-        signal.output(&mut cmd, left)
+        output(&mut cmd, left)
     };
-    let left = || deadline.checked_duration_since(Instant::now()).filter(|t| !t.is_zero());
+    let left = || deadline.checked_duration_since(now()).filter(|t| !t.is_zero());
     let Some(time) = left() else { return Queued::Refused("no time left for queue help".into()) };
     let help = match run(&["--help"], time) {
         Ok(out) => out,

@@ -203,7 +203,8 @@ impl State {
                 node,
                 // No lines of the file where the text is the daemon's summary or note (`extras.generated`) or the
                 // window's own note: they are no lines of the file.
-                match self.shaped.lines_in_view().filter(|_| !self.preview_source.generated()) {
+                // Nor where another pane covers the text, which keeps the size it was last seen at.
+                match self.shaped.lines_in_view().filter(|_| !self.preview_source.generated() && !self.preview_covered()) {
                     Some((first, last)) => match (u32::try_from(first), u32::try_from(last)) {
                         (Ok(first), Ok(last)) => FileView::Lines { first, last },
                         _ => FileView::Text,

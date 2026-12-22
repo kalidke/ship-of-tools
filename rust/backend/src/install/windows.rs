@@ -120,6 +120,12 @@ pub(super) fn install(opts: Options) -> Result<(Found, String), Stop> {
         dir = super::direction(&new_sotd, &ctx.pack.version, &ctx.prefix, &installed);
         super::guard_direction(implicit, &installed, &dir, &ctx.pack.version, &ctx.prefix, "-Version")
     })?;
+    // The options hold a name to the grammar; one an older install recorded stops here, with nothing changed, as the
+    // name in a Unix launcher does.
+    step("role");
+    if let Some(hub) = hub_of(&ctx) {
+        super::pair::recorded(&hub, &this_computer()).map_err(|why| Stop::new(2, why))?;
+    }
     let publish = super::publish::Plan::capture()?;
     let pending = match way {
         super::Meet::Update => update_or_repair(&mut ctx, &new_sotd, &installed, &dir)?,
@@ -153,7 +159,7 @@ pub(super) fn install(opts: Options) -> Result<(Found, String), Stop> {
     }
     layout_and_comm(&ctx, &mut found)?;
     shortcut(&ctx, &mut found)?;
-    let refusal = sync_hub(&ctx);
+    let synced = sync_hub(&ctx);
     write_record(&ctx)?;
     own_files(&ctx)?;
     end_state(&ctx, &mut found);
@@ -164,9 +170,11 @@ pub(super) fn install(opts: Options) -> Result<(Found, String), Stop> {
     });
     super::role::note_widening(declared, had_daemon, &mut found);
     enrolled.check(&mut found);
-    if let Some(hub) = refusal {
-        let me = sot_platform::host::state_dir::host_name().unwrap_or_else(|_| std::env::var("COMPUTERNAME").unwrap_or_default().to_lowercase());
-        found.fail("enroll", format!("the hosts.toml on '{hub}' does not list this computer ('{me}'), so the window would open with no hosts: on '{hub}' run  sotd topology set add {me} --frontend  (the sotd of its install), then run this installer again"));
+    if let Some((hub, sync)) = synced {
+        // The launcher gives the plan the hub the record names, as `sot-launch` gives it `--backend`'s.
+        if let Some(line) = super::pair::enroll(&hub, &hub, &this_computer(), &sync, &mut found) {
+            println!("  {line}");
+        }
     }
     Ok((found, pin))
 }
@@ -565,12 +573,19 @@ fn shortcut(ctx: &Ctx, found: &mut Found) -> Result<(), Stop> {
     Ok(())
 }
 
-/// The first topology sync from the hub this run names, else the one the record names: the hub that refused this box,
-/// when it did.
-fn sync_hub(ctx: &Ctx) -> Option<String> {
+/// The hub this run names, else the one the record names.
+fn hub_of(ctx: &Ctx) -> Option<String> {
+    ctx.opts.hub.clone().or_else(|| record::string(&record::read(&ctx.record_path()), "hub")).filter(|h| !h.is_empty())
+}
+
+fn this_computer() -> String {
+    sot_platform::host::state_dir::host_name().unwrap_or_else(|_| std::env::var("COMPUTERNAME").unwrap_or_default().to_lowercase())
+}
+
+/// The first topology sync from the run's hub ([`hub_of`]): that hub and the sync's run.
+fn sync_hub(ctx: &Ctx) -> Option<(String, cmd::Ran)> {
     step("record");
-    let hub = ctx.opts.hub.clone().or_else(|| record::string(&record::read(&ctx.record_path()), "hub")).filter(|h| !h.is_empty());
-    let Some(hub) = hub else {
+    let Some(hub) = hub_of(ctx) else {
         println!("  note: no -Hub given and none recorded: this box cannot fetch hosts.toml until install.ps1 runs with -Hub <alias>");
         return None;
     };
@@ -578,15 +593,15 @@ fn sync_hub(ctx: &Ctx) -> Option<String> {
     let said = format!("{}{}", ran.out, ran.err).split_whitespace().collect::<Vec<_>>().join(" ");
     if ran.ok() {
         println!("  topology sync --hub {hub} ok: {said}");
-        return None;
+    } else {
+        println!("  topology sync --hub {hub} failed (exit {}): {said}", ran.code.map_or("none".into(), |c| c.to_string()));
     }
-    println!("  topology sync --hub {hub} failed (exit {}): {said}", ran.code.map_or("none".into(), |c| c.to_string()));
-    said.contains("does not list this box").then_some(hub)
+    Some((hub, ran))
 }
 
 /// The record this run writes: the hub this run names, else the one recorded.
 fn record_of(ctx: &Ctx) -> record::Record {
-    let hub = ctx.opts.hub.clone().or_else(|| record::string(&record::read(&ctx.record_path()), "hub")).unwrap_or_default();
+    let hub = hub_of(ctx).unwrap_or_default();
     let config = std::env::var_os("APPDATA").map_or_else(PathBuf::new, PathBuf::from).join("sot");
     record::Record {
         prefix: ctx.prefix.to_string_lossy().into_owned(),

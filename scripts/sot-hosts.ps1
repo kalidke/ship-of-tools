@@ -37,6 +37,13 @@
 # non-ASCII byte inside a string literal can mojibake into a phantom quote
 # and fail the whole parse.
 
+# A host name as hosts.toml spells one: `[a-z0-9][a-z0-9._-]*` (the Rust grammar, `is_plain_host_name`). \z and not $,
+# which also matches before a last newline. Every script here asks it of a host name before the name goes to ssh, a
+# record or another program.
+function Test-SotPlainHostName([string]$Name) {
+    return [bool]($Name -cmatch '^[a-z0-9][a-z0-9._-]*\z')
+}
+
 function Get-SotTopologyPlan {
     param(
         # Path to a built sotd(.exe). $null (or missing) is not an error --
@@ -46,7 +53,11 @@ function Get-SotTopologyPlan {
         # Passed through as `--self <host>`; omitted lets `sotd` derive its
         # own host_name() (the normal case -- launch-sot.ps1 never needs to
         # override this).
-        [string]$SelfHost
+        [string]$SelfHost,
+        # The hub Invoke-SotTopologySync is given. sotd reads it only where
+        # there is no hosts.toml, and the plan is then that pair's: one dial,
+        # to the server this window was installed with. Empty is not an error.
+        [string]$Hub
     )
     $result = [PSCustomObject]@{
         Self          = $null
@@ -61,6 +72,7 @@ function Get-SotTopologyPlan {
     }
     $planArgs = @('topology', 'plan')
     if ($SelfHost) { $planArgs += @('--self', $SelfHost) }
+    if ($Hub) { $planArgs += @('--hub', $Hub) }
     $savedEAP = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     $output = & $SotdPath @planArgs 2>&1

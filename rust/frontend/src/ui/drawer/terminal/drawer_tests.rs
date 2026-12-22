@@ -82,3 +82,65 @@ fn a_reshape_stops_a_roll_and_a_program_on_the_alternate_screen_is_moved_at_once
     d.scroll(8, t, LENGTH);
     assert!(!d.roll.moving());
 }
+
+#[test]
+fn a_silent_shell_tells_nothing_and_an_ended_one_is_told_once_until_a_key_or_a_return() {
+    // `cat` waits for input and prints nothing.
+    let mut d = spawned("cat");
+    assert!((0..5).all(|_| !d.pump()), "a shell that has only just opened was told of");
+
+    assert!(!TerminalDrawer::new(None).pump(), "no shell");
+    let mut d = spawned("true");
+    until("the shell's end is told", || d.pump());
+    assert!((0..5).all(|_| !d.pump()), "a later frame told it again");
+    d.type_input(b"x");
+    assert!(d.pump() && !d.pump(), "a key typed into it tells it once more");
+    d.hidden();
+    assert!(d.pump() && !d.pump(), "a return to the drawer tells it once more");
+}
+
+#[test]
+fn an_opening_lets_go_of_an_ended_shell_and_keeps_a_live_one() {
+    let mut d = spawned("cat");
+    assert!(!d.opened() && d.is_spawned(), "a live shell was let go");
+    // Ended while the drawer was closed, so no frame ever pumped it.
+    let mut d = spawned("true");
+    d.fit(90, 12);
+    until("the shell's end", || d.term.as_mut().unwrap().is_dead());
+    assert!(d.opened() && !d.is_spawned() && d.size.is_none() && !d.pump(), "an ended shell was kept");
+}
+
+/// Linux: on macOS a terminal is taken from every program when the shell that leads it ends.
+#[cfg(target_os = "linux")]
+#[test]
+fn nothing_typed_into_an_ended_shell_is_sent_to_a_program_it_left_behind() {
+    let file = std::env::temp_dir().join(format!("sot-term-left-behind-{}", std::process::id()));
+    // The shell ends and leaves a reader on its terminal.
+    let script = format!("trap '' HUP; exec 3<&0; cat <&3 > '{}' & exit", file.display());
+    let mut d = TerminalDrawer::new(None);
+    d.spawn(&ResolvedShell { program: "/bin/sh".to_string(), args: vec!["-c".to_string(), script] }, Box::new(|| {})).expect("spawn /bin/sh");
+    until("the shell's end", || d.pump());
+    d.type_input(b"typed\r");
+    d.forward_input(b"wheel\r", 1);
+    // Sent past the drawer, to show that the reader is there and what came before it.
+    d.term.as_mut().unwrap().send_input(b"after\r");
+    until("the reader's line", || std::fs::read_to_string(&file).unwrap_or_default().ends_with("after\n"));
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "after\n");
+    d.term.as_mut().unwrap().send_input(b"\x04");
+    let _ = std::fs::remove_file(&file);
+}
+
+fn spawned(program: &str) -> TerminalDrawer {
+    let mut d = TerminalDrawer::new(None);
+    d.spawn(&ResolvedShell { program: program.to_string(), args: vec![] }, Box::new(|| {})).expect(program);
+    d
+}
+
+/// Polls `done`; the wait is a bound on a broken run, not a time that is checked.
+fn until(what: &str, mut done: impl FnMut() -> bool) {
+    let give_up = Instant::now() + Duration::from_secs(5);
+    while !done() {
+        assert!(Instant::now() < give_up, "never: {what}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}

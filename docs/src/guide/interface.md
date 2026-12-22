@@ -115,7 +115,9 @@ the page shows that session in the native window. Closing the window while the p
 first, then closes as it always does. Coming back to the window after another program had the keys (Alt+Tab) gives the
 page the keys again, and a session you were looking at for less than ten seconds before you opened the page is not marked
 read; the session shown when you come back is marked read after ten seconds, as after a switch. While the page shows, the
-home key always brings the native window back, even when the page has lost the keys. A session you ask what you are looking at is told that the preview is covered while the page shows.
+home key brings the native window back, even when the page has lost the keys. One case is different, on Linux: while a list
+the page opened (a select box's) or a right click's menu is showing, every key goes to it, the home key too; Escape closes it, and the
+home key works again. A session you ask what you are looking at is told that the preview is covered while the page shows.
 
 Limits: while the page has the keys the window sees none of your keys, mouse or wheel, so a session's command that picks
 the window you used last may pick another window. On Windows the window's last picture shows for a moment (30 to 50 ms, measured once with a Windows web view at scale 2)
@@ -246,7 +248,7 @@ use; the bytes are opaque to Rust, so adding a format is a **Julia-only** change
 | Kind | Rendered as |
 |------|-------------|
 | `.jl` | syntax-highlighted source (tokenized kernel-side, no client re-parsing) |
-| `.md` | rendered markdown, including inline math |
+| `.md` | rendered markdown, with its formulas typeset, in table cells too; one that cannot be drawn shows its LaTeX |
 | `.json` / `.toml` / `.txt` | plain text (JSON/TOML pretty-print / colour planned) |
 | `.svg` | its picture, fitted to the pane; zoom and pan as on a PNG (zoom past fit enlarges the picture's pixels, it is not drawn again); its text (a summary line for a file over 512 KiB) shows until the picture is drawn, and a file that will not draw (too large, too slow, or not valid SVG) stays as text, with the reason on the status line and in a box over the pane; no crop, scale bar, caption or drawing |
 | `.pdf` | one rasterized page; with the preview focused (`Ctrl+Right`) `n` / `p` turn pages |
@@ -404,6 +406,13 @@ and the [Monitor](#The-Monitor-Drawer) (`Ctrl+m`): each key steps its own conten
 height to closed, and pressing another swaps it in place.
 
 `Ctrl+t` opens the Terminal drawer, a shell in the project root.
+
+When the shell ends (`exit`, or `Ctrl+d` at its prompt), the drawer keeps its last screen and the status line says that
+the shell has ended, so you can still read what the last command printed. What you type then goes nowhere, and the
+status line says so again. For a new shell, close the drawer and open it again with `Ctrl+t` (the table below says what
+each press does): the last screen goes and a new shell starts in the project root. One shell serves every session in the
+window, so a switch to another session and back shows the same last screen, and opening the drawer in the other session
+starts the new shell for both. A shell that is still running is the same one each time you open the drawer.
 
 | Key | Drawer closed | Showing this content | Showing this content, full height | Showing other content |
 |-----|---------------|----------------------|-----------------------------------|-----------------------|

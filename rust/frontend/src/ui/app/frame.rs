@@ -162,7 +162,7 @@ impl State {
         self.walk_start_path();
     }
 
-    fn reflow_markdown_preview(&mut self) {
+    pub(in crate::ui) fn reflow_markdown_preview(&mut self) {
         // Coalesced reflow: one MathRendered (or a burst) sets
         // a reflow; we rebuild the shaped buffer here so the walk pulls
         // the freshly-cached SVG dims when sizing per-block placeholders.
@@ -171,7 +171,7 @@ impl State {
         if self.md_media.take_reflow() {
             if let Some((mime, bytes)) = self.preview_source.source_copy() {
                 if mime == "text/markdown" || mime == "text/x-markdown" {
-                    self.render_preview_source(&mime, &bytes);
+                    self.render_preview(&mime, &bytes, true);
                 }
             }
         }

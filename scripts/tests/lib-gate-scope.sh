@@ -54,6 +54,7 @@ gate_tree_pieces() {
         agents/codex/bin/ccx) echo "tree ccx" ;;
         julia/repl/*) echo "tree julia-repl" ;;
         scripts/sot-local-daemon.ps1) echo "tree local-daemon" ;;
+        scripts/launch-sot.sh) echo "tree launcher" ;;
     esac
 }
 
@@ -88,6 +89,7 @@ gate_tree_tests() {
     echo "julia-repl rust/backend/src/sidecars/contract_tests.rs sotd sidecars::repl::"
     echo "julia-repl rust/protocol/src/escapes_tests.rs sot_protocol escapes::tests::"
     echo "local-daemon rust/topology/src/endpoint_tests.rs sot_topology endpoint::tests::"
+    echo "launcher rust/backend/tests/topology_plan.rs topology_plan"
 }
 
 # gate_suite_pieces <path>: the piece `gate scope-suite` for a path that can change the verdict of test-rc-gate-scope.sh,

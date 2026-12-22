@@ -566,7 +566,6 @@ fn destroyed_info(id: &str) -> crate::net::transport::WorkspaceDestroyedInfo {
         workspace_id: id.into(),
         slug: "project".into(),
         label: "project".into(),
-        tmux_killed: true,
         toml_removed: true,
         kept: None,
     }
@@ -1376,7 +1375,6 @@ impl State {
             workspace_id: default.identity().workspace_id.clone(),
             slug: default.row_key().1.clone(),
             label: "base".into(),
-            tmux_killed: false,
             toml_removed: false,
             kept: Some("run ended".into()),
         }));
@@ -1468,7 +1466,7 @@ impl State {
             std::iter::once(default).chain(slugs.iter().map(|s| probe_row(s, &format!("id-{s}"), false))).collect::<Vec<_>>()
         };
         let destroyed = |slug: &str| crate::net::transport::WorkspaceDestroyedInfo {
-            workspace_id: format!("id-{slug}"), slug: slug.into(), label: slug.into(), tmux_killed: true, toml_removed: true, kept: None,
+            workspace_id: format!("id-{slug}"), slug: slug.into(), label: slug.into(), toml_removed: true, kept: None,
         };
         self.on_workspaces(a.clone(), list(&["s1", "s2", "s3"]));
         self.on_workspaces(b.clone(), list(&["t1"]));
@@ -1479,6 +1477,7 @@ impl State {
         self.on_workspace_destroyed(a.clone(), Ok(destroyed("s2")));
         anyhow::ensure!(at(self, &a, Some("s3")) && self.agent_pane.target() == Some((a.clone(), "s3-session".into())),
             "own destroy of the shown row did not move the view to the session below");
+        anyhow::ensure!(self.status.text() == "workspace destroyed · 's2'", "the destroy's words: {}", self.status.text());
         anyhow::ensure!(self.agent_pane.view(None).0 != PaneScreen::Hold,
             "the gone session's screen is held under its neighbor");
         // The listing that follows has the neighbor and moves nothing; a destroy of a row not shown moves nothing.
@@ -1584,7 +1583,7 @@ impl State {
             std::iter::once(default).chain(slugs.iter().map(|s| probe_row(s, &format!("id-{s}"), false))).collect::<Vec<_>>()
         };
         let destroyed = |slug: &str| crate::net::transport::WorkspaceDestroyedInfo {
-            workspace_id: format!("id-{slug}"), slug: slug.into(), label: slug.into(), tmux_killed: true, toml_removed: true, kept: None,
+            workspace_id: format!("id-{slug}"), slug: slug.into(), label: slug.into(), toml_removed: true, kept: None,
         };
         let at = |state: &Self, host: &HostKey, slug: Option<&str>| *state.selected.host() == *host && state.selected.workspace_id().as_deref() == slug;
         self.on_workspaces(a.clone(), list("base-a", &["s1", "s2", "s3"]));
@@ -1670,7 +1669,7 @@ impl State {
         self.switch_to_workspace(a.clone(), Some("s2".into()), None, false);
         anyhow::ensure!(self.ink.strokes().len() == 2 && !self.ink.is_on(), "the other return did not bring its own");
         let destroyed = crate::net::transport::WorkspaceDestroyedInfo {
-            workspace_id: "id-s1".into(), slug: "s1".into(), label: "s1".into(), tmux_killed: true, toml_removed: true, kept: None,
+            workspace_id: "id-s1".into(), slug: "s1".into(), label: "s1".into(), toml_removed: true, kept: None,
         };
         self.switch_to_workspace(a.clone(), Some("s1".into()), None, false);
         self.on_workspace_destroyed(a.clone(), Ok(destroyed));
@@ -1762,7 +1761,7 @@ impl State {
         anyhow::ensure!(self.layout_help.drawer() == DrawerContent::Repl, "a return to the start row lost the drawer it had");
         self.switch_to_workspace(a.clone(), Some("s1".into()), None, false);
         let destroyed = crate::net::transport::WorkspaceDestroyedInfo {
-            workspace_id: "id-s1".into(), slug: "s1".into(), label: "s1".into(), tmux_killed: true, toml_removed: true, kept: None,
+            workspace_id: "id-s1".into(), slug: "s1".into(), label: "s1".into(), toml_removed: true, kept: None,
         };
         self.on_workspace_destroyed(a.clone(), Ok(destroyed));
         let mut next = rows;
@@ -1784,11 +1783,7 @@ impl State {
 
     /// The drawer's own key pressed `presses` times, as the key handler presses it.
     fn probe_press_drawer_key(&mut self, tenant: DrawerContent, presses: usize) {
-        for _ in 0..presses {
-            let base = self.settings.resolve_preset(self.monitor_aspect);
-            let effect = self.layout_help.cycle_drawer(tenant, self.focus_prompts.focus(), base);
-            effect.apply(self, None);
-        }
+        for _ in 0..presses { crate::ui::input::global_keys::step_drawer(self, tenant, None); }
     }
 
     fn probe_expect_frame(&mut self, want: (DrawerContent, bool), what: &str) -> Result<()> {

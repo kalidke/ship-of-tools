@@ -2,6 +2,7 @@
 //! and the placeholder-to-rect pass that places each formula, figure and table.
 
 use crate::ui::*;
+use crate::ui::preview::markdown::CellMath;
 
 /// One per-table cosmic-text buffer hosted as an ExtraArea. `rendered`
 /// is the source text the buffer was last built from; on every redraw
@@ -28,7 +29,28 @@ impl TableBufferEntry {
     /// Whether this buffer was built from `source` at these metrics, the whole of what its shaping depends on (its
     /// width is fixed and its color is applied at the draw).
     pub(super) fn built_from(&self, source: &str, font_px: f32, line_h_px: f32) -> bool {
-        self.rendered == source && self.font_px == font_px && self.line_h_px == line_h_px
+        self.rendered == source && self.sized(font_px, line_h_px)
+    }
+
+    /// Whether it was built at these metrics.
+    pub(super) fn sized(&self, font_px: f32, line_h_px: f32) -> bool { self.font_px == font_px && self.line_h_px == line_h_px }
+
+    pub(super) fn same_size(&self, other: &Self) -> bool { self.sized(other.font_px, other.line_h_px) }
+
+    /// The sideways scroll at which the text `again` of this table shows at the left edge what this one does at `scroll`:
+    /// the same character of the same column, though the columns left of it have become wider or narrower.
+    pub(super) fn same_left(&self, again: &str, scroll: f32) -> f32 {
+        let border = |text: &str| text.lines().next().unwrap_or_default().to_owned();
+        // Where each column begins: at its left border, in characters.
+        let columns = |border: &str| border.chars().enumerate().filter(|(_, c)| matches!(c, '┌' | '┬')).map(|(at, _)| at as f32).collect::<Vec<_>>();
+        let (old, new) = (border(&self.rendered), border(again));
+        let (from, to) = (columns(&old), columns(&new));
+        let advance = self.natural_w_px / old.chars().count().max(1) as f32;
+        let at = scroll / advance;
+        match from.partition_point(|begin| *begin <= at).checked_sub(1) {
+            Some(column) if at.is_finite() && from.len() == to.len() => (to[column] + at - from[column]) * advance,
+            _ => scroll,
+        }
     }
 
     /// What a kept buffer is charged: the bytes of its rendered table text, shaped or not.
@@ -89,6 +111,56 @@ impl TableBufferEntry {
         (!rows.is_empty() && self.buffer.scroll().line == rows.start && self.rows_shaped(&(rows.start..rows.start + 1)))
             .then(|| top + rows.start as f32 * self.line_h_px)
     }
+
+    /// Where a formula of a cell is painted in the table placed at `rect` and scrolled sideways by `scroll`: over the
+    /// spaces its cell reserves, on the baseline of its row's text, inside its row. `None` while no line of its row is
+    /// drawn, the line of its text is below the last one drawn (the formula would hang below the table) or that line is
+    /// not shaped.
+    fn formula_place(&self, cell: &CellMath, rect: ScreenRect, pane: ScreenRect, scroll: f32) -> Option<ScreenRect> {
+        let (pitch, drawn) = (self.line_h_px, self.rows_in(rect, pane));
+        let row = cell.line - cell.lines / 2;
+        if self.drawn_top(rect.y, &drawn).is_none() || cell.line >= drawn.end || row + cell.lines <= drawn.start {
+            return None;
+        }
+        let line = self.buffer.lines.get(cell.line)?;
+        let layout = line.layout_opt().as_ref()?.first()?;
+        let byte = |col: usize| line.text().char_indices().nth(col).map(|(at, _)| at);
+        let reserved = byte(cell.col)?..byte(cell.col + cell.cols)?;
+        // The leftmost of its spaces, whichever way the row's text runs.
+        let left = layout.glyphs.iter().filter(|g| reserved.contains(&g.start)).map(|g| g.x).reduce(f32::min)?;
+        // The baseline as cosmic-text's `LayoutRun` has it: the line's ascent and descent centered in its height.
+        let baseline = rect.y + cell.line as f32 * pitch + (pitch - layout.max_ascent - layout.max_descent) / 2.0 + layout.max_ascent;
+        let top = rect.y + row as f32 * pitch;
+        let y = (baseline + cell.drop - cell.h).min(top + cell.lines as f32 * pitch - cell.h).max(top);
+        Some(ScreenRect { x: rect.x - scroll + left, y, w: cell.w, h: cell.h })
+    }
+}
+
+/// Each formula of the table cells `pane` shows, by block, with where it is painted: `places` are the tables' (their
+/// index among the page's and their rects), `tables` their buffers.
+pub(in crate::ui) fn cell_formula_places(
+    blocks: &[crate::ui::preview::markdown::MediaBlock],
+    tables: &[TableBufferEntry],
+    places: &[(usize, ScreenRect)],
+    pane: ScreenRect,
+    scroll: f32,
+) -> Vec<(usize, ScreenRect)> {
+    use crate::ui::preview::markdown::MediaBlock;
+    let mut seen = 0;
+    let mut out = Vec::new();
+    for (index, block) in blocks.iter().enumerate() {
+        match block {
+            MediaBlock::Table { .. } => seen += 1,
+            MediaBlock::Math { cell: Some(cell), .. } => {
+                let place = places.iter().find(|(table, _)| table + 1 == seen).and_then(|(table, rect)| {
+                    tables.get(*table)?.formula_place(cell, *rect, pane, scroll)
+                });
+                out.extend(place.map(|place| (index, place)));
+            }
+            _ => {}
+        }
+    }
+    out
 }
 
 /// An entry that holds `rendered` and no shaped text, for the tests of what a kept set is charged.
@@ -188,16 +260,28 @@ pub(in crate::ui) struct MathSvg {
     /// (response superseded by a re-render) so the next frame
     /// re-rasterises at the current pixel size.
     pub(in crate::ui) rasterised: Option<Quad>,
-    /// The generation of the pane's source this snippet's raster was last asked of the drawing worker under. A raster
-    /// is asked once per generation, so a refusal ends it until the source is installed anew, and a resize draws
-    /// nothing again.
-    pub(in crate::ui) asked: Option<u64>,
+    /// The generation of the pane's source this snippet's raster was last asked of the drawing worker under, and the
+    /// size it was asked at (`wants_raster`).
+    pub(in crate::ui) asked: Option<(u64, (u32, u32))>,
 }
 
 impl MathSvg {
-    /// Whether the worker is to be asked for this raster under `generation`: not drawn, and not asked already.
-    pub(in crate::ui) fn wants_raster(&self, generation: u64) -> bool {
-        self.rasterised.is_none() && self.asked != Some(generation)
+    pub(in crate::ui) fn wants_raster(&self, generation: u64, size: (u32, u32)) -> bool {
+        wants_raster(self.rasterised.as_ref().map(|quad| quad.size_px), self.asked, generation, size)
+    }
+}
+
+/// Whether the worker is to be asked for a raster of `size` under `generation`, one of size `drawn` being held and one
+/// last `asked` for. With none held it is asked once per generation, so a refusal ends it until the source is installed
+/// anew. One held is asked for again only when the place it goes in has become larger, in a wider pane or at a larger
+/// text size, once for each such size: a smaller place is painted from the picture there is. A pixel is no difference
+/// (the same formula in a cell and in the text can round to sizes a pixel apart).
+pub(super) fn wants_raster(drawn: Option<(u32, u32)>, asked: Option<(u64, (u32, u32))>, generation: u64, size: (u32, u32)) -> bool {
+    let larger = |than: (u32, u32)| size.0 > than.0 + 1 || size.1 > than.1 + 1;
+    let asked = asked.filter(|(under, _)| *under == generation).map(|(_, size)| size);
+    match drawn {
+        None => asked.is_none(),
+        Some(drawn) => larger(drawn) && asked.is_none_or(larger),
     }
 }
 
@@ -271,12 +355,21 @@ impl State {
     /// the shaped buffer is (re)built. Idempotent — repeated calls with
     /// the same blocks do nothing once the cache is warm.
     pub(in crate::ui) fn dispatch_pending_math(&mut self) {
-        let blocks = self.shaped.md().media_blocks.clone();
-        for block in blocks {
-            let crate::ui::preview::markdown::MediaBlock::Math { latex, display } = block else {
-                continue;
-            };
-            let key = (latex.clone(), display);
+        let keys = self.shaped.md().media_blocks.iter().filter_map(|block| match block {
+            crate::ui::preview::markdown::MediaBlock::Math { latex, display, .. } => Some((latex.clone(), *display)),
+            _ => None,
+        }).collect();
+        self.ask_for_math(keys);
+    }
+
+    /// A fresh reply for the page shown, whatever brought it (its first view, a change of its file, a reconnect), asks
+    /// once again for each formula it shows as source. Nothing else does: no timer, no reflow, no return to a session.
+    /// The source stands until the picture is drawn, and a formula already asked for is not asked twice.
+    pub(in crate::ui) fn retry_failed_math(&mut self) { self.ask_for_math(self.shaped.md().undrawn_math.clone()); }
+
+    fn ask_for_math(&mut self, keys: Vec<(String, bool)>) {
+        for key in keys {
+            let (latex, display) = key.clone();
             if self.md_media.math_handled(&key) {
                 continue;
             }
@@ -286,6 +379,8 @@ impl State {
             }) {
                 tracing::warn!(error = %e,
                     "drop math.render request — channel closed");
+                self.md_media.fail_math(&key);
+                self.window.request_redraw();
                 continue;
             }
             self.md_media.mark_math_pending(key);
@@ -297,8 +392,9 @@ impl State {
     /// docstring. Compares the current `media_blocks` Table sources
     /// and metrics against the held set; if they differ, the set kept
     /// for a document shown before is taken back, else a set of every
-    /// table, none shaped, replaces it. A new set resets the horizontal
-    /// scroll to 0 so navigation between docs starts fresh. Then the
+    /// table replaces it, none shaped but those the page already showed.
+    /// Another page resets the horizontal scroll to 0 so navigation
+    /// between docs starts fresh. Then the
     /// rows that `pane` shows of the tables at `places` (each table's
     /// index and place this frame) not yet shaped are shaped; when
     /// there were none, rows beyond the view are, nearest first, for
@@ -311,6 +407,7 @@ impl State {
     /// the rows before them, and the next frame shapes those rows.
     pub(in crate::ui) fn ensure_table_buffers(&mut self, defer: bool, places: &[(usize, ScreenRect)], pane: ScreenRect) {
         use crate::ui::preview::markdown::MediaBlock;
+        let page = (self.active_ws_key(), self.preview_source.node_id().map(str::to_owned));
         // Snapshot the (rendered, font_px, line_h_px) of every Table in
         // current source order. Snapshot avoids the &mut self / &self
         // borrow conflict when we walk media_blocks then build buffers.
@@ -329,12 +426,7 @@ impl State {
                 _ => None,
             })
             .collect();
-        if !self.md_media.tables_match(&snapshots) && !self.md_media.take_parked(&snapshots) {
-            let set = self.canvas.shape(|fs| {
-                snapshots.into_iter().map(|(rendered, font_px, line_h_px)| table_entry(fs, rendered, font_px, line_h_px)).collect()
-            });
-            self.md_media.replace_tables(set);
-        }
+        self.canvas.shape(|fs| self.md_media.show_tables(page, snapshots, |rendered, font_px, line_h_px| table_entry(fs, rendered, font_px, line_h_px)));
         let (waiting, shaped) = self.canvas.shape(|fs| self.md_media.show_rows(fs, places, pane, !defer));
         // A frame that shaped no row in view shapes a few more toward the whole set, nearest the view first, and the
         // frames go on until none is left.
@@ -378,7 +470,8 @@ impl State {
     /// paired with the screen rect to paint into (md_rect-relative
     /// + scroll-adjusted). The order matches the shaped buffer's `media_blocks`
     /// so callers can zip the two by index without re-parsing the
-    /// buffer text.
+    /// buffer text. The formulas of table cells have no placeholder here:
+    /// `cell_formula_places` adds them once the tables' rows are shaped.
     ///
     /// `preview_scroll_px` is applied so a placeholder that's scrolled
     /// off-screen produces a rect with `y` < `md_rect.y` — caller culls.
@@ -405,7 +498,9 @@ impl State {
             return out;
         }
         let body_em_px = self.shaped.md().body_em().max(1.0);
-        let mut fffc_idx: usize = 0;
+        // The blocks that have a placeholder of their own, in its order: a cell's formula is placed by its table.
+        let mut placed = self.shaped.md().media_blocks.iter().enumerate()
+            .filter(|(_, block)| !matches!(block, MediaBlock::Math { cell: Some(_), .. }));
         for run in self.shaped.md().buffer.layout_runs() {
             for g in run.glyphs.iter() {
                 // The glyph's start/end span the source text byte
@@ -419,8 +514,7 @@ impl State {
                 if &run.text[g.start..end] != "\u{FFFC}" {
                     continue;
                 }
-                let Some(block) = self.shaped.md().media_blocks.get(fffc_idx) else {
-                    fffc_idx += 1;
+                let Some((block_idx, block)) = placed.next() else {
                     continue;
                 };
                 let rect = match block {
@@ -444,6 +538,7 @@ impl State {
                     MediaBlock::Math {
                         display: false,
                         latex,
+                        ..
                     } => {
                         // Inline: anchor at the FFFC glyph's x position, size
                         // to the cached SVG's natural pixel dimensions, and
@@ -479,13 +574,14 @@ impl State {
                         ScreenRect {
                             x: md_rect.x + g.x,
                             y: svg_top_y,
-                            w: svg_w_px,
+                            // One wider than the pane is drawn at the pane's width, so its place is no wider: the paint
+                            // pass centers a picture in its place, which put it right of the line's start, cut at the edge.
+                            w: svg_w_px.min(md_rect.w),
                             h: svg_h_px,
                         }
                     }
                 };
-                out.push((fffc_idx, rect));
-                fffc_idx += 1;
+                out.push((block_idx, rect));
             }
         }
         out

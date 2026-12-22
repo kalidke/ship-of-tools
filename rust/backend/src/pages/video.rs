@@ -33,7 +33,7 @@ use tokio::io::AsyncReadExt;
 use tokio::net::TcpListener;
 use tokio::net::TcpStream;
 
-use super::http::{content_type, read_request, refuse_other_host, serve_file, write_simple, Request};
+use super::http::{content_type, file_wait, read_request, refuse_other_host, serve_file, write_simple, Request};
 use super::random_token;
 
 /// Live video grants: `token -> absolute path`, plus insertion order so the
@@ -208,7 +208,8 @@ async fn serve_request(stream: &mut TcpStream, request: &Request) -> Result<bool
         )
         .await;
     }
-    let file = match tokio::fs::File::open(&fs_path).await {
+    let name = fs_path.display().to_string();
+    let file = match file_wait(&name, "open", tokio::fs::File::open(&fs_path)).await {
         Ok(f) => f,
         Err(_) => {
             return write_simple(
@@ -221,7 +222,7 @@ async fn serve_request(stream: &mut TcpStream, request: &Request) -> Result<bool
             .await
         }
     };
-    serve_file(stream, request, file, content_type(&fs_path), "").await
+    serve_file(stream, request, &name, file, content_type(&fs_path), "").await
 }
 
 #[cfg(test)]

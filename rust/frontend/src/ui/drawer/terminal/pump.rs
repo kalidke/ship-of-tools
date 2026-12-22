@@ -2,7 +2,6 @@
 //! and the scrollback ring's step.
 
 use crate::ui::*;
-use super::drawer::PumpReport;
 
 /// A person's scroll of the Terminal drawer's local ring, asked as every scroll is; the wheel and the page keys share it.
 pub(in crate::ui) fn scroll_drawer_ring(state: &mut State, delta: i32) {
@@ -11,9 +10,22 @@ pub(in crate::ui) fn scroll_drawer_ring(state: &mut State, delta: i32) {
 }
 
 impl State {
+    /// A person opened the drawer: an ended shell gives way to a new one, and words that still say it has ended go with it.
+    pub(in crate::ui) fn terminal_drawer_opened(&mut self) {
+        if self.term_drawer.opened() && self.status.text() == self.shell_ended() {
+            self.status.clear();
+            self.rebuild_connection_status();
+        }
+    }
+
+    /// The status line's words for a shell that has ended, with the drawer's own key.
+    fn shell_ended(&self) -> String {
+        format!("the terminal's shell has ended · close and reopen the drawer ({}) for a new one", self.bindings.first_label(Action::ToggleTerminalDrawer))
+    }
+
     pub(in crate::ui) fn pump_drawer_terminals(&mut self) {
-        // Local terminal drawer (G2/G3): lazily spawn the OS shell the
-        // first time the Terminal drawer is shown, then drain any pending
+        // Local terminal drawer (G2/G3): lazily spawn the OS shell when
+        // the Terminal drawer is shown and holds none, then drain any pending
         // output into its parser before we borrow its screen for the draw.
         // All mutation happens here, before the `self.terminal.draw`
         // borrow and the immutable terminal screen borrow below.
@@ -34,19 +46,13 @@ impl State {
                     }
                 }
             }
-            // Diagnostic surfaced on the status line so a blank pane is
-            // debuggable without RUST_LOG: parser size, dead flag, and
-            // whether the screen currently holds any non-blank cell.
-            // Only written when the pane actually looks wrong (dead / no
-            // content), and as a state line: it repeats every frame, so it
-            // never replaces words held on the line (pin/unpin, a notify).
-            if let Some(PumpReport { processed, dead, has_content, cols: scols, rows: srows }) = self.term_drawer.pump() {
-                if dead || !has_content {
-                    self.status.show_state(format!(
-                        "term: {scols}x{srows} content={has_content} dead={dead} pumped={processed}"
-                    ));
-                }
+            // The one thing the drawer says of its shell. A shell that has printed nothing yet is not wrong, so an empty
+            // screen says nothing.
+            if self.term_drawer.pump() {
+                self.status.set(self.shell_ended());
             }
+        } else {
+            self.term_drawer.hidden();
         }
         // After the pump, shown or not, so a scroll left over a closed drawer still comes to rest.
         if self.term_drawer.spend_scroll(std::time::Instant::now()) {

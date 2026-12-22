@@ -9,7 +9,9 @@
 #                 [--label LABEL] [--endpoint ssh:target[/host]|unix:PATH]
 #   comm-spawn.sh <name> <repo-path> [...]      (legacy explicit-name form)
 #
-#   <repo-path>   package the agent works in (workspace project root)
+#   <repo-path>   package the agent works in (workspace project root). For a
+#                 daemon on another computer (--endpoint): an absolute path as
+#                 that computer spells it, sent as typed and judged there.
 #   --name        sot-comm handle for the new agent, used VERBATIM. Optional:
 #                 when omitted, the handle is DERIVED from the repo-path
 #                 basename, child agent kind and host, and auto-disambiguated against the registry
@@ -199,17 +201,99 @@ fi
 if [ -z "$REPO_PATH" ]; then
     echo "$USAGE" >&2; exit 1
 fi
-REPO_PATH="${REPO_PATH/#\~/$HOME}"
-[ -d "$REPO_PATH" ] || { echo "ERROR: repo path not found: $REPO_PATH" >&2; exit 1; }
-# Canonical root — recorded on the provisional registry row below regardless
-# of whether NAME ends up derived or explicit (ADR 0028 addendum point 1:
-# every claimed handle records its root), and reused for derivation itself.
-# Canonicalized ONCE, here, before any claim/lock (Codex review F8) —
-# sot_canonical_path fails loudly rather than ever handing back a relative
-# path, and that failure must not be swallowed.
-if ! CANON_ROOT="$(sot_canonical_path "$REPO_PATH")"; then
-    echo "ERROR: could not establish a canonical project root for '$REPO_PATH' — see reason above" >&2
+# --- resolve the daemon endpoint, and learn WHICH BOX it is on -----------
+# Both happen BEFORE the folder is looked at, because a folder is judged by
+# the computer it is on, and BEFORE either provisional write below (rc9.5),
+# because every one of those writes is keyed to THIS host: a registry row
+# whose `host` is this box. The endpoint used to
+# be resolved AFTER them, so at the moment it wrote the row the script did
+# not yet know which daemon — let alone which box — it was spawning into.
+resolve_endpoint() {
+    sot_daemon_endpoint "${ENDPOINT:-${SOT_SPAWN_ENDPOINT:-}}"
+}
+
+# Send a frame to the daemon, return the first response line matching op $2.
+# Hello: the daemon reads each connection's first frame for the protocol
+# version and ignores its token field — `sot_hello_frame` (comm-lib.sh,
+# ADR 0046 decision 1). Every
+# scheme (unix, ssh, pipe) is handled by sot_oneshot_request (comm-lib.sh),
+# which refuses any other, so there is no scheme list to keep here. A
+# second, hand-rolled `nc`/`ssh` here would be a second implementation of
+# the identical one-shot round trip.
+sot_send() {
+    local frame="$1" op="$2"
+    sot_oneshot_request "$frame" "$op"
+}
+
+if ! ENDPOINT="$(resolve_endpoint)"; then
+    echo "ERROR: could not find the sotd daemon. Set --endpoint unix:/path or ssh:target[/host]." >&2; exit 1
+fi
+# The daemon's OWN declared host: `version.query` -> `.payload.daemon.host`
+# (`DaemonVersion.host`, sourced from `rows::store::declared_host()` — the
+# same resolution ADR 0046 binds a hello's `host` to). NEVER parsed out of
+# the endpoint path: `sot-host-<name>.sock` is a name, not a fact, and
+# trusting a name for a host is exactly the defect class this fix removes.
+#
+# `sot_host` is the local side of that comparison — comm-lib.sh's
+# documented mirror of Rust's `state_dir::host_name()` (first `.`-label,
+# lowercased, `$SOT_SELF_HOST` override). comm-context.sh's `HOST` is the same
+# fact, so a mixed-case hostname does not read as a foreign box; its raw
+# `HANDLE_HOST` only spells a derived handle. Local defaults use HANDLE_HOST; remote defaults use the admitted
+# target's declared host.
+#
+# No declared host, no spawn: a daemon does not run without one, so a missing
+# one means the daemon was not reached, did not answer in time or refused
+# this script's hello, and the reason is what the caller has to read.
+SPAWN_HOST=""
+WHY="its answer names no computer"
+if VRESP="$(sot_send '{"v":1,"id":1,"kind":"req","op":"version.query","payload":{}}' version.query 2>&1)"; then
+    SPAWN_HOST="$(printf '%s' "$VRESP" | sot_jq -r '.payload.daemon.host // empty' 2>/dev/null || true)"
+else
+    WHY="${VRESP//sot_oneshot_request: /}"
+    WHY="${WHY:-no answer came}"
+fi
+if [ -z "$SPAWN_HOST" ]; then
+    echo "ERROR: the daemon at $ENDPOINT did not say which computer it is on: ${WHY//$'\n'/ }" >&2
+    echo "       Nothing was spawned." >&2
     exit 1
+fi
+SPAWN_IS_LOCAL=false
+[ "$SPAWN_HOST" != "$(sot_host 2>/dev/null)" ] || SPAWN_IS_LOCAL=true
+
+# The folder is judged once, by the computer it is on. With this computer's daemon that is here. A daemon elsewhere
+# gets the path as typed and refuses what it must (workspace.create: no_such_path, not_a_directory, duplicate_root):
+# this computer's folders and links say nothing about that one's. A relative path, ~ included, names a folder of this
+# computer, so it is refused for a far one.
+if [ "$SPAWN_IS_LOCAL" = true ]; then
+    REPO_PATH="${REPO_PATH/#\~/$HOME}"
+    [ -d "$REPO_PATH" ] || { echo "ERROR: repo path not found: $REPO_PATH" >&2; exit 1; }
+    # Canonical root — recorded on the provisional registry row below regardless
+    # of whether NAME ends up derived or explicit (ADR 0028 addendum point 1:
+    # every claimed handle records its root), and reused for derivation itself.
+    # Canonicalized ONCE, here, before any claim/lock (Codex review F8) —
+    # sot_canonical_path fails loudly rather than ever handing back a relative
+    # path, and that failure must not be swallowed.
+    if ! CANON_ROOT="$(sot_canonical_path "$REPO_PATH")"; then
+        echo "ERROR: could not establish a canonical project root for '$REPO_PATH' — see reason above" >&2
+        exit 1
+    fi
+else
+    case "$REPO_PATH" in
+        /*) ;;
+        [A-Za-z]:[\\/]*|\\\\*) REPO_PATH="${REPO_PATH//\\//}" ;;   # Windows' spelling, either slash
+        *) echo "ERROR: '$REPO_PATH' is not an absolute path; nothing was spawned." >&2
+           echo "       The session would run on $SPAWN_HOST, and a relative path (or ~) names a folder of this computer. Give the folder's absolute path on $SPAWN_HOST, such as /home/me/project." >&2
+           exit 1 ;;
+    esac
+    # One trailing slash goes: with it the row would get no auto-memory flag (see the create below).
+    case "$REPO_PATH" in ?*[!:]/) REPO_PATH="${REPO_PATH%/}" ;; esac
+    # The session is named after the last part, and only that computer can say which folder these two stand for.
+    case "$(basename "$REPO_PATH")" in
+        .|..) echo "ERROR: '$REPO_PATH' ends in . or .., which gives the session no name; nothing was spawned." >&2
+              echo "       Give the folder by its own name, as an absolute path on $SPAWN_HOST." >&2
+              exit 1 ;;
+    esac
+    CANON_ROOT="$REPO_PATH"
 fi
 [ -z "$LABEL" ] && LABEL="$(basename "$REPO_PATH")"
 
@@ -307,32 +391,6 @@ _spawn_rollback_report() {
 trap 'trap "" HUP INT TERM; _spawn_rollback_report; sot_end_by_signal' EXIT
 sot_cleanup_signals
 
-# --- resolve the daemon endpoint, and learn WHICH BOX it is on -----------
-# Both happen BEFORE either provisional write below (rc9.5), because every
-# one of those writes is keyed to THIS host: a registry row whose `host` is
-# this box. The endpoint used to
-# be resolved AFTER them, so at the moment it wrote the row the script did
-# not yet know which daemon — let alone which box — it was spawning into.
-resolve_endpoint() {
-    sot_daemon_endpoint "${ENDPOINT:-${SOT_SPAWN_ENDPOINT:-}}"
-}
-
-# Send a frame to the daemon, return the first response line matching op $2.
-# Hello: the daemon reads each connection's first frame for the protocol
-# version and ignores its token field — `sot_hello_frame` (comm-lib.sh,
-# ADR 0046 decision 1). Every
-# scheme (unix, ssh, pipe) is handled by sot_oneshot_request (comm-lib.sh),
-# which refuses any other, so there is no scheme list to keep here. A
-# second, hand-rolled `nc`/`ssh` here would be a second implementation of
-# the identical one-shot round trip.
-sot_send() {
-    local frame="$1" op="$2"
-    sot_oneshot_request "$frame" "$op"
-}
-
-if ! ENDPOINT="$(resolve_endpoint)"; then
-    echo "ERROR: could not find the sotd daemon. Set --endpoint unix:/path or ssh:target[/host]." >&2; exit 1
-fi
 # project_root goes to the daemon in the daemon's own spelling (comm-lib.sh
 # sot_daemon_path: a pipe: daemon needs cygpath -m's C:/... form; every other
 # daemon reads the path as written). Converted HERE, before the first registry
@@ -341,35 +399,6 @@ fi
 if ! SPAWN_WIRE_ROOT="$(sot_daemon_path "$CANON_ROOT")"; then
     echo "ERROR: cannot give $CANON_ROOT in the spelling of the daemon at $ENDPOINT (cygpath -m failed); nothing was spawned." >&2
     exit 1
-fi
-# The daemon's OWN declared host: `version.query` -> `.payload.daemon.host`
-# (`DaemonVersion.host`, sourced from `rows::store::declared_host()` — the
-# same resolution ADR 0046 binds a hello's `host` to). NEVER parsed out of
-# the endpoint path: `sot-host-<name>.sock` is a name, not a fact, and
-# trusting a name for a host is exactly the defect class this fix removes.
-#
-# `sot_host` is the local side of that comparison — comm-lib.sh's
-# documented mirror of Rust's `state_dir::host_name()` (first `.`-label,
-# lowercased, `$SOT_SELF_HOST` override). comm-context.sh's `HOST` is the same
-# fact, so a mixed-case hostname does not read as a foreign box; its raw
-# `HANDLE_HOST` only spells a derived handle. Local defaults use HANDLE_HOST; remote defaults use the admitted
-# target's declared host.
-#
-# An UNDECLARED host stays LOCAL, exactly as before this fix: the field is
-# `#[serde(default)]` and only a daemon predating v0.6.0 answers without
-# it; a daemon that answers nothing at all fails the workspace.create
-# below anyway (and the trap rolls the row back); and no other signal here
-# can name a box without guessing. The one stderr line says so rather than
-# leaving a silent assumption.
-SPAWN_HOST=""
-VRESP="$(sot_send '{"v":1,"id":1,"kind":"req","op":"version.query","payload":{}}' version.query || true)"
-[ -n "$VRESP" ] && SPAWN_HOST="$(printf '%s' "$VRESP" | sot_jq -r '.payload.daemon.host // empty' 2>/dev/null || true)"
-SELF_HOST="$(sot_host 2>/dev/null || true)"
-SPAWN_IS_LOCAL=true
-if [ -n "$SPAWN_HOST" ] && [ -n "$SELF_HOST" ] && [ "$SPAWN_HOST" != "$SELF_HOST" ]; then
-    SPAWN_IS_LOCAL=false
-elif [ -z "$SPAWN_HOST" ]; then
-    sot_say "comm-spawn: the daemon at $ENDPOINT did not declare a host (predates version.query's host field) — assuming it runs on this box (${SELF_HOST:-unknown})." >&2
 fi
 
 # One repo root, one workspace (ADR 0036): a root the daemon already lists is
@@ -382,31 +411,34 @@ fi
 # no agent (the inert anchor) holds no folder, by the daemon's own rule
 # (rows' `is_inert_default_anchor`), so a terminal-only row in the home folder
 # it sits on is not refused here either.
-if ! OCC_LIST="$(sot_send '{"v":1,"id":1,"kind":"req","op":"workspace.list","payload":{}}' workspace.list)" \
-    || ! printf '%s' "$OCC_LIST" | jq -e '.payload.workspaces' >/dev/null 2>&1; then
-    echo "ERROR: could not confirm that $CANON_ROOT has no workspace yet (workspace.list did not answer via $ENDPOINT); nothing was spawned." >&2
-    exit 1
-fi
-OCC_N="$(printf '%s' "$OCC_LIST" | sot_jq -r '.payload.workspaces | length')"
-occ_i=0
-while [ "$occ_i" -lt "$OCC_N" ]; do
-    OCC_ROW="$(printf '%s' "$OCC_LIST" | jq -c --argjson i "$occ_i" '.payload.workspaces[$i]')"
-    OCC_ROOT="$(printf '%s' "$OCC_ROW" | sot_jq -r 'if .is_default == true and .agent == "none" then empty else .project_root // empty end')"
-    if [ -n "$OCC_ROOT" ]; then
-        OCC_CANON="$(sot_canonical_path "$OCC_ROOT" 2>/dev/null)" || OCC_CANON="$OCC_ROOT"
-        OCC_WIRE="$(sot_daemon_path "$OCC_CANON")" || OCC_WIRE="$OCC_CANON"
-        if [ "$OCC_WIRE" = "$SPAWN_WIRE_ROOT" ]; then
-            echo "ERROR: $CANON_ROOT already has a workspace: '$(printf '%s' "$OCC_ROW" | sot_jq -r '.label')' (slug '$(printf '%s' "$OCC_ROW" | sot_jq -r '.slug')', id $(printf '%s' "$OCC_ROW" | sot_jq -r '.workspace_id')); nothing was spawned." >&2
-            if [ "$AGENT" = "none" ]; then
-                echo "       One folder holds one row. A terminal-only row needs a folder no row holds: give another one, such as your home folder." >&2
-            else
-                echo "       One repo root holds one session. For a second session on this repo, make a worktree: $COMM_HOME/bin/comm-worktree-new.sh <short>" >&2
-            fi
-            exit 1
-        fi
+# A daemon elsewhere answers duplicate_root itself, and a spawn there writes no handle to leave behind.
+if [ "$SPAWN_IS_LOCAL" = true ]; then
+    if ! OCC_LIST="$(sot_send '{"v":1,"id":1,"kind":"req","op":"workspace.list","payload":{}}' workspace.list)" \
+        || ! printf '%s' "$OCC_LIST" | jq -e '.payload.workspaces' >/dev/null 2>&1; then
+        echo "ERROR: could not confirm that $CANON_ROOT has no workspace yet (workspace.list did not answer via $ENDPOINT); nothing was spawned." >&2
+        exit 1
     fi
-    occ_i=$((occ_i + 1))
-done
+    OCC_N="$(printf '%s' "$OCC_LIST" | sot_jq -r '.payload.workspaces | length')"
+    occ_i=0
+    while [ "$occ_i" -lt "$OCC_N" ]; do
+        OCC_ROW="$(printf '%s' "$OCC_LIST" | jq -c --argjson i "$occ_i" '.payload.workspaces[$i]')"
+        OCC_ROOT="$(printf '%s' "$OCC_ROW" | sot_jq -r 'if .is_default == true and .agent == "none" then empty else .project_root // empty end')"
+        if [ -n "$OCC_ROOT" ]; then
+            OCC_CANON="$(sot_canonical_path "$OCC_ROOT" 2>/dev/null)" || OCC_CANON="$OCC_ROOT"
+            OCC_WIRE="$(sot_daemon_path "$OCC_CANON")" || OCC_WIRE="$OCC_CANON"
+            if [ "$OCC_WIRE" = "$SPAWN_WIRE_ROOT" ]; then
+                echo "ERROR: $CANON_ROOT already has a workspace: '$(printf '%s' "$OCC_ROW" | sot_jq -r '.label')' (slug '$(printf '%s' "$OCC_ROW" | sot_jq -r '.slug')', id $(printf '%s' "$OCC_ROW" | sot_jq -r '.workspace_id')); nothing was spawned." >&2
+                if [ "$AGENT" = "none" ]; then
+                    echo "       One folder holds one row. A terminal-only row needs a folder no row holds: give another one, such as your home folder." >&2
+                else
+                    echo "       One repo root holds one session. For a second session on this repo, make a worktree: $COMM_HOME/bin/comm-worktree-new.sh <short>" >&2
+                fi
+                exit 1
+            fi
+        fi
+        occ_i=$((occ_i + 1))
+    done
+fi
 
 # Only a Codex child's derive call carries an argument an older sotd does not know; it answers usage (2) before it
 # derives or writes anything. A Codex child is never given the Claude form of handle, so that answer stops the spawn.
@@ -657,9 +689,11 @@ fi
 # tab-completed trailing slash sanitises to a different flat name than the
 # session's own `getcwd` yields, and memory would land somewhere nothing
 # else reads. `sot_canonical_path` has already vouched for this value and
-# exited loudly if it could not.
-# SPAWN_WIRE_ROOT is that value in the daemon's own spelling, set where
-# the endpoint is resolved.
+# exited loudly if it could not. (For a daemon on another computer it is the
+# path as typed: only that computer can resolve it, so a folder named through
+# a link there gets no auto-memory flag.)
+# SPAWN_WIRE_ROOT is that value in the daemon's own spelling, set above,
+# before the first registry write.
 # agent: explicit kind (ADR 0031) — the daemon picks the row's argv by it
 # (none: the login shell). autostart_claude says the same for a daemon that
 # reads no `agent` (rows/ops/create.rs resolve_create_agent): false for none.

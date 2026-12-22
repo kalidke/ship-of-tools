@@ -77,7 +77,8 @@ rule: AltGr (Ctrl with Alt) types, a Ctrl chord and a macOS Command chord do not
 keeps its own narrower rule (docs/defects.md: REPL-CTRL-CHORD-TYPES). Pinned by `typing_tests`.
 
 A key that types text is never the subject of a log line, at any level (no character, no modifier, no repeat flag), and the
-last-key cell says `<typed>` for it. `keypress::key_texts` is the one place that decides, once per key (`prepare_keyboard_input`
+last-key cell says `<typed>` for it. The cell is the last key the window received, so a step that takes a key sets it, the ones that
+scroll the preview and a wide table too (`the_keys_that_scroll_the_preview_show_in_the_last_key_cell`). `keypress::key_texts` is the one place that decides, once per key (`prepare_keyboard_input`
 returns the label and the logged form together): it returns the cell's label and the logged form, `None` for a typed key, and
 the `key pressed` line (debug) and the Help drawer's key line (debug) write only on `Some`. So at the default level the window
 writes no line that names a key. A key types text by `chord_types_text` for a character and for Space, and always for the

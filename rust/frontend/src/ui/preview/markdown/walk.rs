@@ -31,6 +31,7 @@ pub(super) fn walk<'a, 'b>(
         NodeValue::FrontMatter(fm) => state.line_offset = fm.matches('\n').count(),
         NodeValue::Document => {
             for ch in node.children() {
+                state.block_spans.push(out.len());
                 walk(ch, ctx, out, media, metrics, figures, state);
             }
         }
@@ -94,14 +95,14 @@ pub(super) fn walk<'a, 'b>(
             push_break(out, "\n\n", ctx.scale);
         }
         NodeValue::Link(link) => walk_link(node, ctx, link, out, media, metrics, figures, state),
-        NodeValue::Table(_) => walk_table(node, ctx, out, media),
+        NodeValue::Table(_) => walk_table(node, ctx, out, media, metrics, figures, state),
         NodeValue::SoftBreak => {
             out.push((" ".to_string(), attrs_for(ctx)));
         }
         NodeValue::LineBreak => {
             push_break(out, "\n", ctx.scale);
         }
-        NodeValue::Math(m) => walk_math(ctx, m, out, media, metrics),
+        NodeValue::Math(m) => walk_math(ctx, m, out, media, metrics, state),
         NodeValue::Image(link) => walk_image(node, ctx, link, out, media, figures),
         _ => {
             for ch in node.children() {
@@ -189,7 +190,9 @@ fn walk_link<'a, 'b>(node: &'a AstNode<'a>, ctx: Ctx, link: NodeLink, out: &mut 
         let mut buf: Vec<(String, Attrs<'static>)> = Vec::new();
         walk(ch, ctx, &mut buf, media, metrics, figures, state);
         for (s, a) in buf {
-            out.push((s, a.color(Color::rgb(59, 142, 234))));
+            // A formula's or a figure's placeholder stays transparent: its glyph would show under the picture.
+            let a = if s.starts_with(MATH_PLACEHOLDER) { a } else { a.color(Color::rgb(59, 142, 234)) };
+            out.push((s, a));
         }
     }
 }

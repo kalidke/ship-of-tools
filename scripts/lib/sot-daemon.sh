@@ -270,11 +270,17 @@ EOF
 # (`--backend <alias>`, the hub hint of a box the plan does not name yet); with none, the computer runs its own daemon
 # and launch-sot.sh ensures it beside the plan's dials. Exit-75 respawn and the crash-loop rollback are the all-in-one
 # wrapper's alone.
+# A BE-ALIAS that is no plain host name (topology's is_plain_host_name; the letters are spelled out, since a range follows
+# the locale) is never written: the text is a shell's.
 render_remote_launch() {  # <prefix> <be-alias, or empty> <dest>
     local prefix="$1" be_alias="$2" dest="$3" host_line="export SOT_OWN_DAEMON=1"
     sot_path_refused prefix "$prefix" && return 1
     sot_path_refused home "$HOME" && return 1
-    [ -z "$be_alias" ] || host_line="export SOT_HOST=\"$be_alias\""
+    case "$be_alias" in
+        '') ;;
+        [!abcdefghijklmnopqrstuvwxyz0123456789]*|*[!abcdefghijklmnopqrstuvwxyz0123456789._-]*) printf 'the server %q is not a plain host name ([a-z0-9][a-z0-9._-]*); the launcher is not written\n' "$be_alias" >&2; return 1 ;;
+        *) host_line="export SOT_HOST=\"$be_alias\"" ;;
+    esac
     cat > "$dest.new.$$" <<EOF || { rm -f "${dest:?}.new.$$"; return 1; }
 #!/usr/bin/env bash
 # sot-launch: dials the topology plan (a frontend over SSH to its daemon hosts, ADR 0030 section 5). It applies an armed

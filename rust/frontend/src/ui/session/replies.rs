@@ -461,19 +461,14 @@ impl State {
                 );
                 self.apply_leave(event_host.clone(), leave);
                 self.forget_destroyed_row_views(&event_host, &info.slug);
-                let tmux_note = if info.tmux_killed {
-                    ""
-                } else {
-                    " (tmux already gone)"
-                };
                 let toml_note = if info.toml_removed {
                     ""
                 } else {
                     " (toml remove failed)"
                 };
                 self.status.set(format!(
-                    "workspace destroyed · '{}'{}{}",
-                    info.label, tmux_note, toml_note
+                    "workspace destroyed · '{}'{}",
+                    info.label, toml_note
                 ));
                 // Refresh the Sessions tree so the row drops —
                 // this host's list specifically (ADR 0042 L2a),

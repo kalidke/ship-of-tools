@@ -36,8 +36,9 @@
 #                                # serves a relay socket for; ssh:<hub> or
 #                                # ssh:<hub>/<host> everywhere else
 #
-# sot_topology_plan <sotd-bin> [self-host]
-# Runs `<sotd-bin> topology plan [--self <self-host>]` and re-emits its
+# sot_topology_plan <sotd-bin> [self-host] [hub]
+# Runs `<sotd-bin> topology plan [--self <self-host>] [--hub <hub>]` and
+# re-emits its
 # plain-line stdout as normalized, `|`-separated records -- every OTHER
 # function/caller in this file (and launch-sot.sh) reads THESE records,
 # never raw `sotd` output again, so the topology grammar is interpreted in
@@ -46,25 +47,24 @@
 #   HUB|<host>
 #   RELAY|<endpoint>
 #   DIAL|<host>|<endpoint>
-# Prints nothing and returns nonzero when <sotd-bin> is empty, not
-# executable, or the command itself fails (no plan yet -- e.g. a fresh
-# checkout with no sotd built) -- the caller's job is to treat that as
-# "no declared hosts", same as an absent/empty hosts.toml always was.
-#
-# Sets $SOT_TOPOLOGY_PLAN_ERR to sotd's own stderr on failure (empty on
-# success or when <sotd-bin> itself is missing) -- the caller's log line
-# names the real reason (an unlisted self, a v2 file predating this box's
-# entry, ...) instead of a blanket "no plan yet".
+# <hub> is the server this computer's window was installed with, the one
+# sot_topology_sync is given: sotd reads it only where there is no
+# hosts.toml, and the plan is then that pair's, one dial to the server.
+# Returns nonzero when <sotd-bin> is empty, not executable, or the command
+# itself fails (no plan yet -- e.g. a fresh checkout with no sotd built) --
+# the caller's job is to treat that as "no declared hosts", same as an
+# absent/empty hosts.toml always was. It then prints sotd's own words
+# (nothing when <sotd-bin> itself is missing), as sot_topology_sync does --
+# the caller's log line names the real reason (an unlisted self, a v2 file
+# predating this box's entry, ...) instead of a blanket "no plan yet".
 sot_topology_plan() {
-    local sotd="$1" self="${2:-}"
-    SOT_TOPOLOGY_PLAN_ERR=""
+    local sotd="$1" self="${2:-}" hub="${3:-}"
     [ -n "$sotd" ] && [ -x "$sotd" ] || return 1
     local out
-    if [ -n "$self" ]; then
-        out="$("$sotd" topology plan --self "$self" 2>&1)" || { SOT_TOPOLOGY_PLAN_ERR="$out"; return 1; }
-    else
-        out="$("$sotd" topology plan 2>&1)" || { SOT_TOPOLOGY_PLAN_ERR="$out"; return 1; }
-    fi
+    set -- topology plan
+    [ -z "$self" ] || set -- "$@" --self "$self"
+    [ -z "$hub" ] || set -- "$@" --hub "$hub"
+    out="$("$sotd" "$@" 2>&1)" || { printf '%s\n' "$out"; return 1; }
     printf '%s\n' "$out" | awk '
         {
             line = $0

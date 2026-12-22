@@ -340,8 +340,8 @@ fn route_key_layers(state: &mut State, event_loop: &ActiveEventLoop, key: KeyPre
         state.window.request_redraw();
         return Break(());
     }
-    scroll_line_chords(state, key)?;
-    table_scroll_key(state, key)?;
+    scroll_line_chords(state, key, label.clone())?;
+    table_scroll_key(state, key, label.clone())?;
     // Focus-dispatched handling. NavTree = tree nav + mode
     // switches; Repl = code typing + Enter to submit. Preview
     // and Llm are passive today — Escape returns focus to the

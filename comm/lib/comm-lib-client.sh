@@ -46,10 +46,8 @@ _sot_windows_local_pipe() {
 # through the Rust one. A value that DID come from `hosts.toml` always
 # passes here too — C2's producer checks it at parse and at apply.
 _sot_is_plain_host_name() {
-    case "$1" in
-        [a-z0-9]*) case "$1" in *[!a-z0-9._-]*) return 1 ;; esac ;;
-        *) return 1 ;;
-    esac
+    # The letters are spelled out, since a range follows the locale.
+    case "$1" in ''|[!abcdefghijklmnopqrstuvwxyz0123456789]*|*[!abcdefghijklmnopqrstuvwxyz0123456789._-]*) return 1 ;; esac
 }
 
 # _sot_emit_endpoint VALUE — since 2026-09-29 every endpoint value
@@ -231,6 +229,9 @@ _sot_ssh_sharing_ok() {
 # is empty.
 sot_ssh_bridge() {
     local target="$1" host="${2:-}" secs="${3:-}"
+    # Asked here too, whoever called: the target is ssh's argument and the host a word of the far shell's command.
+    _sot_is_plain_host_name "$target" && { [ -z "$host" ] || _sot_is_plain_host_name "$host"; } \
+        || { echo "sot_ssh_bridge: not a plain host name: $target${host:+/$host}" >&2; return 1; }
     local remote='export PATH="$HOME/.local/share/sot/bin:$HOME/.cargo/bin:$HOME/.local/bin:$PATH"; sotd stdio-bridge'
     [ -n "$host" ] && remote="$remote --host $host"
     local opts=(-T -o BatchMode=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3)

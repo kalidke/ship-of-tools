@@ -19,6 +19,8 @@ host=$1
 dir=$2
 shift 2
 [ -n "$host" ] || refuse "HOST is empty"
+# a host name as hosts.toml spells one (topology's is_plain_host_name): ssh reads one that begins with - as an option
+case "$host" in [!abcdefghijklmnopqrstuvwxyz0123456789]*|*[!abcdefghijklmnopqrstuvwxyz0123456789._-]*) refuse "HOST is not a plain host name" ;; esac
 [ -n "$dir" ] || refuse "DIR is empty"
 [ "${1-}" = -- ] || refuse "missing --"
 shift

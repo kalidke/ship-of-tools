@@ -25,7 +25,16 @@ import { AllPackages } from "mathjax-full/js/input/tex/AllPackages.js";
 const adaptor = liteAdaptor();
 RegisterHTMLHandler(adaptor);
 
-const tex = new TeX({ packages: AllPackages });
+// A mistake in the LaTeX is an error reply, which the window shows as the
+// formula's source. MathJax's own answer is a picture of the source on a
+// background only a browser's style sheet colors: drawn without one, the
+// background is a solid bar over the text.
+const tex = new TeX({
+  packages: AllPackages,
+  formatError: (_jax, mistake) => {
+    throw mistake;
+  },
+});
 const svgOut = new SVG({ fontCache: "none" }); // fontCache "none" so each
 // SVG is self-contained — resvg won't see cross-document <defs> refs.
 const doc = mathjax.document("", { InputJax: tex, OutputJax: svgOut });
@@ -66,6 +75,9 @@ function handleLine(line) {
   }
 
   try {
+    // Each formula is a document of its own: a label it defines is not taken
+    // when the same formula is asked for again.
+    tex.reset();
     const node = doc.convert(latex, { display: !!display, em: 16, ex: 8 });
     // Pull out the actual <svg>...</svg> string. liteAdaptor's outerHTML
     // wraps in a <mjx-container> by default; we strip down to the bare svg
@@ -79,6 +91,6 @@ function handleLine(line) {
     // `ex` is a fixed factor, not measured from the SVG.
     process.stdout.write(JSON.stringify({ id, svg: html, ex: 8 }) + "\n");
   } catch (e) {
-    process.stdout.write(JSON.stringify({ id, error: `mathjax: ${e.message}` }) + "\n");
+    process.stdout.write(JSON.stringify({ id, error: e.message }) + "\n");
   }
 }

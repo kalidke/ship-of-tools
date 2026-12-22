@@ -1,7 +1,7 @@
 //! `MarkdownPreview`'s methods (build, resize, scroll and hit-test math) and its text helpers.
 
 use super::*;
-use crate::ui::render::text::flagged_runs;
+use crate::ui::render::text::{flagged_runs, monospace_advance};
 
 /// Collapse CRLF / lone-CR line endings to LF before handing text to the
 /// shaper. cosmic-text treats a `\r` as its own line break, so a Windows
@@ -66,6 +66,15 @@ pub(super) fn item_anchor_line(lines: &[&str], def_idx: usize) -> usize {
     def_idx
 }
 
+/// The buffer line each span of `firsts` begins on: a span's line ends are counted as the shaper splits them.
+fn block_lines(spans: &[(String, Attrs<'static>)], firsts: &[usize]) -> Vec<usize> {
+    let mut ends = vec![0usize];
+    for (text, _) in spans {
+        ends.push(ends[ends.len() - 1] + text.matches(['\n', '\r']).count());
+    }
+    firsts.iter().map(|first| ends[*first]).collect()
+}
+
 impl MarkdownPreview {
     pub fn new(
         font_system: &mut FontSystem,
@@ -91,7 +100,6 @@ impl MarkdownPreview {
         // content past the rect needs to be laid out for scroll to
         // reveal it. Render-time clipping happens via the TextArea's
         // bounds, not the buffer's height.
-        let _ = height;
         buffer.set_size(font_system, Some(width.max(1.0)), None);
 
         let arena = Arena::new();
@@ -124,6 +132,11 @@ impl MarkdownPreview {
             highlight,
             token_cache,
             pending_token_fences: Vec::new(),
+            cell_advance: monospace_advance(font_system, table_metrics(scale)).unwrap_or(BODY_SIZE * TABLE_FONT_SCALE * scale * 0.6),
+            pane: (width.max(1.0), height.max(1.0)),
+            widest_math: 0.0,
+            undrawn_math: Vec::new(),
+            block_spans: Vec::new(),
             line_offset: 0,
             marks: Vec::new(),
         };
@@ -155,15 +168,79 @@ impl MarkdownPreview {
             }
             None => TextOrigin::Unshared,
         };
+        let block_lines = block_lines(&spans, &walk_state.block_spans);
         Self {
             buffer,
             origin,
+            undrawn_math: walk_state.undrawn_math,
+            widest_math: (walk_state.widest_math, walk_state.pane.0),
+            block_lines,
             _spans: spans,
             scale,
             body_line_h: BODY_LINE_H,
             media_blocks,
             code_block_sources: walk_state.block_sources,
             pending_token_fences: walk_state.pending_token_fences,
+        }
+    }
+
+    /// Whether every formula has the size a pane of `rect` gives it: one that a pane of another size had to scale down,
+    /// or that this one must, does not, and the page is walked again. Of those in the text the widest tells.
+    pub(in crate::ui) fn fits(&self, rect: crate::ui::ScreenRect) -> bool {
+        let (widest, walked_w) = self.widest_math;
+        (widest.min(walked_w) - widest.min(rect.w.max(1.0))).abs() < 0.5 && self.media_blocks.iter().all(|block| match block {
+            MediaBlock::Math { cell: Some(cell), .. } => (cell.w - cell.own.0 * cell_fit(cell.own, (rect.w, rect.h))).abs() < 0.5,
+            _ => true,
+        })
+    }
+
+    /// The buffer line of `again`, another walk of the same document, that stands where `line` does here: the same line
+    /// of the same block. `None` when the two are not walks of one document.
+    pub(in crate::ui) fn same_line(&self, again: &Self, line: usize) -> Option<usize> {
+        let block = self.block_lines.partition_point(|first| *first <= line).checked_sub(1)?;
+        if self.block_lines.len() != again.block_lines.len() {
+            return None;
+        }
+        // A picture that failed holds a line less than its place did, so the last line of a block may be its last there.
+        let end = again.block_lines.get(block + 1).copied().unwrap_or(again.buffer.lines.len());
+        let first = again.block_lines[block];
+        Some((first + line - self.block_lines[block]).min(end.max(first + 1) - 1))
+    }
+
+    /// Where `y` (px from the document's top) is in `again`, another walk of the same document: the same row of the same
+    /// line, or inside a table the same row of the table, as far down it. `None` as `same_line` has it.
+    pub(in crate::ui) fn same_place(&self, again: &Self, y: f32) -> Option<f32> {
+        let run = self.buffer.layout_runs().find(|run| run.line_top + run.line_height > y)?;
+        let wrapped = self.buffer.layout_runs().filter(|other| other.line_i == run.line_i && other.line_top < run.line_top).count();
+        let line = self.same_line(again, run.line_i)?;
+        let mut rows = again.buffer.layout_runs().filter(|other| other.line_i == line);
+        let there = rows.nth(wrapped).or_else(|| again.buffer.layout_runs().filter(|other| other.line_i == line).last())?;
+        let down = y - run.line_top;
+        let tables = |md: &Self, line: usize| md.table_at(line).map(|(rows, pitch)| (rows.to_vec(), pitch));
+        let down = match (tables(self, run.line_i), tables(again, line)) {
+            (Some((from, pitch)), Some((to, _))) => {
+                let at = (down / pitch).max(0.0);
+                match from.partition_point(|first| *first as f32 <= at).checked_sub(1).filter(|row| *row < to.len()) {
+                    Some(row) => (to[row] as f32 + (at - from[row] as f32)) * pitch,
+                    None => down,
+                }
+            }
+            _ => down,
+        };
+        Some(there.line_top + down.min(there.line_height))
+    }
+
+    /// The rows and the line height of the table that buffer line `line` stands for, when it stands for one.
+    fn table_at(&self, line: usize) -> Option<(&[usize], f32)> {
+        let is_place = |text: &str| text == "\u{FFFC}";
+        if !is_place(self.buffer.lines.get(line)?.text()) {
+            return None;
+        }
+        // The placeholders before it, in the order of the blocks that have one.
+        let before: usize = self.buffer.lines[..line].iter().map(|line| line.text().matches(MATH_PLACEHOLDER).count()).sum();
+        match self.media_blocks.iter().filter(|block| !matches!(block, MediaBlock::Math { cell: Some(_), .. })).nth(before)? {
+            MediaBlock::Table { rows, line_h_px, .. } => Some((rows, *line_h_px)),
+            _ => None,
         }
     }
 
@@ -189,6 +266,9 @@ impl MarkdownPreview {
             scale,
             body_line_h: CODE_LINE_H,
             media_blocks: Vec::new(),
+            undrawn_math: Vec::new(),
+            widest_math: (0.0, 0.0),
+            block_lines: Vec::new(),
             code_block_sources: Vec::new(),
             pending_token_fences: Vec::new(),
         }
@@ -217,6 +297,9 @@ impl MarkdownPreview {
             scale,
             body_line_h: CODE_LINE_H,
             media_blocks: Vec::new(),
+            undrawn_math: Vec::new(),
+            widest_math: (0.0, 0.0),
+            block_lines: Vec::new(),
             code_block_sources: Vec::new(),
             pending_token_fences: Vec::new(),
         }
@@ -261,6 +344,9 @@ impl MarkdownPreview {
             scale,
             body_line_h: CODE_LINE_H,
             media_blocks: Vec::new(),
+            undrawn_math: Vec::new(),
+            widest_math: (0.0, 0.0),
+            block_lines: Vec::new(),
             code_block_sources: Vec::new(),
             pending_token_fences: Vec::new(),
         }

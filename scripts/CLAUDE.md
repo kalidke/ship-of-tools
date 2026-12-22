@@ -60,7 +60,7 @@ Guarantees, each with the mechanism it rests on:
   guards, which read every crate), and the non-Rust files the tests read (`docs-keybindings`, `docs-config`, `docs-chat-setup`,
   `docs-install` for the docs pages the window's, the chat's and the daemon's pins quote; `comm-lib` and `stage-bin`
   for the comm library and the folders `comm/tests/stage-bin.sh` lays out, which the protocol's and the daemon's comm
-  tests run; `selection-hook`, `codex-hooks` for the installed Stop mail fixture, `ccx`, `julia-repl`, `local-daemon`, and `logo` for `logo-wordmark-dark.png`). Such a path,
+  tests run; `selection-hook`, `codex-hooks` for the installed Stop mail fixture, `ccx`, `julia-repl`, `local-daemon`, `launcher` for `launch-sot.sh`, and `logo` for `logo-wordmark-dark.png`). Such a path,
   markdown aside, selected only its own shell or Julia piece before. A row with filters runs each listed test that
   contains a filter, one job per test by exact name, less the ignored tests and the ones only a `gate-*` shard runs
   (`shards.py gated`, the cut the whole run makes), so a scoped run never runs more than the whole run does. Every run,
@@ -132,7 +132,11 @@ Guarantees, each with the mechanism it rests on:
   `installer-publish-guard.py` for `fresh` and `repair`, each with its own log, result and named summary line.
   `tests/test-rc-gate-installer.sh` proves both jobs execute and retain their own status through the real pipeline.
   The `install-smoke` job runs `install-smoke.sh fresh-local` (a fresh install, then a repair run, each judged by its
-  verdict line, so a `ONE STEP LEFT` fails it) on a pack the job makes from the gate's own build of the checkout: the
+  verdict line, so a `ONE STEP LEFT` fails it), then `install-smoke.sh pair` (a window's computer and its server, two
+  scratch homes with a stand-in ssh between them, installed by the manual's two commands in both orders with no
+  `hosts.toml`: the first ends `ONE STEP LEFT` naming the server until the server's daemon runs, every later one `PASS`
+  because that daemon answered, and the installed launcher starts a stand-in window with the one dial; then the server
+  gains a `hosts.toml` the window's computer cannot use, and the install says so and the dial stays) on a pack the job makes from the gate's own build of the checkout: the
   three binaries, the unit and `sot-apply`, under the built `sotd`'s version. The smoke installs into a scratch home in a
   folder of the job's own (its `TMPDIR`), removed when the job ends; where that folder is on tmpfs or ramfs, which the
   daemon refuses a state root on, the smoke puts its scratch under `/var/tmp` instead and removes it at its own exit, so
@@ -143,8 +147,8 @@ Guarantees, each with the mechanism it rests on:
   job. A scoped run does it when the scope selects the `shell scripts` piece, which `lib-gate-scope.sh` gives every
   `scripts/` path (the gate's own scripts widen the run to whole) and the Rust paths the installer is built from
   (`install`, `update`, `topology`, `updater`, `main.rs` and the files beside it); a change only to the pack's own
-  inputs, such as `rust/capsule` or `rust/platform`, does not trigger it. Measured on a warm depot: 2 minutes of its own,
-  run beside the other jobs. Its limit: it is a debug build on the gate host's libc, not the release archive, and
+  inputs, such as `rust/capsule` or `rust/platform`, does not trigger it. Measured on a warm depot: 2 minutes for the fresh
+  install and 3 to 4 for the pair, run beside the other jobs. Its limit: it is a debug build on the gate host's libc, not the release archive, and
   `fresh-be-only`, the update scenarios and the Windows smoke stay in release.yml.
 - The hosted runs are two. rust.yml, on main after each batch of merges (since 2026-10-26, the maintainer's decision; a
   red run is fixed forward in the next landing or its landing reverted), is the build and the unit tests sharded on all three systems by
@@ -358,6 +362,14 @@ Guarantees, each with the mechanism it rests on. Install:
   the three; an unrecognized file is never overwritten).
   When a declared frontend's previous record says it had no daemon, adding its own daemon is named as a checked
   detail in the verdict, with no step for the person.
+- A server is named by a plain host name. The value of `--backend`, `--hub` and `-Hub` is held to topology's one grammar
+  (`[a-z0-9][a-z0-9._-]*`, its guarantee 3): `install.sh` and `install.ps1` refuse any other before they fetch anything,
+  so also when the release they would run is one that takes it unchecked, and `sotd install` with its options (`FAIL:
+  options`, exit 2, nothing written). A name typed at the role question, or read from an older install's launcher, is
+  refused before anything of the install is written (this computer's own name too), and so is, on Windows, the one the
+  record names where there is no `hosts.toml`; the words say how ssh gives the server another name (`pair::usable`), and `render_remote_launch` writes no
+  other name into the launcher's text, which a shell runs. Limit: a launcher an older release wrote keeps its text until
+  an installer run replaces it.
 - The unit is pinned before any reload (Unix). `sotd topology pin` (`--claim` for this host with no hosts.toml) writes
   the unit's host pin before the unit is written, reloaded or started; a pin that fails stops the run with no unit
   written, and a retire's pin that fails stops it with nothing stopped or reloaded. Boot start is the drop-in, never `enable` (on a shared home an enable links the unit for every host): wired
@@ -401,8 +413,26 @@ Guarantees, each with the mechanism it rests on. Install:
   `repo/current` (read by its target through platform's `current_release`, never traversed, so a session over ssh on Windows, which may not follow the junction, reads it too), no pointer armed again, the comm stamp, the Julia package sources of a daemon role, the state folder,
   Claude Code through agents' executable resolver with the installer's PATH and home, and the daemon's answer;
   missing Claude Code gives ONE STEP LEFT to install it on this computer;
+  a pair's server, below;
   a step only a person takes (a window on the old version, a daemon a window holds) is ONE STEP LEFT.
-  On every completed install or repair, Unix and Windows use one shared check to ask this computer's own daemon
+- A pair needs no `hosts.toml`. A window installed for one server (`--backend <alias>` on Unix, `-Hub <alias>` on
+  Windows), where neither computer has one, dials that alias: the launcher's text on Unix and `install.json` on Windows
+  carry it, each launcher gives it to `sotd topology plan` as it gives it to the sync, and topology's `dial_topology`
+  answers (its guarantee 9). Neither installer writes the file. Every install then asks the server's daemon once
+  (`install/pair.rs`, one code for all systems: `version.query` to the endpoint `dial_topology` gives, within
+  `SSH_LOGIN_BOUND`): an answer is a line with the version it runs, and no answer is ONE STEP LEFT, never FAIL, naming
+  the server, why, and what to do there, since the window's computer may be installed first. Where the daemon answers
+  and the server holds a file this computer did not take (its hub is a name ssh here does not know, or it does not
+  parse), that is the step. A server's file that leaves this computer out is `FAIL: enroll`, which says that the window
+  goes on dialing that server and shows none of the group's others. No install passes on a window left with no server it was
+  asked to dial: a `hosts.toml` here that gives it no dial, where the sync could not mend it, is `FAIL: enroll` on every
+  system. Limits: a Windows update left armed asks nothing
+  until the next run, and `install-shortcut.ps1` run by hand syncs and asks nothing; on Unix, `--hub` naming a computer
+  that holds no file stops the run, since it asks for that file. Tests: `install::pair::tests`,
+  `tests/installer-wrapper.sh` (`a_backend_wrapper_dials_its_alias`), `tests/test-topology-plan.sh` and `.ps1`,
+  `rust/backend/tests/topology_plan.rs`, and the whole of it, both computers installed, `tests/install-smoke.sh pair`;
+  the Windows caller is compiled in the gate and run by no test.
+- A window on the old version is a step. On every completed install or repair, Unix and Windows use one shared check to ask this computer's own daemon
   once through `version.query`, within 3 s. A connected `fe` whose declared host is this computer and whose
   nonempty `app_version` differs from the installed version adds a restart step naming both versions, regardless
   of whether the install record changed. No daemon, no reply or an unreadable reply adds nothing and fails nothing.

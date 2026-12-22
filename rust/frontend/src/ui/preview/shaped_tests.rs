@@ -470,3 +470,63 @@ fn the_lines_in_view_are_the_rows_the_pane_draws() {
     let p = ShapedPreview::new(md, highlight, ScreenRect { x: 37.0, y: 61.0, w: 300.0, h: 600.0 });
     assert_eq!(p.lines_in_view(), None);
 }
+
+/// The shown page walked again once a formula above the pane's top has its size: the row at the top stays where it is, a
+/// scroll on its way goes on by what it owed, the selection keeps its text on its new lines, and the next place asked for
+/// by its line is a whole line.
+#[test]
+fn a_reflow_leaves_the_text_at_the_panes_top_where_it_is() {
+    use crate::ui::preview::markdown::{MathMetrics, MathMetricsMap};
+    let mut fs = glyphon::FontSystem::new();
+    let highlight = crate::ui::preview::markdown::highlight::HighlightService::new().unwrap();
+    let source = format!("$$x$$\n\n{}", (0..60).map(|n| format!("line {n}\n\n")).collect::<String>());
+    let mut walk = |height: Option<f32>| {
+        let math: MathMetricsMap = height.map(|height_px| (("x".to_owned(), true), MathMetrics { width_px: 50.0, height_px, baseline_drop_px: 0.0 })).into_iter().collect();
+        MarkdownPreview::new(&mut fs, &source, 400.0, 300.0, 1.0, &math, &Default::default(), &highlight, &Default::default(), false)
+    };
+    let first = walk(None);
+    let walks = [walk(Some(33.0)), walk(Some(511.0)), walk(Some(-1.0))];
+    let after = walk(Some(33.0));
+    let mut p = ShapedPreview::new(first, crate::ui::preview::markdown::highlight::HighlightService::new().unwrap(), ScreenRect { x: 0.0, y: 0.0, w: 400.0, h: 300.0 });
+    let top = |p: &ShapedPreview| {
+        let run = p.md().buffer.layout_runs().find(|run| run.line_top + run.line_height > p.scroll_px() + 0.5 && !run.text.trim().is_empty()).unwrap();
+        (run.text.to_owned(), run.line_top - p.scroll_px())
+    };
+    let t0 = Instant::now();
+    p.scroll_by(20, t0, Duration::ZERO);
+    p.advance(t0, 500, 13.0, false);
+    release_between(&mut p, (2.0, 60.0), (300.0, 120.0));
+    let (seen, selected) = (top(&p), p.selected_text());
+    assert!(selected.as_deref().is_some_and(|text| text.contains("line")), "{selected:?}");
+    for md in walks {
+        p.reflow(md);
+        for k in 0..3 {
+            assert!(!p.advance(frame(t0, k), 500, 13.0, false), "a reflow owes nothing");
+        }
+        let now = top(&p);
+        assert!(now.0 == seen.0 && (now.1 - seen.1).abs() <= 1.0, "{now:?} is at the top, not {seen:?}");
+        assert_eq!(p.selected_text(), selected);
+    }
+    // Mid-motion: what is owed is still owed.
+    let from = p.scroll_px();
+    p.scroll_by(6, t0, LENGTH);
+    p.advance(frame(t0, 16), 500, 13.0, false);
+    let before = top(&p);
+    p.reflow(after);
+    assert!((top(&p).1 - before.1).abs() <= 1.0 && top(&p).0 == before.0);
+    let moved = p.scroll_px();
+    assert!(!p.advance(frame(t0, 300), 500, 13.0, false));
+    assert!(p.scroll_px() > moved && from >= 0.0, "the scroll did not go on: {} from {moved}", p.scroll_px());
+    // Past a whole line, a step of lines keeps the part, and either end is met exactly.
+    let part = p.scroll().fract();
+    assert!(part > 0.01, "the case needs a scroll at rest past a whole line: {}", p.scroll());
+    p.scroll_by(-3, t0, Duration::ZERO);
+    p.advance(frame(t0, 310), 500, 13.0, false);
+    assert!((p.scroll().fract() - part).abs() < 0.001, "{}", p.scroll());
+    p.scroll_by(-500, t0, Duration::ZERO);
+    p.advance(frame(t0, 320), 500, 13.0, false);
+    assert_eq!(p.scroll(), 0.0, "the top");
+    p.scroll_by(5, t0, Duration::ZERO);
+    p.advance(frame(t0, 400), 500, 13.0, false);
+    assert_eq!(p.scroll(), 5.0, "a whole line again");
+}

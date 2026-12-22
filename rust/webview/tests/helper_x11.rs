@@ -57,7 +57,7 @@ fn probe_prints_protocol_and_webkit_version() {
 fn helper_says_hello_before_gtk_starts() {
     let on = |display: &str| {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_sot-webview"));
-        cmd.env_clear().env("PATH", "/usr/bin:/bin").env("DISPLAY", display).env("GDK_BACKEND", "x11").env("NO_AT_BRIDGE", "1");
+        cmd.env_clear().env("PATH", "/usr/bin:/bin").env("DISPLAY", display).env("GDK_BACKEND", "x11");
         Proc::spawn(cmd)
     };
     let display_of = |listener: &std::net::TcpListener| {
@@ -531,7 +531,7 @@ fn heard_more(rig: &Rig, kind: &str, before: usize, what: &str) -> usize {
 
 /// The page hears `focus` when the window gives the view the keys (`FocusView`) and `blur` when it takes them back
 /// (`FocusParent`), with `document.hasFocus()` saying the same, in rounds as a person moves between the tree and the page;
-/// a click into the page gives it the focus with the keys. The page learns where the keys are in no other way. WebKit tells a
+/// a click into the page gives it the focus with the keys. WebKit tells a
 /// page `focus` for the view's focus and again for its window's activation when the two come in one change (and once more
 /// the first time, for its frame), so only the blurs are counted.
 #[test]
@@ -657,7 +657,7 @@ fn the_windows_calls_leave_the_keys_with_another_program() {
         assert_eq!(rig.screen.focus(), other, "{what} took the keys from the other program");
     }
     let (focus, blur) = (rig.server.reports("focus").len(), rig.server.reports("blur").len());
-    assert_eq!(blur, 1, "the page heard blur other than once, at the hide");
+    assert_eq!(blur, 1, "the page heard blur other than once, when the other program took the keys");
 
     // the person comes back to the window, and the window gives the page the keys
     rig.screen.focus_on(rig.xid);
@@ -743,6 +743,81 @@ fn a_view_hidden_with_the_keys_takes_none_under_the_pointer_when_shown_again() {
     rig.server.wait_report("key", |k| k == "z", 10.0);
 }
 
+/// A rig whose page is busy with each `Control` until the server answers it (`/slowkeys`), given the keys, with `Ctrl+H` the
+/// window's chord.
+fn page_slow_with_control() -> Rig {
+    let mut rig = Rig::start(None);
+    let url = rig.page_url("/slowkeys");
+    let chord = Chord { ctrl: true, alt: false, shift: false, super_: false, key: ChordKey::Char('h') };
+    rig.open_helper_with(&[], RECT, &url, vec![chord]);
+    rig.tell(Tell::Show);
+    loaded(&mut rig);
+    rig.wait_page(RECT);
+    rig.screen.motion(1500, 900);
+    rig.tell(Tell::FocusView);
+    std::thread::sleep(Duration::from_millis(150));
+    rig
+}
+
+/// The first key after a view is shown again reaches its page, though the page answered an earlier key only once the view was
+/// hidden: `Ctrl+H` hides the page that holds the keys, and the page is told the `Control` of that chord and answers it when it
+/// can. The page is held busy until the view is unmapped, so its answer comes after the hide in every round.
+#[test]
+fn the_first_key_after_a_show_again_reaches_the_page_that_answered_the_last_one_late() {
+    let mut rig = page_slow_with_control();
+    let container = rig.screen.children(rig.xid)[0];
+    let mut typed = Vec::new();
+    for (round, letter) in ["m", "n", "o"].into_iter().enumerate() {
+        rig.server.answer_held(false);
+        rig.screen.key("h", &["Control_L"]);
+        wait_until("the page was not told the chord's Control", || rig.server.requests().iter().filter(|r| r.path == "/held").count() > round);
+        assert_eq!(told(&mut rig), round + 1, "the chord was not told");
+        // the window's answer to the chord, then the page's to the key
+        rig.tell(Tell::FocusParent);
+        rig.tell(Tell::Hide);
+        wait_until("the view was not hidden", || !rig.screen.mapped(container));
+        rig.server.answer_held(true);
+        wait_until("the page did not answer the key", || rig.server.reports("answered").len() > round);
+        std::thread::sleep(Duration::from_millis(300));
+
+        rig.tell(Tell::Show);
+        rig.tell(Tell::FocusView);
+        rig.wait_page(RECT);
+        std::thread::sleep(Duration::from_millis(150));
+        rig.screen.key(letter, &[]);
+        rig.screen.key("x", &[]);
+        typed.extend(["Control", letter, "x"]);
+        let got = rig.server.wait_report("typed", |t| t.matches('x').count() > round, 20.0);
+        assert_eq!(got, typed.join(" "), "the page did not get each key once, in round {round}");
+    }
+    assert!(host_keys(&mut rig).is_empty(), "the window saw keys typed at the page");
+}
+
+/// Keys typed while the page is busy with an earlier one reach it once each: the earlier one comes back to the view when the page
+/// has answered it, after newer presses, and is not given to the page again.
+#[test]
+fn keys_typed_at_a_busy_page_reach_it_once() {
+    let rig = page_slow_with_control();
+    rig.screen.key("Control_L", &[]);
+    wait_until("the page was not told Control", || rig.server.saw("/held"));
+    rig.screen.key("a", &[]);
+    rig.screen.key("b", &[]);
+    std::thread::sleep(Duration::from_millis(300));
+    rig.server.answer_held(true);
+    rig.server.wait_report("typed", |t| t.ends_with('b'), 20.0);
+    std::thread::sleep(Duration::from_millis(300)); // the page's answers come back to the view
+    rig.screen.key("c", &[]);
+    assert_eq!(rig.server.wait_report("typed", |t| t.ends_with('c'), 20.0), "Control a b c");
+}
+
+fn wait_until(what: &str, done: impl Fn() -> bool) {
+    let end = Instant::now() + Duration::from_secs(20);
+    while !done() {
+        assert!(Instant::now() < end, "{what}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 /// A view hidden while it is parked gives up the keys it was given there, before it is unmapped: a session left for one whose
 /// page is slow (an image of it is never answered), and that one left before its page has come. The page that had the keys
 /// hears `blur`, the X focus is on the window and a typed key reaches it, with the view still parked, so none of it waits for
@@ -781,6 +856,226 @@ fn a_view_hidden_while_parked_gives_up_the_keys_at_once() {
     assert_eq!(host_keys(&mut rig).len(), 1, "the window did not get a key typed after the parked view was hidden");
 }
 
+/// How many times the page has heard `focus` and `blur`, once what is on its way has come.
+fn heard(rig: &Rig) -> (usize, usize) {
+    std::thread::sleep(Duration::from_millis(500));
+    (rig.server.reports("focus").len(), rig.server.reports("blur").len())
+}
+
+/// The page hears `blur`, once, with its document not focused, when another program takes the keys it holds, with no call of
+/// the window's; and `focus` when they are back: when the window, given them by the window manager, gives them on, and when they
+/// come straight back to the view. WebKit tells a page `focus` more than once for one change (as in
+/// `helper_page_hears_focus_and_blur_when_the_window_moves_the_keys`), so a return is held to what a give of the window's tells;
+/// a second give tells nothing.
+#[test]
+fn a_page_hears_another_program_take_the_keys_and_give_them_back() {
+    let mut rig = Rig::start(None);
+    let url = rig.page_url("/focus");
+    rig.open_helper(&url);
+    rig.tell(Tell::Show);
+    rig.server.wait_report("focusload", |_| true, 30.0);
+    rig.wait_page(RECT);
+    let inner = rig.screen.children(rig.screen.children(rig.xid)[0])[0];
+    rig.screen.motion(1500, 900);
+    // the first give tells one `focus` more than the later ones, so the second is the measure
+    rig.tell(Tell::FocusView);
+    heard_more(&rig, "focus", 0, "no focus after FocusView");
+    rig.tell(Tell::FocusParent);
+    let (before, _) = heard(&rig);
+    rig.tell(Tell::FocusView);
+    heard_more(&rig, "focus", before, "no focus after the second FocusView");
+    let (mut focus, mut blur) = heard(&rig);
+    let give = focus - before;
+    rig.tell(Tell::FocusView);
+    assert_eq!(heard(&rig), (focus, blur), "a second give told the page again");
+
+    for back_to_the_window in [true, false, true] {
+        let other = rig.screen.other_window_takes_the_keys(1500, 900);
+        assert_eq!(rig.screen.focus(), other, "the other program was not given the keys");
+        heard_more(&rig, "blur", blur, "no blur when another program took the keys");
+        blur += 1;
+        assert_eq!(heard(&rig), (focus, blur), "one blur and no focus for the keys taken");
+        if back_to_the_window {
+            rig.screen.focus_on(rig.xid);
+            assert_eq!(heard(&rig), (focus, blur), "the page was told of keys the window has");
+            rig.tell(Tell::FocusView);
+        } else {
+            rig.screen.focus_on(inner);
+        }
+        heard_more(&rig, "focus", focus, "no focus when the keys were back");
+        focus += give;
+        assert_eq!(heard(&rig), (focus, blur), "the return told the page other than a give does");
+    }
+    assert!(rig.server.reports("focus").iter().all(|v| v == "true"), "the document was not focused at a focus");
+    assert!(rig.server.reports("blur").iter().all(|v| v == "false"), "the document was focused at a blur");
+}
+
+/// A window manager puts the keys on the window at a click into the page that has them, and the press, or the window's `FocusView`,
+/// gives them back: the page hears nothing of it, however far apart the two moves are. The window may keep them instead
+/// (`FocusParent`), and they may go on from the window to another program: the page then hears one `blur`.
+#[test]
+fn a_page_whose_keys_pass_through_the_window_hears_only_where_they_end() {
+    let mut rig = Rig::start(None);
+    let url = rig.page_url("/focus");
+    rig.open_helper(&url);
+    rig.tell(Tell::Show);
+    rig.server.wait_report("focusload", |_| true, 30.0);
+    rig.wait_page(RECT);
+    let inner = rig.screen.children(rig.screen.children(rig.xid)[0])[0];
+    rig.tell(Tell::FocusView);
+    heard_more(&rig, "focus", 0, "no focus after FocusView");
+    let (mut focus, mut blur) = heard(&rig);
+    let middle = (RECT.width as i32 / 2, RECT.height as i32 / 2);
+    for click in [true, false, true] {
+        rig.screen.focus_on(rig.xid);
+        assert_eq!(heard(&rig), (focus, blur), "the page was told of keys on their way through the window");
+        if click {
+            rig.screen.click(middle.0, middle.1);
+        } else {
+            rig.tell(Tell::FocusView);
+        }
+        assert_eq!(heard(&rig), (focus, blur), "the page was told of keys that came back to it (click: {click})");
+        assert_eq!(rig.screen.focus(), inner, "the page was not given the keys back");
+    }
+    rig.screen.motion(1500, 900);
+    for to_another in [true, false] {
+        rig.screen.focus_on(rig.xid);
+        assert_eq!(heard(&rig), (focus, blur), "the page was told of keys on their way through the window");
+        if to_another {
+            rig.screen.other_window_takes_the_keys(1500, 900);
+        } else {
+            rig.tell(Tell::FocusParent);
+        }
+        heard_more(&rig, "blur", blur, "no blur when the keys did not come back");
+        blur += 1;
+        assert_eq!(heard(&rig), (focus, blur), "one blur for the keys that did not come back");
+        rig.screen.focus_on(rig.xid);
+        assert_eq!(heard(&rig), (focus, blur), "the page was told of keys the window has");
+        rig.tell(Tell::FocusView);
+        heard_more(&rig, "focus", focus, "no focus when the keys were back");
+        focus = heard(&rig).0;
+    }
+}
+
+/// Two moves in quick succession, the second at steps of twenty microseconds after the first, which gives the view the keys or
+/// passes them through it: the page is told where the keys end, though the second move comes while the helper is asking the X
+/// server about the first, whose answer takes the second's event off the socket.
+#[test]
+fn a_page_is_told_of_a_move_that_comes_while_the_helper_reads_the_one_before() {
+    let mut rig = Rig::start(None);
+    let url = rig.page_url("/focus");
+    rig.open_helper(&url);
+    rig.tell(Tell::Show);
+    rig.server.wait_report("focusload", |_| true, 30.0);
+    rig.wait_page(RECT);
+    let inner = rig.screen.children(rig.screen.children(rig.xid)[0])[0];
+    let other = rig.screen.other_window_takes_the_keys(1500, 900);
+    rig.screen.motion(1500, 700);
+    for round in 0..60 {
+        let (focus, blur) = (rig.server.reports("focus").len(), rig.server.reports("blur").len());
+        rig.screen.focus_on(inner);
+        heard_more(&rig, "focus", focus, "no focus when the view was given the keys");
+        rig.screen.grab_the_keys(true);
+        let first = Instant::now();
+        while first.elapsed() < Duration::from_micros(20 * (round % 20)) {}
+        rig.screen.focus_on(other);
+        heard_more(&rig, "blur", blur, &format!("no blur {} us after a grab", 20 * (round % 20)));
+        rig.screen.grab_the_keys(false);
+    }
+}
+
+/// The view selects key events while its page is told it has the keys, and only then: with the pointer over the page, a key goes to
+/// the window from another program's return until the window gives the view the keys; and a program that puts the keys straight
+/// back on the view the window took them from has the page both told and given them.
+#[test]
+fn the_view_takes_keys_only_while_its_page_is_told_it_has_them() {
+    let mut rig = Rig::start(None);
+    let url = rig.page_url("/page");
+    rig.open_helper(&url);
+    rig.tell(Tell::Show);
+    loaded(&mut rig);
+    rig.wait_page(RECT);
+    let inner = rig.screen.children(rig.screen.children(rig.xid)[0])[0];
+    rig.screen.motion(RECT.width as i32 / 2, RECT.height as i32 / 2);
+    rig.tell(Tell::FocusView);
+    std::thread::sleep(Duration::from_millis(300));
+
+    let other = rig.screen.other_window_takes_the_keys(1500, 900);
+    std::thread::sleep(Duration::from_millis(300));
+    rig.screen.focus_on(rig.xid);
+    std::thread::sleep(Duration::from_millis(300));
+    host_keys(&mut rig);
+    rig.screen.key("a", &[]);
+    assert_eq!(host_keys(&mut rig).len(), 1, "the window did not get a key typed with the pointer over a page that has not the keys");
+    assert!(rig.server.reports("key").is_empty(), "the page took a key it was told it does not have");
+
+    rig.screen.focus_on(other);
+    std::thread::sleep(Duration::from_millis(300));
+    rig.tell(Tell::FocusParent);
+    std::thread::sleep(Duration::from_millis(300));
+    rig.screen.focus_on(inner);
+    std::thread::sleep(Duration::from_millis(300));
+    rig.screen.key("b", &[]);
+    rig.server.wait_report("key", |k| k == "b", 10.0);
+}
+
+/// A hide and a show the window sends together tell the page one `blur` and no `focus`: the move of the keys at the hide is told
+/// before the show, where GTK, still taking the page to have the keys, would give it the focus again.
+#[test]
+fn a_page_hidden_and_shown_at_once_hears_one_blur_and_no_focus() {
+    let mut rig = Rig::start(None);
+    let url = rig.page_url("/focus");
+    rig.open_helper(&url);
+    rig.tell(Tell::Show);
+    rig.server.wait_report("focusload", |_| true, 30.0);
+    rig.wait_page(RECT);
+    rig.tell(Tell::FocusView);
+    heard_more(&rig, "focus", 0, "no focus after FocusView");
+    for _ in 0..3 {
+        let (focus, blur) = heard(&rig);
+        rig.tell(Tell::Hide);
+        rig.tell(Tell::Show);
+        heard_more(&rig, "blur", blur, "no blur when the view that held the keys was hidden");
+        assert_eq!(heard(&rig), (focus, blur + 1), "the page was told of keys it does not have");
+        rig.tell(Tell::FocusView);
+        heard_more(&rig, "focus", focus, "no focus once the view was given the keys again");
+    }
+}
+
+/// X tells the view's window of the pointer resting over it when the keys come to the window around it or leave it, and of a
+/// grab of the keyboard while the view has them, and neither moves the keys: the page hears nothing.
+#[test]
+fn a_page_hears_nothing_of_the_pointer_over_it_or_of_a_grab_of_the_keyboard() {
+    let mut rig = Rig::start(None);
+    let url = rig.page_url("/focus");
+    rig.open_helper(&url);
+    rig.tell(Tell::Show);
+    rig.server.wait_report("focusload", |_| true, 30.0);
+    rig.wait_page(RECT);
+    rig.tell(Tell::FocusParent);
+    rig.screen.motion(RECT.width as i32 / 2, RECT.height as i32 / 2);
+    for _ in 0..2 {
+        rig.screen.other_window_takes_the_keys(1500, 900);
+        rig.screen.focus_on(rig.xid);
+    }
+    assert_eq!(heard(&rig), (0, 0), "the page was told of a pointer that rests over it");
+
+    rig.tell(Tell::FocusView);
+    heard_more(&rig, "focus", 0, "no focus after FocusView");
+    let before = heard(&rig);
+    for held in [true, false] {
+        rig.screen.grab_the_keys(held);
+        assert_eq!(heard(&rig), before, "the page was told of a grab of the keyboard (held: {held})");
+    }
+
+    // a window manager's switcher moves the focus while it holds its grab: that is a move, told when it is made
+    rig.screen.grab_the_keys(true);
+    rig.screen.other_window_takes_the_keys(1500, 900);
+    heard_more(&rig, "blur", before.1, "no blur when the keys were moved during a grab");
+    rig.screen.grab_the_keys(false);
+    assert_eq!(heard(&rig), (before.0, before.1 + 1), "the page was told of the end of a grab");
+}
+
 /// A hide takes the X focus from the view alone: where another program has taken the keys from the page, they stay with it.
 #[test]
 fn a_hide_leaves_the_keys_with_another_program_that_took_them() {
@@ -793,8 +1088,9 @@ fn a_hide_leaves_the_keys_with_another_program_that_took_them() {
     heard_more(&rig, "focus", 0, "no focus after FocusView");
     let other = rig.screen.other_window_takes_the_keys(1500, 900);
     assert_eq!(rig.screen.focus(), other, "the other program was not given the keys");
+    heard_more(&rig, "blur", 0, "no blur when the other program took the keys");
     rig.tell(Tell::Hide);
-    heard_more(&rig, "blur", 0, "no blur when the view was hidden");
+    std::thread::sleep(Duration::from_millis(500));
     assert_eq!(rig.screen.focus(), other, "the hide took the keys from the other program");
 }
 
@@ -1079,6 +1375,71 @@ fn helper_does_not_tell_the_repeats_of_a_chord_the_window_took() {
     rig.helper().wait_event(|e| *e == Event::Chord(0), 5.0);
 }
 
+/// A chord the window took is let go in the moment the view is given the keys, at steps of ten microseconds after the X focus is on
+/// the view: whichever of the helper's readings the release falls between, the chord's next press in the page is a new one and is
+/// told, once, and the press the window took is not.
+#[test]
+fn a_chord_let_go_as_the_view_is_given_the_keys_is_told_at_its_next_press() {
+    let mut rig = Rig::start(None);
+    let url = rig.page_url("/page");
+    rig.open_helper_with(&[], RECT, &url, held_chords());
+    rig.tell(Tell::Show);
+    loaded(&mut rig);
+    rig.wait_page(RECT);
+    let inner = rig.screen.children(rig.screen.children(rig.xid)[0])[0];
+    rig.screen.motion(1500, 900);
+    let chords = |rig: &mut Rig| rig.helper().events.iter().filter(|e| matches!(e, Event::Chord(_))).count();
+    for round in 0..90 {
+        let step = round % 30;
+        rig.tell(Tell::FocusParent);
+        std::thread::sleep(Duration::from_millis(30));
+        ["Control_L", "Shift_L", "h"].iter().for_each(|k| rig.screen.key_event(k, true));
+        rig.tell(Tell::FocusView);
+        let end = Instant::now() + Duration::from_secs(20);
+        while rig.screen.focus() != inner {
+            assert!(Instant::now() < end, "the view was not given the keys");
+        }
+        let given = Instant::now();
+        while given.elapsed() < Duration::from_micros(10 * step) {}
+        ["h", "Shift_L", "Control_L"].iter().for_each(|k| rig.screen.key_event(k, false));
+        std::thread::sleep(Duration::from_millis(30));
+        rig.screen.key("h", &["Control_L", "Shift_L"]);
+        let end = Instant::now() + Duration::from_secs(5);
+        while chords(&mut rig) <= round as usize {
+            assert!(Instant::now() < end, "the chord pressed again was lost, let go {} us after the give", 10 * step);
+            rig.helper().drain_for(0.01);
+        }
+    }
+    assert_eq!(told(&mut rig), 90, "a chord the window took was told, or one was told twice");
+}
+
+/// A chord told from the page is held while a window manager puts the focus on the window for a moment, as at a click, and let go
+/// there: the hold is over with the release the view did not see, and the next press of the chord is told.
+#[test]
+fn a_chord_let_go_while_the_keys_pass_through_the_window_is_told_at_its_next_press() {
+    let mut rig = Rig::start(None);
+    let url = rig.page_url("/page");
+    rig.open_helper_with(&[], RECT, &url, held_chords());
+    rig.tell(Tell::Show);
+    loaded(&mut rig);
+    rig.wait_page(RECT);
+    rig.screen.motion(1500, 900);
+    rig.tell(Tell::FocusView);
+    std::thread::sleep(Duration::from_millis(300));
+    let keys = ["Control_L", "Shift_L", "h"];
+    for round in 1..=2 {
+        keys.iter().for_each(|k| rig.screen.key_event(k, true));
+        assert_eq!(told(&mut rig), 2 * round - 1, "the chord pressed in the page was not told in round {round}");
+        rig.screen.focus_on(rig.xid);
+        std::thread::sleep(Duration::from_millis(100));
+        keys.iter().rev().for_each(|k| rig.screen.key_event(k, false));
+        rig.tell(Tell::FocusView);
+        std::thread::sleep(Duration::from_millis(300));
+        rig.screen.key("h", &["Control_L", "Shift_L"]);
+        assert_eq!(told(&mut rig), 2 * round, "the chord pressed again was lost in round {round}");
+    }
+}
+
 /// A navigation off the granted origin, a new window and a download are refused and told to the window with their
 /// addresses when a person started them; none of them reaches the network, and none replaces the page.
 #[test]
@@ -1214,6 +1575,27 @@ fn helper_says_gone_when_the_page_ends() {
     rig.open_helper(&format!("http://127.0.0.1:{port}/page"));
     rig.tell(Tell::Show);
     rig.helper().wait_event(|e| matches!(e, Event::Gone(_)), 20.0);
+}
+
+/// Every session of an account on one computer can put its accessibility bus at one address, so a second session's bus answers
+/// there for the first one's, with an id that is not the one in the address: the page comes up all the same. The test's
+/// session bus stands for the second session's.
+#[test]
+fn a_page_comes_up_where_another_sessions_bus_answers_at_the_accessibility_address() {
+    let bus = std::env::var("DBUS_SESSION_BUS_ADDRESS").expect("a session bus");
+    let told = format!("{},guid={}", bus.split(",guid=").next().unwrap(), "0".repeat(32));
+    let mut rig = Rig::start(None);
+    let url = rig.page_url("/page");
+    rig.open_helper_with(&[("AT_SPI_BUS_ADDRESS", &told)], RECT, &url, vec![]);
+    rig.tell(Tell::Show);
+    let end = Instant::now() + Duration::from_secs(30);
+    while rig.server.reports("chan").is_empty() {
+        let ended = rig.helper().child.try_wait().unwrap();
+        assert!(ended.is_none(), "the helper ended before its page reported: {ended:?}");
+        assert!(Instant::now() < end, "the page never reported");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    rig.wait_page(RECT);
 }
 
 /// A line the helper cannot read is said by where it went wrong, never by its text, which can hold a grant's address.

@@ -237,7 +237,7 @@ impl State {
         let _ = self.send(crate::net::transport::OutgoingReq::WorkspaceList);
         // Update the connection status now so the chrome reflects the
         // new workspace immediately. The attach_session_to_bl call above
-        // briefly sets a transient "attached BL → …" message; rebuild
+        // briefly sets a transient "attached · …" message; rebuild
         // *after* that so the persistent label wins. The next workspace
         // .list response will refresh it again (kernel_running may flip).
         self.rebuild_connection_status();

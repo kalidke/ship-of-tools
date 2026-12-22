@@ -573,8 +573,22 @@ impl State {
             ensure!(!s.overview_shown() && panes.iter().all(|&n| n > 1), "the panes drew nothing to hide: {panes:?} colors");
             s.overview_cursor("projects:t/delta")?;
             let covered = shot(s, "overview.png")?;
-            std::fs::remove_dir_all(&dir)?;
             ensure!(s.overview_shown() && covered == [1, 1], "under the overview the panes were drawn: {covered:?} colors");
+            // A page that comes meanwhile has its formulas, in the text and in a cell, drawn for the uncover and none of it shown.
+            let page = b"in text $c$\n\n| a |\n|---|\n| $c$ |\n";
+            s.preview_source.install("text/markdown".into(), page.to_vec(), Some("files:notes.md".into()), None, None);
+            s.render_preview_source("text/markdown", page);
+            let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="6ex" height="2ex" viewBox="0 0 6 2" style="vertical-align: 0ex;"><rect width="6" height="2" fill="#ffffff"/></svg>"##;
+            s.on_math_rendered("c".into(), svg.to_vec(), 8.0, false);
+            let begun = std::time::Instant::now();
+            while s.md_media.math(&("c".into(), false)).is_none_or(|formula| formula.rasterised.is_none()) {
+                ensure!(begun.elapsed() < std::time::Duration::from_secs(20), "under the overview the page's formula was not drawn");
+                s.redraw()?;
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            let covered = shot(s, "formula.png")?;
+            std::fs::remove_dir_all(&dir)?;
+            ensure!(s.overview_shown() && covered == [1, 1], "under the overview the page's formulas were drawn: {covered:?} colors");
             Ok(())
         })
     }

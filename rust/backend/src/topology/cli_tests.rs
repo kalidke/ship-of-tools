@@ -142,5 +142,8 @@ fn a_sync_ssh_that_refuses_at_once_carries_its_own_reason() {
     let e = fetch_hosts(&mut ssh, "hub-box", std::time::Duration::from_secs(20)).unwrap_err();
     assert!(e.contains("said nothing") && e.contains("ssh -o BatchMode=yes hub-box true"), "{e}");
     let mut ssh = stand_in_ssh(dir.path(), "echo 'a = 1'");
-    assert_eq!(fetch_hosts(&mut ssh, "hub-box", std::time::Duration::from_secs(20)).unwrap(), b"a = 1\n");
+    assert_eq!(fetch_hosts(&mut ssh, "hub-box", std::time::Duration::from_secs(20)).unwrap().unwrap(), b"a = 1\n");
+    // The remote command's own status for a hub that holds no file, whatever words the far side has for it.
+    let mut ssh = stand_in_ssh(dir.path(), &format!("exit {NO_FILE_STATUS}"));
+    assert!(fetch_hosts(&mut ssh, "hub-box", std::time::Duration::from_secs(20)).unwrap().is_none());
 }

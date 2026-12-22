@@ -187,6 +187,13 @@ function Invoke-Entry([string[]]$Argv, [string]$Scratch) {
             $o[$Matches[1]] = [string]$Argv[$i + 1]
         }
     }
+    # The hub goes into the record and ssh's arguments, and the release run below may be one that takes it unchecked: the
+    # one grammar of a host name (topology's is_plain_host_name) is asked before anything is fetched.
+    for ($i = 0; $i + 1 -lt $Argv.Count; $i++) {
+        if ([string]$Argv[$i] -eq '-Hub' -and [string]$Argv[$i + 1] -cnotmatch '^[a-z0-9][a-z0-9._-]*\z') {
+            Stop-Entry 'options' "-Hub takes the name ssh knows the server by, a plain host name (lower case letters, digits, '.', '_' and '-', a letter or digit first), not '$([string]$Argv[$i + 1] -replace '[\r\n]', ' ')'; a Host entry in ~/.ssh/config gives a server such a name" 2
+        }
+    }
     $prefix = $(if ($o.Prefix) { $o.Prefix } else { Join-Path $env:LOCALAPPDATA 'sot' })
     if ($env:OS -ne 'Windows_NT') { Stop-Entry 'preflight' 'this installer is for Windows; on Linux and macOS run scripts/install.sh' 2 }
     if (-not (Get-Command curl.exe -ErrorAction SilentlyContinue)) { Stop-Entry 'preflight' 'curl.exe is not on PATH (it ships with Windows 10 version 1803 and later); update Windows or put curl.exe on PATH' 2 }

@@ -20,8 +20,8 @@ processes that serve them, and the window holds one connection to each daemon it
   of the REPL's own host, `sotd repl-host`, which on Linux and macOS the durable parent starts and on Windows the daemon
   creates outside its own job, with a console of its own and no window, so the REPL outlives the daemon as a row does),
   one Pluto server.
-- Other computers: `hosts.toml` declares them and names the hub; the window reaches a far daemon over ssh into
-  `sotd stdio-bridge`. Sessions message each other through the comm folder `~/.sot-comm`.
+- Other computers: `hosts.toml` declares them and names the hub (a window and its one server need none); the window
+  reaches a far daemon over ssh into `sotd stdio-bridge`. Sessions message each other through the comm folder `~/.sot-comm`.
 
 ## Subsystems
 
@@ -173,9 +173,10 @@ and inbound buffer); rows (a project's chat, and with it a project's place, is r
 Unix, ConPTY on Windows); sidecars (Linux only: the per-child X display, the REPL
 host's guard and the local monitor sampler; a REPL outlives its daemon on all three, on Windows only where every job
 above the daemon allows its host to break away); web views (the system's own: WebView2 on Windows, built in
-`sot-webview` and checked in the gate only by compiling; its fourteen desktop tests are in no gate, and eleven of them were run once, by
-hand, on a hosted Windows runner on 2026-12-21 and on no person's desktop: eight passed, the two chord tests saw no key,
-and one failed, WINDOWS-VIEW-ASKS-THE-OTHER-ORIGIN, open; on Linux under X11 a WebKitGTK helper
+`sot-webview` and checked in the gate only by compiling; its fourteen desktop tests are in no gate; eleven of them were run
+once, by hand, on a hosted Windows runner on 2026-12-21 and on no person's desktop: eight passed, the two chord tests saw
+no key, and one failed, WINDOWS-VIEW-ASKS-THE-OTHER-ORIGIN, open; the one added later that day for the click into a
+page has never run; on Linux under X11 a WebKitGTK helper
 process of its own that the window starts, tested under a virtual display and not yet used by a person at a window; none on
 macOS or Wayland);
 distribution (sh and systemd on Linux, sh on macOS, PowerShell 5.1 and a launch supervisor on
@@ -418,8 +419,8 @@ that the page heard no `focus` or `blur`; now a text box clicked into draws its 
 hears `focus` when the window gives it the keys and `blur` when they are taken back, and a view hidden with the keys
 gives them up, so a view shown again takes no key, a pointer resting over it included, until it is given the keys or
 clicked (LINUX-VIEW-PAGE-HEARS-NO-FOCUS and LINUX-VIEW-SHOWN-AGAIN-TAKES-KEYS-UNDER-THE-POINTER, Closed; the web view
-contract's guarantee 12 has the rule). A page is still not told when another program takes the keys while it holds them
-(LINUX-VIEW-PAGE-NOT-TOLD-ANOTHER-PROGRAM-HAS-THE-KEYS, open, with its two forms of fix). The first was seen in the
+contract's guarantee 12 has the rule). That landing left a page not told when another program takes the keys while it
+holds them, which a later landing, told below, closes. The first was seen in the
 built window under a virtual display on Linux by the session that built it, a text box with its caret and style while the
 page had the keys and neither after the keys were given back; the second was run only in the helper's test. The
 Windows view is other code. The same landing changes it in one thing: it tells the window that it took the keys, from
@@ -443,11 +444,104 @@ under a virtual display on Linux, first with no window manager and then under mu
 that landing working together, a page's focus, the two faults of the second session's run and the click: of 21 things
 looked at 19 were seen working. The letters typed into a second program's window through three page changes all arrived
 there and none in a page, the wheel scrolled the agent pane after a click into the page, and a page shown again with the
-pointer over it took no key. While the other program has the keys the page still draws its caret, as the open entry
-named above says. Two things were seen wrong, neither from the three fixes and both open: after the home page is shown
-again by its key the first key pressed is lost, the same in a window built from the commit before the landing
-(HOME-PAGE-FIRST-KEY-LOST-AT-A-SHOW-AGAIN), and a formula inside a markdown table's cell is not drawn, which was not
-compared with an older build (TABLE-CELL-FORMULA-NOT-DRAWN).
+pointer over it took no key. While the other program had the keys the page still drew its caret, as the landing had left
+it. Two things were seen wrong, neither from the three fixes: after the home page was shown again by its key the first key
+pressed was lost, the same in a window built from the commit before the landing, and a formula inside a markdown table's
+cell was not drawn. The next landing, told in the paragraphs that follow, closes both and the caret.
+Also on `main` since the night of 2026-12-21, used by no person: a session can be started in a folder that only another
+computer has. The command that starts a session (`comm-spawn.sh <folder> --endpoint ssh:<that computer>`) had looked for
+the folder on its own computer and refused it; now it first asks the daemon it reaches which computer that daemon is on,
+sends the folder as it was typed, and that computer alone judges it. Refused in words, with nothing started: a relative
+folder or a quoted `~`, a folder that ends in `.` or `..`, and any start whose daemon is not reached, does not answer in
+time or refuses the connection. A Windows computer as the far one is not supported (SPAWN-REMOTE-FOLDER, Closed, which
+has the limits). It was run with stand-in daemons, and by a reviewer with a real daemon in a scratch home that declared
+another computer; it has started no session on a real second computer.
+Also since that night, on Linux only and used by no person, four faults of the helper program that shows a web page in
+the window. It no longer ends with a crash as a page loads when a second session of the same account on that computer has
+started an accessibility bus, which then answers at the path the first session's had: the helper starts GTK without its
+accessibility bridge, where the crash was (LINUX-VIEW-HELPER-ENDS-AT-ANOTHER-SESSIONS-ACCESSIBILITY-BUS, Closed; met in
+the window's display tests on a shared computer, reported by no person). The cost is that a page in the Linux view is not
+exposed to a screen reader, where one could read a page's title, heading and button before; the rest of the window
+exposes nothing to a screen reader on any system. The first key pressed after the home page is hidden and shown again
+reaches the page (HOME-PAGE-FIRST-KEY-LOST-AT-A-SHOW-AGAIN, Closed). A page hears `blur` when another program takes the
+keys, so its caret and its focus style go, and `focus` when they come back, both told from X's own focus events whoever
+moves the keys (LINUX-VIEW-PAGE-NOT-TOLD-ANOTHER-PROGRAM-HAS-THE-KEYS, Closed). And a window chord pressed in a page that
+was given the keys a moment before is no longer swallowed once in a while, a fault on `main` since 2026-12-20 and in no
+candidate (CHORD-FROM-A-PAGE-LOST-AFTER-A-QUICK-RETURN, Closed: in the built window 4 of 750 presses were lost before the
+fix and none of 880 after it). The last three were seen fixed in the built window under a virtual display on Linux by the
+session that built each, the one about another program also under mutter. A limit, stated in the manual: while
+a list a page opened (a select box's) or a right click's menu is showing, every key goes to it, the home page's key and
+the window's chords included, until Escape closes it (HOME-KEY-DEAD-WHILE-A-PAGES-LIST-IS-OPEN, open).
+Also since that night, used by no person, in the preview of a markdown file: a formula in a table's cell or header is
+drawn, and its row and its column grow to hold it, where the cell was empty, in v0.7.6 too (TABLE-CELL-FORMULA-NOT-DRAWN,
+Closed). A formula written more than once on a page is drawn at each place, where only the last in view was drawn
+(FORMULA-IN-SEVERAL-PLACES-DRAWN-IN-THE-LAST-ONLY, Closed). One wider than the pane starts at the left of its line, scaled
+to the pane, and the words after it start the next line (WIDE-INLINE-FORMULA-DRAWN-OFF-ITS-LINES-START and
+WORDS-AFTER-A-WIDE-FORMULA-STARTED-INDENTED, Closed). A formula with a mistake in its LaTeX shows its source, where a white
+bar stood, and so does one whose picture will not come, where its place was empty (FORMULA-WITH-A-MISTAKE-DRAWN-AS-A-BAR,
+Closed); the mistake's fix is in the daemon's renderer, so a window on a daemon of an older release still shows the bar.
+Those were seen in the built window under a virtual display on Linux by the session that built them. A formula's reply no
+longer sends the reader to the top of the page, clears a text selection or returns a table's sideways scroll to the left
+(REPLY-SENT-THE-READER-TO-THE-TOP, Closed), a formula that arrives while a drawer covers the preview is drawn at the
+pane's size (FORMULA-UNDER-A-COVER-DRAWN-ONE-PIXEL-WIDE, Closed), and the built tables the window keeps for other sessions
+are no longer pushed out by each version a page's tables pass through as its formulas arrive; a review found these three
+by running the window's test fixtures, and tests hold them. From reading code alone, a long image label cut inside a
+letter past ASCII can no longer end the window (IMAGE-LABEL-CUT-INSIDE-A-CHARACTER, Closed).
+Also since that night, used by no person: a window and its one server need no `hosts.toml`, the file that names a group's
+computers. The manual's two install commands, `--be-only` on the server and `--backend <alias>` on the window's computer,
+had ended the second install with `FAIL: enroll` and opened a window with no computer in it; now the window dials the
+server by the ssh name it was installed with, in either order of install, and every install of the window's computer asks
+the server's daemon once and ends `PASS` when it answers, else `ONE STEP LEFT` with the reason and what to do on the
+server (BACKEND-PAIR-NEEDS-HUB-HOSTS-TOML, Closed, which has the limits). One rule says what a server may be named in
+every installer and in each script that hands the name to ssh, a plain host name in lower case letters, digits, `.`, `_`
+and `-`, and an installer given any other name writes nothing, where a name that held a shell command had run it at every
+launch. And a login that ended without an answer now waits for ssh's own reason and says it, where it was at times lost
+(SSH-REASON-LOST-WHERE-STDOUT-ENDED-FIRST, Closed). The session that built it and two reviews ran it between scratch homes
+on one Linux computer with a stand-in for ssh, and the local gate's install smoke now installs such a pair, both computers,
+in that way. Not run: every PowerShell change and all behavior on Windows, where the scripts are read against their shell
+twins and the rest is compiled; a Mac; and a real pair, with a real ssh login and a real service on the server. Two faults
+of a pair are open, both older than this change: a pair whose server gains a `hosts.toml` takes it even when ssh here
+reaches another computer by the hub's name in it, and then dials that one
+(PAIR-TAKES-A-FILE-WHOSE-HUB-NAME-IS-ANOTHER-COMPUTER, open), and the launcher asks for the file twice at every start, so
+a hub's name that times out in ssh holds the window back 20 s (LAUNCHER-SYNCS-TWICE-AT-EVERY-START, open).
+Also since that night, used by no person: opening the Terminal drawer writes nothing on the status line, where it had
+written the terminal's size and three of the program's own flags (TERMINAL-DRAWER-DEBUG-WORDS, Closed). When the drawer's
+shell has ended, the line says so in plain words with the key to press, the shell's last screen stays to be read, and the
+drawer's next opening by its key starts a new shell, where only a new window had (TERMINAL-DRAWER-STARTS-NO-SECOND-SHELL,
+Closed). The words at a session's attach and at its end have lost such insides too (SESSION-END-SAID-TMUX-ALREADY-GONE,
+Closed), and the others found are listed and left (STATUS-LINE-WORDS-OF-THE-PROGRAM, a note). Seen in the built window
+under a virtual display on Linux by the session that built it.
+Also since that night, used by no person: when a wait on the file system for a file the daemon serves to a page took
+longer than 30 s, the daemon's log gets one warning line once the wait has ended, with the file and the time it took.
+Nothing about what is served changed, and a wait that never ends leaves no line. It was built for a page whose equations
+hung at a window on another computer than the daemon's, as the maintainer saw on 2026-11-28 and 2026-12-01. That fault
+stays open and its cause is not established (FAR-WINDOW-PAGE-EQUATIONS-HANG, open): a diagnosis got the same look only by
+holding the daemon's opens of the page's fonts, and nothing recorded says the file system had stalled on those days. The
+daemon's other waits on a file system have no bound and are not told (FILE-SYSTEM-WAITS-UNBOUNDED, a note). Held by tests
+with a stand-in for the slow file system.
+Two kinds of test that had failed with no fault in the product are mended. The test of the
+deadline that two steps of a Codex queue request share moves its own clock, where it slept; for it the daemon's code takes
+its clock and its wait as arguments, and is given the same ones as before
+(CODEX-QUEUE-DEADLINE-TEST-BOUND-UNDER-LOAD, Closed). And each shell suite of `comm/tests` and `agents/tests` runs its own
+copy of the daemon's program, where a `cargo test` beside it could take the program away in the middle of a run; one that
+starts in the moment the program is gone still fails (SHELL-SUITES-MET-A-REPLACED-SOTD, Closed).
+A session operated, on 2026-12-21, a window built from the landing's first three changes as they then stood (the web view
+helper's, the formulas' and the far folder's, the last with nothing to show in a window), under a virtual display on Linux
+with real key presses and clicks, first with no window manager and then under mutter: 41 things were seen working, 6 were
+seen wrong and 2 were not seen. What held: the first key after the home page is shown again arrived in 30 of 30 tries in
+each of the two runs; a page heard one `blur` when another program took the keys, and its caret went; 300 clicks into a
+page that had the keys told it neither `blur` nor `focus`; 20 page changes ran in one and the same helper, also with the
+order of the accessibility crash forced; formulas in cells, in a header and at several places were drawn; and the line at
+the pane's top and a table's sideways scroll stayed while formulas came. Not seen: the close question over the home page,
+and a click on another program's window with no window manager. Of the six seen wrong, four are fixed in the same landing,
+each seen fixed in the built window by the session that fixed it: the white bar of a formula with a mistake, the indented
+words after a wide formula, the one `Ctrl+h` from a page that did nothing, and the last-key cell, which did not follow the
+keys that move a wide table sideways (LAST-KEY-CELL-SKIPPED-THE-SCROLL-KEYS, Closed). The fifth is the home page's key
+while a page's list is open, stated above as a limit. The sixth is not fixed, and is older than the landing, with the
+same code in v0.7.6: making the text larger over a full shell in the agent pane removed its newest lines for good, as
+whatever gives a terminal fewer rows does, a shorter window among them (TERMINAL-FEWER-ROWS-CUT-THE-NEWEST-LINES, open).
+No session has operated a window with the whole landing in it: the pair, the Terminal drawer, the log's line and the fixes
+of what that run saw came after it.
 A session that uses the shared workspace reported on 2026-12-17 a fault of it that the second candidate
 carries: between the server's answer to a person's change and the next read, the hub's answers held the change
 nowhere (SHARED-ANSWERED-CHANGE-ABSENT-UNTIL-THE-NEXT-READ, Closed). On `main` since 2026-12-20, used by no person
@@ -1089,8 +1183,8 @@ and the places were each read by a reviewer, whose blocking findings and faults 
 (`docs/history/passes.md` has the counts); the release's page, the op that grants it and the fixes had no review that is
 recorded. A session then operated the built window at 5c7830fb2 the same way, with stand-ins for the agent, for the
 workspace's server and for the overview's page: 29 things were seen working, 7 wrong and 10 not seen. Six of the seven are
-fixed on the branch. The seventh is still on it: a line of the program's own state on the status line when the Terminal
-drawer opens, which goes with the branch's next merge of `main`, where it is fixed. The release's own page was seen beside
+fixed on the branch. The seventh, a line of the program's own state on the status line when the Terminal drawer opens, was
+fixed on `main` (TERMINAL-DRAWER-DEBUG-WORDS, Closed) and is gone from the branch since its merge of `main` at b641854ca. The release's own page was seen beside
 the tree in the built window by the session that put it there. A session operated the built window again with that page, on
 2026-12-22 and with no home page set: 20 things were seen working, 4 wrong and 6 not seen. The six fixes were seen
 working, and with the keys in the tree each of 18 first clicks on the page did what was clicked. Of the four seen wrong,

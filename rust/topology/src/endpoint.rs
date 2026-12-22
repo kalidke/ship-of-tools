@@ -116,7 +116,9 @@ pub fn slug(label: &str) -> String {
 }
 
 /// The host-name grammar `[a-z0-9][a-z0-9._-]*`; hosts.toml, `SshRecipe::new`
-/// and the window's `--dial` parser all check a host against it.
+/// and the window's `--dial` parser all check a host against it, and the installer the server a run names. A name it
+/// takes holds nothing a shell, PowerShell or ssh reads as more than a word. The scripts that take a host name before a
+/// `sotd` can be asked hold twins of it (docs/ownership.md).
 pub fn is_plain_host_name(s: &str) -> bool {
     let mut chars = s.chars();
     matches!(chars.next(), Some(c) if c.is_ascii_lowercase() || c.is_ascii_digit())

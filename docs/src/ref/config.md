@@ -172,6 +172,11 @@ The format is deliberately simple — a section per host, scalar
 **verbatim**: there is no TOML escape processing, so Windows pipe paths
 use single backslashes.
 
+A window and one server need no file: with none, the window's computer dials
+the ssh alias it was installed with (`--backend <alias>`, or `-Hub <alias>` on
+Windows), which the launcher passes as `sotd topology plan --hub <alias>`. A
+file on that computer always wins over the alias.
+
 ### Discovery order
 
 The one search order, used everywhere this file is read:

@@ -59,7 +59,8 @@ pub(in crate::ui) enum Settled {
 }
 
 impl FigureStore {
-    pub(in crate::ui) fn get(&self, url: &str) -> Option<&FigureCacheEntry> { self.cache.get(url) }
+    /// The figure's entry for the paint, which writes its places into its quad.
+    pub(in crate::ui) fn get_mut(&mut self, url: &str) -> Option<&mut FigureCacheEntry> { self.cache.get_mut(url) }
 
     /// The per-figure pixel metrics the markdown walk consumes. Walk uses these to size each
     /// `![](url)` placeholder's reserved line height so the layout

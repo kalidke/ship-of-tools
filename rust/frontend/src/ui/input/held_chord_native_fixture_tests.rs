@@ -112,6 +112,29 @@ impl State {
         Ok(())
     }
 
+    /// The keys that scroll the preview by a line and a wide table sideways show in the last-key cell, as any key the window
+    /// receives does: the arrows as their chord, a letter as typed.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn the_keys_that_scroll_the_preview_show_in_the_last_key_cell(&mut self, event_loop: &ActiveEventLoop) -> Result<()> {
+        use Action::{ScrollLineDown, ScrollLineUp, TableLeft, TableReset, TableRight};
+        self.held_chord_fixture(PaneFocus::Preview, None);
+        self.preview_source.install("text/markdown".into(), b"text".to_vec(), Some("files:a.md".into()), None, None);
+        let mut shown = Vec::new();
+        for action in [TableLeft, TableRight, TableReset, ScrollLineUp, ScrollLineDown] {
+            anyhow::ensure!(self.help_context().allows(action), "{action:?} is not a key of a text page");
+            for (key, mods) in self.bindings.presses_of(action) {
+                self.typing_burst.reset();
+                self.last_key = Some(KeyCell::for_test("sentinel"));
+                send_key(self, event_loop, key, mods, false);
+                shown.push(self.last_key.as_ref().map_or(String::new(), |cell| cell.text().to_string()));
+            }
+        }
+        let alt = if cfg!(target_os = "macos") { "\u{2325}" } else { "Alt+" };
+        let want = ["<typed>", "Left", "<typed>", "Right", "<typed>", &format!("{alt}Up"), &format!("{alt}Down")];
+        anyhow::ensure!(shown == want, "the cell showed {shown:?}, not {want:?}");
+        Ok(())
+    }
+
     /// A repeat follows its press: Escape held after it restored a maximized pane writes nothing to the agent pane, and a
     /// drawer's own key held across the scope change it makes is ended where the new scope has no action for it.
     #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]

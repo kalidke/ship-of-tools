@@ -430,6 +430,13 @@ render_remote_launch /opt/sot be-alias "$d/sot-launch"
 check "a good write names the alias and is executable" "1 yes" \
     "$(grep -c '^export SOT_HOST="be-alias"$' "$d/sot-launch" || true) $([ -x "$d/sot-launch" ] && echo yes || echo no)"
 
+for name in '$(touch F)' 'x"; touch F; "' '-oX' "a'b" 'a`b`' 'a;b' 'a b' $'a\nb' 'me@srv' 'MyServer'; do
+    cp "$d/wrap.orig" "$d/sot-launch"; rc=0
+    render_remote_launch /opt/sot "$name" "$d/sot-launch" 2> "$d/err" || rc=$?
+    check "a server named $(printf %q "$name") is never written into the launcher" "1 same 1" \
+        "$rc $(cmp -s "$d/wrap.orig" "$d/sot-launch" && echo same || echo differ) $(grep -c 'plain host name' "$d/err" || true)"
+done
+
 # ---------------------------------------------------------------------------
 case_start "the dev launcher's git pull carries the stall bound"
 # A stand-in git records its argv and answers the pull with success; the launcher then goes on, finds no sotd, and

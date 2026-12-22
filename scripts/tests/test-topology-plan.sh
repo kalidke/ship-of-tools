@@ -58,6 +58,21 @@ new_fake_sotd() {
     printf '%s\n' "$path"
 }
 
+# A stub that records its own argv and answers with a chosen exit code, so
+# this asserts the exact command line the launcher hands sotd without a
+# real binary, ssh or network -- same hermetic rule as the sections above.
+new_fake_sync_sotd() {  # <name> <arg-log-file> <exit-code> <message>
+    local path="$WORK/$1" arglog="$2" code="$3" msg="$4"
+    {
+        echo '#!/bin/sh'
+        echo "echo \"\$@\" > \"$arglog\""
+        echo "echo '$msg'"
+        echo "exit $code"
+    } > "$path"
+    chmod +x "$path"
+    printf '%s\n' "$path"
+}
+
 echo "=== a well-formed plan ==="
 good_sotd="$(new_fake_sotd good \
     'self myserver' \
@@ -114,6 +129,18 @@ check "self/hub still parsed around it" "myserver hub-box" \
 check "dial still parsed around it" "1" \
     "$(printf '%s\n' "$future_plan" | awk -F'|' '$1=="DIAL"' | wc -l | tr -d ' ')"
 
+echo "=== the server a pair's window was installed with goes to the plan as it goes to the sync ==="
+for row in "| |topology plan" "myserver||topology plan --self myserver" "|srv|topology plan --hub srv" "myserver|srv|topology plan --self myserver --hub srv"; do
+    self="${row%%|*}"; rest="${row#*|}"; hub="${rest%%|*}"; hub="${hub# }"
+    sot_topology_plan "$(new_fake_sync_sotd plan-args "$WORK/plan-args.txt" 0 'self x')" "$self" "$hub" > /dev/null
+    check "self '$self', server '$hub'" "${rest#*|}" "$(cat "$WORK/plan-args.txt")"
+done
+if refused="$(sot_topology_plan "$(new_fake_sync_sotd plan-refused "$WORK/plan-args.txt" 2 "sotd topology: why not")")"; then
+    check "a refused plan must fail" "fail" "ok (WRONG -- should have failed)"
+else
+    check "a refused plan's own reason is carried back to the caller" "sotd topology: why not" "$refused"
+fi
+
 echo "=== no sotd binary at all ==="
 if sot_topology_plan "$WORK/does-not-exist" myserver >/dev/null; then
     check "missing binary must fail" "fail" "ok (WRONG -- should have failed)"
@@ -122,21 +149,6 @@ else
 fi
 
 echo "=== sot_topology_sync: the one side-effecting call ==="
-# A stub that records its own argv and answers with a chosen exit code, so
-# this asserts the exact command line the launcher hands sotd without a
-# real binary, ssh or network -- same hermetic rule as the sections above.
-new_fake_sync_sotd() {  # <name> <arg-log-file> <exit-code> <message>
-    local path="$WORK/$1" arglog="$2" code="$3" msg="$4"
-    {
-        echo '#!/bin/sh'
-        echo "echo \"\$@\" > \"$arglog\""
-        echo "echo '$msg'"
-        echo "exit $code"
-    } > "$path"
-    chmod +x "$path"
-    printf '%s\n' "$path"
-}
-
 # Every call below is guarded by an `if`, never a bare assignment -- this
 # file runs under `set -e`, and a plain `x="$(failing_cmd)"` would abort
 # the whole suite right there instead of letting `check` report it.

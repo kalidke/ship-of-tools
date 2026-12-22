@@ -116,7 +116,7 @@ mod worker {
         // The stand-in holds the job until released, so nothing has settled and nothing is installed.
         assert!(settle_frame(&mut draws, &mut figures, &mut SvgPreview::default(), &mut MarkdownMedia::default(), 1).figures.is_empty());
         assert!(figures.handled(URL), "a figure being drawn is not fetched again");
-        assert!(figures.get(URL).is_none() && figures.metrics().is_empty(), "nothing is installed by the reply");
+        assert!(figures.get_mut(URL).is_none() && figures.metrics().is_empty(), "nothing is installed by the reply");
         release.store(true, SeqCst);
         let Settled::Drawn { w, h, .. } = frames(&mut figures, &mut draws, 1) else { panic!("not drawn") };
         assert_eq!((w, h), (800, 600), "the figure is drawn onto 800 by 600");

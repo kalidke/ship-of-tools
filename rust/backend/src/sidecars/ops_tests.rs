@@ -136,3 +136,41 @@ async fn a_math_render_answers_the_svg_as_a_blob_with_its_ex_height() {
     let (_, after) = session.snapshot().await;
     assert_eq!(before, after, "a render bumps no revision");
 }
+
+/// A formula with a mistake is a failed render that says what is wrong, not a success with a picture of an error, and
+/// it leaves nothing behind: the next formula is rendered, and one with a label is rendered each time it is asked for.
+/// The case that would break it: MathJax's own answer to a mistake, an SVG whose background covers its text.
+#[tokio::test]
+async fn a_formula_with_a_mistake_is_a_failed_render_that_says_what_is_wrong() {
+    use crate::sidecars::contract_tests::{executable, isolated, require_mathjax_modules};
+    if !isolated("sidecars::ops::tests::a_formula_with_a_mistake_is_a_failed_render_that_says_what_is_wrong", Duration::from_secs(150)) {
+        return;
+    }
+    require_mathjax_modules();
+    // The node binary is read at construction.
+    std::env::set_var("SOT_NODE_BIN", executable("node"));
+    let sig: &'static sot_containment::Signal = Box::leak(Box::new(sot_containment::Signal::new()));
+    let mathjax = MathJax::new(MathJax::default_script_path(), sig);
+    let session = Session::new();
+    let labeled = r"\begin{equation}x\label{a}\end{equation}";
+    let mut got = Vec::new();
+    for latex in [r"\frac{1", "x^2^3", r"\begin{nosuch}x\end{nosuch}", r"\text{$\frac{1$}", "x^2", labeled, labeled] {
+        let answer = tokio::time::timeout(
+            Duration::from_secs(90),
+            handle_math_render(7, json!({ "latex": latex, "display": false }), &session, &mathjax),
+        );
+        let (frame, blob) = answer.await.expect("the render answers").unwrap().remove(0);
+        got.push((latex, frame.payload["error"].as_str().unwrap_or("").to_string(), blob.is_some()));
+    }
+    let failed = |latex, why: &str| (latex, format!("mathjax: {why}"), false);
+    let drawn = |latex| (latex, String::new(), true);
+    assert_eq!(got, [
+        failed(r"\frac{1", "Missing close brace"),
+        failed("x^2^3", "Double exponent: use braces to clarify"),
+        failed(r"\begin{nosuch}x\end{nosuch}", "Unknown environment 'nosuch'"),
+        failed(r"\text{$\frac{1$}", "Missing close brace"),
+        drawn("x^2"),
+        drawn(labeled),
+        drawn(labeled),
+    ]);
+}

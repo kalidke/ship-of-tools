@@ -1,7 +1,9 @@
 //! What wry has no call for, on the helper's own Xlib connection: a window's background, its place and the input
 //! focus.
 
-use x11_dl::xlib::{Display, Xlib};
+use std::os::fd::RawFd;
+
+use x11_dl::xlib::{self, Display, Xlib};
 
 pub struct X {
     xlib: Xlib,
@@ -46,9 +48,9 @@ impl X {
     }
 
     /// The keyboard goes to `window` only where the program of `top` has it: it is on `top` or on a window inside it (another
-    /// view of that window), or on no window. Answers whether it went. The server is held between the look and the move, so no
+    /// view of that window), or on no window. The server is held between the look and the move, so no
     /// other program takes the keyboard in between, and the window that has it cannot be gone when its parents are asked for.
-    pub fn focus_from_inside(&self, top: u64, window: u64) -> bool {
+    pub fn focus_from_inside(&self, top: u64, window: u64) {
         const NO_WINDOW: std::ops::RangeInclusive<u64> = 0..=1; // None, and PointerRoot
         unsafe { (self.xlib.XGrabServer)(self.dpy) };
         let mut at = self.focused();
@@ -56,15 +58,42 @@ impl X {
         while at != top && at != 0 && !nowhere {
             at = self.parent_of(at);
         }
-        let inside = nowhere || at == top;
-        if inside {
+        if nowhere || at == top {
             self.focus(window);
         }
         unsafe {
             (self.xlib.XUngrabServer)(self.dpy);
             (self.xlib.XSync)(self.dpy, 0);
         }
-        inside
+    }
+
+    /// This connection is told each move of the keyboard to and from `window` (`focus_moved`).
+    pub fn hear_focus(&self, window: u64) {
+        unsafe {
+            (self.xlib.XSelectInput)(self.dpy, window, xlib::FocusChangeMask);
+            (self.xlib.XSync)(self.dpy, 0);
+        }
+    }
+
+    /// Whether the X server has told of the keyboard since the last call. Only that it did: some events are no move (a pointer
+    /// that rests over the window, a grab of the keyboard), and one read late tells of a move since undone, so where the
+    /// keyboard is is asked of the server (`focused`).
+    pub fn focus_moved(&self) -> bool {
+        let mut told = false;
+        unsafe {
+            while (self.xlib.XPending)(self.dpy) > 0 {
+                let mut event = std::mem::zeroed::<xlib::XEvent>();
+                (self.xlib.XNextEvent)(self.dpy, &mut event);
+                told |= matches!(event.get_type(), xlib::FocusIn | xlib::FocusOut);
+            }
+        }
+        told
+    }
+
+    /// The connection's socket, readable when the server has told of something no other call has read yet: every call that waits
+    /// for the server's answer reads what came before it, so `focus_moved` is asked after those as well.
+    pub fn socket(&self) -> RawFd {
+        unsafe { (self.xlib.XConnectionNumber)(self.dpy) }
     }
 
     /// The parent of `window`, 0 for the root.

@@ -286,11 +286,19 @@ impl State {
     /// Branch on mime and route a preview blob to the right renderer.
     /// Called both from the live `Preview` event arm and from the
     /// font-rescale path (which replays against the cached source).
-    #[allow(clippy::too_many_lines, reason = "routes a preview blob to its renderer by mime; predates the 100-line limit")]
     pub(in crate::ui) fn render_preview_source(&mut self, mime: &str, bytes: &[u8]) {
+        self.render_preview(mime, bytes, false);
+    }
+
+    /// `render_preview_source`, or, for a `reflow`, the shown markdown walked again in place: what a person looks at and
+    /// has selected stays (`ShapedPreview::reflow`).
+    #[allow(clippy::too_many_lines, reason = "routes a preview blob to its renderer by mime; predates the 100-line limit")]
+    pub(in crate::ui) fn render_preview(&mut self, mime: &str, bytes: &[u8], reflow: bool) {
         #[cfg(all(test, feature = "test-window-progress"))]
         PREVIEW_RENDERS.set(PREVIEW_RENDERS.get() + 1);
-        self.shaped.clear_selection();
+        if !reflow {
+            self.shaped.clear_selection();
+        }
         let scale = self.canvas.scale() * self.canvas.text_scale_mult();
         let route = match preview_route(mime) {
             PreviewRoute::Svg => {
@@ -426,7 +434,11 @@ impl State {
                     self.md_media.token_cache(),
                     true,
                 ));
-                self.shaped.install(md);
+                if reflow {
+                    self.shaped.reflow(md);
+                } else {
+                    self.shaped.install(md);
+                }
                 self.raster.hide();
                 // Fire math.render for any `$$...$$` blocks the walk
                 // discovered. Replies populate the math cache and the

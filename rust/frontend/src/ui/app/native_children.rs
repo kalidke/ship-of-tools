@@ -165,6 +165,7 @@ impl ApplicationHandler for FixturesDriver {
             ("held_window_chord_repeats_stop_at_the_window", State::held_window_chord_repeats_stop_at_the_window),
             ("a_held_key_that_is_no_window_chord_still_repeats", State::a_held_key_that_is_no_window_chord_still_repeats),
             ("held_repeating_actions_act_again", State::held_repeating_actions_act_again),
+            ("the_keys_that_scroll_the_preview_show_in_the_last_key_cell", State::the_keys_that_scroll_the_preview_show_in_the_last_key_cell),
             ("a_repeat_follows_its_press", State::a_repeat_follows_its_press),
             ("the_help_chord_told_from_a_page_shows_the_actions_box_over_it", State::the_help_chord_told_from_a_page_shows_the_actions_box_over_it),
             ("a_click_into_the_page_moves_the_focus_to_its_pane_and_a_click_outside_moves_it_back", State::a_click_into_the_page_moves_the_focus_to_its_pane_and_a_click_outside_moves_it_back),
@@ -371,7 +372,7 @@ fn a_close_request_cuts_in_first(
 }
 
 fn run_state_fixtures(state: &mut State) -> Result<()> {
-    let fixtures: [(&str, fn(&mut State) -> Result<()>); 117] = [
+    let fixtures: [(&str, fn(&mut State) -> Result<()>); 124] = [
         // First: the window's start-up picture is still the preview's.
         (
             "primary_u_over_the_start_picture_says_the_preview_shows_no_file",
@@ -442,6 +443,12 @@ fn run_state_fixtures(state: &mut State) -> Result<()> {
             "a_page_of_math_is_drawn_by_the_worker_in_one_batch",
             State::a_page_of_math_is_drawn_by_the_worker_in_one_batch,
         ),
+        (
+            "a_table_cells_formula_is_drawn_and_one_that_will_not_draw_shows_its_source",
+            State::a_table_cells_formula_is_drawn_and_one_that_will_not_draw_shows_its_source,
+        ),
+        ("a_formula_is_sized_by_the_pane_it_is_seen_in", State::a_formula_is_sized_by_the_pane_it_is_seen_in),
+        ("a_formulas_reply_moves_nothing_a_person_looks_at", State::a_formulas_reply_moves_nothing_a_person_looks_at),
         (
             "a_chat_of_200_messages_scrolls_posts_and_recovers",
             State::a_chat_of_200_messages_scrolls_posts_and_recovers,
@@ -574,6 +581,10 @@ fn run_state_fixtures(state: &mut State) -> Result<()> {
         ("a_click_into_the_home_page_moves_no_focus", State::a_click_into_the_home_page_moves_no_focus),
         ("under_a_project_the_overview_names_the_project_open_and_the_shown_sessions_row_shows_its_panes", State::under_a_project_the_overview_names_the_project_open_and_the_shown_sessions_row_shows_its_panes),
         ("a_chat_that_existed_is_shown_and_the_status_line_says_it_was_there", State::a_chat_that_existed_is_shown_and_the_status_line_says_it_was_there),
+        ("the_terminal_drawer_says_only_that_its_shell_has_ended", State::the_terminal_drawer_says_only_that_its_shell_has_ended),
+        ("an_ended_shell_gives_way_to_a_new_one_at_the_next_opening", State::an_ended_shell_gives_way_to_a_new_one_at_the_next_opening),
+        ("a_switch_of_session_keeps_an_ended_shells_last_screen", State::a_switch_of_session_keeps_an_ended_shells_last_screen),
+        ("a_shell_that_ends_at_once_starts_once_per_opening", State::a_shell_that_ends_at_once_starts_once_per_opening),
     ];
     // Every fixture runs and reports; the child fails after the last if any failed.
     let mut failed = Vec::new();

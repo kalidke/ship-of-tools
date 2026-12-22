@@ -43,7 +43,7 @@ would.
 | Extension | Representation | Fidelity |
 |-----------|----------------|----------|
 | `.jl` | token spans (kind + text) from `JuliaSyntax.jl` | syntax-highlighted source, no client-side re-tokenizing |
-| `.md`, `.markdown` | raw UTF-8 bytes | rendered markdown (comrak + cosmic-text), including inline math |
+| `.md`, `.markdown` | raw UTF-8 bytes | rendered markdown (comrak + cosmic-text), with its formulas typeset, in table cells too; one that cannot be drawn shows its LaTeX |
 | `.toml` | raw UTF-8 bytes | code/text renderer |
 | `.json` | raw UTF-8 bytes | plain text today (pretty-print / colour planned) |
 | `.txt` | raw UTF-8 bytes | plain text renderer |

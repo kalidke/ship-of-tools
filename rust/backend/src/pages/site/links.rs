@@ -9,7 +9,7 @@ pub struct Site {
     /// Canonical S: the only place ordinary files are served from.
     pub(super) content_root: PathBuf,
     /// Canonical root of the URL path space: S, or the repo top when widened.
-    url_root: PathBuf,
+    pub(super) url_root: PathBuf,
     /// Where a tracked link may lead.
     #[cfg(unix)]
     bounds: Bounds,

@@ -87,14 +87,19 @@ impl State {
         const PREVIEW_PAD_Y: f32 = 0.5; // cells, top & bottom
         let pad_x = PREVIEW_PAD_X * cell_w;
         let pad_y = PREVIEW_PAD_Y * cell_h;
-        // Re-shape the markdown buffer if the pane rect changed shape.
+        // Re-shape the markdown buffer if the pane rect changed shape. A covered pane has no size, so its text keeps the
+        // one it was last seen at: a page walked under the cover is walked for the pane it will be uncovered in.
         let md_rect = ScreenRect {
             x: preview_rect.x + pad_x,
             y: preview_rect.y + pad_y,
             w: (preview_rect.w - 2.0 * pad_x).max(1.0),
             h: (preview_rect.h - 2.0 * pad_y).max(1.0),
         };
-        self.canvas.shape(|fs| self.shaped.layout(md_rect, fs));
+        if !self.preview_covered() && !self.canvas.shape(|fs| self.shaped.layout(md_rect, fs)) {
+            // The new size changes what a formula in a cell is scaled to, and its column and row with it.
+            self.md_media.request_reflow();
+            self.reflow_markdown_preview();
+        }
         md_rect
     }
 

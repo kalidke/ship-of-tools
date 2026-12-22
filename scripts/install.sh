@@ -125,7 +125,7 @@ newest_release() {
 trap on_exit EXIT
 sot_cleanup_signals
 
-# The three options the bootstrap reads; every option goes on to sotd install as given, which reads them all.
+# The options the bootstrap reads; every option goes on to sotd install as given, which reads them all.
 STEP=options
 VERSION="" ARCHIVE="" prev=""
 for a in "$@"; do
@@ -133,6 +133,13 @@ for a in "$@"; do
         --version) VERSION="$a" ;;
         --archive) ARCHIVE="$a" ;;
         --prefix) PREFIX="$a" ;;
+        # The server goes into the launcher and ssh's arguments, and the release run below may be one that writes it
+        # unchecked: the one grammar of a host name (topology's is_plain_host_name) is asked before anything is fetched.
+        # The letters are spelled out, since a range follows the locale.
+        --backend|--hub)
+            case "$a" in ''|[!abcdefghijklmnopqrstuvwxyz0123456789]*|*[!abcdefghijklmnopqrstuvwxyz0123456789._-]*)
+                fail 2 "$prev takes the name ssh knows the server by, a plain host name (lower case letters, digits, '.', '_' and '-', a letter or digit first), not $(printf %q "$a"); a Host entry in ~/.ssh/config gives a server such a name" ;;
+            esac ;;
     esac
     prev="$a"
 done

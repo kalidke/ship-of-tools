@@ -188,7 +188,6 @@ impl Xvfb {
             .env("XDG_CONFIG_HOME", self.dir.join("config"))
             .env("XDG_RUNTIME_DIR", self.dir.join("runtime"))
             .env("TMPDIR", &self.dir)
-            .env("NO_AT_BRIDGE", "1")
             .env("GSETTINGS_BACKEND", "memory")
             .env("LIBGL_ALWAYS_SOFTWARE", "1")
             // The GL driver keeps compiled shaders in its own cache under the cache folder, as it does for every program;
@@ -329,6 +328,19 @@ impl Screen {
     pub fn focus_on(&self, window: u64) {
         unsafe {
             (self.xlib.XSetInputFocus)(self.dpy, window, xlib::RevertToParent, xlib::CurrentTime);
+            (self.xlib.XSync)(self.dpy, 0);
+        }
+    }
+
+    /// A grab of the keyboard by this connection, as a menu or a window manager's shortcut holds one, or its end: the focus stays.
+    pub fn grab_the_keys(&self, held: bool) {
+        unsafe {
+            if held {
+                let got = (self.xlib.XGrabKeyboard)(self.dpy, self.root, 0, xlib::GrabModeAsync, xlib::GrabModeAsync, xlib::CurrentTime);
+                assert_eq!(got, xlib::GrabSuccess, "the keyboard could not be grabbed");
+            } else {
+                (self.xlib.XUngrabKeyboard)(self.dpy, xlib::CurrentTime);
+            }
             (self.xlib.XSync)(self.dpy, 0);
         }
     }

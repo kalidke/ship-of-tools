@@ -43,6 +43,12 @@ if (-not (Test-Path $launcher)) {
 # Get-SotLauncherTarget -- shared with launch-sot.ps1; see that file's
 # header and scripts/sot-install-layout.ps1's own header.
 . (Join-Path $PSScriptRoot 'sot-install-layout.ps1')
+# Test-SotPlainHostName, asked before this script writes anything (functions only).
+. (Join-Path $PSScriptRoot 'sot-hosts.ps1')
+if ($Hub -and -not (Test-SotPlainHostName $Hub)) {
+    Write-Error "-Hub takes the name ssh knows the hub by, a plain host name ([a-z0-9][a-z0-9._-]*), not '$Hub'"
+    exit 1
+}
 
 # No hosts.toml check here: the file is never repo-local (it lives in
 # <config dir>/hosts.toml, fetched from the hub by `sotd topology sync`,

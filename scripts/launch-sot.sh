@@ -15,11 +15,13 @@
 # [--self <host>]` (scripts/sot-hosts.sh's `sot_topology_plan`) is read
 # once early and again right before the frontend launches, so a box whose
 # `sotd` was only just built by this same launch still gets its dial set.
-# $SOT_HOST_NAME/$SOT_HOST are read only as a hint for which hub `sotd
-# topology sync` targets when this box's own hosts.toml copy needs it —
+# $SOT_HOST_NAME/$SOT_HOST are read only as the name both sotd calls take
+# as --hub: which hub `sotd topology sync` targets when this box's own
+# hosts.toml copy needs it, and the one server a window dials while there
+# is no hosts.toml at all (a pair, `--backend <alias>`);
 # they no longer name a "primary remote" with its own ensure/tunnel step.
 #
-# Overridable via env: SOT_HOST (or SOT_HOST_NAME) — the sync-hub hint
+# Overridable via env: SOT_HOST (or SOT_HOST_NAME), the hub name
 # above; SOT_RESTART_BE has no meaning left here (it named the primary
 # remote's own force-restart, now gone with the rest of that step).
 #
@@ -120,9 +122,9 @@ resolve_local_sotd_bin() {
 # names -- no plan round-trip needed to learn it.
 read_topology_plan() {
     SOTD_BIN="$(resolve_local_sotd_bin)"
+    local hub="${SOT_HOST_NAME:-${SOT_HOST:-}}" sync_out
     if [ -n "$SOTD_BIN" ]; then
-        local sync_hub="${SOT_HOST_NAME:-${SOT_HOST:-}}" sync_out
-        if sync_out="$(sot_topology_sync "$SOTD_BIN" "$sync_hub")"; then
+        if sync_out="$(sot_topology_sync "$SOTD_BIN" "$hub")"; then
             [ -n "$sync_out" ] && echo "topology sync: $sync_out"
         else
             # No hint appended here: sotd's own message already names the
@@ -130,11 +132,11 @@ read_topology_plan() {
             echo "topology sync failed: $sync_out" >&2
         fi
     fi
-    if PLAN="$(sot_topology_plan "$SOTD_BIN")"; then
+    if PLAN="$(sot_topology_plan "$SOTD_BIN" "" "$hub")"; then
         :
     else
+        echo "topology: ${PLAN:-no plan available yet (no sotd binary built)} - continuing with no declared hosts" >&2
         PLAN=""
-        echo "topology: ${SOT_TOPOLOGY_PLAN_ERR:-no plan available yet (no sotd binary built)} - continuing with no declared hosts" >&2
     fi
 }
 read_topology_plan

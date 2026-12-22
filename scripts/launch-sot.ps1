@@ -591,7 +591,7 @@ function Update-SotTopologyPlan {
         Write-SupLog $msg
         Set-LaunchStatus $msg
     }
-    $script:plan = Get-SotTopologyPlan -SotdPath $sotdForPlan
+    $script:plan = Get-SotTopologyPlan -SotdPath $sotdForPlan -Hub $syncHub
     if ($script:plan.Error) {
         $msg = "topology plan failed: $($script:plan.Error) - continuing with no remote hosts"
         Write-SupLog $msg
@@ -682,11 +682,6 @@ done
     return ($cmd -replace "`r`n", "`n")
 }
 
-
-# A host name as hosts.toml spells one: `[a-z0-9][a-z0-9._-]*` (the Rust grammar, `is_plain_host_name`).
-function Test-SotPlainHostName([string]$Name) {
-    return [bool]($Name -cmatch '^[a-z0-9][a-z0-9._-]*$')
-}
 
 # Everything the default remote's dial is made of -- which host it is, its
 # socket, and whether it resolved at all -- in ONE function, called at

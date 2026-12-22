@@ -51,6 +51,9 @@ pub(in crate::ui) const PARKED_TABLE_BYTES: usize = 200_000;
 /// PREVIEW-TABLES-FIRST-VIEW-SHAPES-ALL.
 pub(in crate::ui) const BACKGROUND_SHAPING: std::time::Duration = std::time::Duration::from_millis(3);
 
+/// The page a table set belongs to: its session's row and its file.
+pub(in crate::ui) type TablePage = (crate::ui::WsKey, Option<String>);
+
 /// Math and token requests go out only for keys neither cached nor in flight; a reply caches its entry, settles the
 /// key and asks for one reflow, which the frame takes once.
 #[derive(Default)]
@@ -62,8 +65,9 @@ pub(in crate::ui) struct MarkdownMedia {
     /// clip the overflow to the preview pane. One scroll var keeps the
     /// state model trivially small; in practice a markdown doc only
     /// ever has one wide table on screen at a time. h/l (Preview focus)
-    /// step ±~1 cell; Shift+wheel-Y also adjusts. Reset to 0 whenever
-    /// the shaped buffer is rebuilt so navigating between docs starts fresh.
+    /// step ±~1 cell; Shift+wheel-Y also adjusts. Reset to 0 when
+    /// another page's tables are shown, so navigating between docs starts
+    /// fresh; the same page keeps it, whatever its tables became.
     table_scroll_px: f32,
     /// Per-table cosmic-text buffers hosted as ExtraAreas. Indexed in
     /// `media_blocks` Table-encounter order so multiple tables on one
@@ -77,9 +81,13 @@ pub(in crate::ui) struct MarkdownMedia {
     /// the monospace advance and the rows shaped — used by the scroll
     /// clamp.
     tables: Vec<TableBufferEntry>,
-    /// The table sets of documents shown before, newest first, within `PARKED_TABLE_BYTES`: a return to a document
-    /// takes its set back instead of shaping it again. A set is taken only for the same sources at the same metrics.
-    parked: Vec<Vec<TableBufferEntry>>,
+    /// The page whose tables are shown.
+    page: TablePage,
+    /// The table sets of pages shown before, newest first, within `PARKED_TABLE_BYTES`: a return to a page takes its
+    /// set back instead of shaping it again. A set is taken only for the same sources at the same metrics. A page has
+    /// one set at a text size, its last: a table's text changes with each formula that arrives in it, and those versions
+    /// are of no page anyone returns to.
+    parked: Vec<(TablePage, Vec<TableBufferEntry>)>,
     /// The next frame that shows the tables shapes none (`State::switch_to_workspace` and every frame that shows no
     /// tables set it): it draws the panes with the tables' places empty and asks for the next frame.
     defer: bool,
@@ -94,6 +102,11 @@ pub(in crate::ui) struct MarkdownMedia {
     /// equation twice or when the user re-loads a partially-fetched
     /// doc before the first replies land.
     math_pending: HashSet<(String, bool)>,
+    /// Formulas whose picture did not come: the render failed, or the drawing did. Reported to the walk as
+    /// `MathMetrics::NOT_DRAWN`, so each shows its source where it stands instead of an empty place, on every page and
+    /// in every session (a formula is its latex), until its picture is drawn. A fresh markdown reply for a page that
+    /// shows one asks for it again (`State::retry_failed_math`).
+    math_failed: HashSet<(String, bool)>,
     /// Per-fence semantic-overlay cache keyed by `(lang, source_hash)`.
     /// Populated by `IncomingEvt::MarkdownTokens`; consumed by the
     /// CodeBlock walk to overlay tree-sitter base spans with backend-
@@ -121,11 +134,38 @@ impl MarkdownMedia {
     /// Whether the table buffers were built from exactly these sources at these metrics, in order.
     pub(in crate::ui) fn tables_match(&self, sources: &[(String, f32, f32)]) -> bool { set_matches(&self.tables, sources) }
 
-    /// New table buffers replace the old, which are kept; the shared scroll returns to the left edge.
-    pub(in crate::ui) fn replace_tables(&mut self, tables: Vec<TableBufferEntry>) {
-        let old = std::mem::replace(&mut self.tables, tables);
-        self.park(old, PARKED_TABLE_BYTES);
-        self.table_scroll_px = 0.0;
+    /// The set shown becomes that of `sources`, the tables of `page` in order. A set kept for exactly them is taken back;
+    /// else each table the page already showed as it is now keeps its buffer, and `build` makes the others. The set of
+    /// another page, or of another text size, is kept; one this page has replaced is not. Another page starts at the
+    /// left edge; the same page keeps at the left edge what stood there, in the table that is scrolled (the widest).
+    pub(in crate::ui) fn show_tables(&mut self, page: TablePage, sources: Vec<(String, f32, f32)>, mut build: impl FnMut(String, f32, f32) -> TableBufferEntry) {
+        let same_page = self.page == page;
+        if !same_page {
+            self.table_scroll_px = 0.0;
+        }
+        if !self.tables_match(&sources) {
+            // Taken out before the set shown is kept, which could push it out of the budget.
+            let kept = self.parked.iter().position(|(_, set)| set_matches(set, &sources)).map(|i| self.parked.remove(i).1);
+            let mut old = std::mem::take(&mut self.tables);
+            let widest = (0..old.len()).max_by(|a, b| old[*a].natural_w_px.total_cmp(&old[*b].natural_w_px));
+            if let Some((table, (again, ..))) = widest.filter(|_| same_page && old.len() == sources.len()).map(|i| (&old[i], &sources[i])) {
+                self.table_scroll_px = table.same_left(again, self.table_scroll_px);
+            }
+            let replaced = same_page && sources.first().is_some_and(|(_, font_px, line_h_px)| old.first().is_some_and(|entry| entry.sized(*font_px, *line_h_px)));
+            if !replaced {
+                self.park(std::mem::take(&mut old), PARKED_TABLE_BYTES);
+            }
+            self.tables = match kept {
+                Some(set) => set,
+                None => sources.into_iter().map(|(rendered, font_px, line_h_px)| {
+                    match old.iter().position(|entry| entry.built_from(&rendered, font_px, line_h_px)) {
+                        Some(same) => old.swap_remove(same),
+                        None => build(rendered, font_px, line_h_px),
+                    }
+                }).collect(),
+            };
+        }
+        self.page = page;
     }
 
     pub(in crate::ui) fn clear_tables(&mut self) {
@@ -172,25 +212,18 @@ impl MarkdownMedia {
         self.tables.iter().any(|entry| entry.buffer.lines.iter().any(|line| line.layout_opt().is_none()))
     }
 
-    /// The kept set built from exactly `sources`, shaped in whole or in part, becomes the shown one; whether there was
-    /// one.
-    pub(in crate::ui) fn take_parked(&mut self, sources: &[(String, f32, f32)]) -> bool {
-        let Some(i) = self.parked.iter().position(|set| set_matches(set, sources)) else { return false };
-        let set = self.parked.remove(i);
-        self.replace_tables(set);
-        true
-    }
-
-    /// `set` is kept newest first, the oldest dropped to stay within `budget` bytes of rendered table text; a set over the budget alone
-    /// is not kept.
+    /// The shown page's `set` is kept newest first, in the place of the one kept for the page at that text size, the
+    /// oldest dropped to stay within `budget` bytes of rendered table text; a set over the budget alone is not kept.
     fn park(&mut self, set: Vec<TableBufferEntry>, budget: usize) {
         let charge = |set: &[TableBufferEntry]| set.iter().map(TableBufferEntry::charge).sum::<usize>();
-        if set.is_empty() || charge(&set) > budget {
+        let Some(first) = set.first() else { return };
+        self.parked.retain(|(page, kept)| *page != self.page || !kept.first().is_some_and(|entry| entry.same_size(first)));
+        if charge(&set) > budget {
             return;
         }
-        self.parked.insert(0, set);
+        self.parked.insert(0, (self.page.clone(), set));
         let mut kept = 0;
-        self.parked.retain(|set| {
+        self.parked.retain(|(_, set)| {
             kept += charge(set);
             kept <= budget
         });
@@ -247,6 +280,7 @@ impl MarkdownMedia {
                 },
             );
         }
+        out.extend(self.math_failed.iter().map(|key| (key.clone(), MathMetrics::NOT_DRAWN)));
         out
     }
 
@@ -256,29 +290,31 @@ impl MarkdownMedia {
     }
     pub(in crate::ui) fn mark_math_pending(&mut self, key: (String, bool)) { self.math_pending.insert(key); }
 
-    /// A rendered SVG: cached, its key settled, and a reflow asked so the walk sizes its block from the new dims.
+    /// A rendered SVG: cached, its key settled, and a reflow asked so the walk sizes its block from the new dims. A
+    /// formula that failed keeps its source until the picture itself is drawn (`set_math_raster`).
     pub(in crate::ui) fn install_math(&mut self, key: (String, bool), svg: MathSvg) {
-        self.math.insert(key.clone(), svg);
         self.math_pending.remove(&key);
-        self.reflow = true;
+        self.reflow |= !self.math_failed.contains(&key);
+        self.math.insert(key, svg);
     }
 
-    /// A render that will not come: the key is settled with no reflow, so it cannot loop.
-    pub(in crate::ui) fn math_failed(&mut self, key: &(String, bool)) { self.math_pending.remove(key); }
-
-    /// A cached SVG whose raster is neither drawn nor asked of the worker under `generation`.
-    pub(in crate::ui) fn math_to_rasterise(&self, key: &(String, bool), generation: u64) -> Option<&MathSvg> {
-        self.math.get(key).filter(|entry| entry.wants_raster(generation))
+    /// A picture that will not come: the key is settled and one reflow shows its source. It cannot loop, since the walk
+    /// asks for no picture of a failed key, and a retry that fails too changes nothing.
+    pub(in crate::ui) fn fail_math(&mut self, key: &(String, bool)) {
+        self.math_pending.remove(key);
+        self.reflow |= self.math_failed.insert(key.clone());
     }
 
-    /// Asks the worker, in one batch, for each of `wanted` (a key and its pixel size) not yet drawn or asked under
-    /// `generation`; the keys are then asked, so a refusal, a resize or a later frame submits nothing again.
+    /// Asks the worker, in one batch, for each of `wanted` (a key and its pixel size) that wants a raster
+    /// (`wants_raster`); the keys are then asked at that size, so a refusal or a later frame submits nothing again. A
+    /// batch the worker does not take fails each of its formulas that has no picture.
     pub(in crate::ui) fn request_rasters(&mut self, draws: &mut SvgDraws, generation: u64, wanted: Vec<((String, bool), (u32, u32))>) {
-        let mut jobs = Vec::new();
+        let (mut jobs, mut asked) = (Vec::new(), Vec::new());
         for (key, (w, h)) in wanted {
-            if let Some(entry) = self.math.get_mut(&key).filter(|entry| entry.wants_raster(generation)) {
-                entry.asked = Some(generation);
+            if let Some(entry) = self.math.get_mut(&key).filter(|entry| entry.wants_raster(generation, (w, h))) {
+                entry.asked = Some((generation, (w, h)));
                 jobs.push((job_key(&key), Job { ask: Ask::Stretch(w, h), svg: entry.svg_bytes.as_slice().into() }));
+                asked.push(key);
             }
         }
         if jobs.is_empty() {
@@ -286,28 +322,48 @@ impl MarkdownMedia {
         }
         if let Err(why) = draws.submit_batch(generation, jobs) {
             tracing::warn!(why, "math svg not drawn");
+            for key in &asked {
+                self.fail_drawing(key);
+            }
         }
     }
 
     /// One outcome from the worker for a math job, or `None` for another owner's. Only the outcome of the generation
     /// the snippet was asked under counts: a departed generation's `Stale` can arrive after the new one has asked
-    /// again, and a replaced entry was asked of nothing.
+    /// again, and a replaced entry was asked of nothing. A refusal fails a formula that has no picture yet.
     pub(in crate::ui) fn settle_drawing(&mut self, done: Done) -> Option<((String, bool), Settled)> {
         let key = math_key(&done.key)?;
-        self.math.get(&key).filter(|entry| entry.asked == Some(done.generation))?;
+        self.math.get(&key).filter(|entry| entry.asked.is_some_and(|(asked, _)| asked == done.generation))?;
         let settled = match done.outcome {
             Outcome::Drawn { w, h, rgba } => Settled::Drawn { w, h, rgba },
-            Outcome::Refused(why) | Outcome::Ended(why) => Settled::Failed(why),
+            Outcome::Refused(why) | Outcome::Ended(why) => {
+                self.fail_drawing(&key);
+                Settled::Failed(why)
+            }
             // A `Stale` is of a generation the pane has left, and `wants_raster` asks again under the new one.
             Outcome::Stale | Outcome::Picture { .. } => Settled::Unhandled,
         };
         Some((key, settled))
     }
 
+    /// The formula's picture is drawn; one that had failed shows it in the place of its source, after a reflow.
     pub(in crate::ui) fn set_math_raster(&mut self, key: &(String, bool), quad: crate::ui::render::quad::Quad) {
         if let Some(entry) = self.math.get_mut(key) {
             entry.rasterised = Some(quad);
+            self.reflow |= self.math_failed.remove(key);
         }
+    }
+
+    /// A drawing that will not come fails its formula, unless a picture of another size is shown, which stays.
+    pub(in crate::ui) fn fail_drawing(&mut self, key: &(String, bool)) {
+        if self.math.get(key).is_none_or(|entry| entry.rasterised.is_none()) {
+            self.fail_math(key);
+        }
+    }
+
+    /// The formula's raster, for the paint, which writes its places into it; `None` until it is drawn.
+    pub(in crate::ui) fn math_raster_mut(&mut self, key: &(String, bool)) -> Option<&mut crate::ui::render::quad::Quad> {
+        self.math.get_mut(key)?.rasterised.as_mut()
     }
 
     pub(in crate::ui) fn token_cache(&self) -> &HashMap<(String, u64), Vec<MarkdownToken>> { &self.tokens }
@@ -325,6 +381,9 @@ impl MarkdownMedia {
 
     /// A figure landed or failed: the walk must size its reservation again.
     pub(in crate::ui) fn request_reflow(&mut self) { self.reflow = true; }
+
+    /// Whether a reflow waits for the next frame.
+    pub(in crate::ui) fn wants_reflow(&self) -> bool { self.reflow }
 
     /// The frame's one reflow, taken.
     pub(in crate::ui) fn take_reflow(&mut self) -> bool { std::mem::take(&mut self.reflow) }

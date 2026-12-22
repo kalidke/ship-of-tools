@@ -232,6 +232,8 @@ impl State {
             self.figures.clear_failed();
         }
         self.render_preview_source(&mime, &bytes);
+        // The page's formulas that failed are tried again too, their source standing meanwhile.
+        self.retry_failed_math();
         self.result_preview_installed(generation, node_id.as_deref());
         // ADR 0025 `preview --roi`: certify a pending aim once its
         // image is the INSTALLED quad. A preview reply installs

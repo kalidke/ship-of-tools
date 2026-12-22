@@ -35,6 +35,22 @@ fn an_option_error_is_a_refusal() {
     assert!(refusal("--local").starts_with("no --pack"));
 }
 
+/// The name of a server goes into the launcher, the record and ssh's arguments: one that is no plain host name is
+/// refused with the options, before anything is written. The refusal is one line whatever the name holds.
+#[test]
+fn a_server_is_named_by_a_plain_host_name_or_the_run_is_refused() {
+    let bad = ["$(touch F)", "x\"; touch F; \"", "-oProxyCommand=x", "a'b", "a\"b", "a`b`", "a;b", "a b", "a\nb", "srv\n", "me@srv", "MyServer", "s\u{e9}rv"];
+    let options: &[&str] = if cfg!(windows) { &["-Hub"] } else { &["--backend", "--hub"] };
+    for option in options {
+        for name in bad {
+            let stop = parse(&["--pack".into(), "/w".into(), option.to_string(), name.into()]).unwrap_err();
+            assert_eq!((stop.check.as_str(), stop.code), ("options", 2), "{option} {name:?}: {stop:?}");
+            assert!(stop.detail.starts_with(option) && !stop.detail.contains('\n'), "{option} {name:?}: {stop:?}");
+        }
+        assert!(parse(&["--pack".into(), "/w".into(), option.to_string(), "my-server_2.lab".into()]).is_ok(), "{option}");
+    }
+}
+
 #[cfg(windows)]
 #[test]
 fn the_windows_options_keep_their_names_in_any_case() {

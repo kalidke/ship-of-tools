@@ -114,7 +114,8 @@ Pure queries (no startup side effects, answered before any of the above):
   topology <plan|status|relay-endpoint|sync|apply>
                           what this box derives from hosts.toml
                           (`sotd topology` alone prints the details)
-  status [--json]        declared + LIVE: fans out to every reachable
+  status [--json] [--hub <alias>]
+                          declared + LIVE: fans out to every reachable
                           daemon (topology plan §E; `sotd topology status`
                           stays the offline, declared-only view)
   same-version --endpoint <unix:PATH|pipe:PATH>

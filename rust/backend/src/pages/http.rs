@@ -1,6 +1,8 @@
 //! The request and response code both loopback servers share: request heads and persistent connections, content
 //! types, single ranges, file bodies, plain and JSON replies. A connection is bounded on both sides: no whole request
 //! head or POST body within `IDLE_BOUND`, or a reply write the client takes none of within `WRITE_BOUND`, closes it.
+//! Every wait of a request on the file system of its file, by either server, is `file_wait`, which bounds nothing and logs a
+//! slow one once it has ended.
 
 use std::path::Path;
 
@@ -19,6 +21,29 @@ const IDLE_BOUND: std::time::Duration = std::time::Duration::from_secs(30);
 /// stops reading, which would otherwise hold the task and a remote window's ssh login for as long as it keeps the
 /// socket open. A client taking a chunk in 30 s (about 2 KiB/s) is never cut, however long the whole reply takes.
 const WRITE_BOUND: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// A wait on a served file's file system longer than this is told in the daemon's log.
+pub(crate) const FILE_SLOW: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// The answer of `wait`, a request's `what` (its open, with the path's resolution, its length, a seek or a read) on the
+/// served file `name`, however long the file system takes. One that took longer than `FILE_SLOW` is told by one warning,
+/// after it has ended. It is never given up: a client answered early asks for its next file, and each file asked for on a
+/// stalled share would hold one more blocking thread and its descriptors until the daemon has none left.
+pub(crate) async fn file_wait<T>(name: &str, what: &'static str, wait: impl std::future::Future<Output = T>) -> T {
+    let began = tokio::time::Instant::now();
+    sot_platform::hold_point_async!("pages.file", name);
+    let answer = wait.await;
+    let took = began.elapsed();
+    if took > FILE_SLOW {
+        let name = name.to_string();
+        // The log can be on the share that stalled. So nothing is written while the wait is held, and then on a blocking
+        // thread, with the reply not waiting for it: a runtime thread held by its log stops every request of the daemon.
+        tokio::task::spawn_blocking(move || {
+            tracing::warn!(file = name, wait = what, "page server: the file system took {:.1} s to answer", took.as_secs_f64());
+        });
+    }
+    answer
+}
 
 /// `bytes` on `stream`, ending in `TimedOut` when the client takes none of it within `WRITE_BOUND`.
 async fn send<S: AsyncWrite + Unpin>(stream: &mut S, bytes: &[u8]) -> std::io::Result<()> {
@@ -307,7 +332,7 @@ pub(crate) fn parse_range(hdr: Option<&str>, total: u64) -> RangeReq {
     }
 }
 
-/// Send `file` on `stream` in answer to `request`: length and regular-file check come from fstat on
+/// Send `file` (`name` in the log) on `stream` in answer to `request`: length and regular-file check come from fstat on
 /// the open fd (never a second path lookup), a single `Range` is honoured, and
 /// `Accept-Ranges: bytes` is always sent. `extra_headers` is zero or more
 /// complete `Name: value\r\n` lines. A 0-byte file sends `Content-Length: 0`.
@@ -316,12 +341,13 @@ pub(crate) fn parse_range(hdr: Option<&str>, total: u64) -> RangeReq {
 pub(crate) async fn serve_file<S: AsyncWrite + Unpin>(
     stream: &mut S,
     request: &Request,
+    name: &str,
     mut file: tokio::fs::File,
     ctype: &str,
     extra_headers: &str,
 ) -> Result<bool> {
     let keep = request.keep;
-    let total = match file.metadata().await {
+    let total = match file_wait(name, "length", file.metadata()).await {
         Ok(m) if m.is_file() => m.len(),
         _ => {
             return write_simple(
@@ -366,13 +392,13 @@ pub(crate) async fn serve_file<S: AsyncWrite + Unpin>(
     // Stream the requested slice.
     if start > 0 {
         use tokio::io::AsyncSeekExt;
-        file.seek(std::io::SeekFrom::Start(start)).await?;
+        file_wait(name, "seek", file.seek(std::io::SeekFrom::Start(start))).await?;
     }
     let mut remaining = len;
     let mut chunk = vec![0u8; READ_CHUNK];
     while remaining > 0 {
         let want = remaining.min(READ_CHUNK as u64) as usize;
-        let n = file.read(&mut chunk[..want]).await?;
+        let n = file_wait(name, "read", file.read(&mut chunk[..want])).await?;
         if n == 0 {
             break;
         }

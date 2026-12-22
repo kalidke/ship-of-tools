@@ -248,6 +248,21 @@ FRAME
     return 0
 }
 
+# The target is an argument of ssh and the host a word of the far shell's command: a name that is no plain host name
+# reaches neither, whoever called.
+case_ssh_bridge_refuses_what_is_no_plain_host_name() {
+    local dir bad rc
+    dir="$(fake_bin_dir)"
+    printf '#!/bin/sh\necho ran >> "%s/ran"\n' "$dir" > "$dir/ssh"; chmod +x "$dir/ssh"
+    for bad in '$(touch F)' '-oProxyCommand=x' 'a;b' 'a b' "a'b" 'a`b`' 'me@srv' $'a\nb'; do
+        rc=0; ( PATH="$dir:$PATH"; sot_ssh_bridge "$bad" ) </dev/null >/dev/null 2>&1 || rc=$?
+        [ "$rc" -ne 0 ] || { echo "  target $bad was taken"; return 1; }
+        rc=0; ( PATH="$dir:$PATH"; sot_ssh_bridge hub "$bad" ) </dev/null >/dev/null 2>&1 || rc=$?
+        [ "$rc" -ne 0 ] || { echo "  host $bad was taken"; return 1; }
+    done
+    [ ! -e "$dir/ran" ] || { echo "  ssh was started"; return 1; }
+}
+
 case_ssh_bridge_dying_child_yields_no_reply() {
     local dir
     dir="$(fake_bin_dir)"
@@ -371,6 +386,7 @@ check "a box not listed in an existing hosts.toml resolves no endpoint, with the
 check "sot_daemon_endpoint's explicit arm is fatal on a refused value and names the variable" case_daemon_endpoint_explicit_refused_is_fatal_and_names_the_variable
 check "sot_daemon_endpoint's explicit arm passes a good value through verbatim" case_daemon_endpoint_explicit_good_value_passes_through
 check "sot_ssh_bridge carries a frame to a stub daemon over a stub ssh and back" case_ssh_bridge_carries_the_frame_to_a_stub_daemon_and_back
+check "sot_ssh_bridge starts no ssh for a name that is no plain host name" case_ssh_bridge_refuses_what_is_no_plain_host_name
 check "a dying stub ssh yields no reply, never a hang" case_ssh_bridge_dying_child_yields_no_reply
 check "sot_ssh_bridge's third arg bounds the call, and an empty one stays unbounded" case_ssh_bridge_third_arg_bounds_it_and_an_empty_one_stays_unbounded
 check "sot_oneshot_request's ssh: arm (call site 1) reaches a stub daemon and back" case_oneshot_request_ssh_arm_reaches_a_stub_daemon_and_back

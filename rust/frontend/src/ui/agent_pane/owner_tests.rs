@@ -642,6 +642,7 @@ fn attach_logging_precedes_client_start_and_warm_resume() {
         clock.set(after(t, 150)); // Time spent in the coordinator's cold-attach log.
     });
     assert!(matches!(effect.trace, AttachTrace::Cold));
+    assert_eq!(effect.status, "attached · a", "the line names the session and nothing of how it was attached");
     assert_eq!(p.client_open_elapsed(), Some(Duration::from_millis(150)));
     let e = p.pump(|| after(t, 200));
     assert_eq!((e.since_request_ms, e.since_client_ms), (200, 50));

@@ -64,6 +64,14 @@ but does not list this box is a different case and stays an error — that
 file names a hub, so other boxes provably exist, and answering "myself"
 there would be exactly the silent wrong-box failure this design deletes.
 
+**A window and its one server need no file either.** `sotd topology plan
+--hub <alias>`, asked where there is no file, answers for that pair: the
+server is the hub, and the one `dial` line is `dial <alias> ssh:<alias>`. The
+launchers pass the alias the install was given, and `sotd status --hub
+<alias>` asks the same daemon. The alias is what ssh calls the server, and may
+differ from the server's own host name. Where a file exists, `--hub` is not
+read.
+
 **An endpoint you name that this version cannot dial is refused, never
 replaced by a local one.** A stale `SOT_FE_ENDPOINT` or
 `SOT_SPAWN_ENDPOINT` naming a form this version does not speak (a leftover

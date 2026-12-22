@@ -108,12 +108,8 @@ pub(super) fn check(plan: &Plan, restarted: bool, state: Option<state::Choice>, 
     if let Some(alias) = plan.be_alias.as_ref().filter(|_| !plan.topo_named) {
         let hub = if plan.hub.is_empty() { alias.clone() } else { plan.hub.clone() };
         let sync = sotd_at(&plan.sotd(), &["topology", "sync", "--hub", &hub]);
-        let said = format!("{}{}", sync.out, sync.err);
-        if sync.ok() {
-        } else if said.contains("does not list this box") {
-            found.fail("enroll", format!("the hosts.toml on '{hub}' does not list this computer ('{}'), so the window would open with no hosts: on '{hub}' run  sotd topology set add {} --frontend  (the sotd of its install), then run this installer again", plan.me, plan.me));
-        } else if !sotd_at(&plan.sotd(), &["topology", "plan", "--self", &plan.me]).ok() {
-            found.fail("enroll", format!("could not read the hosts.toml on '{hub}': {}", sync.last_said()));
+        if let Some(line) = super::super::pair::enroll(&hub, alias, &plan.me, &sync, found) {
+            found.item(Mark::Ok, line);
         }
     }
 }
