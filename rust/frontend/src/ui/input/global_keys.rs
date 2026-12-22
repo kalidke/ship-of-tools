@@ -394,7 +394,7 @@ pub(in crate::ui) fn line_scroll_target(focus: PaneFocus, drawer: DrawerContent)
     }
 }
 
-pub(in crate::ui) fn scroll_line_chords(state: &mut State, key: KeyPress<'_>) -> ControlFlow<()> {
+pub(in crate::ui) fn scroll_line_chords(state: &mut State, key: KeyPress<'_>, label: KeyCell) -> ControlFlow<()> {
     let KeyPress { action, .. } = key;
     // Alt+Up / Alt+Down: fine-grained one-row scroll in the
     // focused pane. Shared across REPL and Preview here so
@@ -408,30 +408,35 @@ pub(in crate::ui) fn scroll_line_chords(state: &mut State, key: KeyPress<'_>) ->
             (LineScroll::Repl, Some(Action::ScrollLineUp)) => {
                 let (now, length) = state.scroll_ask();
                 state.repl_model.scroll_line(true, now, length);
+                state.last_key = Some(label);
                 state.window.request_redraw();
                 return Break(());
             }
             (LineScroll::Repl, Some(Action::ScrollLineDown)) => {
                 let (now, length) = state.scroll_ask();
                 state.repl_model.scroll_line(false, now, length);
+                state.last_key = Some(label);
                 state.window.request_redraw();
                 return Break(());
             }
             (LineScroll::Chat, _) => {
                 let (now, length) = state.scroll_ask();
                 state.chat.scroll(action == Some(Action::ScrollLineUp), drawer::chat::Step::Line, now, length);
+                state.last_key = Some(label);
                 state.window.request_redraw();
                 return Break(());
             }
             (LineScroll::Preview, Some(Action::ScrollLineUp)) => {
                 let (now, length) = state.scroll_ask();
                 state.shaped.scroll_by(-row_step, now, length);
+                state.last_key = Some(label);
                 state.window.request_redraw();
                 return Break(());
             }
             (LineScroll::Preview, Some(Action::ScrollLineDown)) => {
                 let (now, length) = state.scroll_ask();
                 state.shaped.scroll_by(row_step, now, length);
+                state.last_key = Some(label);
                 state.window.request_redraw();
                 return Break(());
             }
@@ -441,7 +446,7 @@ pub(in crate::ui) fn scroll_line_chords(state: &mut State, key: KeyPress<'_>) ->
     Continue(())
 }
 
-pub(in crate::ui) fn table_scroll_key(state: &mut State, key: KeyPress<'_>) -> ControlFlow<()> {
+pub(in crate::ui) fn table_scroll_key(state: &mut State, key: KeyPress<'_>, label: KeyCell) -> ControlFlow<()> {
     let KeyPress { action, .. } = key;
     // Wide-table horizontal scroll: h/l step the shared
     // the table scroll by one body-em (≈ the width of
@@ -458,9 +463,9 @@ pub(in crate::ui) fn table_scroll_key(state: &mut State, key: KeyPress<'_>) -> C
     {
         let step = state.shaped.md().body_em().max(8.0);
         match action {
-            Some(Action::TableLeft) => { state.md_media.scroll_tables_left(step); state.window.request_redraw(); return Break(()); }
-            Some(Action::TableRight) => { state.md_media.scroll_tables_right(step); state.window.request_redraw(); return Break(()); }
-            Some(Action::TableReset) => { state.md_media.reset_table_scroll(); state.window.request_redraw(); return Break(()); }
+            Some(Action::TableLeft) => { state.md_media.scroll_tables_left(step); state.last_key = Some(label); state.window.request_redraw(); return Break(()); }
+            Some(Action::TableRight) => { state.md_media.scroll_tables_right(step); state.last_key = Some(label); state.window.request_redraw(); return Break(()); }
+            Some(Action::TableReset) => { state.md_media.reset_table_scroll(); state.last_key = Some(label); state.window.request_redraw(); return Break(()); }
             _ => {}
         }
     }
