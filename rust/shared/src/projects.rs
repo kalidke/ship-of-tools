@@ -69,7 +69,30 @@ pub fn project_tree(store: &Store, server_keeps_links: bool) -> ProjectTree {
     tree_of(store.workspace(), store.member(), server_keeps_links, store.records_of("node"), store.records_of("link"), store.records_of("pointer"))
 }
 
+/// The steps the tree's builder took on this thread, counted for the test of how its cost grows and compiled only for tests:
+/// one for each field of a record read, each name compared, each id or place put in order and each id the walk takes. A loop
+/// added to the builder that does none of these is not seen, and counts its own turns here.
+#[cfg(test)]
+pub(crate) mod steps {
+    use std::cell::Cell;
+
+    thread_local!(static TAKEN: Cell<usize> = const { Cell::new(0) });
+
+    pub(crate) fn step() {
+        TAKEN.set(TAKEN.get() + 1);
+    }
+
+    /// The steps `work` takes.
+    pub(crate) fn of(work: impl FnOnce()) -> usize {
+        let before = TAKEN.get();
+        work();
+        TAKEN.get() - before
+    }
+}
+
 fn text<'a>(record: &'a Record, field: &str) -> Option<&'a str> {
+    #[cfg(test)]
+    steps::step();
     match record.fields.get(field) {
         Some(Value::Text(t)) => Some(t),
         _ => None,
@@ -131,6 +154,8 @@ pub(crate) fn tree_of<'a>(
     // By name without regard to case, then by the name as written, then by id, so the order is the same on every reader.
     let mut by_name: Vec<&str> = listed.keys().copied().collect();
     by_name.sort_by(|a, b| {
+        #[cfg(test)]
+        steps::step();
         let (x, y) = (&listed[a].node.name, &listed[b].node.name);
         x.to_lowercase().cmp(&y.to_lowercase()).then_with(|| x.cmp(y)).then_with(|| a.cmp(b))
     });
@@ -157,7 +182,11 @@ pub(crate) fn tree_of<'a>(
         }
     }
     let in_order = |ids: &mut Vec<&str>| {
-        ids.sort_by_key(|id| rank[id]);
+        ids.sort_by_key(|id| {
+            #[cfg(test)]
+            steps::step();
+            rank[id]
+        });
         ids.dedup();
     };
 
@@ -182,6 +211,8 @@ pub(crate) fn tree_of<'a>(
     let mut reached: HashSet<&str> = HashSet::new();
     let mut walk: Vec<&str> = top.clone();
     while let Some(id) = walk.pop() {
+        #[cfg(test)]
+        steps::step();
         if reached.insert(id) {
             walk.extend(parts.get(id).into_iter().flatten());
         }
@@ -200,7 +231,11 @@ pub(crate) fn tree_of<'a>(
     }
     // As names sort: without regard to case, then as written, then by id.
     for of in listed.values_mut() {
-        of.node.places.sort_by_cached_key(|p| (GROUPS.iter().position(|g| *g == p.group), p.address.to_lowercase(), p.address.clone(), p.pointer.clone()));
+        of.node.places.sort_by_cached_key(|p| {
+            #[cfg(test)]
+            steps::step();
+            (GROUPS.iter().position(|g| *g == p.group), p.address.to_lowercase(), p.address.clone(), p.pointer.clone())
+        });
     }
     let own = |ids: Vec<&str>| ids.into_iter().map(String::from).collect();
     ProjectTree { chosen, top: own(top), others: own(others), nodes: listed.into_iter().map(|(id, l)| (id.to_string(), l.node)).collect() }

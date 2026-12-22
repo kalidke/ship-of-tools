@@ -557,7 +557,10 @@ daemon's own.
     `a_stores_tree_is_made_for_the_member_it_was_opened_for`,
     `a_nodes_places_are_its_active_pointers_in_the_first_of_four_groups_they_fit`,
     `the_tree_serializes_as_the_answer_names_it` (`places` and `path` left out when there are none), `control_characters_in_a_name_or_type_are_replaced` and
-    `a_copy_of_2000_nodes_is_made_into_a_tree_within_50_ms` (best of five runs under 50 ms on one thread). Each rule was seen
+    `the_cost_of_a_tree_grows_no_faster_than_the_copys_size` (the builder takes at most 6 times the steps on 8,000 nodes that it
+    takes on 2,000, by a count that only tests compile (`steps` in `projects.rs`), so no time is measured;
+    `the_growth_bound_rejects_a_quadratic_stand_in` holds that a quadratic count fails that check; a new loop that reads no
+    field, orders nothing and walks nothing is seen only if it counts its own turns). Each rule was seen
     red by a mutant of the finished function (retired, workspace, person type or the person's node kept, an ended link
     counted, a starting set that ignores the server's flag, a list not deduplicated, an empty list not a choice, a sort by id, a walk that
     does not follow parts, a starting set of every type, control characters kept, the person's node found by id, case not

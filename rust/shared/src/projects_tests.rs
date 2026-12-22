@@ -3,11 +3,10 @@
 //! read by the one runner below, and another file of cases joins them as one more entry of `CASE_FILES`.
 
 use std::collections::HashSet;
-use std::time::{Duration, Instant};
 
 use serde_json::Value as Json;
 
-use crate::projects::tree_of;
+use crate::projects::{steps, tree_of};
 use crate::{project_tree, ListedPlace, ProjectTree, ReadAnswer, Record, Set, Store, Value};
 
 const WS: &str = "ws";
@@ -353,49 +352,49 @@ fn large_store(size: usize) -> (tempfile::TempDir, Store) {
 
 const SMALL: usize = 2000;
 const LARGE: usize = 8000;
-/// What the work on `LARGE` may cost as a multiple of the work on `SMALL`, four times the nodes: a linear or near-linear
-/// function costs about 4 times (n log n about 4.7), and a quadratic one 16.
-const ALLOWED_MULTIPLE: u32 = 10;
+/// The most the steps on `LARGE` may be as a multiple of the steps on `SMALL`, four times the nodes: a linear or near-linear
+/// function takes about 4 times (n log n about 4.7), and a quadratic one 16.
+const ALLOWED_MULTIPLE: usize = 6;
 
-/// The best of `runs` timings of `work` over a store of `SMALL` nodes and over one of `LARGE`, each run's count checked
-/// to be the store's node count. The best is taken since one run on a loaded computer can be stopped for longer than the
-/// work takes.
-fn times_of(work: impl Fn(&Store) -> usize, runs: usize) -> (Duration, Duration) {
-    let best = |size: usize| {
+/// The steps `work` takes over a store of `SMALL` nodes and over one of `LARGE`. They are counted, not timed, so they are the
+/// same on every computer, under any load.
+fn steps_of(work: impl Fn(&Store)) -> (usize, usize) {
+    let on = |size: usize| {
         let (_dir, store) = large_store(size);
-        (0..runs).map(|_| { let t = Instant::now(); let count = work(&store); let took = t.elapsed(); assert_eq!(count, size); took }).min().unwrap()
+        steps::of(|| work(&store))
     };
-    (best(SMALL), best(LARGE))
+    (on(SMALL), on(LARGE))
 }
 
-/// The tree of a large copy is made without a cost that grows faster than its size: the work on four times the nodes costs
-/// at most `ALLOWED_MULTIPLE` times the work on 2,000, whatever the speed of the computer, on one thread.
+/// The one check of both tests below: the steps grow no faster than the copy's size, by `ALLOWED_MULTIPLE`.
+fn grows_with_the_size((small, large): (usize, usize)) -> bool {
+    large <= small * ALLOWED_MULTIPLE
+}
+
+/// The tree of a large copy is made without a cost that grows faster than its size, so a person with many projects does not
+/// wait on the square of their number: four times the nodes take at most `ALLOWED_MULTIPLE` times the steps.
 #[test]
 fn the_cost_of_a_tree_grows_no_faster_than_the_copys_size() {
-    let (small, large) = times_of(|store| project_tree(store, true).nodes.len(), 5);
-    assert!(large <= small * ALLOWED_MULTIPLE, "{SMALL} nodes took {small:?} and {LARGE} took {large:?}, over {ALLOWED_MULTIPLE} times");
+    let taken = steps_of(|store| drop(project_tree(store, true)));
+    // A count that misses the records would pass any ratio: each node has a link and a pointer, and each is read.
+    assert!(taken.0 >= 3 * SMALL && taken.1 >= 3 * LARGE, "the builder's steps are not counted: {taken:?}");
+    assert!(grows_with_the_size(taken), "{SMALL} nodes took {} steps and {LARGE} took {}, over {ALLOWED_MULTIPLE} times", taken.0, taken.1);
     let tree = project_tree(&large_store(SMALL).1, true);
     assert_every_node_is_on_a_row(&tree, "2,000 nodes");
     assert_eq!(tree.nodes.values().map(|n| n.places.len()).sum::<usize>(), SMALL, "a place of each node");
 }
 
-/// The bound above is one a quadratic function does not meet: a stand-in whose work is in the square of the node count takes
-/// about 16 times as long on four times the nodes. Its count is the copy's nodes less the workspace's and the person's own.
+/// The bound above is one a quadratic function does not meet: a stand-in that takes a step for each pair of the copy's nodes
+/// takes 16 times the steps on four times the nodes.
 #[test]
 fn the_growth_bound_rejects_a_quadratic_stand_in() {
-    let quadratic = |store: &Store| {
+    let taken = steps_of(|store| {
+        // The copy's nodes less the workspace's and the person's own.
         let n = store.records_of("node").count() - 2;
-        let mut sum = 0usize;
-        for i in 0..n {
-            for j in 0..n {
-                sum = std::hint::black_box(sum.wrapping_add(i ^ j));
-            }
-        }
-        std::hint::black_box(sum);
-        n
-    };
-    let (small, large) = times_of(quadratic, 2);
-    assert!(large > small * ALLOWED_MULTIPLE, "{SMALL} nodes took {small:?} and {LARGE} took {large:?}: not over {ALLOWED_MULTIPLE} times");
+        (0..n * n).for_each(|_| steps::step());
+    });
+    assert_eq!(taken, (SMALL * SMALL, LARGE * LARGE));
+    assert!(!grows_with_the_size(taken), "{SMALL} nodes took {} steps and {LARGE} took {}: not over {ALLOWED_MULTIPLE} times", taken.0, taken.1);
 }
 
 /// A person's top level set through the hub: the change is queued at a server of revision 11, and the read that brings the
