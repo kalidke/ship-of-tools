@@ -157,6 +157,27 @@ else
     rc=1
 fi
 
+# A suite runs its own copy of the built sotd: a cargo test beside it removes target/debug/sotd and links another in its
+# place, and the suite's calls find neither the gap nor the other build. A row is how the copy is made: `link`, or `copy`
+# with a stand-in ln that fails, as ln does where the suite's folder is on another filesystem.
+for how in link copy; do
+    d="$T/own-$how"; mkdir -p "$d/built" "$d/work" "$d/bin"
+    printf '#!/bin/sh\necho "first build: $*"\n' > "$d/built/sotd"
+    printf '#!/bin/sh\nexit 1\n' > "$d/bin/ln"
+    chmod +x "$d/built/sotd" "$d/bin/ln"
+    case_path=""; [ "$how" = link ] || case_path="$d/bin:"
+    PATH="$case_path$PATH" SOT_TEST_SOTD="$d/built/sotd" bash -c '
+        . "$1/lib-home-guard.sh" || exit 2
+        guard_fresh_home "$2/work"
+        rm -f -- "$2/built/sotd"
+        gap="$(sotd comm x 2>&1)"
+        printf "#!/bin/sh\necho another build\n" > "$2/built/sotd"; chmod +x "$2/built/sotd"
+        got="$gap / $(sotd comm x 2>&1)"
+        [ "$got" = "first build: comm x / first build: comm x" ] || { echo "FAIL own sotd ($3): $got"; exit 1; }
+        echo "PASS own sotd ($3): the calls in the gap and after another build reach the suite'"'"'s own"
+    ' _ "$SCRIPT_DIR" "$d" "$how" || rc=1
+done
+
 # Execute await itself in a child shell. The local sleep records waits without
 # delaying the case; no fixture changes PATH, SHELL or the function under test.
 for want in 1 3 0; do

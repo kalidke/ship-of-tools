@@ -30,7 +30,9 @@
 # an empty walk and exit 0, and hands two commands, `work-state` and `comm`, to the built sotd
 # (GUARD_SOTD: SOT_TEST_SOTD, else $CARGO_TARGET_DIR/debug/sotd, else the tree's
 # rust/target/debug/sotd): rows' one work-state write and messaging's commands, which read and
-# write only the suite's own comm home and find no daemon (the routes below are closed). The
+# write only the suite's own comm home and find no daemon (the routes below are closed). From
+# guard_fresh_home on, GUARD_SOTD is the suite's own copy: cargo removes and links target/debug/sotd
+# again at each cargo test of a daemon test, so a suite beside one met calls that found no sotd. The
 # agent-layer walk is the built sotd's own (rust/backend/src/comm/identity/layers.rs).
 # `ssh` is not stubbed: it only dials an endpoint
 # discovery produced, and suites run them against sockets and hosts of their own.
@@ -42,7 +44,8 @@
 # other command, it calls:
 #   guard_fresh_home WORK            HOME becomes WORK/test-home, fresh, so the
 #                                    suite's own cleanup of WORK removes it;
-#                                    the discovery guard moves under WORK too
+#                                    the discovery guard moves under WORK too,
+#                                    with the suite's own copy of the built sotd
 #   guard_refuse_live_home HOME_DIR  FATAL and exit 2 when HOME_DIR, the
 #                                    suite's comm home, is empty, or equals or
 #                                    lies under a recorded live home
@@ -96,6 +99,7 @@ for _guard_c in "${SOT_TEST_SOTD:-}" "${CARGO_TARGET_DIR:+$CARGO_TARGET_DIR/debu
     done
 done
 unset _guard_c _guard_x
+_GUARD_BUILT="$GUARD_SOTD"
 export GUARD_SOTD
 
 # GUARD_EMPTY_WALK — the lines every stub sotd carries right after its #! (see above).
@@ -193,11 +197,23 @@ _guard_phys() {  # PATH
     printf '%s%s\n' "$(cd -P -- "$d" 2>/dev/null && pwd -P || printf '%s' "$d")" "$rest"
 }
 
+# _guard_own_sotd DIR: GUARD_SOTD becomes this suite's own name for the built sotd, in DIR: a hard link, which keeps the
+# file a build unlinks, or a copy where DIR is on another filesystem. Nothing when no sotd is built.
+_guard_own_sotd() {
+    local own
+    [ -n "$_GUARD_BUILT" ] || return 0
+    own="$1/${_GUARD_BUILT##*/}"
+    mkdir -p "$1" && { ln -L "$_GUARD_BUILT" "$own" 2>/dev/null || cp "$_GUARD_BUILT" "$own"; } \
+        || _guard_fatal "cannot take the suite's own copy of $_GUARD_BUILT"
+    GUARD_SOTD="$own"
+}
+
 guard_fresh_home() {  # WORK
     [ -n "${1:-}" ] && [ -d "$1" ] && mkdir -p "$1/test-home" \
         || { echo "FATAL: no work directory to hold a fresh HOME (got: '${1:-}')" >&2; exit 2; }
     export HOME="$1/test-home"
     _guard_close_discovery "$1/guard" tmp
+    _guard_own_sotd "$1/guard/built"
     [ -z "${_GUARD_BOOT:-}" ] || rm -rf "${_GUARD_BOOT:?}"
     _GUARD_BOOT=""
 }
