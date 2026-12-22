@@ -92,6 +92,30 @@ impl Grid {
             self.scroll_bottom = size.rows - 1;
         }
 
+        // Fewer rows: the rows below the cursor go first, and where that is
+        // not enough the top rows leave into the scrollback, so the cursor's
+        // row and what stands above it, the newest output, stay on the
+        // screen, as in tmux and VTE. Cutting at the bottom alone dropped
+        // them for good. More rows are blank ones below, as before: nothing
+        // comes back from the scrollback.
+        //
+        // A grid with no scrollback, the alternate one, is cut at the bottom
+        // alone: its top rows would be lost the same way, and a full-screen
+        // program names its rows from the top. It draws again when its
+        // terminal changes size; where only a viewer's copy got smaller and
+        // the terminal did not, its next writes still land on their rows.
+        let off_top = if self.scrollback_len == 0 {
+            0
+        } else {
+            (self.pos.row + 1).saturating_sub(size.rows)
+        };
+        for _ in 0..off_top {
+            let row = self.rows.remove(0);
+            self.push_scrollback(row);
+        }
+        self.pos.row -= off_top;
+        self.saved_pos.row = self.saved_pos.row.saturating_sub(off_top);
+
         self.size = size;
         // The ROW COUNT, independent of width: always applied, since a
         // row-count-only change (rows differ, cols the same) must still
@@ -350,16 +374,25 @@ impl Grid {
             // whole region (bottom included, as this used to) drops every
             // line for the common "pinned bottom row, scroll above it" TUI
             // shape, which never touches scroll_top at all.
-            if self.scrollback_len > 0 && self.scroll_top == 0 {
-                self.scrollback.push_back(removed);
-                while self.scrollback.len() > self.scrollback_len {
-                    self.scrollback.pop_front();
-                }
-                if self.scrollback_offset > 0 {
-                    self.scrollback_offset =
-                        self.scrollback.len().min(self.scrollback_offset + 1);
-                }
+            if self.scroll_top == 0 {
+                self.push_scrollback(removed);
             }
+        }
+    }
+
+    /// A row that left the physical top joins the scrollback, the oldest row
+    /// giving way; a view scrolled back stays on its text.
+    fn push_scrollback(&mut self, row: crate::row::Row) {
+        if self.scrollback_len == 0 {
+            return;
+        }
+        self.scrollback.push_back(row);
+        while self.scrollback.len() > self.scrollback_len {
+            self.scrollback.pop_front();
+        }
+        if self.scrollback_offset > 0 {
+            self.scrollback_offset =
+                self.scrollback.len().min(self.scrollback_offset + 1);
         }
     }
 

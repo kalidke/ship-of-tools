@@ -144,3 +144,13 @@ fn until(what: &str, mut done: impl FnMut() -> bool) {
         std::thread::sleep(Duration::from_millis(20));
     }
 }
+
+/// The drawer leaving its full height keeps the shell's newest lines.
+#[test]
+fn a_shorter_drawer_keeps_the_newest_lines() {
+    let mut d = printed();
+    d.fit(80, 24);
+    d.fit(80, 10);
+    let text = d.screen().expect("shell").contents();
+    assert!(text.trim_end().ends_with("79\n80"), "{text:?}");
+}

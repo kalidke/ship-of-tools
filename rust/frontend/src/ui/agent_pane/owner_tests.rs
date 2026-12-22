@@ -1639,3 +1639,22 @@ fn a_switch_parks_a_tail_ask_on_the_tail_whatever_arrived() {
     select(&mut p, "h", "b", t, 2);
     assert_eq!(p.pane_hold.as_ref().expect("the departing screen").0.scrollback(), 0);
 }
+
+/// A larger text size gives the pane fewer rows and columns, and the smaller one gives them back: the newest lines and the
+/// prompt stay painted through both, and the oldest are one scroll up.
+#[test]
+fn a_text_size_change_keeps_the_newest_lines_painted() {
+    let t = Instant::now();
+    let mut p = Pane::new(None);
+    ready(&mut p, "h", "row", format!("{}$ ", history(60)).as_bytes(), t);
+    p.sync_size((80, 24));
+    let before = pixels(&mut p).1;
+    assert!(before.starts_with("line 37\n") && before.ends_with("line 59\n$ "), "{before:?}");
+    p.sync_size((74, 22));
+    let larger = pixels(&mut p).1;
+    assert!(larger.starts_with("line 39\n") && larger.ends_with("line 59\n$ "), "{larger:?}");
+    p.sync_size((80, 24));
+    assert_eq!(pixels(&mut p).1, larger, "the rows that came back are blank ones below");
+    p.wheel(2, t, ZERO);
+    assert!(pixels(&mut p).1.starts_with("line 37\n"), "the oldest lines are in the scrollback");
+}
