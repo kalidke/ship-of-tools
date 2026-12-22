@@ -153,7 +153,7 @@ pub(super) fn install(opts: Options) -> Result<(Found, String), Stop> {
     }
     layout_and_comm(&ctx, &mut found)?;
     shortcut(&ctx, &mut found)?;
-    let refusal = sync_hub(&ctx);
+    let synced = sync_hub(&ctx);
     write_record(&ctx)?;
     own_files(&ctx)?;
     end_state(&ctx, &mut found);
@@ -164,9 +164,12 @@ pub(super) fn install(opts: Options) -> Result<(Found, String), Stop> {
     });
     super::role::note_widening(declared, had_daemon, &mut found);
     enrolled.check(&mut found);
-    if let Some(hub) = refusal {
+    if let Some((hub, sync)) = synced {
+        // The launcher gives the plan the hub the record names, as `sot-launch` gives it `--backend`'s.
         let me = sot_platform::host::state_dir::host_name().unwrap_or_else(|_| std::env::var("COMPUTERNAME").unwrap_or_default().to_lowercase());
-        found.fail("enroll", format!("the hosts.toml on '{hub}' does not list this computer ('{me}'), so the window would not show that group's computers: on '{hub}' run  sotd topology set add {me} --frontend  (the sotd of its install), then run this installer again"));
+        if let Some(line) = super::pair::enroll(&hub, &hub, &me, &sync, &mut found) {
+            println!("  {line}");
+        }
     }
     Ok((found, pin))
 }
@@ -565,9 +568,8 @@ fn shortcut(ctx: &Ctx, found: &mut Found) -> Result<(), Stop> {
     Ok(())
 }
 
-/// The first topology sync from the hub this run names, else the one the record names: the hub that refused this box,
-/// when it did.
-fn sync_hub(ctx: &Ctx) -> Option<String> {
+/// The first topology sync from the hub this run names, else the one the record names: that hub and the sync's run.
+fn sync_hub(ctx: &Ctx) -> Option<(String, cmd::Ran)> {
     step("record");
     let hub = ctx.opts.hub.clone().or_else(|| record::string(&record::read(&ctx.record_path()), "hub")).filter(|h| !h.is_empty());
     let Some(hub) = hub else {
@@ -578,10 +580,10 @@ fn sync_hub(ctx: &Ctx) -> Option<String> {
     let said = format!("{}{}", ran.out, ran.err).split_whitespace().collect::<Vec<_>>().join(" ");
     if ran.ok() {
         println!("  topology sync --hub {hub} ok: {said}");
-        return None;
+    } else {
+        println!("  topology sync --hub {hub} failed (exit {}): {said}", ran.code.map_or("none".into(), |c| c.to_string()));
     }
-    println!("  topology sync --hub {hub} failed (exit {}): {said}", ran.code.map_or("none".into(), |c| c.to_string()));
-    said.contains("does not list this box").then_some(hub)
+    Some((hub, ran))
 }
 
 /// The record this run writes: the hub this run names, else the one recorded.

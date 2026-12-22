@@ -38,7 +38,10 @@ Usage: sotd topology <subcommand>
                         deleting its copy first. A no-op on the hub itself.
                         Refused if the fetched file does not parse or does
                         not list this box; nothing written when it equals
-                        the local copy.
+                        the local copy. A hub that holds no file is no
+                        failure on a box that holds none (a pair). A first
+                        copy is taken only where ssh here reaches its hub by
+                        the name the file gives it.
   apply [--yes]         hub only: converge two systemd --user unit
                         families (enable/disable) plus each instance's
                         ConditionHost drop-in with the declared list —
@@ -185,6 +188,10 @@ const SET_BOUND: std::time::Duration = std::time::Duration::from_secs(30);
 const LOCAL_CHECK_BOUND: std::time::Duration = std::time::Duration::from_secs(10);
 
 
+/// What `sync` says of a hub whose file leaves this box out, and of one that holds no file; the installer reads both.
+pub(crate) const NOT_LISTED: &str = "does not list this box";
+pub(crate) const HOLDS_NONE: &str = "holds no hosts.toml";
+
 /// `ssh <hub> cat ~/.config/sot/hosts.toml` into this box's own copy,
 /// tmp + rename, only after the fetched text parses, and only when it
 /// differs from the copy here: on a shared-home box the "copy" IS the
@@ -202,10 +209,27 @@ fn sync(hub: Option<String>) -> Result<(), String> {
         return Ok(());
     }
     let mut ssh = std::process::Command::new("ssh");
-    let out = fetch_hosts(&mut ssh, &hub, topology::ssh_bridge::SSH_LOGIN_BOUND)?;
+    let Some(out) = fetch_hosts(&mut ssh, &hub, topology::ssh_bridge::SSH_LOGIN_BOUND)? else {
+        if local.is_some() {
+            return Err(format!("`{hub}` {HOLDS_NONE}; keeping the copy here"));
+        }
+        println!("`{hub}` {HOLDS_NONE}, so there is nothing to sync");
+        return Ok(());
+    };
     let text = String::from_utf8(out).map_err(|_| format!("hub `{hub}`: hosts.toml is not UTF-8"))?;
     let fetched = topology::parse(&text).map_err(|e| format!("hub `{hub}`: fetched hosts.toml rejected, keeping the local copy: {e}"))?;
     refuse_if_not_listed(&fetched, &me)?;
+    // The first copy is fetched by the name a person gave, and every dial after it goes by the hub's name in the file. A
+    // window that works by the first is not moved onto a name ssh here does not know.
+    if local.is_none() && fetched.hub != hub && !self_is_hub(&me, &fetched.hub) {
+        let named = &fetched.hub;
+        fetch_hosts(&mut std::process::Command::new("ssh"), named, topology::ssh_bridge::SSH_LOGIN_BOUND).map_err(|why| {
+            format!(
+                "the hosts.toml on `{hub}` names its hub `{named}`, and ssh here does not reach it by that name ({why}); nothing was written. \
+                 Give ssh here that name, with a `Host {named}` entry in ~/.ssh/config that has the HostName and User of `{hub}`, and sync again"
+            )
+        })?;
+    }
     if topology::read_hosts(&dest).ok().as_deref() == Some(text.as_str()) {
         println!("{} is current (same as {hub})", dest.display());
         return Ok(());
@@ -215,13 +239,17 @@ fn sync(hub: Option<String>) -> Result<(), String> {
     Ok(())
 }
 
-/// The hub's `hosts.toml`, read over `ssh` (the program is the caller's, so a test names a stand-in). `SSH_OPTS` has
+/// The exit status of the remote command for a hub that holds no file: no shell, `cat` or ssh ends with it of itself.
+const NO_FILE_STATUS: i32 = 44;
+
+/// The hub's `hosts.toml` (`None` where it holds none), read over `ssh` (the program is the caller's, so a test names a stand-in). `SSH_OPTS` has
 /// `BatchMode=yes`, so a login with no usable key, a password or passphrase to ask for, or an unknown host key ends
 /// at once with ssh's own reason, which is returned as it is; no removal makes the wait that remains impossible
 /// (a hub that accepts the connection and then never answers), so a run that reaches `bound` says what the person can
 /// check, where the bare "did not exit within" said only that a bound passed.
-fn fetch_hosts(ssh: &mut std::process::Command, hub: &str, bound: std::time::Duration) -> Result<Vec<u8>, String> {
-    ssh.args(topology::ssh_bridge::SSH_OPTS).args([hub, "cat ~/.config/sot/hosts.toml"]);
+fn fetch_hosts(ssh: &mut std::process::Command, hub: &str, bound: std::time::Duration) -> Result<Option<Vec<u8>>, String> {
+    let read = format!("test -e ~/.config/sot/hosts.toml || exit {NO_FILE_STATUS}; cat ~/.config/sot/hosts.toml");
+    ssh.args(topology::ssh_bridge::SSH_OPTS).args([hub, &read]);
     let check = format!("ssh -o BatchMode=yes {hub} true");
     let out = sot_containment::process().output(ssh, bound).map_err(|e| match e.kind() {
         std::io::ErrorKind::TimedOut => format!(
@@ -231,6 +259,9 @@ fn fetch_hosts(ssh: &mut std::process::Command, hub: &str, bound: std::time::Dur
         ),
         _ => format!("ssh {hub}: {e}"),
     })?;
+    if out.status.code() == Some(NO_FILE_STATUS) {
+        return Ok(None);
+    }
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr);
         let err = err.trim();
@@ -239,7 +270,7 @@ fn fetch_hosts(ssh: &mut std::process::Command, hub: &str, bound: std::time::Dur
             false => format!("ssh {hub}: {err}"),
         });
     }
-    Ok(out.stdout)
+    Ok(Some(out.stdout))
 }
 
 /// Replaces this box's copy with the fetched `text`, only when the copy is still the version `sync` read before it
@@ -299,7 +330,7 @@ pub(super) fn self_is_hub(me: &str, hub: &str) -> bool {
 /// `self_host()`.
 fn refuse_if_not_listed(fetched: &Topology, me: &str) -> Result<(), String> {
     if fetched.host(me).is_none() {
-        return Err(format!("hub's hosts.toml does not list this box; add `[host.{me}]` on the hub"));
+        return Err(format!("hub's hosts.toml {NOT_LISTED}; add `[host.{me}]` on the hub"));
     }
     Ok(())
 }

@@ -405,11 +405,11 @@ $e = $null
     (Resolve-Path .\scripts\sot-apply.ps1), [ref]$null, [ref]$e)
 $e.Count   # must be 0
 
-# 5. The plan resolves a dial for the hub — there is no port or tunnel to
-#    check any more (C3): reaching it is an ssh child the frontend spawns
-#    itself, once running.
-(& "$env:LOCALAPPDATA\sot\bin\sotd.exe" topology plan --hub <hub-ssh-alias> |
-         Select-String '^dial ') -ne $null   # must be True
+# 5. The hub's daemon answers this computer, over the login the window uses.
+#    `unreachable` in its row says why it did not; a slow login can read so
+#    once, so run it again before you decide.
+(& "$env:LOCALAPPDATA\sot\bin\sotd.exe" status --hub <hub-ssh-alias> |
+         Select-String '^\S+ hub,\S+ \S+ up \(host: ') -ne $null   # must be True
 ```
 
 Then launch from the desktop shortcut (not `sot.exe` directly — that is a

@@ -45,12 +45,17 @@ described under [Install](install.md).
 
 The window dials the server by that alias; neither computer needs a
 `hosts.toml`, and the alias need not be the server's own host name. It has to
-be a plain name (lower case letters, digits, `.`, `_` and `-`): a server you
-reach as `me@some.address` gets one from a `Host` entry in `~/.ssh/config`.
-The last line of the install is `PASS` when the server's daemon answered your
-machine. When it did not, because you installed your machine first or the
-server is down, the line is `ONE STEP LEFT`, with the reason and what to do on
-the server; the install on your machine is done either way.
+be a plain name (lower case letters, digits, `.`, `_` and `-`; the installer
+refuses any other): a server you reach as `me@some.address` gets one from a
+`Host` entry in `~/.ssh/config`.
+
+The last line of the install, on Windows that of `install.ps1 -Hub myserver`,
+is `PASS` when the server's daemon answered your machine. When it did not,
+because you installed your machine first or the server is down, the line is
+`ONE STEP LEFT`, with the reason and what to do on the server; the install on
+your machine is done either way. `install-shortcut.ps1` run by hand prints no
+such line and asks the server's daemon nothing. `sotd status --hub myserver`
+asks it at any time.
 
 ## 3. Launch
 
@@ -64,6 +69,13 @@ and the frontend connects to every backend host listed there. One machine, the *
 `sotd topology sync` fetches it on every launch; see
 [Hosts mode](../guide/modes.md#hosts-mode) and
 [Configuration files](../ref/config.md).
+
+In that file each machine goes by its own host name, and from then on your
+window reaches the servers through the hub by that name. So if your alias for
+the hub is not its host name, add a second `Host` entry for the host name to
+your `~/.ssh/config` before you write the file, and list your own machine in
+it. Until both are so, your window goes on with the one server it was
+installed with, and the launcher and the installer say what is missing.
 
 ## Reconnecting
 

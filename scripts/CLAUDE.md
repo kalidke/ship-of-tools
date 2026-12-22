@@ -135,7 +135,8 @@ Guarantees, each with the mechanism it rests on:
   verdict line, so a `ONE STEP LEFT` fails it), then `install-smoke.sh pair` (a window's computer and its server, two
   scratch homes with a stand-in ssh between them, installed by the manual's two commands in both orders with no
   `hosts.toml`: the first ends `ONE STEP LEFT` naming the server until the server's daemon runs, every later one `PASS`
-  because that daemon answered, and the installed launcher starts a stand-in window with the one dial) on a pack the job makes from the gate's own build of the checkout: the
+  because that daemon answered, and the installed launcher starts a stand-in window with the one dial; then the server
+  gains a `hosts.toml` the window's computer cannot use, and the install says so and the dial stays) on a pack the job makes from the gate's own build of the checkout: the
   three binaries, the unit and `sot-apply`, under the built `sotd`'s version. The smoke installs into a scratch home in a
   folder of the job's own (its `TMPDIR`), removed when the job ends; where that folder is on tmpfs or ramfs, which the
   daemon refuses a state root on, the smoke puts its scratch under `/var/tmp` instead and removes it at its own exit, so
@@ -413,18 +414,21 @@ Guarantees, each with the mechanism it rests on. Install:
   missing Claude Code gives ONE STEP LEFT to install it on this computer;
   a pair's server, below;
   a step only a person takes (a window on the old version, a daemon a window holds) is ONE STEP LEFT.
-- A pair needs no `hosts.toml` (Unix). A window installed with `--backend <alias>` where neither computer has one dials
-  that alias: the wrapper carries it, `launch-sot.sh` gives it to `sotd topology plan` as it gives it to the sync, and
-  topology's `dial_topology` answers (its guarantee 9). Neither installer writes the file. The check then asks the
-  server's daemon once (`version.query` over `ssh:<alias>`, within `SSH_LOGIN_BOUND`): an answer is a checklist line
-  with the version it runs, and no answer is ONE STEP LEFT, never FAIL, naming the server, why, and what to do there
-  (`judge_pair` in `install/unix_check.rs`), since the window's computer may be installed first. An alias that can
-  name no server ends ONE STEP LEFT asking for one that can. A server whose file leaves this computer out is still
-  `FAIL: enroll`. On Windows the launcher dials the recorded `-Hub` the same way, and the install asks the hub nothing
-  beyond its sync, so a hub that does not answer is a printed line there and no step. Tests:
-  `unix_tests::a_pair_is_judged_by_its_servers_answer`, `tests/installer-wrapper.sh` (`a_backend_wrapper_dials_its_alias`),
-  `tests/test-topology-plan.sh` and `.ps1`, `rust/backend/tests/topology_plan.rs`, and the whole of it, both computers
-  installed, `tests/install-smoke.sh pair`.
+- A pair needs no `hosts.toml`. A window installed for one server (`--backend <alias>` on Unix, `-Hub <alias>` on
+  Windows), where neither computer has one, dials that alias: the launcher's text on Unix and `install.json` on Windows
+  carry it, each launcher gives it to `sotd topology plan` as it gives it to the sync, and topology's `dial_topology`
+  answers (its guarantee 9). Neither installer writes the file. Every install then asks the server's daemon once
+  (`install/pair.rs`, one code for all systems: `version.query` to the endpoint `dial_topology` gives, within
+  `SSH_LOGIN_BOUND`): an answer is a line with the version it runs, and no answer is ONE STEP LEFT, never FAIL, naming
+  the server, why, and what to do there, since the window's computer may be installed first. Where the daemon answers
+  and the server holds a file this computer did not take (its hub is a name ssh here does not know, or it does not
+  parse), that is the step. A server's file that leaves this computer out is `FAIL: enroll`, which says that the window
+  goes on dialing that server and shows none of the group's others. Limits: a Windows update left armed asks nothing
+  until the next run, and `install-shortcut.ps1` run by hand syncs and asks nothing; on Unix, `--hub` naming a computer
+  that holds no file stops the run, since it asks for that file. Tests: `install::pair::tests`,
+  `tests/installer-wrapper.sh` (`a_backend_wrapper_dials_its_alias`), `tests/test-topology-plan.sh` and `.ps1`,
+  `rust/backend/tests/topology_plan.rs`, and the whole of it, both computers installed, `tests/install-smoke.sh pair`;
+  the Windows caller is compiled in the gate and run by no test.
 - A window on the old version is a step. On every completed install or repair, Unix and Windows use one shared check to ask this computer's own daemon
   once through `version.query`, within 3 s. A connected `fe` whose declared host is this computer and whose
   nonempty `app_version` differs from the installed version adds a restart step naming both versions, regardless

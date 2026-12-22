@@ -119,8 +119,8 @@ it at the next launch, below.
   each run a window and a daemon that the others' windows dial cannot all go first: the person keeps those windows
   closed until all are updated, and the runbook goes on once every named computer without a window is on the new line.
 - A `--backend` laptop and its server with no `hosts.toml` on either computer are a pair, and from 0.7.7 on they need
-  none: the window dials the server it was installed with. From 0.6.0 to 0.7.6 such a window opened with no host and
-  its install ended `FAIL: enroll`; updating the laptop repairs it. The server is updated first, since a 0.7 window and
+  none: the window dials the server it was installed with. From 0.6.0 to 0.7.6 such a window opened with no host
+  (from 0.6.6-rc9.14 its install also ended `FAIL: enroll`); updating the laptop repairs it. The server is updated first, since a 0.7 window and
   a 0.6 daemon refuse each other, and the runbook on the laptop reads the server's version before it changes anything.
   A laptop with no copy of the file whose server does hold one is a group member: the runbook fetches the file, and if
   that file does not list the laptop, the hub's owner adds it with `sotd topology set add`. Nothing in the update writes

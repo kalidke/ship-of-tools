@@ -10,6 +10,7 @@ mod daemon;
 mod julia;
 mod options;
 mod pack;
+mod pair;
 mod procs;
 mod publish;
 mod record;

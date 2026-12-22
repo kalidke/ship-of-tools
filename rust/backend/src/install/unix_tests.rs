@@ -437,25 +437,6 @@ fn a_listing_with_no_answer_stops_decide_and_fails_the_check() {
     assert!(code == 1 && line.starts_with("FAIL: daemon: could not list this account's processes") && line.contains(why), "exit {code}: {line}");
 }
 
-/// A pair with no hosts.toml: PASS when the server's daemon answers this computer; else one step that names the server,
-/// why it did not answer and what to do, never a FAIL, since the window's computer may be the first one installed.
-#[test]
-fn a_pair_is_judged_by_its_servers_answer() {
-    let judged = |answer| {
-        let mut found = Found { pass: "the install".into(), ..Found::default() };
-        checks::judge_pair("srv", answer, &mut found);
-        (verdict::line(&found, ""), found)
-    };
-    let ((line, code), found) = judged(Ok(Ok(serde_json::json!({"daemon": {"app_version": "1.2.3", "protocol": 4}}))));
-    assert!(code == 0 && line == "PASS: the install" && found.items[0].1.contains("'srv'") && found.items[0].1.contains("1.2.3"), "{line} {found:?}");
-    let ((line, code), _) = judged(Ok(Err("ssh:srv: hello reply: closed: sh: sotd: not found".into())));
-    assert!(code == 0 && line.starts_with("ONE STEP LEFT: on 'srv', install Ship of Tools with --be-only") && line.contains("sotd: not found"), "{line}");
-    let ((line, code), _) = judged(Ok(Ok(serde_json::json!({"error": "unknown op"}))));
-    assert!(code == 0 && line.starts_with("ONE STEP LEFT: on 'srv'"), "an answer that is none: {line}");
-    let ((line, code), _) = judged(Err("`me@srv` is not a plain host name".into()));
-    assert!(code == 0 && line.starts_with("ONE STEP LEFT: run this installer again with --backend") && line.contains("me@srv"), "{line}");
-}
-
 /// The app's identifier has one owner, the library's `sot_bundle_id`: the plist the installer writes carries what the
 /// library answers, and the answer is a reverse-domain name, never empty.
 #[test]

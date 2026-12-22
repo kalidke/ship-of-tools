@@ -14,8 +14,8 @@ throughout:
   shows "Restart the daemon? ... [y/N]", answer N and ask the person (step 4 says how a yes is given).
 - Never quit, end or kill a Ship of Tools window, its daemon or a row yourself. Ask the person. (Your own step 3 run is
   yours to stop, as step 3 says.)
-- Change only this computer. Step 2 reads what the daemons of other computers run (and, for a pair, the server's host
-  name and whether it holds a group file), and that is all you do on them: an agent on each computer updates it, with
+- Change only this computer. Step 2 reads what the daemons of other computers run (and, for a pair, whether the
+  server holds a group file), and that is all you do on them: an agent on each computer updates it, with
   that person's yes. Never write or replace a `hosts.toml` on another computer.
 
 An agent running these steps inside a Ship of Tools row was run only on Linux, with stand-ins (step 2 says what).
@@ -153,24 +153,34 @@ On Windows, from PowerShell:
     never add `--daemon`), `--daemon` alone when it says `"frontend": false` (ask the person if several computers share
     this home, since the record is one per home), then you send the message again. Never write or replace a `hosts.toml`
     on the hub.
-  - **Its last line ends `hosts.toml: No such file or directory`** (the server holds no file at all; ssh's own warnings
-    can carry those words too, so only a last line that ends so counts). This computer and the server are a pair with no
-    group file. From v0.7.7 on the window dials the server it was installed with and needs no file; from v0.6.0 to
-    v0.7.6 it opens with no host. So when the newest release is older than v0.7.7, stop, change nothing, and tell the
-    person that the pair works again once this computer runs v0.7.7 or later. Otherwise the server goes first. Read
-    what it runs, putting its alias in place of `ALIAS` (the same line in PowerShell):
+  - **It says `holds no hosts.toml`, or its last line ends `hosts.toml: No such file or directory`** (an older `sotd`'s
+    words for the same; ssh's own warnings can carry those too, so only a last line that ends so counts): the server
+    holds no file at all. On Linux and macOS, with an alias that is not the `SOT_HOST` of `sot-launch`, show the person
+    the words and stop: no window here dials that computer. Otherwise (the `SOT_HOST` alias, or on Windows the record's
+    `"hub"`) this computer and the server are a pair with no group file. From v0.7.7 on the window dials the server it
+    was installed with and needs no file; from v0.6.0 to v0.7.6 it opens without it. So when the newest release is older
+    than v0.7.7, stop, change nothing, and tell the person that the pair works again once this computer runs v0.7.7 or
+    later. Otherwise the server goes first. Read what it runs, putting its alias in place of `ALIAS` (the same line in
+    PowerShell):
 
     ```bash
     ssh -o BatchMode=yes ALIAS 'b=.local/share/sot/bin/sotd; $b --version; $b same-version --endpoint unix:$($b session-socket-path sot)'
     ```
 
-    The first line is the version installed there. Nothing after it means that its daemon runs that version; a second
-    line that is a version alone is what the daemon still runs, and counts instead; a second line that begins
-    `sotd same-version:` means that no daemon answered there. When that version is on the newest release's line, go on
-    to "The one question". When it is on a lower line, or no daemon answered, stop with nothing changed and tell the
-    person, with the names filled in: "Not updated. This computer's window uses the daemon on <server>, which has to be
-    updated (or started) first: send this same message to an agent there, then here again." If ssh fails, show its
-    words and stop. Never write a `hosts.toml` for a pair.
+    Read it in this order:
+
+    - The first line is not `sotd` and a version (`not found` or `No such file or directory` for each command): nothing
+      is installed there in the default folder. If ssh itself failed, show its words and stop.
+    - The first line names a version on a lower line than the newest release (every 0.6): that is the answer, whatever
+      follows. Releases before 0.6.6-rc9.14 do not have the second command, and answer it with an error.
+    - Nothing follows the first line: the daemon there runs that version.
+    - A line that is a version alone follows: that is what the daemon still runs, and it counts instead.
+    - A line that begins `sotd same-version:` follows: no daemon answered there.
+
+    When what the daemon runs is on the newest release's line, go on to "The one question". In every other case stop with
+    nothing changed and tell the person, with the names filled in: "Not updated. This computer's window uses the daemon
+    on <server>, which has to be installed, updated or started first (<what you read>): send this same message to an
+    agent there, then here again." Never write a `hosts.toml` for a pair.
   - **Any other words** (ssh failed, "this box is the hub", a file that does not parse): show them to the person and stop.
 - `plan` fails any other way (a bad `hosts.toml`, no `self` line): show the person its words and wait.
 - `plan` prints `self`, `hub` and `dial` lines: the group's daemons are the `status` table's rows whose DECLARED column
@@ -354,7 +364,7 @@ step 4. Then:
   `/sot-session-start`. Tell the person that `/resume` in a Claude row lists that row's earlier conversations and brings
   the one they pick back.
 - Check that the daemons this computer's window dials all answer on the new version (skip this when step 2 found no
-  window here, or no group). If step 4 gave you a `ONE STEP LEFT` for a daemon restart, wait until the person has done
+  window here, or neither a group nor a pair). If step 4 gave you a `ONE STEP LEFT` for a daemon restart, wait until the person has done
   it. Run `status` again, with the program step 3 installed:
 
   ```bash

@@ -38,7 +38,12 @@ of each.
    it writes and fires `topology.changed` once through the re-read a hand edit takes, also when it refuses the edit.
    On a box that is not the hub, `sotd topology sync` fetches the hub's file, and replaces the local copy under the
    same lock only if the copy still equals the text `sync` read before it fetched (`publish_synced`); a copy that
-   changed meanwhile is kept and sync says so. Limits: a hand edit is a writer outside the lock the daemon only notices
+   changed meanwhile is kept and sync says so. A hub that holds no file is nothing to sync, and no failure, on a box
+   that holds none (a pair, guarantee 9); a box that keeps a copy says so and keeps it. The far command itself says that
+   there is no file (its own exit status, not the words of `cat`). A first copy is taken only where it lists this box and
+   ssh here reaches the file's hub by the name the file gives it, asked with one more login when that name is not the one
+   the file was fetched by: every dial after it goes by that name, so a pair is never moved onto a file its window cannot
+   use, and the refusal names the `Host` entry that mends it. Limits: a hand edit is a writer outside the lock the daemon only notices
    (at its next re-read, by size and modification time, never a watcher); the rename is not fsynced; whoever reaches
    the daemon's socket may send `topology.set` (the server's peer check and hello are the only gate); a file that is
    currently invalid is refused and the last good parse is kept; `sync` fetches the literal path
@@ -110,7 +115,7 @@ of each.
    and one that leaves it out a plan that fails; with no file, the `pair` of the ssh alias its install was given (the
    server the hub and the one daemon, this computer a window), so one line, `dial <alias> ssh:<alias>`. `sotd topology
    plan --hub <alias>`, which both launchers read with the alias they give the sync, `sotd status --hub <alias>` and the
-   installer's check of a pair all ask it, and a file always wins over the alias. An alias that is no plain host name, or
+   installer's check of a pair (`install/pair.rs`, its endpoint from `dial_endpoints`) all ask it, and a file always wins over the alias. An alias that is no plain host name, or
    is this computer's own name, is refused. The alias need not be the server's host name: it names the dial, and the
    window shows what the daemon calls itself. A path a unit or an ssh login names
    is derived on the box that owns it. Limits: `relay_socket_path` trusts its caller's host name (`sotd stdio-bridge
@@ -120,7 +125,9 @@ of each.
    pair's window's computer with no `--hub` say there is no `hosts.toml` and name the option, since the alias is kept by
    the install (its `sot-launch`, or `install.json`'s `hub`), not by topology; a pair has no monitor list, its two
    daemons, where the window's computer runs one, carry no mail between them, and a third computer needs a `hosts.toml`;
-   the launcher's sync still prints that the server has no `hosts.toml` at each start of a pair; a `sotd` older than
+   a server that gains a file leaves a pair as it was, dialing the alias, until the file lists the window's computer and
+   ssh there knows the hub by the file's name for it (guarantee 2), and says so at each start and install; a computer
+   that took the file dials by it alone, so an ssh entry removed later is not mended by the alias; a `sotd` older than
    0.7.7 ignores `--hub` on `plan` and says there is no file.
 10. **A unit sotd writes starts only where hosts.toml gives it.** `sotd.service` carries a `ConditionHost` pin of the
     hosts that run sotd (`daemon` or `frontend`, `sotd_hosts`), the reverse tunnels' template and each relay socket one
@@ -311,7 +318,7 @@ One per guarantee. Library paths are under `rust/topology/src/`; daemon-half pat
 | # | guarantee | test |
 |---|---|---|
 | 1 | one grammar and search order | `tests.rs`: `v2_parses`, `two_hubs_fail`, `hub_must_be_listed`, `v2_hub_must_be_a_daemon_host`, `unknown_top_level_key_still_errors`, `unknown_host_key_is_a_collected_warning_not_an_error`, `duplicate_keys_and_labels_fail`, `locate_honours_sot_hosts`, `a_monitor_target_that_reads_as_an_ssh_option_is_refused`, `a_monitor_label_repeated_under_a_second_header_is_refused` |
-| 2 | one writer, serialized | `cli_tests.rs`: `a_sync_ssh_that_waits_forever_says_what_to_check`, `a_sync_ssh_that_refuses_at_once_carries_its_own_reason`; `set_tests.rs`: `add_flag_remove_each_land_atomically_and_broadcast`, `non_hub_daemon_refuses`, `hand_edit_on_disk_is_picked_up_by_the_next_op_and_broadcasts_once`, `concurrent_edits_each_land`, `a_refused_edit_still_announces_the_hand_edit_it_noticed`; `cli_tests.rs`: `sync_replaces_only_the_version_it_read`, `sync_refuses_a_fetched_file_that_does_not_list_self`, `resolve_hub_prefers_the_local_copy_over_a_disagreeing_flag` |
+| 2 | one writer, serialized | `rust/backend/tests/topology_plan.rs`: `a_sync_with_a_server_that_holds_no_file_is_no_failure_of_a_pair`, `a_pair_takes_its_servers_file_only_where_its_window_can_use_it`; `cli_tests.rs`: `a_sync_ssh_that_waits_forever_says_what_to_check`, `a_sync_ssh_that_refuses_at_once_carries_its_own_reason`; `set_tests.rs`: `add_flag_remove_each_land_atomically_and_broadcast`, `non_hub_daemon_refuses`, `hand_edit_on_disk_is_picked_up_by_the_next_op_and_broadcasts_once`, `concurrent_edits_each_land`, `a_refused_edit_still_announces_the_hand_edit_it_noticed`; `cli_tests.rs`: `sync_replaces_only_the_version_it_read`, `sync_refuses_a_fetched_file_that_does_not_list_self`, `resolve_hub_prefers_the_local_copy_over_a_disagreeing_flag` |
 | 3 | names checked before ssh | `ssh_bridge_tests.rs`: `recipe_rejects_a_leading_dash_in_either_half`, `recipe_rejects_grammar_outside_a_plain_host_name`, `argv_has_no_shell_and_the_stated_option_set`; `cli_tests.rs`: `sync_refuses_a_hub_that_is_not_a_plain_host_name`; the installers: `a_server_is_named_by_a_plain_host_name_or_the_run_is_refused` (`install/options_tests.rs`), `scripts/tests/installer-entry.sh`, `installer-apply.sh`, `test-install-entry.ps1` (Windows); the shell: `comm/tests/test-endpoint-gate.sh`, `scripts/tests/test-on-host.sh`; the launcher: `scripts/tests/test-launcher-leases.ps1` (Windows PowerShell 5.1, release-gate.yml, not run by the landing job) |
 | 4 | sharing off | `ssh_bridge_tests.rs`: `argv_has_no_shell_and_the_stated_option_set`; `relay_units_tests.rs`: `relay_ssh_turns_multiplexing_off_over_an_ssh_config_that_turns_it_on` |
 | 5 | one login per computer | `link/tests.rs`: `one_link_carries_control_rows_and_pages_as_channels`; the window's `net/transport/tests.rs`: `a_remote_host_costs_one_login_for_control_pages_and_rows`; `link/tests.rs`: `a_login_that_ends_before_its_answer_names_its_stderr_line`; `dial_tests.rs`: `a_dropped_dial_takes_its_ssh_tree` (the daemon's start is contained); the exception's reason is the clippy allow's; the release gate's pane-timing route counts one relay hop per window run (`ui/app/native_pane_tests.rs`) |

@@ -251,14 +251,19 @@ pair_window() {
 # pair_works <label> <home>: the install passed because the server's daemon answered, and the launcher it wrote, over a
 # stand-in window, gives the window one dial, to the server.
 pair_works() {
-    local out
     verdict "$1" "$VER"
     grep -q "ok: the daemon on 'srv' answers this computer (it runs $VER)" "$SMOKE/$1.out" || die "$1: PASS, and nothing says that the server's daemon answered"
+    pair_dials "$1" "$2"
+    [ ! -e "$PAIR_SRV/.config/sot/hosts.toml" ] || die "$1: a hosts.toml was written on the server"
+}
+pair_dials() {
+    local out
     printf '#!/bin/sh\necho "window: $*"\n' > "$2/.local/share/sot/bin/sot.new"; chmod +x "$2/.local/share/sot/bin/sot.new"
     mv -f "$2/.local/share/sot/bin/sot.new" "$2/.local/share/sot/bin/sot"
     out="$(as_computer "$2" "${2##*/}" "$PAIR_RUN/win" "$2/.local/bin/sot-launch" 2>&1)" || die "$1: sot-launch failed: $out"
     expect_eq "$1: what the launcher starts the window with" "$(printf '%s\n' "$out" | grep '^window:')" "window: --dial srv=ssh:srv"
-    [ ! -e "$2/.config/sot/hosts.toml" ] && [ ! -e "$PAIR_SRV/.config/sot/hosts.toml" ] || die "$1: a hosts.toml was written"
+    case "$out" in *failed*) [ -e "$PAIR_SRV/.config/sot/hosts.toml" ] || die "$1: a start of a working pair says something failed: $out" ;; esac
+    [ ! -e "$2/.config/sot/hosts.toml" ] || die "$1: a hosts.toml was written"
 }
 
 case "$SCENARIO" in
@@ -273,7 +278,21 @@ case "$SCENARIO" in
         pair_window window-again "$SMOKE/laptop"
         pair_works window-again "$SMOKE/laptop"
         pair_window window-second "$SMOKE/desktop" --backend srv
-        pair_works window-second "$SMOKE/desktop" ;;
+        pair_works window-second "$SMOKE/desktop"
+        # The server gains a file for a third computer. The pair goes on working, and an install says what is true of it.
+        printf 'hub = "labbox"\n[host.labbox]\ndaemon = true\n[host.third]\nfrontend = true\n' > "$PAIR_SRV/.config/sot/hosts.toml"
+        pair_window window-unlisted "$SMOKE/desktop"
+        case "$RC:$LAST" in
+            "1:FAIL: enroll: the hosts.toml on 'srv' does not list this computer ('desktop'), so the window here dials 'srv' and none of that group's other computers:"*) ;;
+            *) die "window-unlisted: the last line is '$LAST' (exit $RC)" ;;
+        esac
+        printf '[host.desktop]\nfrontend = true\n' >> "$PAIR_SRV/.config/sot/hosts.toml"
+        pair_window window-unreached-hub "$SMOKE/desktop"
+        case "$RC:$LAST" in
+            "0:ONE STEP LEFT: see to the hosts.toml on 'srv', which this computer could not take ("*"names its hub \`labbox\`"*) ;;
+            *) die "window-unreached-hub: the last line is '$LAST' (exit $RC)" ;;
+        esac
+        pair_dials window-unreached-hub "$SMOKE/desktop" ;;
     fresh-local|fresh-be-only)
         # shellcheck disable=SC2086
         run fresh entry --archive "$PACK" $ROLE_FLAGS

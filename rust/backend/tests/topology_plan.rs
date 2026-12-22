@@ -12,8 +12,8 @@ mod sotd;
 const BOUND: Duration = Duration::from_secs(60);
 const PAIR: &str = "self mylaptop\nhub myserver\nrelay-endpoint ssh:myserver\ndial myserver ssh:myserver\n";
 
-/// A window's computer in a scratch home. Its `ssh` knows `myserver` alone, which holds no `hosts.toml` and refuses
-/// every other command.
+/// A window's computer in a scratch home, and its server in another, with no `sotd` on it. Its `ssh` knows the server by
+/// the names in the file `known`, at first `myserver` alone, and runs the remote command in the server's home.
 struct Laptop {
     dir: tempfile::TempDir,
 }
@@ -21,13 +21,17 @@ struct Laptop {
 impl Laptop {
     fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
-        for d in ["bin", "run", "config/sot"] {
+        for d in ["bin", "run", "config/sot", "server/.config/sot"] {
             std::fs::create_dir_all(dir.path().join(d)).unwrap();
         }
         sot_platform::test_exec::write_executable(
             &dir.path().join("bin/ssh"),
-            "#!/bin/sh\ncase \"$*\" in\n    *' myserver cat ~/.config/sot/hosts.toml') echo 'cat: hosts.toml: No such file or directory' >&2; exit 1 ;;\nesac\necho 'ssh: connect to host myserver port 22: Connection refused' >&2\nexit 255\n",
+            format!(
+                "#!/bin/sh\nwhile :; do case \"$1\" in -o) shift 2 ;; -*) shift ;; *) break ;; esac; done\nhost=$1; shift\ngrep -qx \"$host\" '{0}/known' || {{ echo \"ssh: Could not resolve hostname $host\" >&2; exit 255; }}\ncd '{0}/server' && HOME=$PWD exec sh -c \"$*\"\n",
+                dir.path().display()
+            ),
         );
+        std::fs::write(dir.path().join("known"), "myserver\n").unwrap();
         Self { dir }
     }
     fn path(&self, rel: &str) -> PathBuf {
@@ -35,6 +39,13 @@ impl Laptop {
     }
     fn hosts(&self, text: &str) {
         std::fs::write(self.path("config/sot/hosts.toml"), text).unwrap();
+    }
+    fn has_hosts(&self) -> bool {
+        self.path("config/sot/hosts.toml").exists()
+    }
+    /// The server's own file.
+    fn server_hosts(&self, text: &str) {
+        std::fs::write(self.path("server/.config/sot/hosts.toml"), text).unwrap();
     }
     /// `cmd` in this computer's environment and nothing of the runner's.
     fn env<'a>(&self, cmd: &'a mut Command) -> &'a mut Command {
@@ -81,7 +92,49 @@ fn a_new_pairs_launcher_opens_the_window_on_its_server() {
         .env("SOT_FRONTEND_BIN", laptop.path("prefix/bin/sot"))
         .env("SOT_NO_UPDATE", "1");
     let ran = sot_platform::test_wait::run_within(&mut cmd, BOUND);
-    assert_eq!(ran.stdout.trim_end(), "window: --dial myserver=ssh:myserver", "{ran}");
+    assert_eq!(ran.stdout.lines().last(), Some("window: --dial myserver=ssh:myserver"), "{ran}");
+    // A pair has nothing to sync: a start of one that works says nothing failed.
+    assert!(!format!("{ran}").contains("failed"), "{ran}");
+}
+
+/// A server that holds no file is no fault to a computer that holds none; one that lost it is, to a computer that keeps
+/// a copy.
+#[test]
+fn a_sync_with_a_server_that_holds_no_file_is_no_failure_of_a_pair() {
+    let laptop = Laptop::new();
+    let sync = ["topology", "sync", "--hub", "myserver"];
+    let (ok, out, err) = laptop.sotd(&sync);
+    assert!(ok && out.contains("`myserver` holds no hosts.toml") && err.is_empty() && !laptop.has_hosts(), "{out}{err}");
+    let copy = "hub = \"myserver\"\n[host.myserver]\ndaemon = true\n[host.mylaptop]\nfrontend = true\n";
+    laptop.hosts(copy);
+    let (ok, _, err) = laptop.sotd(&sync);
+    assert!(!ok && err.contains("`myserver` holds no hosts.toml") && err.contains("keeping the copy here"), "{err}");
+    assert_eq!(std::fs::read_to_string(laptop.path("config/sot/hosts.toml")).unwrap(), copy);
+}
+
+/// A working pair whose server gains a `hosts.toml` is never moved onto a file its window cannot use: one whose hub ssh
+/// here does not reach by the name the file gives it, or one that leaves this computer out. The pair stands, and the
+/// sync says what is missing; with that mended, the file is taken.
+#[test]
+fn a_pair_takes_its_servers_file_only_where_its_window_can_use_it() {
+    let laptop = Laptop::new();
+    let (sync, plan) = (["topology", "sync", "--hub", "myserver"], ["topology", "plan", "--hub", "myserver"]);
+    laptop.server_hosts("hub = \"labbox\"\n[host.labbox]\ndaemon = true\n[host.third]\ndaemon = true\n");
+    let (ok, _, err) = laptop.sotd(&sync);
+    assert!(!ok && err.contains("does not list this box") && !laptop.has_hosts(), "{err}");
+    assert_eq!(laptop.sotd(&plan).1, PAIR, "a file that leaves this computer out");
+
+    laptop.server_hosts("hub = \"labbox\"\n[host.labbox]\ndaemon = true\n[host.third]\ndaemon = true\n[host.mylaptop]\nfrontend = true\n");
+    let (ok, _, err) = laptop.sotd(&sync);
+    assert!(!ok && err.contains("names its hub `labbox`") && err.contains("Could not resolve hostname labbox") && err.contains("Host labbox"), "{err}");
+    assert!(!laptop.has_hosts(), "a file whose hub ssh here cannot reach was taken");
+    assert_eq!(laptop.sotd(&plan).1, PAIR, "a file whose hub ssh here cannot reach");
+
+    std::fs::write(laptop.path("known"), "myserver\nlabbox\n").unwrap();
+    let (ok, out, err) = laptop.sotd(&sync);
+    assert!(ok && laptop.has_hosts(), "{out}{err}");
+    let (_, out, err) = laptop.sotd(&plan);
+    assert!(out.contains("dial labbox ssh:labbox\n") && out.contains("dial third ssh:labbox/third\n") && !out.contains("myserver"), "{out}{err}");
 }
 
 #[test]
@@ -115,7 +168,7 @@ fn status_hub_asks_the_computers_the_plan_dials() {
     let laptop = Laptop::new();
     let (ok, out, err) = laptop.sotd(&["status", "--hub", "myserver"]);
     let row = out.lines().find(|l| l.starts_with("myserver ")).unwrap_or_default();
-    assert!(ok && row.contains("unreachable") && row.contains("Connection refused"), "{out}{err}");
+    assert!(ok && row.contains("unreachable") && row.contains("sotd"), "{out}{err}");
     let (ok, _, err) = laptop.sotd(&["status"]);
     assert!(!ok && err.contains("no hosts.toml at") && err.contains("--hub"), "{err}");
 }

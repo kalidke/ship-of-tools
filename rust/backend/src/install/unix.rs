@@ -206,6 +206,10 @@ fn decide(opts: Options, prefix: PathBuf, home: PathBuf) -> Result<Plan, Stop> {
         if !ran.ok() {
             return Err(Stop::new(1, format!("topology sync --hub {hub} failed")));
         }
+        // --hub asks for that computer's file, so a server that holds none is no hub.
+        if ran.out.contains(crate::topology::cli::HOLDS_NONE) {
+            return Err(Stop::new(1, format!("--hub {hub} names a computer that holds no hosts.toml to fetch; a window for that one server is installed with --backend {hub}")));
+        }
     } else if let Some(recorded) = record::string(&pre_text, "hub").filter(|h| !h.is_empty()) {
         hub = recorded;
         if !sotd_at(&new_sotd, &["topology", "sync", "--hub", &hub]).ok() {
