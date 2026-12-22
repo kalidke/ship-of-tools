@@ -236,7 +236,8 @@ impl State {
         check(room < 0.55 * pane && narrow.len() == 2, format!("a pane of {room} px (it was {pane}) shows {narrow:?}"));
         for (name, (_, _, w, h)) in ["the text's", "the cell's"].iter().zip(&narrow) {
             check(*w as f32 <= room + 1.0 && *w as f32 >= room - 3.0, format!("{name} formula is {w} px wide in a pane of {room}"));
-            check((*w as f32 / *h as f32 - 12.0).abs() < 1.5, format!("{name} formula is {w} by {h} px, not 12 times as wide as high"));
+            // Its top and bottom rows may be blended to grey, where it starts between two rows.
+            check((*w as f32 / 12.0 - *h as f32).abs() < 2.0, format!("{name} formula is {w} by {h} px, not 12 times as wide as high"));
         }
         self.md_media.reset_table_scroll();
         self.canvas.resize(self.gpu.queue(), size.width, size.height);

@@ -134,6 +134,7 @@ impl MarkdownPreview {
             pending_token_fences: Vec::new(),
             cell_advance: monospace_advance(font_system, table_metrics(scale)).unwrap_or(BODY_SIZE * TABLE_FONT_SCALE * scale * 0.6),
             pane: (width.max(1.0), height.max(1.0)),
+            widest_math: 0.0,
             undrawn_math: Vec::new(),
             block_spans: Vec::new(),
             line_offset: 0,
@@ -172,6 +173,7 @@ impl MarkdownPreview {
             buffer,
             origin,
             undrawn_math: walk_state.undrawn_math,
+            widest_math: (walk_state.widest_math, walk_state.pane.0),
             block_lines,
             _spans: spans,
             scale,
@@ -182,10 +184,11 @@ impl MarkdownPreview {
         }
     }
 
-    /// Whether every formula in a cell has the size a pane of `rect` gives it: one that a pane of another size had to
-    /// scale down, or that this one must, does not, and the page is walked again.
+    /// Whether every formula has the size a pane of `rect` gives it: one that a pane of another size had to scale down,
+    /// or that this one must, does not, and the page is walked again. Of those in the text the widest tells.
     pub(in crate::ui) fn fits(&self, rect: crate::ui::ScreenRect) -> bool {
-        self.media_blocks.iter().all(|block| match block {
+        let (widest, walked_w) = self.widest_math;
+        (widest.min(walked_w) - widest.min(rect.w.max(1.0))).abs() < 0.5 && self.media_blocks.iter().all(|block| match block {
             MediaBlock::Math { cell: Some(cell), .. } => (cell.w - cell.own.0 * cell_fit(cell.own, (rect.w, rect.h))).abs() < 0.5,
             _ => true,
         })
@@ -264,6 +267,7 @@ impl MarkdownPreview {
             body_line_h: CODE_LINE_H,
             media_blocks: Vec::new(),
             undrawn_math: Vec::new(),
+            widest_math: (0.0, 0.0),
             block_lines: Vec::new(),
             code_block_sources: Vec::new(),
             pending_token_fences: Vec::new(),
@@ -294,6 +298,7 @@ impl MarkdownPreview {
             body_line_h: CODE_LINE_H,
             media_blocks: Vec::new(),
             undrawn_math: Vec::new(),
+            widest_math: (0.0, 0.0),
             block_lines: Vec::new(),
             code_block_sources: Vec::new(),
             pending_token_fences: Vec::new(),
@@ -340,6 +345,7 @@ impl MarkdownPreview {
             body_line_h: CODE_LINE_H,
             media_blocks: Vec::new(),
             undrawn_math: Vec::new(),
+            widest_math: (0.0, 0.0),
             block_lines: Vec::new(),
             code_block_sources: Vec::new(),
             pending_token_fences: Vec::new(),

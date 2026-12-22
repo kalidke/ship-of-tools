@@ -221,7 +221,7 @@ impl ShapedPreview {
     }
 
     /// The layout pass's rect: the buffer is resized only when the rect changed by more than half a pixel.
-    /// Whether the page's formulas in cells have the size this rect gives them (`MarkdownPreview::fits`): not when the
+    /// Whether the page's formulas have the size this rect gives them (`MarkdownPreview::fits`): not when the
     /// page must be walked again.
     pub(in crate::ui) fn layout(&mut self, rect: ScreenRect, font_system: &mut glyphon::FontSystem) -> bool {
         let size_changed = (rect.w - self.rect.w).abs() > 0.5 || (rect.h - self.rect.h).abs() > 0.5;

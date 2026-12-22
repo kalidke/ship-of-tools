@@ -294,6 +294,9 @@ pub struct MarkdownPreview {
     /// The formulas (latex, display) shown as their source because their picture did not come: what a fresh reply for
     /// the page asks for again.
     pub(in crate::ui) undrawn_math: Vec<(String, bool)>,
+    /// The widest formula in the text, px, and the width of the pane it was walked for: `fits` tells by them whether
+    /// another pane changes what a formula reserves.
+    widest_math: (f32, f32),
     /// The buffer line each top-level block of the document begins at. A walk of the same document again has the same
     /// blocks, whatever its formulas and figures came to since, so a line is found in it by its block.
     block_lines: Vec<usize>,
@@ -384,8 +387,10 @@ struct WalkState<'a> {
     pending_token_fences: Vec<(String, u64, String)>,
     /// The advance of a character of a table (scaled px), in which a cell reserves a formula's width.
     cell_advance: f32,
-    /// The pane, px: a formula in a cell is scaled to fit it.
+    /// The pane, px: a formula in a cell is scaled to fit it, one in the text reserves no more than its width.
     pane: (f32, f32),
+    /// The width of the widest formula in the text, px (`MarkdownPreview::widest_math`).
+    widest_math: f32,
     /// The formulas walked as their source (`MarkdownPreview::undrawn_math`).
     undrawn_math: Vec<(String, bool)>,
     /// The first span of each top-level block, for `MarkdownPreview::block_lines`.

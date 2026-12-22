@@ -916,10 +916,10 @@ fn a_cells_formula_is_painted_only_with_its_row() {
     }
 }
 
-/// A cell's formula fits the pane it was walked for, and says so: a pane that would scale it otherwise walks the page
-/// again, one that gives it the same size does not.
+/// A formula in a cell or in the text fits the pane it was walked for, and says so: a pane that would scale it
+/// otherwise walks the page again, one that gives it the same size does not.
 #[test]
-fn a_pane_of_another_size_walks_a_page_again_only_when_a_cells_formula_changes_size() {
+fn a_pane_of_another_size_walks_a_page_again_only_when_a_formula_changes_size() {
     let mut fs = FontSystem::new();
     let math = [("x", MathMetrics { width_px: 400.0, height_px: 20.0, baseline_drop_px: 4.0 })];
     let pane = |w: f32, h: f32| crate::ui::ScreenRect { x: 0.0, y: 0.0, w, h };
@@ -929,8 +929,14 @@ fn a_pane_of_another_size_walks_a_page_again_only_when_a_cells_formula_changes_s
     let scaled = preview_with_math(&mut fs, page, (200.0, 500.0), &math);
     assert!(whole.fits(pane(700.0, 500.0)) && whole.fits(pane(350.0, 100.0)) && !whole.fits(pane(300.0, 500.0)));
     assert!(scaled.fits(pane(200.0, 400.0)) && !scaled.fits(pane(250.0, 500.0)) && !scaled.fits(pane(700.0, 500.0)));
-    let text = preview_with_math(&mut fs, "$x$ in the text, and a table.\n\n| h |\n|---|\n| b |\n", (200.0, 500.0), &math);
-    assert!(text.fits(pane(700.0, 500.0)) && text.fits(pane(1.0, 1.0)), "no formula is in a cell");
+    // 400 px wide in the text, where the pane's height does not matter.
+    let page = "$x$ in the text, and a table.\n\n| h |\n|---|\n| b |\n";
+    let whole = preview_with_math(&mut fs, page, (700.0, 500.0), &math);
+    let scaled = preview_with_math(&mut fs, page, (200.0, 500.0), &math);
+    assert!(whole.fits(pane(401.0, 1.0)) && !whole.fits(pane(390.0, 500.0)));
+    assert!(scaled.fits(pane(200.0, 1.0)) && !scaled.fits(pane(210.0, 500.0)) && !scaled.fits(pane(700.0, 500.0)));
+    let none = preview_with_math(&mut fs, "No formula.\n", (200.0, 500.0), &math);
+    assert!(none.fits(pane(700.0, 500.0)) && none.fits(pane(1.0, 1.0)), "no formula is on the page");
 }
 
 /// A place in a page is found again in another walk of it, by its block, its row and, in a table, the table's row,
@@ -973,4 +979,24 @@ fn a_place_is_found_again_in_another_walk_of_the_page() {
     }
     let other = walk(&[], None, "Another page.\n");
     assert_eq!(waiting.same_place(&other, 40.0), None);
+}
+
+/// The words after an inline formula wider than the pane start the line after it, at every pane width, and a mark
+/// written against the formula goes with them, never over its picture.
+#[test]
+fn the_words_after_a_formula_wider_than_the_pane_start_the_next_line() {
+    let mut fs = FontSystem::new();
+    let math = [("x", MathMetrics { width_px: 1100.0, height_px: 20.0, baseline_drop_px: 4.0 })];
+    for (page, next) in [("Before $x$ after it.\n", "after"), ("Before $x$, after it.\n", ","), ("- item $x$ after it.\n", "after"), ("## Head $x$ after it.\n", "after")] {
+        for width in (200..1000).step_by(37) {
+            let p = preview_with_math(&mut fs, page, (width as f32, 500.0), &math);
+            let runs: Vec<_> = p.buffer.layout_runs().collect();
+            let at = |what: &str| runs.iter().enumerate().find_map(|(row, run)| {
+                run.glyphs.iter().find(|g| run.text[g.start..].starts_with(what)).map(|g| (row, g.x))
+            }).unwrap_or_else(|| panic!("`{what}` is not laid out"));
+            let (row, x) = at("\u{FFFC}");
+            assert_eq!(x, 0.0, "`{page}` at {width}: the formula starts its line");
+            assert_eq!(at(next), (row + 1, 0.0), "`{page}` at {width}: the words start the line after the formula's");
+        }
+    }
 }

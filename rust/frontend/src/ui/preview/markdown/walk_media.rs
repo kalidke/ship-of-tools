@@ -79,7 +79,7 @@ pub(super) fn walk_math(ctx: Ctx, m: NodeMath, out: &mut Vec<(String, Attrs<'sta
         // Inline `$...$` — emit FFFC (paint anchor, body em so
         // shaping is undisturbed) followed by enough U+2003 EM
         // SPACE characters to reserve the SVG's natural width.
-        // Mixing one custom-size em-space caused cosmic-text to
+        // Mixing one larger em-space caused cosmic-text to
         // give that line a giant ascent (font_size, not
         // line_height, drives ascent) and stack the next line on
         // top of it. So all spacer ems stay at body font_size:
@@ -102,18 +102,34 @@ pub(super) fn walk_math(ctx: Ctx, m: NodeMath, out: &mut Vec<(String, Attrs<'sta
         // glyph.
         let remaining = (svg_w - body_em_px * 0.7).max(body_em_px);
         let em_spaces = (remaining / body_em_px.max(1.0)).ceil().max(1.0) as usize;
-        let placeholder_attrs = Attrs::new()
+        let placeholder_attrs = |em_px: f32| Attrs::new()
             .family(Family::SansSerif)
             .color(Color::rgba(0, 0, 0, 0))
-            .metrics(Metrics::new(body_em_px, line_h_px));
+            .metrics(Metrics::new(em_px, line_h_px));
+        // One wider than the pane is drawn at the pane's width, so it reserves that width and the words after it start
+        // the next line. Not rounded up here, since a space too many would start that line, nor short, since a comma
+        // would fit over the picture: the anchor is 1 px, whatever its font, and the spaces share the rest.
+        let line_px = (state.pane.0 - 2.0).max(1.0);
+        let wide = svg_w > state.pane.0;
+        state.widest_math = state.widest_math.max(svg_w);
+        let (em_spaces, space_px) = if wide {
+            let n = (line_px / body_em_px.max(1.0)).ceil().max(1.0);
+            (n as usize, line_px / n)
+        } else {
+            (em_spaces, body_em_px)
+        };
         let mut s = String::with_capacity(1 + em_spaces * 6 + 3);
         s.push(MATH_PLACEHOLDER);
+        if wide {
+            s.push(WORD_JOINER);
+            out.push((std::mem::take(&mut s), placeholder_attrs(1.0)));
+        }
         for _ in 0..em_spaces {
             s.push(WORD_JOINER);
             s.push('\u{2003}');
         }
         s.push(WORD_JOINER);
-        out.push((s, placeholder_attrs));
+        out.push((s, placeholder_attrs(space_px)));
         media.push(MediaBlock::Math {
             latex: m.literal,
             display: false,

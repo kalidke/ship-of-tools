@@ -743,7 +743,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   `press`, `extend_drag`, `release`, `clear_selection`, `selected_text` and pure `selection_rects` operations lend the
   selection the text origin, top padding, scroll and media placeholder; the render pass tints the clipped rectangles before painting glyphs.
   Installing a buffer clears selection, scrolls to the top and raises its `generation`. The shown markdown walked again in
-  place (`State::reflow_markdown_preview`, `ShapedPreview::reflow`: a formula's, a figure's or a fence's reply, good or failed, or a pane whose size changes a cell's formula) raises it too, so a
+  place (`State::reflow_markdown_preview`, `ShapedPreview::reflow`: a formula's, a figure's or a fence's reply, good or failed, or a pane whose size changes a formula's) raises it too, so a
   reflow at the top in the same rect is a change the report's signature sees (`every_install_is_a_new_generation_at_the_same_scroll_and_rect`), and moves nothing a person looks at: the row at the
   pane's top stays where it is, found in the new buffer by its top-level block, its line and its wrapped row, and inside a table by the table's row (`MarkdownPreview::same_place`, `block_lines`,
   `MediaBlock::Table::rows`), so the scroll can rest past a whole line (`rest`, until a place is asked for by its line or an end is met); what a scroll still owes stays owed; and the selection keeps its text unless an end of it lies past a change in
@@ -1072,7 +1072,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   number, its text on the middle one, so a formula covers no text and no other row
   (`a_cells_formula_is_painted_inside_its_cell`). One wider or taller than the pane is scaled to fit it, and its column and
   row with it (`a_cells_formula_larger_than_the_pane_is_scaled_to_it`), and a pane made another size walks the page again when that changes
-  the size of a cell's formula (`MarkdownPreview::fits`, `a_pane_of_another_size_walks_a_page_again_only_when_a_cells_formula_changes_size`; the State fixture
+  the size of a cell's formula or what one in the text reserves (`MarkdownPreview::fits`, `a_pane_of_another_size_walks_a_page_again_only_when_a_formula_changes_size`; the State fixture
   `a_formula_is_sized_by_the_pane_it_is_seen_in` reads by pixels a page read again and a formula first drawn under a full-height drawer, and a wide formula in the text and in a cell through a pane made
   narrow and wide again); the table's sideways scroll takes it along. It is
   painted while a line of its row is drawn, from the frame in which the line of its text is, and not before that line is
@@ -1102,8 +1102,8 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   every pane width from 120 to 897 px in steps of 3, a list item and a heading among the lines, about 0.3 s in a debug
   build). Without the joiners the breaker broke after the placeholder and after each em space, and cosmic-text lets one
   blank hang past a line's width, so the placeholder stayed at the line's end with its picture cut at the pane's edge and
-  the spaces on the next line. Limits: a formula wider than the pane keeps its whole reservation, so the lines of spaces
-  below its scaled picture stay blank; and a copy of text over a formula
+  the spaces on the next line. A formula wider than the pane reserves the pane's width and no more, so the words after it
+  start the next line, a comma too (`the_words_after_a_formula_wider_than_the_pane_start_the_next_line`). Limit: a copy of text over a formula
   carries its spaces and joiners (as it carried the spaces). Tests, in
   media_store_tests.rs (a stand-in draw): `a_math_snippet_is_submitted_once`,
   `a_refused_math_snippet_is_not_submitted_on_later_frames`, `the_snippets_of_a_frame_go_to_the_worker_together`,
