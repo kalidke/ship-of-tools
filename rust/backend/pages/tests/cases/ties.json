@@ -1,0 +1,18 @@
+{
+  "rule": "A project is tied to each map entry one of its places holds, and, when its places hold none, to the entry of its own name. A person's own node and the workspace's are never on the map.",
+  "cases": [
+    {
+      "name": "drift-study's repository holds the map entry's remote, so the entry shows drift-study's tasks with no further words",
+      "as": "analyst",
+      "ask": { "project": "drift-study" },
+      "expect": { "at": { "project": "p-drift", "from": "Shared in the shared workspace (Bench lab): a change here reaches everyone who may see this project within seconds.", "also": [] } }
+    },
+    {
+      "name": "The workspace's own node is never on the map, even with an entry of its name",
+      "as": "analyst",
+      "entries": [{ "id": "bench-lab", "name": "Bench lab", "pointers": [], "tasks": null }],
+      "ask": { "project": "bench-lab" },
+      "expect": { "at": { "shared": false, "project": "" } }
+    }
+  ]
+}

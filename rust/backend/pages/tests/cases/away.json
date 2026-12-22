@@ -1,0 +1,68 @@
+{
+  "rule": "When the page cannot reach Ship of Tools, or Ship of Tools cannot reach the shared workspace, the view says so, with the time of what it last read, and keeps what it showed. A change made while the page reaches nothing is not sent, and the person is told why. A page whose address has ended shows no shared records and says so. With no shared records, nothing of the shared workspace is listed and nothing is offered.",
+  "cases": [
+    {
+      "name": "The hub away: a change is not sent, and the person is told why",
+      "as": "biologist",
+      "link": { "away": true, "state": "error", "readAt": 1797530100000 },
+      "ask": { "change": { "name": "task.done", "item": "t-compare" } },
+      "expect": { "value": { "why": "Not sent: this page cannot reach Ship of Tools now. If that lasts, make the change again when it does.", "input": "" } }
+    },
+    {
+      "name": "The hub away: the tasks are as it last answered, at the time of that answer",
+      "as": "biologist",
+      "link": { "away": true, "state": "error", "readAt": 1797530100000 },
+      "ask": { "project": "drift-study" },
+      "expect": { "like": { "status": [{ "kind": "note", "words": "This page cannot reach Ship of Tools now; the tasks are as it last answered, at 10:55 AM." }] }, "at": { "goals.length": 3 } }
+    },
+    {
+      "name": "The hub slow to answer: said, with the time of the last answer",
+      "as": "biologist",
+      "link": { "slow": true, "state": "shared", "readAt": 1797530100000 },
+      "ask": { "list": { "at": "" } },
+      "expect": { "like": { "status": [{ "words": "Ship of Tools has not yet answered this page's last question; the tasks are as it last answered, at 10:55 AM. The page waits for that answer before it asks again." }] } }
+    },
+    {
+      "name": "Ship of Tools not connected to the shared workspace: changes wait on this computer",
+      "as": "biologist",
+      "answer": { "connected": false, "connection_changed_at": 1797528600 },
+      "ask": { "project": "drift-study" },
+      "expect": { "like": { "status": [{ "words": "Your Ship of Tools is not connected to the shared workspace. Your changes wait on this computer and go when it reconnects; the tasks are as of 10:30 AM." }] } }
+    },
+    {
+      "name": "The page's address ended: no shared records, and the column and the list say why",
+      "shown": false,
+      "link": { "gone": true },
+      "ask": { "project": "drift-study" },
+      "expect": { "at": { "gone": true, "shared": false, "status": [] }, "actions": { "*": [] } }
+    },
+    {
+      "name": "The page's address ended: the whole list says so",
+      "shown": false,
+      "link": { "gone": true },
+      "ask": { "list": { "at": "drift-study", "here": true, "mine": false } },
+      "expect": {
+        "at": { "source": "This page's address has ended, because Ship of Tools was started again, so the page no longer reads or changes the shared tasks. It comes back by itself when the window is connected to Ship of Tools again.", "groups[key=drift-study].note": "Its shared tasks are not read here." },
+        "actions": { "*": [] }
+      }
+    },
+    {
+      "name": "No shared records: the list says so, and holds only what the page's own map gives",
+      "shown": false,
+      "ask": { "list": { "at": "" } },
+      "expect": {
+        "at": {
+          "source": "This page shows no shared records, so it has no task to list.",
+          "groups.length": 1, "groups.0.key": "bench-notes", "groups.0.shown.0.text": "Label the freezer boxes", "add": null, "make": null
+        },
+        "actions": { "*": [] }
+      }
+    },
+    {
+      "name": "No shared records: an action is answered why not",
+      "shown": false,
+      "ask": { "change": { "name": "task.add", "item": "p-drift" }, "entered": { "title": "x" } },
+      "expect": { "value": { "why": "This page shows no shared records now, so it changes none.", "input": "" } }
+    }
+  ]
+}

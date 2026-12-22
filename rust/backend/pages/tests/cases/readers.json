@@ -1,0 +1,188 @@
+{
+  "rule": "What a first-time reader of any skin needs the view to say, as the readers of three layouts asked it: what ready to check means, who checks and what makes the task done; what a project's counts mean; that two projects depend on each other; everyone's tasks of one project with a sentence of their own; plain words in place of terms and of another skin's keys; one sentence for the projects with nothing of the person's; the person looking; why a project has a second row; taking an open task told apart from taking one another person holds; and the kinds of node, for a skin that groups by kind. Asked in the made-up lab (../lab.js).",
+  "world": "lab",
+  "cases": [
+    {
+      "name": "A task ready to check says so, and who checks its result and marks it done: here another person, the one it is given to",
+      "as": "fellow",
+      "ask": { "project": "shared:labeling" },
+      "expect": {
+        "at": {
+          "goals[id=g-l2].open[key=t-l2].stateWords": "ready to check",
+          "goals[id=g-l2].open[key=t-l2].check": { "by": "m-trainee", "byName": "Trainee", "mine": false, "words": "Trainee checks the result and marks the task done; done says Trainee checked it and stands behind it." },
+          "goals[id=g-l2].open[key=t-l3].stateWords": "", "goals[id=g-l2].open[key=t-l3].check": null,
+          "goals[id=g-l1].done[key=t-l1].stateWords": "done", "goals[id=g-l1].done[key=t-l1].check": null,
+          "terms.ready": "A task is ready to check when its work is done and the place of its result is named. The person the task is given to checks the result and marks the task done; done means they checked it and stand behind it."
+        }
+      }
+    },
+    {
+      "name": "To the person it is given to, a task ready to check says that they check it, in the project and in their own list",
+      "as": "trainee",
+      "ask": { "list": { "at": "", "here": false, "mine": true } },
+      "expect": {
+        "at": {
+          "groups[key=shared:labeling].shown[key=t-l2].check": { "by": "m-trainee", "byName": "Trainee", "mine": true, "words": "You check the result and mark the task done; done says you checked it and stand behind it." },
+          "terms.ready": "A task is ready to check when its work is done and the place of its result is named. The person the task is given to checks the result and marks the task done; done means they checked it and stand behind it."
+        }
+      }
+    },
+    {
+      "name": "A task ready to check that nobody holds says that whoever takes it checks it",
+      "as": "fellow",
+      "set": { "task:t-l2": { "assignee": null } },
+      "ask": { "project": "shared:labeling" },
+      "expect": { "at": { "goals[id=g-l2].open[key=t-l2].check": { "by": "", "byName": "", "mine": false, "words": "Nobody holds this task yet; whoever takes it checks the result and marks it done." } } }
+    },
+    {
+      "name": "A project's counts: tasks left are all not yet done, split into ready to check, taken and not yet taken, which add up to them",
+      "as": "fellow",
+      "ask": { "projects": {} },
+      "expect": {
+        "at": {
+          "projects.labeling.state.tasks": { "open": 2, "ready": 1, "done": 1, "free": 1, "left": 3, "held": 1 },
+          "projects.labeling.state.goalWords": "Goals: 1 open, 1 met.",
+          "projects.labeling.state.taskWords": "Tasks: 3 left (1 ready to check, 1 taken with no result yet, 1 not yet taken), 1 done.",
+          "projects.labeling.state.words": "Goals: 1 open, 1 met. Tasks: 3 left (1 ready to check, 1 taken with no result yet, 1 not yet taken), 1 done.",
+          "projects.kestrel.state.taskWords": "Tasks: 2 left (1 ready to check, 1 taken with no result yet), 1 done.",
+          "terms.left": "Tasks left are all those not yet done, the tasks ready to check among them: each is ready to check, taken with no result yet, or not yet taken."
+        }
+      }
+    },
+    {
+      "name": "Two projects that depend on each other say so, on each of them and on both links",
+      "as": "fellow",
+      "ask": { "projects": {} },
+      "expect": {
+        "at": {
+          "projects.labeling.eachOther": [{ "id": "clusters", "name": "Cluster statistics", "type": "project", "links": ["l-labeling-clusters", "l-clusters-labeling"], "words": "Labeling efficiency and Cluster statistics depend on each other: each needs something from the other." }],
+          "projects.clusters.eachOther.0.words": "Cluster statistics and Labeling efficiency depend on each other: each needs something from the other.",
+          "projects.labeling.dependsOn[id=clusters].mutual": true, "projects.labeling.neededBy[id=clusters].mutual": true, "projects.labeling.dependsOn[id=kestrel].mutual": false,
+          "projects.kestrel.eachOther": [],
+          "links[id=l-labeling-clusters].pair": "l-clusters-labeling", "links[id=l-clusters-labeling].pair": "l-labeling-clusters", "links[id=l-labeling-kestrel].pair": "",
+          "terms.eachOther": "Two projects may depend on each other, when each needs something from the other; both links are meant."
+        }
+      }
+    },
+    {
+      "name": "Two projects linked both ways by other kinds say each link in words",
+      "as": "director",
+      "add": [{ "kind": "link", "id": "l-beads-larkfit", "fields": { "node": "beads", "to": "larkfit", "type": "feeds" } }],
+      "ask": { "projects": {} },
+      "expect": { "at": { "projects.larkfit.eachOther.0.words": "Larkfit is tested on Bead images, 2026, and Bead images, 2026 feeds Larkfit." } }
+    },
+    {
+      "name": "A person who sees one of the two is told of no link both ways",
+      "as": "engineer",
+      "ask": { "projects": {} },
+      "expect": { "at": { "projects.labeling.eachOther": [] }, "not words": ["from the other."] }
+    },
+    {
+      "name": "Everyone's tasks of one project, with a sentence of their own",
+      "as": "fellow",
+      "ask": { "list": { "at": "shared:labeling", "here": true, "mine": false } },
+      "expect": {
+        "at": {
+          "source": "Everyone's tasks in Labeling efficiency, shared in the shared workspace (Larkspur lab).",
+          "groups.length": 1, "groups.0.key": "shared:labeling", "groups.0.shown.length": 3, "done.0.key": "t-l1"
+        },
+        "not words": ["tasks file"]
+      }
+    },
+    {
+      "name": "Plain words: who may do what on a project, and no term a newcomer cannot read",
+      "as": "engineer",
+      "ask": { "projects": {} },
+      "expect": {
+        "at": {
+          "projects.labeling.mayWords": "You can see it, not change it",
+          "projects.larkfit.mayWords": "You can change its goals, tasks, notes and places",
+          "projects.kestrel.mayWords": "You manage it: you can change it and decide who may see or change it"
+        },
+        "not words": ["hold a right"]
+      }
+    },
+    {
+      "name": "The whole list names no tasks file where every project is in the workspace, and no sentence names a key of one skin",
+      "as": "fellow",
+      "ask": { "list": { "at": "", "here": false, "mine": true } },
+      "expect": {
+        "at": { "source": "Your private tasks, and the tasks of every project you may see in the shared workspace (Larkspur lab). Mine means the tasks with your name on them." },
+        "not words": ["tasks file", "(T,", "N adds", "Everything)"]
+      }
+    },
+    {
+      "name": "The person's own list names the projects with nothing of theirs in one sentence, and marks their groups quiet",
+      "as": "fellow",
+      "ask": { "list": { "at": "", "here": false, "mine": true } },
+      "expect": {
+        "at": {
+          "quiet": { "keys": ["shared:beads", "shared:dyes", "shared:kestrel", "shared:larkfit", "shared:tracking"], "names": ["Bead images, 2026", "Dye survey", "Kestrel microscope", "Larkfit", "Live tracking"],
+            "words": "Nothing of yours is open in Bead images, 2026; Dye survey; Kestrel microscope; Larkfit; and Live tracking." },
+          "groups[key=shared:dyes].quiet": true, "groups[key=shared:labeling].quiet": false
+        }
+      }
+    },
+    {
+      "name": "In one project's list nothing is quiet",
+      "as": "fellow",
+      "ask": { "list": { "at": "shared:dyes", "here": true, "mine": true } },
+      "expect": { "at": { "quiet": null, "groups.0.quiet": false } }
+    },
+    {
+      "name": "Every answer names the person looking",
+      "as": "visitor",
+      "ask": { "projects": {} },
+      "expect": { "at": { "person": { "member": "m-visitor", "name": "Visitor" } } }
+    },
+    {
+      "name": "The project's answer names the person looking too",
+      "as": "scholar",
+      "ask": { "project": "shared:pairs" },
+      "expect": { "at": { "person": { "member": "m-scholar", "name": "Scholar" } } }
+    },
+    {
+      "name": "A project's second row says why it is there and where it is listed in full",
+      "as": "director",
+      "add": [{ "kind": "link", "id": "l-two-places", "fields": { "node": "labeling", "to": "tracking", "type": "part_of" } }],
+      "ask": { "projects": {} },
+      "expect": {
+        "like": {
+          "rows[under=tracking]": { "id": "labeling", "again": false, "words": "" },
+          "rows[id=pairs]": { "again": false, "words": "" }
+        },
+        "at": {
+          "rows[again=true]": { "id": "labeling", "depth": 1, "under": "membrane", "again": true, "words": "Labeling efficiency is also part of Membrane clusters; it is listed in full under Live tracking." }
+        }
+      }
+    },
+    {
+      "name": "Taking an open task is told apart from taking over one another person holds",
+      "as": "fellow",
+      "ask": { "project": "shared:labeling" },
+      "expect": {
+        "like": {
+          "goals[id=g-l2].open[key=t-l3].actions[name=task.take]": { "id": "task.take:t-l3", "over": false, "words": "Take it" },
+          "goals[id=g-l2].open[key=t-l2].actions[name=task.take]": { "id": "task.take:t-l2", "over": true, "words": "Take it over from Trainee" }
+        }
+      }
+    },
+    {
+      "name": "The kinds of node among the projects, in the view's order, each with its projects and its main ones, for a skin that groups by kind",
+      "as": "director",
+      "ask": { "projects": {} },
+      "expect": {
+        "at": {
+          "types": [
+            { "type": "project", "words": "project", "many": "projects", "ids": ["clusters", "dyes", "labeling", "tracking", "membrane", "pairs"], "main": ["dyes", "tracking", "membrane"] },
+            { "type": "paper", "words": "paper", "many": "papers", "ids": ["paper"], "main": [] },
+            { "type": "package", "words": "body of code", "many": "bodies of code", "ids": ["larkfit"], "main": ["larkfit"] },
+            { "type": "instrument", "words": "instrument", "many": "instruments", "ids": ["kestrel"], "main": ["kestrel"] },
+            { "type": "data set", "words": "data set", "many": "data sets", "ids": ["beads"], "main": [] }
+          ],
+          "main": ["dyes", "kestrel", "larkfit", "tracking", "membrane"]
+        }
+      }
+    }
+  ]
+}

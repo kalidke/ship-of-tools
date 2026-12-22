@@ -1,0 +1,65 @@
+{
+  "rule": "A change of the person's that met another's first (a conflict) is shown on the record it touched, with the field in words, their value and the person's, until its maker chooses: keep theirs, or use mine. Either choice is a new change of the field expecting the stored value. A conflict on a task the column does not show is said there, and shown in the whole list.",
+  "cases": [
+    {
+      "name": "A conflict on a task's date: the field in words, theirs and the person's as days, and the two choices",
+      "as": "biologist",
+      "conflicts": [{ "change_id": "c-1", "kind": "task", "id": "t-compare", "field": "date", "mine": "2026-12-24", "stored": "2026-12-22" }],
+      "set": { "task:t-compare": { "date": "2026-12-22" } },
+      "ask": { "project": "drift-study" },
+      "expect": {
+        "like": { "goals[id=g-precision].open[key=t-compare].conflicts": [{ "key": "c-1|task|t-compare|date", "field": "date", "words": "Someone changed the target date first, so yours was not applied.", "theirs": "Dec 22", "mine": "Dec 24" }] },
+        "actions": { "c-1|task|t-compare|date": ["conflict.theirs", "conflict.mine"] }
+      }
+    },
+    {
+      "name": "Use mine: the person's value, expecting theirs",
+      "as": "biologist",
+      "conflicts": [{ "change_id": "c-1", "kind": "task", "id": "t-compare", "field": "date", "mine": "2026-12-24", "stored": "2026-12-22" }],
+      "ask": { "change": { "name": "conflict.mine", "item": "c-1|task|t-compare|date" } },
+      "expect": { "value": { "changes": [[{ "kind": "task", "id": "t-compare", "field": "date", "expected": "2026-12-22", "value": "2026-12-24" }]] } }
+    },
+    {
+      "name": "Keep theirs: their value again, expecting it, which ends the conflict",
+      "as": "biologist",
+      "conflicts": [{ "change_id": "c-1", "kind": "task", "id": "t-compare", "field": "date", "mine": "2026-12-24", "stored": "2026-12-22" }],
+      "ask": { "change": { "name": "conflict.theirs", "item": "c-1|task|t-compare|date" } },
+      "expect": { "value": { "changes": [[{ "kind": "task", "id": "t-compare", "field": "date", "expected": "2026-12-22", "value": "2026-12-22" }]] } }
+    },
+    {
+      "name": "A conflict on who is to do a task names the people, and nobody",
+      "as": "biologist",
+      "conflicts": [{ "change_id": "c-2", "kind": "task", "id": "t-stage", "field": "assignee", "mine": null, "stored": "m-analyst" }],
+      "ask": { "project": "drift-study" },
+      "expect": { "like": { "rest.open.0.conflicts": [{ "words": "Someone changed who is to do it first, so yours was not applied.", "theirs": "Analyst", "mine": "nobody" }] } }
+    },
+    {
+      "name": "A conflict on a goal's place in the order names the places",
+      "as": "analyst",
+      "conflicts": [{ "change_id": "c-3", "kind": "goal", "id": "g-methods", "field": "order", "mine": 1, "stored": 2 }],
+      "ask": { "project": "drift-study" },
+      "expect": { "like": { "goals[id=g-methods].conflicts": [{ "words": "Someone changed its place in the order first, so yours was not applied.", "theirs": "2nd", "mine": "1st" }] } }
+    },
+    {
+      "name": "A conflict on a place's kind names the kinds as a person reads them",
+      "as": "analyst",
+      "conflicts": [{ "change_id": "c-4", "kind": "pointer", "id": "pt-drift-data", "field": "type", "mine": "repository", "stored": "folder" }],
+      "ask": { "project": "drift-study" },
+      "expect": { "like": { "places.live[id=pt-drift-data].conflicts": [{ "words": "Someone changed its kind first, so yours was not applied.", "theirs": "Folder", "mine": "Repository" }] } }
+    },
+    {
+      "name": "A conflict on a task of another project is said on this one, to choose in the whole list",
+      "as": "biologist",
+      "conflicts": [{ "change_id": "c-5", "kind": "task", "id": "t-fit", "field": "title", "mine": "Fit the two spectra", "stored": "Fit the spectra again" }],
+      "ask": { "project": "drift-study" },
+      "expect": { "at": { "elsewhere": "A change of yours elsewhere was not applied; the whole list shows it to choose." } }
+    },
+    {
+      "name": "The same conflict in the whole list, on its task",
+      "as": "biologist",
+      "conflicts": [{ "change_id": "c-5", "kind": "task", "id": "t-fit", "field": "title", "mine": "Fit the two spectra", "stored": "Fit the spectra again" }],
+      "ask": { "list": { "at": "", "mine": true } },
+      "expect": { "like": { "groups[key=dye-tools].shown.0.conflicts": [{ "words": "Someone changed the words first, so yours was not applied.", "theirs": "\"Fit the spectra again\"", "mine": "\"Fit the two spectra\"" }] } }
+    }
+  ]
+}

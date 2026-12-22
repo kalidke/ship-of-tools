@@ -1,0 +1,74 @@
+{
+  "rule": "A person's own node holds their private tasks: only they see them, and the view says so. A task added there needs no one to do it (it is the person's). A private task can be given to a project the person may change: one change makes it there, a new record, and closes the private one; before it goes, the person is told who will then see it.",
+  "cases": [
+    {
+      "name": "Analyst's private list: its words, its task, and the box that adds one with no one to choose",
+      "as": "analyst",
+      "ask": { "private": {} },
+      "expect": {
+        "at": { "project": "own-analyst", "name": "Private", "words": "Only you see these in the shared workspace; whoever administers the server's computer could read them, as with files in your home folder.", "open.0.text": "Read the dye paper", "open.0.private": true },
+        "keys": { "add.inputs": ["title", "date", "by_person", "done_when"] },
+        "actions": { "tp-paper": ["task.done", "task.date", "task.give", "task.keep", "task.doneWhen", "task.ready", "note.add"] }
+      }
+    },
+    {
+      "name": "Giving a private task: every place it may go, and who would then see it there",
+      "as": "analyst",
+      "ask": { "private": {} },
+      "expect": { "like": { "open.0.actions[name=task.give].inputs.to": { "value": "ws-bench", "choices": [
+        { "value": "ws-bench", "words": "Bench lab", "name": "Bench lab", "people": 3, "seers": "you, Biologist and Curator" },
+        { "value": "p-drift", "words": "drift-study", "name": "drift-study", "people": 3, "seers": "you, Biologist and Curator" },
+        { "value": "p-dye", "words": "dye-tools", "name": "dye-tools", "people": 2, "seers": "you and Biologist" },
+        { "value": "p-stage", "words": "stage-tests", "name": "stage-tests", "people": 1, "seers": "you" }] } } }
+    },
+    {
+      "name": "Given to drift-study: a new task there with its words and person, and the private one closed",
+      "as": "analyst",
+      "ask": { "change": { "name": "task.give", "item": "tp-paper" }, "entered": { "to": "p-drift" }, "ids": ["t-given"] },
+      "expect": { "value": { "changes": [[
+        { "kind": "task", "id": "t-given", "field": "node", "expected": null, "value": "p-drift" },
+        { "kind": "task", "id": "t-given", "field": "title", "expected": null, "value": "Read the dye paper" },
+        { "kind": "task", "id": "t-given", "field": "state", "expected": null, "value": "open" },
+        { "kind": "task", "id": "t-given", "field": "assignee", "expected": null, "value": "m-analyst" },
+        { "kind": "task", "id": "tp-paper", "field": "state", "expected": "open", "value": "dropped" }
+      ]] } }
+    },
+    {
+      "name": "A private task cannot be given to a project Analyst may only see",
+      "as": "analyst",
+      "set": { "right:r-dye-analyst": { "level": "see" } },
+      "ask": { "change": { "name": "task.give", "item": "tp-paper" }, "entered": { "to": "p-dye" } },
+      "expect": { "value": { "why": "This task cannot go there.", "input": "to" } }
+    },
+    {
+      "name": "What is said when a private task was given",
+      "as": "analyst",
+      "ask": { "said": { "name": "task.give", "item": "tp-paper" }, "entered": { "to": "p-drift" }, "outcome": { "known": true } },
+      "expect": { "value": "Given to drift-study: Read the dye paper" }
+    },
+    {
+      "name": "A private task added: it is the person's own",
+      "as": "analyst",
+      "ask": { "change": { "name": "task.add", "item": "own-analyst" }, "entered": { "title": "Book the confocal" }, "ids": ["tp-new"] },
+      "expect": { "value": { "changes": [[
+        { "kind": "task", "id": "tp-new", "field": "node", "expected": null, "value": "own-analyst" },
+        { "kind": "task", "id": "tp-new", "field": "title", "expected": null, "value": "Book the confocal" },
+        { "kind": "task", "id": "tp-new", "field": "state", "expected": null, "value": "open" },
+        { "kind": "task", "id": "tp-new", "field": "assignee", "expected": null, "value": "m-analyst" }
+      ]] } }
+    },
+    {
+      "name": "What is said when a private task was added",
+      "as": "analyst",
+      "ask": { "said": { "name": "task.add", "item": "own-analyst" }, "entered": { "title": "Book the confocal" }, "outcome": { "known": true } },
+      "expect": { "value": "Added, private: Book the confocal" }
+    },
+    {
+      "name": "A person's own node on which another holds a right is no longer private: its tasks are listed as any project's",
+      "as": "analyst",
+      "add": [{ "kind": "right", "id": "r-own-analyst-biologist", "fields": { "node": "own-analyst", "holder": "m-biologist", "level": "see" } }],
+      "ask": { "list": { "at": "", "mine": true } },
+      "expect": { "at": { "groups[key=shared:own-analyst].private": false, "groups[key=shared:own-analyst].name": "Analyst", "groups[key=shared:own-analyst].shown.0.private": false } }
+    }
+  ]
+}

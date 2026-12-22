@@ -1,0 +1,181 @@
+{
+  "rule": "For a named action and what the person entered, the view answers the change to send, each set expecting the value the person was shown (so two people changing one field from the same value give one applied and one conflict), or the plain sentence why not and which input it is about. A value is at most 4,096 bytes; a date is a day; a person given a task must be one who may hold it; an address is written in its type's form or not sent.",
+  "cases": [
+    {
+      "name": "A new task with every field the hub takes",
+      "as": "biologist",
+      "ask": { "change": { "name": "task.add", "item": "p-drift" }, "entered": { "title": " Image the beads ", "assignee": "m-analyst", "date": "2026-12-22", "goal": "g-methods", "done_when": "twenty fields of view", "by_person": true }, "ids": ["t-n"] },
+      "expect": { "value": { "changes": [[
+        { "kind": "task", "id": "t-n", "field": "node", "expected": null, "value": "p-drift" },
+        { "kind": "task", "id": "t-n", "field": "title", "expected": null, "value": "Image the beads" },
+        { "kind": "task", "id": "t-n", "field": "state", "expected": null, "value": "open" },
+        { "kind": "task", "id": "t-n", "field": "assignee", "expected": null, "value": "m-analyst" },
+        { "kind": "task", "id": "t-n", "field": "date", "expected": null, "value": "2026-12-22" },
+        { "kind": "task", "id": "t-n", "field": "goal", "expected": null, "value": "g-methods" },
+        { "kind": "task", "id": "t-n", "field": "done_when", "expected": null, "value": "twenty fields of view" },
+        { "kind": "task", "id": "t-n", "field": "by_person", "expected": null, "value": true }
+      ]] } }
+    },
+    {
+      "name": "A new task with only its words is the person's own, as the box first offers",
+      "as": "biologist",
+      "ask": { "change": { "name": "task.add", "item": "p-drift" }, "entered": { "title": "Image the beads" }, "ids": ["t-n"] },
+      "expect": { "at": { "changes.0.3": { "kind": "task", "id": "t-n", "field": "assignee", "expected": null, "value": "m-biologist" }, "changes.0.length": 4 } }
+    },
+    {
+      "name": "A new task under a goal: the box drawn there has the goal chosen",
+      "as": "biologist",
+      "ask": { "change": { "name": "task.add", "item": "p-drift", "under": "g-methods" }, "entered": { "title": "Find the template", "assignee": "" }, "ids": ["t-n"] },
+      "expect": { "at": { "changes.0": [
+        { "kind": "task", "id": "t-n", "field": "node", "expected": null, "value": "p-drift" },
+        { "kind": "task", "id": "t-n", "field": "title", "expected": null, "value": "Find the template" },
+        { "kind": "task", "id": "t-n", "field": "state", "expected": null, "value": "open" },
+        { "kind": "task", "id": "t-n", "field": "goal", "expected": null, "value": "g-methods" }] } }
+    },
+    {
+      "name": "A new task with no words is not sent",
+      "as": "biologist",
+      "ask": { "change": { "name": "task.add", "item": "p-drift" }, "entered": { "title": "" } },
+      "expect": { "value": { "why": "Write what is to be done first.", "input": "title" } }
+    },
+    {
+      "name": "A task's words longer than 4,096 bytes are not sent, and the person is told how long they are",
+      "as": "biologist",
+      "ask": { "change": { "name": "task.add", "item": "p-drift" }, "entered": { "title": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé" } },
+      "expect": { "value": { "why": "Too long to send: a task's words may be at most 4,096 bytes, about as many plain letters (fewer for accented letters or other scripts), and these are 6,290. Shorten them first.", "input": "title" } }
+    },
+    {
+      "name": "A date that is not a day is not sent",
+      "as": "biologist",
+      "ask": { "change": { "name": "task.date", "item": "t-compare" }, "entered": { "date": "next week" } },
+      "expect": { "value": { "why": "This is not a date.", "input": "date" } }
+    },
+    {
+      "name": "A date taken away (No date)",
+      "as": "biologist",
+      "ask": { "change": { "name": "task.date", "item": "t-compare" }, "entered": { "date": "" } },
+      "expect": { "value": { "changes": [[{ "kind": "task", "id": "t-compare", "field": "date", "expected": "2026-12-20", "value": null }]] } }
+    },
+    {
+      "name": "A task cannot be given to someone who may only see its project",
+      "as": "biologist",
+      "ask": { "change": { "name": "task.assign", "item": "t-compare" }, "entered": { "assignee": "m-curator" } },
+      "expect": { "value": { "why": "This person may not be given this task.", "input": "assignee" } }
+    },
+    {
+      "name": "A task given to nobody",
+      "as": "biologist",
+      "ask": { "change": { "name": "task.assign", "item": "t-compare" }, "entered": { "assignee": "" } },
+      "expect": { "value": { "changes": [[{ "kind": "task", "id": "t-compare", "field": "assignee", "expected": "m-biologist", "value": null }]] } }
+    },
+    {
+      "name": "Take it: the person's own",
+      "as": "biologist",
+      "ask": { "change": { "name": "task.take", "item": "t-stage" } },
+      "expect": { "value": { "changes": [[{ "kind": "task", "id": "t-stage", "field": "assignee", "expected": null, "value": "m-biologist" }]] } }
+    },
+    {
+      "name": "Marked done, and opened again",
+      "as": "biologist",
+      "ask": { "change": { "name": "task.reopen", "item": "t-beads" } },
+      "expect": { "value": { "changes": [[{ "kind": "task", "id": "t-beads", "field": "state", "expected": "done", "value": "open" }]] } }
+    },
+    {
+      "name": "Ready to check: the state and where the result is, in one change",
+      "as": "biologist",
+      "ask": { "change": { "name": "task.ready", "item": "t-compare" }, "entered": { "result": "/srv/shared/drift-data/compare" } },
+      "expect": { "value": { "changes": [[{ "kind": "task", "id": "t-compare", "field": "state", "expected": "open", "value": "ready" }, { "kind": "task", "id": "t-compare", "field": "result", "expected": null, "value": "/srv/shared/drift-data/compare" }]] } }
+    },
+    {
+      "name": "Ready to check with no result is not sent",
+      "as": "biologist",
+      "ask": { "change": { "name": "task.ready", "item": "t-compare" }, "entered": { "result": "" } },
+      "expect": { "value": { "why": "Say where its result is first: its address, or its folder's path.", "input": "result" } }
+    },
+    {
+      "name": "Not ready yet: open again",
+      "as": "biologist",
+      "ask": { "change": { "name": "task.unready", "item": "t-ask" } },
+      "expect": { "value": { "changes": [[{ "kind": "task", "id": "t-ask", "field": "state", "expected": "ready", "value": "open" }]] } }
+    },
+    {
+      "name": "No longer kept for a person: the field taken away",
+      "as": "analyst",
+      "ask": { "change": { "name": "task.keep", "item": "t-draft" }, "entered": { "on": false } },
+      "expect": { "value": { "changes": [[{ "kind": "task", "id": "t-draft", "field": "by_person", "expected": true, "value": null }]] } }
+    },
+    {
+      "name": "A task put under another goal",
+      "as": "analyst",
+      "ask": { "change": { "name": "task.goal", "item": "t-stage" }, "entered": { "goal": "g-precision" } },
+      "expect": { "value": { "changes": [[{ "kind": "task", "id": "t-stage", "field": "goal", "expected": null, "value": "g-precision" }]] } }
+    },
+    {
+      "name": "A task is not put under a dropped goal it is not already under",
+      "as": "analyst",
+      "ask": { "change": { "name": "task.goal", "item": "t-stage" }, "entered": { "goal": "g-stage" } },
+      "expect": { "value": { "why": "This goal is not one this task may be put under.", "input": "goal" } }
+    },
+    {
+      "name": "What done means, changed",
+      "as": "biologist",
+      "ask": { "change": { "name": "task.doneWhen", "item": "t-compare" }, "entered": { "text": "both dyes on two bead slides" } },
+      "expect": { "value": { "changes": [[{ "kind": "task", "id": "t-compare", "field": "done_when", "expected": "both dyes on the same beads", "value": "both dyes on two bead slides" }]] } }
+    },
+    {
+      "name": "A place added from a git remote is written in the repository's form",
+      "as": "biologist",
+      "ask": { "change": { "name": "place.add", "item": "p-drift" }, "entered": { "type": "repository", "address": "git@GitHub.com:example-lab/drift-figures.git", "role": "" }, "ids": ["pt-n"] },
+      "expect": { "value": { "changes": [[
+        { "kind": "pointer", "id": "pt-n", "field": "node", "expected": null, "value": "p-drift" },
+        { "kind": "pointer", "id": "pt-n", "field": "type", "expected": null, "value": "repository" },
+        { "kind": "pointer", "id": "pt-n", "field": "address", "expected": null, "value": "github.com/example-lab/drift-figures" }
+      ]] } }
+    },
+    {
+      "name": "A folder from the home folder is not an address every member can find, and is not sent",
+      "as": "biologist",
+      "ask": { "change": { "name": "place.add", "item": "p-drift" }, "entered": { "type": "folder", "address": "~/data", "role": "data" } },
+      "expect": { "value": { "why": "This is not an address of a folder. Write its whole path from /, on a file system the members share, such as /srv/shared/beads (not from ~, since homes differ between people).", "input": "address" } }
+    },
+    {
+      "name": "A place with no address is not sent, and the person is told what to write",
+      "as": "biologist",
+      "ask": { "change": { "name": "place.add", "item": "p-drift" }, "entered": { "type": "slack", "address": "" } },
+      "expect": { "value": { "why": "Write its address first: its Slack workspace's id and the channel's id, joined by /, such as T0123ABCD/C0456EFGH.", "input": "address" } }
+    },
+    {
+      "name": "A place changed: only the fields that differ are set",
+      "as": "biologist",
+      "ask": { "change": { "name": "place.change", "item": "pt-drift-data" }, "entered": { "type": "folder", "address": "/srv/shared/drift-data2/", "role": "data" } },
+      "expect": { "value": { "changes": [[{ "kind": "pointer", "id": "pt-drift-data", "field": "address", "expected": "/srv/shared/drift-data", "value": "/srv/shared/drift-data2" }]] } }
+    },
+    {
+      "name": "A place changed to what it already holds sends nothing",
+      "as": "biologist",
+      "ask": { "change": { "name": "place.change", "item": "pt-drift-data" }, "entered": { "type": "folder", "address": "/srv/shared/drift-data", "role": "data" } },
+      "expect": { "value": { "changes": [] } }
+    },
+    {
+      "name": "A place ended, and one brought back",
+      "as": "biologist",
+      "ask": { "change": { "name": "place.back", "item": "pt-drift-old" } },
+      "expect": { "value": { "changes": [[{ "kind": "pointer", "id": "pt-drift-old", "field": "state", "expected": "ended", "value": "active" }]] } }
+    },
+    {
+      "name": "The words for a value too long, with what it is",
+      "ask": { "tooLong": [4097, "a note's words"] },
+      "expect": { "value": "Too long to send: a note's words may be at most 4,096 bytes, about as many plain letters (fewer for accented letters or other scripts), and these are 4,097. Shorten them first." }
+    },
+    {
+      "name": "Bytes are counted, not letters: 2,049 accented letters are 4,098 bytes",
+      "ask": { "tooLong": [2049, "a goal's words", "é"] },
+      "expect": { "value": "Too long to send: a goal's words may be at most 4,096 bytes, about as many plain letters (fewer for accented letters or other scripts), and these are 4,098. Shorten them first." }
+    },
+    {
+      "name": "A value of 4,096 bytes fits",
+      "ask": { "tooLong": [4096, "a note's words"] },
+      "expect": { "value": "" }
+    }
+  ]
+}

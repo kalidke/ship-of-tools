@@ -1,0 +1,101 @@
+{
+  "rule": "A change the server refused whole is said in words until the person dismisses it. A server older than revision 8 refuses a kind or field it does not know as bad_request, in words that name it: the page then learns that the server does not keep it, says so plainly (not as a fault), and offers nothing that sets it again while it is open. A change Ship of Tools did not answer is said as not known until a read finds it, and as not kept when reads well after it do not hold it.",
+  "cases": [
+    {
+      "name": "A server refusing a newer field: Analyst's new goal, refused as bad_request, is said as not kept by the server, and no goal is offered again",
+      "as": "analyst",
+      "refused": [{ "change_id": "c-goal", "code": "bad_request", "words": "This server knows no kind of record called \"goal\".", "sets": [
+        { "kind": "goal", "id": "g-new", "field": "node", "expected": null, "value": "p-drift" },
+        { "kind": "goal", "id": "g-new", "field": "title", "expected": null, "value": "Publish the comparison" }] }],
+      "ask": { "project": "drift-study" },
+      "expect": {
+        "like": { "status": [{ "kind": "refusal", "key": "c-goal", "said": true, "label": "A change of yours was not kept by the server",
+          "words": "The server of the shared workspace does not keep goals yet, so your new goal \"Publish the comparison\" did not happen and all is as it was." }] },
+        "actions": { "g-precision": ["note.add"], "g-methods": ["note.add"], "c-goal": ["refusal.dismiss"] },
+        "at": { "addGoal": null }
+      }
+    },
+    {
+      "name": "What the page learns from that refusal is what it remembers afterwards",
+      "as": "analyst",
+      "refused": [{ "change_id": "c-goal", "code": "bad_request", "words": "This server knows no kind of record called \"goal\".", "sets": [{ "kind": "goal", "id": "g-new", "field": "node", "expected": null, "value": "p-drift" }] }],
+      "ask": { "learned": true },
+      "expect": { "value": ["goal"] }
+    },
+    {
+      "name": "What the page remembers learning keeps a field from being offered after the refusal is dismissed",
+      "as": "analyst",
+      "page": { "notTaken": ["pointer.state"] },
+      "ask": { "project": "drift-study" },
+      "expect": { "actions": { "pt-drift-repo": ["place.change"], "pt-drift-old": [] }, "at": { "status": [] } }
+    },
+    {
+      "name": "A place's end refused as bad_request: the place is as it was, said so, and End is offered no more",
+      "as": "biologist",
+      "refused": [{ "change_id": "c-end", "code": "bad_request", "words": "A pointer has no field \"state\".", "sets": [{ "kind": "pointer", "id": "pt-drift-repo", "field": "state", "expected": null, "value": "ended" }] }],
+      "ask": { "project": "drift-study" },
+      "expect": {
+        "like": { "status": [{ "words": "The server of the shared workspace does not keep the end of a place yet, so your end of github.com/example-lab/drift-study, a place of drift-study did not happen and the place is as it was." }] },
+        "actions": { "pt-drift-repo": ["place.change"], "pt-drift-data": ["place.change"], "pt-drift-old": [] }
+      }
+    },
+    {
+      "name": "A bad_request of a field revision 7 had is a fault, said with the server's words in the page's",
+      "as": "biologist",
+      "refused": [{ "change_id": "c-bad", "code": "bad_request", "words": "the node of a task is fixed", "sets": [{ "kind": "task", "id": "t-compare", "field": "title", "expected": "Compare the two dyes", "value": "Compare the dyes" }] }],
+      "ask": { "project": "drift-study" },
+      "expect": {
+        "like": { "status": [{ "label": "A change of yours was refused", "said": false,
+          "words": "The shared workspace refused your change to \"Compare the two dyes\", changing it, so nothing of it was applied (a fault of this page or of Ship of Tools): the project of a task is fixed" }] },
+        "at": { "addGoal.name": "goal.add" }
+      }
+    },
+    {
+      "name": "A refusal for want of a right is said with its words and no fault",
+      "as": "biologist",
+      "refused": [{ "change_id": "c-right", "code": "not_allowed", "words": "you may only see this node", "sets": [{ "kind": "task", "id": "t-compare", "field": "state", "expected": "open", "value": "done" }] }],
+      "ask": { "list": { "at": "", "mine": true } },
+      "expect": { "like": { "status": [{ "words": "The shared workspace refused your change to \"Compare the two dyes\", marking it done, so nothing of it was applied: you may only see this project" }] } }
+    },
+    {
+      "name": "A refused new task in a project is named by its words and its project",
+      "as": "biologist",
+      "refused": [{ "change_id": "c-new", "code": "not_allowed", "words": "no right", "sets": [{ "kind": "task", "id": "t-x", "field": "node", "expected": null, "value": "p-dye" }, { "kind": "task", "id": "t-x", "field": "title", "expected": null, "value": "Fit the blue dye" }] }],
+      "ask": { "project": "drift-study" },
+      "expect": { "words": ["The shared workspace refused your new task \"Fit the blue dye\" in dye-tools, so nothing of it was applied: no right"] }
+    },
+    {
+      "name": "A refusal the person dismissed is not shown",
+      "as": "biologist",
+      "refused": [{ "change_id": "c-right", "code": "not_allowed", "words": "no", "sets": [{ "kind": "task", "id": "t-compare", "field": "state", "expected": "open", "value": "done" }] }],
+      "page": { "dismissed": ["c-right"] },
+      "ask": { "project": "drift-study" },
+      "expect": { "at": { "status": [] }, "actions": { "c-right": [] } }
+    },
+    {
+      "name": "Dismissing a refusal is an action of its own, which sends no change",
+      "as": "biologist",
+      "refused": [{ "change_id": "c-right", "code": "not_allowed", "words": "no", "sets": [{ "kind": "task", "id": "t-compare", "field": "state", "expected": "open", "value": "done" }] }],
+      "ask": { "change": { "name": "refusal.dismiss", "item": "c-right" } },
+      "expect": { "value": { "changes": [], "dismiss": "c-right" } }
+    },
+    {
+      "name": "A change Ship of Tools did not keep is said as not kept, to make again",
+      "as": "biologist",
+      "page": { "lost": [{ "key": "lost:1", "sets": [{ "kind": "task", "id": "t-y", "field": "node", "expected": null, "value": "p-drift" }, { "kind": "task", "id": "t-y", "field": "title", "expected": null, "value": "Image the beads" }] }] },
+      "ask": { "project": "drift-study" },
+      "expect": { "like": { "status": [{ "kind": "refusal", "key": "lost:1", "label": "A change of yours was not kept",
+        "words": "Ship of Tools did not keep your new task \"Image the beads\" in drift-study, so nothing of it was applied. Make it again if it is still wanted." }] } }
+    },
+    {
+      "name": "A change Ship of Tools did not answer is shown as made (a task marked done with no day yet, after those with one), and said as not known",
+      "as": "biologist",
+      "page": { "local": [{ "sets": [{ "kind": "task", "id": "t-compare", "field": "state", "expected": "open", "value": "done" }], "revision": null, "unknown": 1797530390000 }] },
+      "ask": { "project": "drift-study" },
+      "expect": {
+        "like": { "status": [{ "kind": "note", "words": "Ship of Tools did not say whether it kept your change to \"Compare the two dyes\", marking it done. This page looks for it at each read and does not send it again." }] },
+        "at": { "goals[id=g-precision].done.1.key": "t-compare", "goals[id=g-precision].done.1.waiting": true, "goals[id=g-precision].done.1.doneWords": "" }
+      }
+    }
+  ]
+}

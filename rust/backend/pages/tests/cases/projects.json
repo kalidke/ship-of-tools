@@ -1,0 +1,726 @@
+{
+  "rule": "Which projects there are, for one person: every node they hold a right on, the main ones first (a project is main when it is part of the workspace itself), each with its subprojects under it and, apart from them, what it depends on and what depends on it, and its state in counts. A link is a record of its own with a kind; links may form cycles. A node the person holds no right on is absent everywhere, also as the far end of a link. Asked in the made-up lab (../lab.js), whose server here gives a link to anyone who sees either of its ends.",
+  "world": "lab",
+  "cases": [
+    {
+      "name": "The main projects first, by name, then the others; each main project followed by its subprojects",
+      "as": "director",
+      "ask": {
+        "projects": {
+          "at": ""
+        }
+      },
+      "expect": {
+        "at": {
+          "main": [
+            "dyes",
+            "kestrel",
+            "larkfit",
+            "tracking",
+            "membrane"
+          ],
+          "others": [
+            "beads"
+          ],
+          "rule": "A project is main when it is part of the workspace itself; a project that is part of another project is its subproject.",
+          "projects.kestrel.type": "instrument",
+          "projects.larkfit.typeWords": "body of code",
+          "projects.beads.type": "data set",
+          "projects.paper.type": "paper",
+          "projects.membrane.at": "shared:membrane",
+          "projects.membrane.may": "manage",
+          "projects.membrane.mayWords": "You manage it: you can change it and decide who may see or change it"
+        },
+        "like": {
+          "rows": [
+            {
+              "id": "dyes",
+              "depth": 0,
+              "under": "",
+              "again": false
+            },
+            {
+              "id": "kestrel",
+              "depth": 0,
+              "under": "",
+              "again": false
+            },
+            {
+              "id": "larkfit",
+              "depth": 0,
+              "under": "",
+              "again": false
+            },
+            {
+              "id": "tracking",
+              "depth": 0,
+              "under": "",
+              "again": false
+            },
+            {
+              "id": "pairs",
+              "depth": 1,
+              "under": "tracking",
+              "again": false
+            },
+            {
+              "id": "membrane",
+              "depth": 0,
+              "under": "",
+              "again": false
+            },
+            {
+              "id": "paper",
+              "depth": 1,
+              "under": "membrane",
+              "again": false
+            },
+            {
+              "id": "clusters",
+              "depth": 1,
+              "under": "membrane",
+              "again": false
+            },
+            {
+              "id": "labeling",
+              "depth": 1,
+              "under": "membrane",
+              "again": false
+            },
+            {
+              "id": "beads",
+              "depth": 0,
+              "under": "",
+              "again": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "A subproject is under its project and not among the main ones, and says what it is part of",
+      "as": "fellow",
+      "ask": {
+        "projects": {
+          "at": "labeling"
+        }
+      },
+      "expect": {
+        "at": {
+          "projects.labeling.main": false,
+          "projects.labeling.here": true,
+          "at": "labeling",
+          "projects.membrane.dependsOn": [],
+          "projects.membrane.neededBy": []
+        },
+        "not words": [
+          "Pair detector"
+        ],
+        "like": {
+          "projects.labeling.partOf": [
+            {
+              "id": "membrane",
+              "name": "Membrane clusters",
+              "type": "project",
+              "link": "l-labeling",
+              "kind": "part_of",
+              "words": "is part of"
+            }
+          ],
+          "projects.membrane.parts": [
+            {
+              "id": "paper",
+              "name": "Cluster sizes paper",
+              "type": "paper",
+              "link": "l-paper",
+              "kind": "part_of",
+              "words": "has as a part"
+            },
+            {
+              "id": "clusters",
+              "name": "Cluster statistics",
+              "type": "project",
+              "link": "l-clusters",
+              "kind": "part_of",
+              "words": "has as a part"
+            },
+            {
+              "id": "labeling",
+              "name": "Labeling efficiency",
+              "type": "project",
+              "link": "l-labeling",
+              "kind": "part_of",
+              "words": "has as a part"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "A dependency is listed apart from the subprojects, from both ends, with the link's words",
+      "as": "fellow",
+      "ask": {
+        "projects": {}
+      },
+      "expect": {
+        "at": {
+          "projects.kestrel.parts": [],
+          "projects.kestrel.partOf": []
+        },
+        "like": {
+          "projects.kestrel.dependsOn": [
+            {
+              "id": "beads",
+              "name": "Bead images, 2026",
+              "type": "data set",
+              "link": "l-kestrel-beads",
+              "kind": "calibrated_by",
+              "words": "is calibrated by"
+            }
+          ],
+          "projects.kestrel.neededBy": [
+            {
+              "id": "dyes",
+              "name": "Dye survey",
+              "type": "project",
+              "link": "l-dyes-kestrel",
+              "kind": "depends_on",
+              "words": "is needed by"
+            },
+            {
+              "id": "labeling",
+              "name": "Labeling efficiency",
+              "type": "project",
+              "link": "l-labeling-kestrel",
+              "kind": "depends_on",
+              "words": "is needed by"
+            },
+            {
+              "id": "tracking",
+              "name": "Live tracking",
+              "type": "project",
+              "link": "l-tracking-kestrel",
+              "kind": "depends_on",
+              "words": "is needed by"
+            }
+          ],
+          "projects.paper.neededBy": [
+            {
+              "id": "clusters",
+              "name": "Cluster statistics",
+              "type": "project",
+              "link": "l-clusters-paper",
+              "kind": "feeds",
+              "words": "is fed by"
+            }
+          ],
+          "links[id=l-clusters-paper]": {
+            "id": "l-clusters-paper",
+            "from": "clusters",
+            "to": "paper",
+            "kind": "feeds",
+            "words": "feeds",
+            "backWords": "is fed by",
+            "sentence": "Cluster statistics feeds Cluster sizes paper."
+          }
+        }
+      }
+    },
+    {
+      "name": "A cycle of dependencies ends: each of the two projects lists the other once, each way",
+      "as": "fellow",
+      "ask": {
+        "projects": {}
+      },
+      "expect": {
+        "at": {
+          "projects.labeling.dependsOn[id=clusters].link": "l-labeling-clusters",
+          "projects.labeling.neededBy[id=clusters].link": "l-clusters-labeling",
+          "projects.clusters.dependsOn[id=labeling].link": "l-clusters-labeling",
+          "projects.clusters.neededBy[id=labeling].link": "l-labeling-clusters",
+          "projects.labeling.dependsOn.length": 2,
+          "projects.clusters.dependsOn.length": 3
+        }
+      }
+    },
+    {
+      "name": "A cycle of part-of links ends, a main project met under another is placed again there, and a project in two places has its subprojects once",
+      "as": "director",
+      "add": [
+        {
+          "kind": "link",
+          "id": "l-loop-1",
+          "fields": {
+            "node": "membrane",
+            "to": "labeling",
+            "type": "part_of"
+          }
+        },
+        {
+          "kind": "link",
+          "id": "l-two-places",
+          "fields": {
+            "node": "labeling",
+            "to": "tracking",
+            "type": "part_of"
+          }
+        }
+      ],
+      "ask": {
+        "projects": {}
+      },
+      "expect": {
+        "at": {
+          "rows.length": 12,
+          "projects.membrane.partOf.length": 1,
+          "projects.labeling.parts[id=membrane].link": "l-loop-1"
+        },
+        "like": {
+          "rows.4": {
+            "id": "labeling",
+            "depth": 1,
+            "under": "tracking",
+            "again": false
+          },
+          "rows.5": {
+            "id": "membrane",
+            "depth": 2,
+            "under": "labeling",
+            "again": true
+          },
+          "rows.7": {
+            "id": "membrane",
+            "depth": 0,
+            "under": "",
+            "again": false
+          },
+          "rows.10": {
+            "id": "labeling",
+            "depth": 1,
+            "under": "membrane",
+            "again": true
+          }
+        }
+      }
+    },
+    {
+      "name": "Two projects part of each other and of nothing else are among the others, each with a row",
+      "as": "director",
+      "add": [
+        {
+          "kind": "node",
+          "id": "x-a",
+          "fields": {
+            "type": "project",
+            "name": "Aster"
+          }
+        },
+        {
+          "kind": "node",
+          "id": "x-b",
+          "fields": {
+            "type": "project",
+            "name": "Borage"
+          }
+        },
+        {
+          "kind": "right",
+          "id": "r-x-a",
+          "fields": {
+            "node": "x-a",
+            "holder": "m-director",
+            "level": "manage"
+          }
+        },
+        {
+          "kind": "right",
+          "id": "r-x-b",
+          "fields": {
+            "node": "x-b",
+            "holder": "m-director",
+            "level": "manage"
+          }
+        },
+        {
+          "kind": "link",
+          "id": "l-ab",
+          "fields": {
+            "node": "x-a",
+            "to": "x-b",
+            "type": "part_of"
+          }
+        },
+        {
+          "kind": "link",
+          "id": "l-ba",
+          "fields": {
+            "node": "x-b",
+            "to": "x-a",
+            "type": "part_of"
+          }
+        }
+      ],
+      "ask": {
+        "projects": {}
+      },
+      "expect": {
+        "at": {
+          "others": [
+            "beads",
+            "x-a"
+          ]
+        },
+        "like": {
+          "rows[id=x-a]": {
+            "id": "x-a",
+            "depth": 0,
+            "under": "",
+            "again": false
+          },
+          "rows[id=x-b]": {
+            "id": "x-b",
+            "depth": 1,
+            "under": "x-a",
+            "again": false
+          }
+        }
+      }
+    },
+    {
+      "name": "A project the person may not see is absent everywhere: not listed, not at the far end of a link",
+      "as": "fellow",
+      "ask": {
+        "projects": {}
+      },
+      "expect": {
+        "keys": {
+          "projects": [
+            "beads",
+            "paper",
+            "clusters",
+            "dyes",
+            "kestrel",
+            "labeling",
+            "larkfit",
+            "tracking",
+            "membrane"
+          ]
+        },
+        "at": {
+          "projects.tracking.parts": [],
+          "links.length": 13
+        },
+        "not words": [
+          "Pair detector",
+          "pairs",
+          "l-pairs",
+          "Visitor"
+        ],
+        "like": {
+          "projects.larkfit.neededBy": [
+            {
+              "id": "clusters",
+              "name": "Cluster statistics",
+              "type": "project",
+              "link": "l-clusters-larkfit",
+              "kind": "depends_on",
+              "words": "is needed by"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "A project whose project above it is not seen is among the others, with no link to what the person may not see",
+      "as": "engineer",
+      "ask": {
+        "projects": {}
+      },
+      "expect": {
+        "at": {
+          "main": [
+            "dyes",
+            "kestrel",
+            "larkfit",
+            "tracking"
+          ],
+          "others": [
+            "beads",
+            "labeling"
+          ],
+          "projects.labeling.partOf": [],
+          "othersWords": "Other projects you can see, not part of any project above:"
+        },
+        "not words": [
+          "Membrane clusters",
+          "Cluster statistics"
+        ],
+        "like": {
+          "projects.labeling.dependsOn": [
+            {
+              "id": "kestrel",
+              "name": "Kestrel microscope",
+              "type": "instrument",
+              "link": "l-labeling-kestrel",
+              "kind": "depends_on",
+              "words": "depends on"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "The collaborator's answer holds one project, with no link and no name of a project they may not see",
+      "as": "visitor",
+      "ask": {
+        "projects": {}
+      },
+      "expect": {
+        "keys": {
+          "projects": [
+            "pairs"
+          ]
+        },
+        "at": {
+          "main": [],
+          "others": [
+            "pairs"
+          ],
+          "links": [],
+          "projects.pairs.partOf": [],
+          "projects.pairs.dependsOn": [],
+          "projects.pairs.neededBy": [],
+          "othersWords": "The projects you can see:",
+          "make": null
+        },
+        "not words": [
+          "Live tracking",
+          "Larkfit",
+          "Larkspur"
+        ],
+        "like": {
+          "rows": [
+            {
+              "id": "pairs",
+              "depth": 0,
+              "under": "",
+              "again": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "A project's state: its first open goal with how it is measured, goals open and met, tasks open, ready to check and done, and the names on tasks taken",
+      "as": "fellow",
+      "ask": {
+        "projects": {}
+      },
+      "expect": {
+        "at": {
+          "projects.beads.state.aim": null,
+          "projects.beads.state.aimWords": "",
+          "projects.beads.state.words": "Goals: none yet. Tasks: 1 left (1 taken with no result yet), none done.",
+          "projects.paper.state.words": "Goals: 1 open. Tasks: 2 left (1 taken with no result yet, 1 not yet taken), none done."
+        },
+        "like": {
+          "projects.labeling.state": {
+            "aim": {
+              "id": "g-l2",
+              "ord": "2nd",
+              "title": "Know each probe's labeling efficiency",
+              "metWhen": "within 5% for both probes, on known dimers"
+            },
+            "aimWords": "First open goal: Know each probe's labeling efficiency, met when within 5% for both probes, on known dimers.",
+            "goals": {
+              "open": 1,
+              "met": 1,
+              "dropped": 0
+            },
+            "tasks": {
+              "open": 2,
+              "ready": 1,
+              "done": 1,
+              "free": 1
+            },
+            "taken": [
+              {
+                "member": "m-fellow",
+                "name": "Fellow"
+              },
+              {
+                "member": "m-trainee",
+                "name": "Trainee"
+              }
+            ],
+            "mine": 1,
+            "words": "Goals: 1 open, 1 met. Tasks: 3 left (1 ready to check, 1 taken with no result yet, 1 not yet taken), 1 done."
+          }
+        }
+      }
+    },
+    {
+      "name": "A project's state names who has taken tasks and never how many each holds or finished",
+      "as": "director",
+      "ask": {
+        "projects": {}
+      },
+      "expect": {
+        "keys": {
+          "projects.membrane.state": [
+            "aim",
+            "aimWords",
+            "goals",
+            "tasks",
+            "taken",
+            "mine",
+            "words",
+            "goalWords",
+            "taskWords"
+          ],
+          "projects.membrane.state.taken.0": [
+            "member",
+            "name"
+          ]
+        }
+      }
+    },
+    {
+      "name": "An ended link is not shown, and a link to the workspace makes a project main without being listed",
+      "as": "director",
+      "ask": {
+        "projects": {}
+      },
+      "expect": {
+        "not words": [
+          "l-tracking-dyes"
+        ],
+        "at": {
+          "links.length": 15,
+          "links[from=tracking].id": "l-tracking-kestrel",
+          "projects.tracking.main": true
+        },
+        "like": {
+          "projects.tracking.dependsOn": [
+            {
+              "id": "kestrel",
+              "name": "Kestrel microscope",
+              "type": "instrument",
+              "link": "l-tracking-kestrel",
+              "kind": "depends_on",
+              "words": "depends on"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "A kind of link the view does not know is read as its own word from both ends",
+      "as": "director",
+      "add": [
+        {
+          "kind": "link",
+          "id": "l-cites",
+          "fields": {
+            "node": "paper",
+            "to": "beads",
+            "type": "cites_data_from"
+          }
+        }
+      ],
+      "ask": {
+        "projects": {}
+      },
+      "expect": {
+        "like": {
+          "projects.paper.dependsOn.0": {
+            "id": "beads",
+            "kind": "cites_data_from",
+            "words": "cites data from"
+          },
+          "projects.beads.neededBy[id=paper]": {
+            "words": "is linked by \"cites data from\" from"
+          },
+          "links[id=l-cites]": {
+            "sentence": "Cluster sizes paper cites data from Bead images, 2026."
+          }
+        }
+      }
+    },
+    {
+      "name": "A project in front given by its at (shared:id) is the one in front, and project() answers for it",
+      "as": "trainee",
+      "ask": {
+        "projects": {
+          "at": "shared:dyes"
+        }
+      },
+      "expect": {
+        "at": {
+          "at": "dyes",
+          "projects.dyes.here": true,
+          "projects.kestrel.here": false
+        }
+      }
+    },
+    {
+      "name": "The project's answer for a project on no map entry, asked by its at",
+      "as": "trainee",
+      "ask": {
+        "project": "shared:labeling"
+      },
+      "expect": {
+        "at": {
+          "at": "shared:labeling",
+          "name": "Labeling efficiency",
+          "shared": true,
+          "project": "labeling",
+          "onMap": false,
+          "title": "Goals and tasks",
+          "goals.1.id": "g-l2",
+          "also": []
+        },
+        "not words": [
+          "has this repo's name"
+        ]
+      }
+    },
+    {
+      "name": "On a page with no map, a project's places in the whole list are led by a sentence that names no map",
+      "as": "fellow",
+      "ask": {
+        "list": {
+          "at": "shared:labeling",
+          "here": false,
+          "mine": false
+        }
+      },
+      "expect": {
+        "at": {
+          "groups[key=shared:beads].places.lead": "In the shared workspace (Larkspur lab), it points at:",
+          "groups[key=shared:labeling].current": true
+        },
+        "not words": [
+          "of this map"
+        ]
+      }
+    },
+    {
+      "name": "With no shared records the answer says so and lists nothing",
+      "as": "fellow",
+      "shown": false,
+      "ask": {
+        "projects": {}
+      },
+      "expect": {
+        "at": {
+          "shared": false,
+          "main": [],
+          "rows": [],
+          "projects": {},
+          "make": null
+        }
+      }
+    }
+  ]
+}

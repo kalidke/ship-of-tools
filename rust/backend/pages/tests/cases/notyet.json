@@ -1,0 +1,23 @@
+{
+  "rule": "A new project is made with its kind and name, points at nothing yet, and is not sent without a name.",
+  "cases": [
+    {
+      "name": "A new project from the whole list points at nothing yet",
+      "as": "biologist",
+      "ask": { "change": { "name": "project.make", "item": "ws-bench" }, "entered": { "name": "laser-log", "type": "instrument" }, "ids": ["p-made"] },
+      "expect": { "value": { "changes": [[{ "kind": "node", "id": "p-made", "field": "type", "expected": null, "value": "instrument" }, { "kind": "node", "id": "p-made", "field": "name", "expected": null, "value": "laser-log" }]] } }
+    },
+    {
+      "name": "A new project with no name is not sent",
+      "as": "biologist",
+      "ask": { "change": { "name": "project.make", "item": "ws-bench" }, "entered": { "name": " ", "type": "project" } },
+      "expect": { "value": { "why": "Write its name first.", "input": "name" } }
+    },
+    {
+      "name": "What is said when a new project was made",
+      "as": "biologist",
+      "ask": { "said": { "name": "project.make", "item": "ws-bench" }, "entered": { "name": "laser-log" }, "outcome": { "known": true } },
+      "expect": { "value": "Made: laser-log. It is listed below, and Add a task can now put tasks in it." }
+    }
+  ]
+}

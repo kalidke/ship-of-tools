@@ -1,0 +1,91 @@
+{
+  "rule": "The whole list: the person's private tasks first, then the project in front, then every map entry by name, then the workspace projects on no map entry, each with its open tasks (only the person's own with Mine), and every finished task of theirs, newest first. A project shown on several entries is listed once. In one project (This project), Mine also lists the tasks nobody has taken there. It says where its tasks come from, counts them, and offers a new task (private unless a project is chosen) and a new project to those who may.",
+  "cases": [
+    {
+      "name": "Analyst's own tasks over the map: private first, then by name, then a project on no map entry",
+      "as": "analyst",
+      "ask": { "list": { "at": "", "mine": true } },
+      "expect": {
+        "at": {
+          "groups.length": 4, "groups.0.key": "shared:own-analyst", "groups.0.private": true, "groups.1.key": "bench-notes", "groups.2.key": "drift-study", "groups.3.key": "shared:p-stage", "groups.3.project": true,
+          "groups[key=drift-study].shown.length": 2, "groups[key=drift-study].shown.0.key": "t-ask", "groups[key=drift-study].shown.1.key": "t-draft",
+          "groups[key=bench-notes].shown.0.text": "Label the freezer boxes",
+          "done.length": 1, "done.0.key": "t-lamp",
+          "open": 5, "projects": 3, "privAny": true,
+          "source": "Your private tasks, and the tasks of every project you may see in the shared workspace (Bench lab). Mine means the tasks with your name on them."
+        }
+      }
+    },
+    {
+      "name": "Everyone's tasks: every project with an open task, and every finished one, newest first",
+      "as": "analyst",
+      "ask": { "list": { "at": "", "mine": false } },
+      "expect": {
+        "at": {
+          "groups.length": 5, "groups.3.key": "dye-tools", "groups.3.shown.0.text": "Fit the spectra", "groups.3.shown.0.ownerName": "Biologist",
+          "done.0.key": "t-beads", "done.1.key": "t-lamp", "done.2.text": "Clean the objective",
+          "source": "Your private tasks, and the tasks of every project you may see in the shared workspace (Bench lab)."
+        }
+      }
+    },
+    {
+      "name": "This project, Mine: Analyst's tasks of drift-study and those nobody has taken there, with the box that adds one",
+      "as": "analyst",
+      "ask": { "list": { "at": "drift-study", "here": true, "mine": true } },
+      "expect": {
+        "at": {
+          "groups.length": 1, "groups.0.key": "drift-study", "groups.0.current": true, "groups.0.shown.length": 2, "groups.0.free.length": 1, "groups.0.free.0.key": "t-stage",
+          "source": "The tasks of drift-study, shared in the shared workspace (Bench lab). Mine means the tasks with your name on them.", "add": null, "make": null
+        },
+        "like": { "groups.0.add": { "name": "task.add", "item": "p-drift" } }
+      }
+    },
+    {
+      "name": "This project, for Curator who may only see it",
+      "as": "curator",
+      "ask": { "list": { "at": "drift-study", "here": true, "mine": false } },
+      "expect": { "at": { "groups.0.add": null, "source": "Everyone's tasks in drift-study, shared in the shared workspace (Bench lab). You may see these tasks, not change them." }, "actions": { "*": [] } }
+    },
+    {
+      "name": "The places a new task may go from the whole list: private first, then every project Biologist may change, by name",
+      "as": "biologist",
+      "ask": { "list": { "at": "" } },
+      "expect": { "like": { "add": { "value": "own-biologist", "targets": [
+        { "value": "own-biologist", "words": "Private: only you", "action": { "name": "task.add", "item": "own-biologist", "private": true } },
+        { "value": "ws-bench", "words": "Bench lab" },
+        { "value": "p-drift", "words": "drift-study", "action": { "inputs": { "assignee": { "choices": [{ "value": "m-biologist", "words": "me" }, { "value": "", "words": "nobody yet" }, { "value": "m-analyst", "words": "Analyst" }] } } } },
+        { "value": "p-dye", "words": "dye-tools" }] } } }
+    },
+    {
+      "name": "The project in front is listed before the others",
+      "as": "analyst",
+      "ask": { "list": { "at": "drift-study", "here": false, "mine": false } },
+      "expect": { "at": { "groups.0.key": "shared:own-analyst", "groups.1.key": "drift-study", "groups.1.current": true, "groups.2.key": "bench-notes" } }
+    },
+    {
+      "name": "A project on no map entry is listed with the places it points at",
+      "as": "analyst",
+      "ask": { "list": { "at": "", "mine": true } },
+      "expect": { "like": { "groups[key=shared:p-stage].places": { "project": "p-stage", "lead": "In the shared workspace (Bench lab), it points at:", "live": [{ "kindWords": "Folder", "address": "/srv/shared/stage-tests", "roleWords": " (data)" }] } } }
+    },
+    {
+      "name": "In the whole list a finished task says which project it is in",
+      "as": "analyst",
+      "ask": { "list": { "at": "", "mine": true } },
+      "expect": { "at": { "done.0.where": { "key": "drift-study", "entry": true, "name": "drift-study" } } }
+    },
+    {
+      "name": "A map with no task list and no shared records says that no project has one",
+      "shown": false,
+      "entries": [{ "id": "bench-notes", "name": "bench-notes", "pointers": [], "tasks": null }],
+      "ask": { "list": { "at": "" } },
+      "expect": { "at": { "groups": [], "empty": "No project has a task list yet." } }
+    },
+    {
+      "name": "The private group stays in Mine with nothing open, as the place to add to",
+      "as": "biologist",
+      "ask": { "list": { "at": "", "mine": true } },
+      "expect": { "at": { "groups.0.key": "shared:own-biologist", "groups.0.shown": [], "groups.0.note": "Nothing private is open. A task you add is private unless you choose a project.", "privAny": false } }
+    }
+  ]
+}

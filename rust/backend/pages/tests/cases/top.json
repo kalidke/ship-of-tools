@@ -1,0 +1,468 @@
+{
+  "rule": "A person's own top level: where a page keeps one (page.top, from a person's member id to the node ids of their top level in their order), the projects at the person's top level are main, in that order, and nothing else is. Until the person has chosen, their top level is the starting set: the nodes of the kind project that the workspace rule makes main. Each project carries the acts that put it there, take it off and move it, offered for any right on it; an act's answer says what the page is to remember, and changes no record. A project the person makes starts last at their top level. A project the person may not see is never at it, and one person's choice changes nothing for another. A page that keeps no top level gets the answers it got before. Where the hub's settable lists top_level for a node, the list is the one on the person's own node and no page's: an act answers one change that sets the whole list and expects the list as kept, and top.start takes the choice back. Asked in the made-up lab (../lab.js).",
+  "world": "lab",
+  "cases": [
+    {
+      "name": "A page that keeps no top level gets the workspace rule and the answer it got before: no top, and no act on a top level",
+      "as": "fellow",
+      "ask": { "projects": {} },
+      "expect": {
+        "keys": {
+          "": ["system", "ws", "word", "shared", "person", "at", "rule", "main", "others", "othersWords", "rows", "projects", "links", "types", "empty", "make", "status", "terms"],
+          "projects.membrane": ["id", "name", "at", "type", "typeWords", "main", "here", "may", "mayWords", "partOf", "parts", "dependsOn", "neededBy", "eachOther", "makeLink", "mainLink", "state"]
+        },
+        "at": {
+          "main": ["dyes", "kestrel", "larkfit", "tracking", "membrane"],
+          "rule": "A project is main when it is part of the workspace itself; a project that is part of another project is its subproject.",
+          "terms.main": "A project is main when it is part of the workspace itself; a project that is part of another project is its subproject."
+        },
+        "not words": ["top level", "top-level"]
+      }
+    },
+    {
+      "name": "With no page that keeps a top level, an act on it is not offered and nothing is answered to remember",
+      "as": "fellow",
+      "ask": { "change": { "name": "top.put", "item": "kestrel" } },
+      "expect": { "value": { "why": "This is not an action you may take here now.", "input": "" } }
+    },
+    {
+      "name": "The starting set: until a person chooses, their top level is the projects that are part of the workspace itself, by name; an instrument or a body of code part of it is among the others",
+      "as": "fellow",
+      "page": { "top": {} },
+      "ask": { "projects": {} },
+      "expect": {
+        "at": {
+          "main": ["dyes", "tracking", "membrane"],
+          "others": ["beads", "kestrel", "larkfit"],
+          "projects.dyes.main": true,
+          "projects.kestrel.main": false,
+          "top.chosen": false,
+          "rule": "Your top-level projects are those you chose, in your order; until you choose, they are the projects that are part of the workspace itself, and no instrument, body of code, data set or paper. A project that is part of another project is its subproject.",
+          "terms.main": "Your top-level projects are those you chose, in your order; until you choose, they are the projects that are part of the workspace itself, and no instrument, body of code, data set or paper. A project that is part of another project is its subproject.",
+          "othersWords": "Other projects you can see, not at your top level:",
+          "types[type=instrument].main": [],
+          "types[type=project].main": ["dyes", "tracking", "membrane"]
+        },
+        "like": {
+          "projects.dyes.top": { "on": true, "index": 0, "of": 3, "put": null, "earlier": null },
+          "projects.membrane.top": { "on": true, "index": 2, "of": 3, "put": null, "later": null },
+          "projects.kestrel.top": { "on": false, "index": -1, "off": null, "earlier": null, "later": null },
+          "rows": [
+            { "id": "dyes", "depth": 0 }, { "id": "tracking", "depth": 0 }, { "id": "membrane", "depth": 0 },
+            { "id": "paper", "depth": 1, "under": "membrane" }, { "id": "clusters", "depth": 1, "under": "membrane" }, { "id": "labeling", "depth": 1, "under": "membrane" },
+            { "id": "beads", "depth": 0 }, { "id": "kestrel", "depth": 0 }, { "id": "larkfit", "depth": 0 }
+          ]
+        },
+        "words": ["These are the main projects until you choose your own"]
+      }
+    },
+    {
+      "name": "Where the server keeps no link, nothing can say that a project is part of the workspace itself: the starting set is then every project the person sees that is part of no other, and the view says so",
+      "as": "fellow",
+      "page": { "top": {} },
+      "settable": {
+        "node": ["type", "name", "state"],
+        "pointer": ["node", "type", "address", "path", "role", "state"],
+        "right": ["node", "holder", "level"],
+        "member": ["name"],
+        "goal": ["node", "title", "met_when", "order", "state"],
+        "task": ["node", "title", "done_when", "goal", "state", "assignee", "by_person", "result", "date"],
+        "note": ["node", "on", "text"]
+      },
+      "ask": { "projects": {} },
+      "expect": {
+        "at": {
+          "main": ["dyes", "tracking", "membrane"],
+          "top.chosen": false,
+          "top.words": "These are all the projects you can see, until you choose your own. Put a project here, take one off or move one, and the choice is yours; only you see it.",
+          "rule": "Your top-level projects are those you chose, in your order; until you choose, they are every project you can see, and no instrument, body of code, data set or paper.",
+          "terms.main": "Your top-level projects are those you chose, in your order; until you choose, they are every project you can see, and no instrument, body of code, data set or paper.",
+          "types[type=instrument].main": []
+        },
+        "like": {
+          "projects.dyes.top": { "on": true, "index": 0, "of": 3, "put": null },
+          "projects.kestrel.top": { "on": false, "index": -1 }
+        }
+      }
+    },
+    {
+      "name": "A hub from before it said what it takes keeps no link either, and the starting set is the same",
+      "as": "fellow",
+      "page": { "top": {} },
+      "settable": null,
+      "ask": { "projects": {} },
+      "expect": {
+        "at": {
+          "main": ["dyes", "tracking", "membrane"],
+          "top.chosen": false,
+          "top.words": "These are all the projects you can see, until you choose your own. Put a project here, take one off or move one, and the choice is yours; only you see it."
+        }
+      }
+    },
+    {
+      "name": "Each project carries the acts on the person's top level that apply to it, for any right on it: a project Fellow may only see is taken off and moved as one they manage is",
+      "as": "fellow",
+      "page": { "top": {} },
+      "ask": { "projects": {} },
+      "expect": {
+        "actions": {
+          "dyes": ["top.off", "top.later"],
+          "tracking": ["top.off", "top.earlier", "top.later"],
+          "membrane": ["link.make", "top.off", "top.earlier"],
+          "kestrel": ["link.make", "top.put"],
+          "beads": ["top.put"],
+          "labeling": ["link.make", "top.put"]
+        },
+        "at": {
+          "projects.tracking.may": "see",
+          "projects.beads.may": "see",
+          "projects.tracking.top.off.words": "Take Live tracking off your top level",
+          "projects.beads.top.put.words": "Put Bead images, 2026 at your top level",
+          "projects.dyes.top.later.words": "Move Dye survey later in your top level",
+          "projects.membrane.top.earlier.words": "Move Membrane clusters earlier in your top level"
+        }
+      }
+    },
+    {
+      "name": "Taking a project off the starting set makes the list the person's: the answer says what the page is to remember, and changes no record",
+      "as": "fellow",
+      "page": { "top": {} },
+      "ask": { "change": { "name": "top.off", "item": "tracking" } },
+      "expect": { "value": { "changes": [], "page": { "top": { "m-fellow": ["dyes", "membrane"] } } } }
+    },
+    {
+      "name": "Putting a project at the top level puts it last",
+      "as": "fellow",
+      "page": { "top": {} },
+      "ask": { "change": { "name": "top.put", "item": "kestrel" } },
+      "expect": { "value": { "changes": [], "page": { "top": { "m-fellow": ["dyes", "tracking", "membrane", "kestrel"] } } } }
+    },
+    {
+      "name": "Moving a project earlier trades places with the one before it",
+      "as": "fellow",
+      "page": { "top": {} },
+      "ask": { "change": { "name": "top.earlier", "item": "membrane" } },
+      "expect": { "value": { "changes": [], "page": { "top": { "m-fellow": ["dyes", "membrane", "tracking"] } } } }
+    },
+    {
+      "name": "Moving a project later trades places with the one after it",
+      "as": "fellow",
+      "page": { "top": { "m-fellow": ["kestrel", "dyes", "membrane"] } },
+      "ask": { "change": { "name": "top.later", "item": "kestrel" } },
+      "expect": { "value": { "changes": [], "page": { "top": { "m-fellow": ["dyes", "kestrel", "membrane"] } } } }
+    },
+    {
+      "name": "What each act on the top level says after it went",
+      "as": "fellow",
+      "page": { "top": {} },
+      "ask": { "said": { "name": "top.put", "item": "kestrel" }, "outcome": { "known": true } },
+      "expect": { "value": "Put at your top level: Kestrel microscope." }
+    },
+    {
+      "name": "What taking a project off says",
+      "as": "fellow",
+      "page": { "top": {} },
+      "ask": { "said": { "name": "top.off", "item": "tracking" }, "outcome": { "known": true } },
+      "expect": { "value": "Taken off your top level: Live tracking." }
+    },
+    {
+      "name": "The person's own order: the top level as chosen, in that order, each with its subprojects, then the others by name; any kind of node may be at it",
+      "as": "fellow",
+      "page": { "top": { "m-fellow": ["kestrel", "membrane", "dyes"] } },
+      "ask": { "projects": {} },
+      "expect": {
+        "at": {
+          "main": ["kestrel", "membrane", "dyes"],
+          "others": ["beads", "larkfit", "tracking"],
+          "top.chosen": true,
+          "top.words": "Your top-level projects, in the order you chose. Only you see this choice.",
+          "types[type=instrument].main": ["kestrel"],
+          "projects.kestrel.top.index": 0,
+          "projects.dyes.top.later": null
+        },
+        "like": {
+          "rows": [
+            { "id": "kestrel", "depth": 0 }, { "id": "membrane", "depth": 0 }, { "id": "paper", "depth": 1 }, { "id": "clusters", "depth": 1 }, { "id": "labeling", "depth": 1 },
+            { "id": "dyes", "depth": 0 }, { "id": "beads", "depth": 0 }, { "id": "larkfit", "depth": 0 }, { "id": "tracking", "depth": 0 }
+          ]
+        }
+      }
+    },
+    {
+      "name": "A subproject put at the top level stands there in full, and under its project a row says where it is listed",
+      "as": "fellow",
+      "page": { "top": { "m-fellow": ["membrane", "labeling"] } },
+      "ask": { "projects": {} },
+      "expect": {
+        "at": {
+          "main": ["membrane", "labeling"],
+          "rows[id=labeling].again": true,
+          "rows[id=labeling].words": "Labeling efficiency is at your top level and also part of Membrane clusters; it is listed in full with your top-level projects."
+        }
+      }
+    },
+    {
+      "name": "A project the person may not see is never at their top level, whatever the list says, and is named nowhere; an act on it is not offered",
+      "as": "fellow",
+      "page": { "top": { "m-fellow": ["pairs", "membrane"] } },
+      "ask": { "projects": {} },
+      "expect": {
+        "at": { "main": ["membrane"], "projects.membrane.top.index": 0, "projects.membrane.top.of": 1 },
+        "not words": ["Pair detector"]
+      }
+    },
+    {
+      "name": "Putting at the top level a project the person may not see is refused",
+      "as": "fellow",
+      "page": { "top": { "m-fellow": ["membrane"] } },
+      "ask": { "change": { "name": "top.put", "item": "pairs" } },
+      "expect": { "value": { "why": "This is not an action you may take here now.", "input": "" } }
+    },
+    {
+      "name": "A project the person may not see stays in the list as kept, and a move passes over it",
+      "as": "fellow",
+      "page": { "top": { "m-fellow": ["dyes", "pairs", "membrane"] } },
+      "ask": { "change": { "name": "top.earlier", "item": "membrane" } },
+      "expect": { "value": { "changes": [], "page": { "top": { "m-fellow": ["membrane", "pairs", "dyes"] } } } }
+    },
+    {
+      "name": "A second person is unaffected: Fellow's list leaves Trainee on the starting set",
+      "as": "trainee",
+      "page": { "top": { "m-fellow": ["kestrel"] } },
+      "ask": { "projects": {} },
+      "expect": {
+        "at": { "main": ["dyes", "membrane"], "top.chosen": false, "projects.kestrel.main": false }
+      }
+    },
+    {
+      "name": "A second person's list is kept as it was when the first acts",
+      "as": "fellow",
+      "page": { "top": { "m-trainee": ["beads"] } },
+      "ask": { "change": { "name": "top.later", "item": "dyes" } },
+      "expect": { "value": { "changes": [], "page": { "top": { "m-trainee": ["beads"], "m-fellow": ["tracking", "dyes", "membrane"] } } } }
+    },
+    {
+      "name": "A project newly made starts last at the person's top level: the change makes it, and the answer says what the page is to remember",
+      "as": "fellow",
+      "page": { "top": {} },
+      "ask": { "change": { "name": "project.make", "item": "ws-larkspur" }, "entered": { "name": "Probe library", "type": "project" }, "ids": ["new-1"] },
+      "expect": {
+        "value": {
+          "changes": [[{ "kind": "node", "id": "new-1", "field": "type", "expected": null, "value": "project" }, { "kind": "node", "id": "new-1", "field": "name", "expected": null, "value": "Probe library" }]],
+          "page": { "top": { "m-fellow": ["dyes", "tracking", "membrane", "new-1"] } }
+        }
+      }
+    },
+    {
+      "name": "Once made, the new project is at the end of the person's top level, and its making says so",
+      "as": "fellow",
+      "add": [
+        { "kind": "node", "id": "new-1", "fields": { "type": "project", "name": "Probe library" } },
+        { "kind": "right", "id": "r-new-1-fellow", "fields": { "node": "new-1", "holder": "m-fellow", "level": "manage" } }
+      ],
+      "page": { "top": { "m-fellow": ["dyes", "tracking", "membrane", "new-1"] } },
+      "ask": { "projects": {} },
+      "expect": { "at": { "main": ["dyes", "tracking", "membrane", "new-1"], "projects.new-1.top.index": 3 } }
+    },
+    {
+      "name": "Making a project says where it is",
+      "as": "fellow",
+      "page": { "top": {} },
+      "ask": { "said": { "name": "project.make", "item": "ws-larkspur" }, "entered": { "name": "Probe library" }, "outcome": { "known": true } },
+      "expect": { "value": "Made: Probe library. It is last at your top level, and Add a task can now put tasks in it." }
+    },
+    {
+      "name": "With no page that keeps a top level, making a project answers the change alone",
+      "as": "fellow",
+      "ask": { "change": { "name": "project.make", "item": "ws-larkspur" }, "entered": { "name": "Probe library", "type": "project" }, "ids": ["new-1"] },
+      "expect": { "keys": { "": ["changes"] } }
+    },
+    {
+      "name": "A person with no right on the workspace starts with nothing at the top level, and may put there the project they hold",
+      "as": "visitor",
+      "page": { "top": {} },
+      "ask": { "projects": {} },
+      "expect": {
+        "at": { "main": [], "others": ["pairs"], "othersWords": "The projects you can see:", "top.chosen": false },
+        "actions": { "pairs": ["top.put"] }
+      }
+    },
+    {
+      "name": "A list emptied by the person is theirs: nothing is at the top level, and the starting set does not come back",
+      "as": "fellow",
+      "page": { "top": { "m-fellow": [] } },
+      "ask": { "projects": {} },
+      "expect": {
+        "at": { "main": [], "top.chosen": true, "top.words": "No project is at your top level. Any project you can see may be put there.", "othersWords": "The projects you can see:" }
+      }
+    },
+    {
+      "name": "Where a page keeps a top level, the project's and the list's answers say the top-level rule in their terms",
+      "as": "fellow",
+      "page": { "top": {} },
+      "ask": { "list": { "at": "", "here": false, "mine": true } },
+      "expect": { "at": { "terms.main": "Your top-level projects are those you chose, in your order; until you choose, they are the projects that are part of the workspace itself, and no instrument, body of code, data set or paper. A project that is part of another project is its subproject." } }
+    },
+    {
+      "name": "Where the server keeps the list (settable lists top_level for a node), a person who has not chosen gets the starting set, and the answer says the record keeps the list",
+      "as": "fellow",
+      "settable": { "node": ["type", "name", "state", "top_level"], "pointer": ["node", "type", "address", "path", "role", "state"], "right": ["node", "holder", "level"], "member": ["name"], "goal": ["node", "title", "met_when", "order", "state"], "task": ["node", "title", "done_when", "goal", "state", "assignee", "by_person", "result", "date"], "note": ["node", "on", "text"], "link": ["node", "to", "type", "state"] },
+      "ask": { "projects": {} },
+      "expect": { "at": { "main": ["dyes", "tracking", "membrane"], "top.chosen": false, "top.kept": "record" } }
+    },
+    {
+      "name": "The list on the person's own node is their top level, in its order, with no page keeping one",
+      "as": "fellow",
+      "settable": { "node": ["type", "name", "state", "top_level"], "pointer": ["node", "type", "address", "path", "role", "state"], "right": ["node", "holder", "level"], "member": ["name"], "goal": ["node", "title", "met_when", "order", "state"], "task": ["node", "title", "done_when", "goal", "state", "assignee", "by_person", "result", "date"], "note": ["node", "on", "text"], "link": ["node", "to", "type", "state"] },
+      "set": { "node:own-fellow": { "top_level": ["membrane", "dyes"] } },
+      "ask": { "projects": {} },
+      "expect": { "at": { "main": ["membrane", "dyes"], "top.chosen": true, "top.kept": "record", "top.words": "Your top-level projects, in the order you chose. Only you see this choice." } }
+    },
+    {
+      "name": "An empty list on the person's own node is a choice: nothing is at the top level, and the starting set does not come back",
+      "as": "fellow",
+      "settable": { "node": ["type", "name", "state", "top_level"], "pointer": ["node", "type", "address", "path", "role", "state"], "right": ["node", "holder", "level"], "member": ["name"], "goal": ["node", "title", "met_when", "order", "state"], "task": ["node", "title", "done_when", "goal", "state", "assignee", "by_person", "result", "date"], "note": ["node", "on", "text"], "link": ["node", "to", "type", "state"] },
+      "set": { "node:own-fellow": { "top_level": [] } },
+      "ask": { "projects": {} },
+      "expect": { "at": { "main": [], "top.chosen": true } }
+    },
+    {
+      "name": "Where the server keeps the list, the page's own list is not read",
+      "as": "fellow",
+      "settable": { "node": ["type", "name", "state", "top_level"], "pointer": ["node", "type", "address", "path", "role", "state"], "right": ["node", "holder", "level"], "member": ["name"], "goal": ["node", "title", "met_when", "order", "state"], "task": ["node", "title", "done_when", "goal", "state", "assignee", "by_person", "result", "date"], "note": ["node", "on", "text"], "link": ["node", "to", "type", "state"] },
+      "page": { "top": { "m-fellow": ["dyes"] } },
+      "set": { "node:own-fellow": { "top_level": ["membrane"] } },
+      "ask": { "projects": {} },
+      "expect": { "at": { "main": ["membrane"] } }
+    },
+    {
+      "name": "Another person's list changes nothing for this person",
+      "as": "fellow",
+      "settable": { "node": ["type", "name", "state", "top_level"], "pointer": ["node", "type", "address", "path", "role", "state"], "right": ["node", "holder", "level"], "member": ["name"], "goal": ["node", "title", "met_when", "order", "state"], "task": ["node", "title", "done_when", "goal", "state", "assignee", "by_person", "result", "date"], "note": ["node", "on", "text"], "link": ["node", "to", "type", "state"] },
+      "set": { "node:own-trainee": { "top_level": ["beads"] } },
+      "ask": { "projects": {} },
+      "expect": { "at": { "main": ["dyes", "tracking", "membrane"], "top.chosen": false } }
+    },
+    {
+      "name": "The first act of a person who has not chosen sets the whole list on their own node, expecting none",
+      "as": "fellow",
+      "settable": { "node": ["type", "name", "state", "top_level"], "pointer": ["node", "type", "address", "path", "role", "state"], "right": ["node", "holder", "level"], "member": ["name"], "goal": ["node", "title", "met_when", "order", "state"], "task": ["node", "title", "done_when", "goal", "state", "assignee", "by_person", "result", "date"], "note": ["node", "on", "text"], "link": ["node", "to", "type", "state"] },
+      "ask": { "change": { "name": "top.put", "item": "kestrel" } },
+      "expect": { "value": { "changes": [[{ "kind": "node", "id": "own-fellow", "field": "top_level", "expected": null, "value": ["dyes", "tracking", "membrane", "kestrel"] }]] } }
+    },
+    {
+      "name": "A move sets the whole list and expects the list as kept",
+      "as": "fellow",
+      "settable": { "node": ["type", "name", "state", "top_level"], "pointer": ["node", "type", "address", "path", "role", "state"], "right": ["node", "holder", "level"], "member": ["name"], "goal": ["node", "title", "met_when", "order", "state"], "task": ["node", "title", "done_when", "goal", "state", "assignee", "by_person", "result", "date"], "note": ["node", "on", "text"], "link": ["node", "to", "type", "state"] },
+      "set": { "node:own-fellow": { "top_level": ["membrane", "dyes"] } },
+      "ask": { "change": { "name": "top.later", "item": "membrane" } },
+      "expect": { "value": { "changes": [[{ "kind": "node", "id": "own-fellow", "field": "top_level", "expected": ["membrane", "dyes"], "value": ["dyes", "membrane"] }]] } }
+    },
+    {
+      "name": "A project the person may not see keeps its place in the list that is sent",
+      "as": "fellow",
+      "settable": { "node": ["type", "name", "state", "top_level"], "pointer": ["node", "type", "address", "path", "role", "state"], "right": ["node", "holder", "level"], "member": ["name"], "goal": ["node", "title", "met_when", "order", "state"], "task": ["node", "title", "done_when", "goal", "state", "assignee", "by_person", "result", "date"], "note": ["node", "on", "text"], "link": ["node", "to", "type", "state"] },
+      "set": { "node:own-fellow": { "top_level": ["dyes", "pairs", "membrane"] } },
+      "ask": { "change": { "name": "top.off", "item": "dyes" } },
+      "expect": { "value": { "changes": [[{ "kind": "node", "id": "own-fellow", "field": "top_level", "expected": ["dyes", "pairs", "membrane"], "value": ["pairs", "membrane"] }]] } }
+    },
+    {
+      "name": "A project newly made is put last on the server's list by a second change of the same answer",
+      "as": "fellow",
+      "settable": { "node": ["type", "name", "state", "top_level"], "pointer": ["node", "type", "address", "path", "role", "state"], "right": ["node", "holder", "level"], "member": ["name"], "goal": ["node", "title", "met_when", "order", "state"], "task": ["node", "title", "done_when", "goal", "state", "assignee", "by_person", "result", "date"], "note": ["node", "on", "text"], "link": ["node", "to", "type", "state"] },
+      "ask": { "change": { "name": "project.make", "item": "ws-larkspur" }, "entered": { "name": "Probe library", "type": "project" }, "ids": ["new-1"] },
+      "expect": { "value": { "changes": [[{ "kind": "node", "id": "new-1", "field": "type", "expected": null, "value": "project" }, { "kind": "node", "id": "new-1", "field": "name", "expected": null, "value": "Probe library" }], [{ "kind": "node", "id": "own-fellow", "field": "top_level", "expected": null, "value": ["dyes", "tracking", "membrane", "new-1"] }]] } }
+    },
+    {
+      "name": "A change of the list that still waits is shown, and the next act expects it",
+      "as": "fellow",
+      "settable": { "node": ["type", "name", "state", "top_level"], "pointer": ["node", "type", "address", "path", "role", "state"], "right": ["node", "holder", "level"], "member": ["name"], "goal": ["node", "title", "met_when", "order", "state"], "task": ["node", "title", "done_when", "goal", "state", "assignee", "by_person", "result", "date"], "note": ["node", "on", "text"], "link": ["node", "to", "type", "state"] },
+      "waiting": [{ "change_id": "w-1", "sets": [{ "kind": "node", "id": "own-fellow", "field": "top_level", "expected": null, "value": ["membrane"] }] }],
+      "ask": { "change": { "name": "top.put", "item": "dyes" } },
+      "expect": { "value": { "changes": [[{ "kind": "node", "id": "own-fellow", "field": "top_level", "expected": ["membrane"], "value": ["membrane", "dyes"] }]] } }
+    },
+    {
+      "name": "A hub that has refused the field leaves the list with the page, as before",
+      "as": "fellow",
+      "settable": { "node": ["type", "name", "state", "top_level"], "pointer": ["node", "type", "address", "path", "role", "state"], "right": ["node", "holder", "level"], "member": ["name"], "goal": ["node", "title", "met_when", "order", "state"], "task": ["node", "title", "done_when", "goal", "state", "assignee", "by_person", "result", "date"], "note": ["node", "on", "text"], "link": ["node", "to", "type", "state"] },
+      "page": { "top": {}, "notTaken": ["node.top_level"] },
+      "ask": { "change": { "name": "top.off", "item": "tracking" } },
+      "expect": { "value": { "changes": [], "page": { "top": { "m-fellow": ["dyes", "membrane"] } } } }
+    },
+    {
+      "name": "Where the server keeps a list the person chose, the answer offers the way back to the starting set",
+      "as": "fellow",
+      "settable": { "node": ["type", "name", "state", "top_level"], "pointer": ["node", "type", "address", "path", "role", "state"], "right": ["node", "holder", "level"], "member": ["name"], "goal": ["node", "title", "met_when", "order", "state"], "task": ["node", "title", "done_when", "goal", "state", "assignee", "by_person", "result", "date"], "note": ["node", "on", "text"], "link": ["node", "to", "type", "state"] },
+      "set": { "node:own-fellow": { "top_level": ["membrane"] } },
+      "ask": { "projects": {} },
+      "expect": { "at": { "top.start.name": "top.start", "top.start.item": "own-fellow", "top.start.words": "Back to the starting top level" } }
+    },
+    {
+      "name": "Going back to the starting set sets none on the person's own node, expecting the list as kept",
+      "as": "fellow",
+      "settable": { "node": ["type", "name", "state", "top_level"], "pointer": ["node", "type", "address", "path", "role", "state"], "right": ["node", "holder", "level"], "member": ["name"], "goal": ["node", "title", "met_when", "order", "state"], "task": ["node", "title", "done_when", "goal", "state", "assignee", "by_person", "result", "date"], "note": ["node", "on", "text"], "link": ["node", "to", "type", "state"] },
+      "set": { "node:own-fellow": { "top_level": ["membrane", "pairs"] } },
+      "ask": { "change": { "name": "top.start", "item": "own-fellow" } },
+      "expect": { "value": { "changes": [[{ "kind": "node", "id": "own-fellow", "field": "top_level", "expected": ["membrane", "pairs"], "value": null }]] } }
+    },
+    {
+      "name": "A person who has not chosen is offered no way back, and asking for it is refused",
+      "as": "fellow",
+      "settable": { "node": ["type", "name", "state", "top_level"], "pointer": ["node", "type", "address", "path", "role", "state"], "right": ["node", "holder", "level"], "member": ["name"], "goal": ["node", "title", "met_when", "order", "state"], "task": ["node", "title", "done_when", "goal", "state", "assignee", "by_person", "result", "date"], "note": ["node", "on", "text"], "link": ["node", "to", "type", "state"] },
+      "ask": { "change": { "name": "top.start", "item": "own-fellow" } },
+      "expect": { "value": { "why": "This is not an action you may take here now.", "input": "" } }
+    },
+    {
+      "name": "Where the page keeps the list, the view offers no way back: the page forgets its own list",
+      "as": "fellow",
+      "page": { "top": { "m-fellow": ["membrane"] } },
+      "ask": { "projects": {} },
+      "expect": { "at": { "top.start": null, "top.kept": "page" } }
+    },
+    {
+      "name": "Where the hub gives its own order, the top level follows it, not the order the page kept",
+      "as": "fellow",
+      "page": { "top": { "m-fellow": ["kestrel", "membrane", "dyes"] }, "tree": { "top": ["dyes", "membrane", "kestrel"], "others": [] } },
+      "ask": { "projects": {} },
+      "expect": { "at": { "main": ["dyes", "membrane", "kestrel"], "top.chosen": true, "top.kept": "page" } }
+    },
+    {
+      "name": "A project the hub lists at the top level that the person cannot see is left out",
+      "as": "fellow",
+      "page": { "top": { "m-fellow": ["kestrel", "membrane", "dyes"] }, "tree": { "top": ["pairs", "dyes", "kestrel", "dyes"], "others": [] } },
+      "ask": { "projects": {} },
+      "expect": { "at": { "main": ["dyes", "kestrel"] }, "not words": ["pairs"] }
+    },
+    {
+      "name": "The others follow the hub's order, and a project it does not hold comes after them; one it names that the view puts at the top stays there",
+      "as": "fellow",
+      "page": { "top": { "m-fellow": ["kestrel", "membrane", "dyes"] }, "tree": { "top": ["kestrel", "membrane", "dyes"], "others": ["tracking", "kestrel", "beads"] } },
+      "ask": { "projects": {} },
+      "expect": { "at": { "main": ["kestrel", "membrane", "dyes"], "others": ["tracking", "beads", "larkfit"] } }
+    },
+    {
+      "name": "A tree whose top is not a list is ignored whole: the answer is the one with no tree",
+      "as": "fellow",
+      "page": { "top": { "m-fellow": ["kestrel", "membrane", "dyes"] }, "tree": { "top": "dyes", "others": ["tracking", "beads"] } },
+      "ask": { "projects": {} },
+      "expect": { "at": { "main": ["kestrel", "membrane", "dyes"], "others": ["beads", "larkfit", "tracking"] } }
+    },
+    {
+      "name": "With a tree, an act on the top level answers the same change as without one: the whole list in its new form, expecting the list as kept",
+      "as": "fellow",
+      "settable": { "node": ["type", "name", "state", "top_level"], "pointer": ["node", "type", "address", "path", "role", "state"], "right": ["node", "holder", "level"], "member": ["name"], "goal": ["node", "title", "met_when", "order", "state"], "task": ["node", "title", "done_when", "goal", "state", "assignee", "by_person", "result", "date"], "note": ["node", "on", "text"], "link": ["node", "to", "type", "state"] },
+      "set": { "node:own-fellow": { "top_level": ["membrane", "dyes"] } },
+      "page": { "tree": { "top": ["dyes", "membrane"], "others": ["tracking", "beads"] } },
+      "ask": { "change": { "name": "top.off", "item": "dyes" } },
+      "expect": { "value": { "changes": [[{ "kind": "node", "id": "own-fellow", "field": "top_level", "expected": ["membrane", "dyes"], "value": ["membrane"] }]] } }
+    },
+    {
+      "name": "With a tree and no choice yet, a person's first act starts from the starting set the hub gave, which is the one they are shown",
+      "as": "fellow",
+      "settable": { "node": ["type", "name", "state", "top_level"], "pointer": ["node", "type", "address", "path", "role", "state"], "right": ["node", "holder", "level"], "member": ["name"], "goal": ["node", "title", "met_when", "order", "state"], "task": ["node", "title", "done_when", "goal", "state", "assignee", "by_person", "result", "date"], "note": ["node", "on", "text"], "link": ["node", "to", "type", "state"] },
+      "page": { "tree": { "top": ["membrane", "dyes", "kestrel"], "others": [] } },
+      "ask": { "change": { "name": "top.off", "item": "dyes" } },
+      "expect": { "value": { "changes": [[{ "kind": "node", "id": "own-fellow", "field": "top_level", "expected": null, "value": ["membrane", "kestrel"] }]] } }
+    }
+  ]
+}

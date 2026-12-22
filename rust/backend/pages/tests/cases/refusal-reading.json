@@ -1,0 +1,404 @@
+{
+  "rule": "A server older than revision 9 refuses what it does not know as bad_request, and says which thing in one of three sentences (revisions 7 to 9 give these and no others): an unknown kind (This server knows no kind of record called \"goal\".), an unknown field (A task has no field \"done_when\".), or an unknown value (This is not a value for state of a task.). The page learns that the server does not keep a thing only from those words, and only the thing they name; it says so in plain words and offers the thing no more while it is open. Every other bad_request, such as a revision 9 server's refusals of a link, is said in the server's words in the page's and turns nothing off.",
+  "cases": [
+    {
+      "name": "A revision 7 server's \"This server knows no kind of record called \"goal\".\" on a new goal: said as not kept by the server, and not offered afterwards",
+      "as": "analyst",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "This server knows no kind of record called \"goal\".", "sets": [{"kind": "goal", "id": "g-new", "field": "node", "expected": null, "value": "p-drift"}, {"kind": "goal", "id": "g-new", "field": "title", "expected": null, "value": "Publish the comparison"}]}],
+      "ask": {"project": "drift-study"},
+      "expect": {"like": {"status": [{"kind": "refusal", "said": true, "label": "A change of yours was not kept by the server", "words": "The server of the shared workspace does not keep goals yet, so your new goal \"Publish the comparison\" did not happen and all is as it was."}]}, "at": {"addGoal": null}, "actions": {"p-drift": ["task.add", "place.add"]}}
+    },
+    {
+      "name": "A revision 7 server's \"This server knows no kind of record called \"goal\".\" on a new goal: the page learns goal",
+      "as": "analyst",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "This server knows no kind of record called \"goal\".", "sets": [{"kind": "goal", "id": "g-new", "field": "node", "expected": null, "value": "p-drift"}, {"kind": "goal", "id": "g-new", "field": "title", "expected": null, "value": "Publish the comparison"}]}],
+      "ask": {"learned": true},
+      "expect": {"value": ["goal"]}
+    },
+    {
+      "name": "A revision 7 server's \"This server knows no kind of record called \"note\".\" on a new note: said as not kept by the server, and not offered afterwards",
+      "as": "analyst",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "This server knows no kind of record called \"note\".", "sets": [{"kind": "note", "id": "n-new", "field": "node", "expected": null, "value": "p-drift"}, {"kind": "note", "id": "n-new", "field": "on", "expected": null, "value": "t-compare"}, {"kind": "note", "id": "n-new", "field": "text", "expected": null, "value": "Fits well"}]}],
+      "ask": {"project": "drift-study"},
+      "expect": {"like": {"status": [{"kind": "refusal", "said": true, "label": "A change of yours was not kept by the server", "words": "The server of the shared workspace does not keep notes yet, so your new note did not happen and all is as it was."}]}, "actions": {"g-precision": ["goal.change", "goal.down", "goal.met", "goal.drop"], "t-compare": ["task.done", "task.date", "task.assign", "task.take", "task.goal", "task.keep", "task.doneWhen", "task.ready"]}}
+    },
+    {
+      "name": "A revision 7 server's \"This server knows no kind of record called \"note\".\" on a new note: the page learns note",
+      "as": "analyst",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "This server knows no kind of record called \"note\".", "sets": [{"kind": "note", "id": "n-new", "field": "node", "expected": null, "value": "p-drift"}, {"kind": "note", "id": "n-new", "field": "on", "expected": null, "value": "t-compare"}, {"kind": "note", "id": "n-new", "field": "text", "expected": null, "value": "Fits well"}]}],
+      "ask": {"learned": true},
+      "expect": {"value": ["note"]}
+    },
+    {
+      "name": "A revision 7 server's \"A task has no field \"done_when\".\" on a task's done_when: said as not kept by the server, and not offered afterwards",
+      "as": "analyst",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "A task has no field \"done_when\".", "sets": [{"kind": "task", "id": "t-compare", "field": "done_when", "expected": "", "value": "Fits agree"}]}],
+      "ask": {"project": "drift-study"},
+      "expect": {"like": {"status": [{"kind": "refusal", "said": true, "label": "A change of yours was not kept by the server", "words": "The server of the shared workspace does not keep what done means for a task yet, so your change to \"Compare the two dyes\", saying what done means did not happen and all is as it was."}]}, "keys": {"addTask.inputs": ["title", "assignee", "goal", "date", "by_person"]}, "actions": {"t-compare": ["task.done", "task.date", "task.assign", "task.take", "task.goal", "task.keep", "task.ready", "note.add"]}}
+    },
+    {
+      "name": "A revision 7 server's \"A task has no field \"done_when\".\" on a task's done_when: the page learns task.done_when",
+      "as": "analyst",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "A task has no field \"done_when\".", "sets": [{"kind": "task", "id": "t-compare", "field": "done_when", "expected": "", "value": "Fits agree"}]}],
+      "ask": {"learned": true},
+      "expect": {"value": ["task.done_when"]}
+    },
+    {
+      "name": "A revision 7 server's \"A task has no field \"by_person\".\" on a task's by_person: said as not kept by the server, and not offered afterwards",
+      "as": "analyst",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "A task has no field \"by_person\".", "sets": [{"kind": "task", "id": "t-compare", "field": "by_person", "expected": null, "value": true}]}],
+      "ask": {"project": "drift-study"},
+      "expect": {"like": {"status": [{"kind": "refusal", "said": true, "label": "A change of yours was not kept by the server", "words": "The server of the shared workspace does not keep tasks kept for a person yet, so your change to \"Compare the two dyes\", keeping it for a person did not happen and all is as it was."}]}, "keys": {"addTask.inputs": ["title", "assignee", "goal", "date", "done_when"]}, "actions": {"t-compare": ["task.done", "task.date", "task.assign", "task.take", "task.goal", "task.doneWhen", "task.ready", "note.add"]}}
+    },
+    {
+      "name": "A revision 7 server's \"A task has no field \"by_person\".\" on a task's by_person: the page learns task.by_person",
+      "as": "analyst",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "A task has no field \"by_person\".", "sets": [{"kind": "task", "id": "t-compare", "field": "by_person", "expected": null, "value": true}]}],
+      "ask": {"learned": true},
+      "expect": {"value": ["task.by_person"]}
+    },
+    {
+      "name": "A revision 7 server's \"A task has no field \"result\".\" on a task's result: said as not kept by the server, and not offered afterwards",
+      "as": "analyst",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "A task has no field \"result\".", "sets": [{"kind": "task", "id": "t-compare", "field": "state", "expected": "open", "value": "ready"}, {"kind": "task", "id": "t-compare", "field": "result", "expected": null, "value": "results/compare.csv"}]}],
+      "ask": {"project": "drift-study"},
+      "expect": {"like": {"status": [{"kind": "refusal", "said": true, "label": "A change of yours was not kept by the server", "words": "The server of the shared workspace does not keep a task's result yet, so your change to \"Compare the two dyes\", marking it ready to check did not happen and all is as it was."}]}, "actions": {"t-compare": ["task.done", "task.date", "task.assign", "task.take", "task.goal", "task.keep", "task.doneWhen", "note.add"]}}
+    },
+    {
+      "name": "A revision 7 server's \"A task has no field \"result\".\" on a task's result: the page learns task.result",
+      "as": "analyst",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "A task has no field \"result\".", "sets": [{"kind": "task", "id": "t-compare", "field": "state", "expected": "open", "value": "ready"}, {"kind": "task", "id": "t-compare", "field": "result", "expected": null, "value": "results/compare.csv"}]}],
+      "ask": {"learned": true},
+      "expect": {"value": ["task.result"]}
+    },
+    {
+      "name": "A revision 7 server's \"A task has no field \"goal\".\" on a task's goal: said as not kept by the server, and not offered afterwards",
+      "as": "analyst",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "A task has no field \"goal\".", "sets": [{"kind": "task", "id": "t-compare", "field": "goal", "expected": null, "value": "g-precision"}]}],
+      "ask": {"project": "drift-study"},
+      "expect": {"like": {"status": [{"kind": "refusal", "said": true, "label": "A change of yours was not kept by the server", "words": "The server of the shared workspace does not keep a task's goal yet, so your change to \"Compare the two dyes\", putting it under the goal \"Know the new dye's precision\" did not happen and all is as it was."}]}, "keys": {"addTask.inputs": ["title", "assignee", "date", "by_person", "done_when"]}, "actions": {"t-compare": ["task.done", "task.date", "task.assign", "task.take", "task.keep", "task.doneWhen", "task.ready", "note.add"]}}
+    },
+    {
+      "name": "A revision 7 server's \"A task has no field \"goal\".\" on a task's goal: the page learns task.goal",
+      "as": "analyst",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "A task has no field \"goal\".", "sets": [{"kind": "task", "id": "t-compare", "field": "goal", "expected": null, "value": "g-precision"}]}],
+      "ask": {"learned": true},
+      "expect": {"value": ["task.goal"]}
+    },
+    {
+      "name": "A revision 7 server's \"This is not a value for state of a task.\" on a task marked ready to check: said as not kept by the server, and not offered afterwards",
+      "as": "analyst",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "This is not a value for state of a task.", "sets": [{"kind": "task", "id": "t-compare", "field": "state", "expected": "open", "value": "ready"}]}],
+      "ask": {"project": "drift-study"},
+      "expect": {"like": {"status": [{"kind": "refusal", "said": true, "label": "A change of yours was not kept by the server", "words": "The server of the shared workspace does not keep tasks ready to check yet, so your change to \"Compare the two dyes\", marking it ready to check did not happen and all is as it was."}]}, "actions": {"t-compare": ["task.done", "task.date", "task.assign", "task.take", "task.goal", "task.keep", "task.doneWhen", "note.add"]}}
+    },
+    {
+      "name": "A revision 7 server's \"This is not a value for state of a task.\" on a task marked ready to check: the page learns task.ready",
+      "as": "analyst",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "This is not a value for state of a task.", "sets": [{"kind": "task", "id": "t-compare", "field": "state", "expected": "open", "value": "ready"}]}],
+      "ask": {"learned": true},
+      "expect": {"value": ["task.ready"]}
+    },
+    {
+      "name": "A revision 7 server's \"A pointer has no field \"state\".\" on a place's state: said as not kept by the server, and not offered afterwards",
+      "as": "biologist",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "A pointer has no field \"state\".", "sets": [{"kind": "pointer", "id": "pt-drift-repo", "field": "state", "expected": null, "value": "ended"}]}],
+      "ask": {"project": "drift-study"},
+      "expect": {"like": {"status": [{"kind": "refusal", "said": true, "label": "A change of yours was not kept by the server", "words": "The server of the shared workspace does not keep the end of a place yet, so your end of github.com/example-lab/drift-study, a place of drift-study did not happen and the place is as it was."}]}, "actions": {"pt-drift-repo": ["place.change"], "pt-drift-data": ["place.change"], "pt-drift-old": []}}
+    },
+    {
+      "name": "A revision 7 server's \"A pointer has no field \"state\".\" on a place's state: the page learns pointer.state",
+      "as": "biologist",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "A pointer has no field \"state\".", "sets": [{"kind": "pointer", "id": "pt-drift-repo", "field": "state", "expected": null, "value": "ended"}]}],
+      "ask": {"learned": true},
+      "expect": {"value": ["pointer.state"]}
+    },
+    {
+      "name": "A revision 7 server's \"A pointer has no field \"path\".\" on a place's path: said as not kept by the server, and not offered afterwards",
+      "as": "biologist",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "A pointer has no field \"path\".", "sets": [{"kind": "pointer", "id": "pt-drift-repo", "field": "path", "expected": null, "value": "/data/drift"}]}],
+      "ask": {"project": "drift-study"},
+      "expect": {"like": {"status": [{"kind": "refusal", "said": true, "label": "A change of yours was not kept by the server", "words": "The server of the shared workspace does not keep a place's folder yet, so your change to a place of drift-study, it to \"/data/drift\" did not happen and the place is as it was."}]}, "actions": {"pt-drift-repo": ["place.change", "place.end"]}}
+    },
+    {
+      "name": "A revision 7 server's \"A pointer has no field \"path\".\" on a place's path: the page learns pointer.path",
+      "as": "biologist",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "A pointer has no field \"path\".", "sets": [{"kind": "pointer", "id": "pt-drift-repo", "field": "path", "expected": null, "value": "/data/drift"}]}],
+      "ask": {"learned": true},
+      "expect": {"value": ["pointer.path"]}
+    },
+    {
+      "name": "A revision 7 server's \"This server knows no kind of record called \"link\".\" on a new link: said as not kept by the server, and not offered afterwards",
+      "world": "lab",
+      "as": "director",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "This server knows no kind of record called \"link\".", "sets": [{"kind": "link", "id": "l-x", "field": "node", "expected": null, "value": "labeling"}, {"kind": "link", "id": "l-x", "field": "to", "expected": null, "value": "dyes"}, {"kind": "link", "id": "l-x", "field": "type", "expected": null, "value": "depends_on"}]}],
+      "ask": {"projects": {"at": ""}},
+      "expect": {"like": {"status": [{"kind": "refusal", "said": true, "label": "A change of yours was not kept by the server", "words": "The server of the shared workspace does not keep links between projects yet, so your new link, Labeling efficiency depends on Dye survey did not happen and all is as it was."}]}, "at": {"projects.labeling.makeLink": null}, "actions": {"l-labeling-kestrel": []}}
+    },
+    {
+      "name": "A revision 7 server's \"This server knows no kind of record called \"link\".\" on a new link: the page learns link",
+      "world": "lab",
+      "as": "director",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "This server knows no kind of record called \"link\".", "sets": [{"kind": "link", "id": "l-x", "field": "node", "expected": null, "value": "labeling"}, {"kind": "link", "id": "l-x", "field": "to", "expected": null, "value": "dyes"}, {"kind": "link", "id": "l-x", "field": "type", "expected": null, "value": "depends_on"}]}],
+      "ask": {"learned": true},
+      "expect": {"value": ["link"]}
+    },
+    {
+      "name": "A revision 8 server's \"This server knows no kind of record called \"link\".\" on a new link: said as not kept by the server, and not offered afterwards",
+      "world": "lab",
+      "as": "director",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "This server knows no kind of record called \"link\".", "sets": [{"kind": "link", "id": "l-x", "field": "node", "expected": null, "value": "labeling"}, {"kind": "link", "id": "l-x", "field": "to", "expected": null, "value": "dyes"}, {"kind": "link", "id": "l-x", "field": "type", "expected": null, "value": "depends_on"}]}],
+      "ask": {"projects": {"at": ""}},
+      "expect": {"like": {"status": [{"kind": "refusal", "said": true, "label": "A change of yours was not kept by the server", "words": "The server of the shared workspace does not keep links between projects yet, so your new link, Labeling efficiency depends on Dye survey did not happen and all is as it was."}]}, "at": {"projects.labeling.makeLink": null}, "actions": {"l-labeling-kestrel": []}}
+    },
+    {
+      "name": "A revision 8 server's \"This server knows no kind of record called \"link\".\" on a new link: the page learns link",
+      "world": "lab",
+      "as": "director",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "This server knows no kind of record called \"link\".", "sets": [{"kind": "link", "id": "l-x", "field": "node", "expected": null, "value": "labeling"}, {"kind": "link", "id": "l-x", "field": "to", "expected": null, "value": "dyes"}, {"kind": "link", "id": "l-x", "field": "type", "expected": null, "value": "depends_on"}]}],
+      "ask": {"learned": true},
+      "expect": {"value": ["link"]}
+    },
+    {
+      "name": "A revision 9 server's \"A link's to is a node that its maker may see.\" on a new link: said in the server's words, and nothing is turned off",
+      "world": "lab",
+      "as": "director",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "A link's to is a node that its maker may see.", "sets": [{"kind": "link", "id": "l-x", "field": "node", "expected": null, "value": "labeling"}, {"kind": "link", "id": "l-x", "field": "to", "expected": null, "value": "dyes"}, {"kind": "link", "id": "l-x", "field": "type", "expected": null, "value": "depends_on"}]}],
+      "ask": {"projects": {"at": ""}},
+      "expect": {"like": {"status": [{"kind": "refusal", "said": false, "label": "A change of yours was refused", "words": "The shared workspace refused your new link, Labeling efficiency depends on Dye survey, so nothing of it was applied (a fault of this page or of Ship of Tools): A link's to is a project that its maker may see."}]}, "at": {"projects.labeling.makeLink.name": "link.make"}, "actions": {"l-labeling-kestrel": ["link.end"], "l-labeling-clusters": ["link.end"]}}
+    },
+    {
+      "name": "A revision 9 server's \"A link's to is a node that its maker may see.\" on a new link: the page learns nothing",
+      "world": "lab",
+      "as": "director",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "A link's to is a node that its maker may see.", "sets": [{"kind": "link", "id": "l-x", "field": "node", "expected": null, "value": "labeling"}, {"kind": "link", "id": "l-x", "field": "to", "expected": null, "value": "dyes"}, {"kind": "link", "id": "l-x", "field": "type", "expected": null, "value": "depends_on"}]}],
+      "ask": {"learned": true},
+      "expect": {"value": []}
+    },
+    {
+      "name": "A revision 9 server's \"node of a link is set only when it is made.\" on a later change of a link's type: said in the server's words, and nothing is turned off",
+      "world": "lab",
+      "as": "director",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "node of a link is set only when it is made.", "sets": [{"kind": "link", "id": "l-labeling-kestrel", "field": "node", "expected": "labeling", "value": "labeling"}, {"kind": "link", "id": "l-labeling-kestrel", "field": "to", "expected": "kestrel", "value": "kestrel"}, {"kind": "link", "id": "l-labeling-kestrel", "field": "type", "expected": "depends_on", "value": "calibrated_by"}]}],
+      "ask": {"projects": {"at": ""}},
+      "expect": {"like": {"status": [{"kind": "refusal", "said": false, "label": "A change of yours was refused", "words": "The shared workspace refused your new link, Labeling efficiency is calibrated by Kestrel microscope, so nothing of it was applied (a fault of this page or of Ship of Tools): project of a link is set only when it is made."}]}, "at": {"projects.labeling.makeLink.name": "link.make"}, "actions": {"l-labeling-kestrel": ["link.end"], "l-labeling-clusters": ["link.end"]}}
+    },
+    {
+      "name": "A revision 9 server's \"node of a link is set only when it is made.\" on a later change of a link's type: the page learns nothing",
+      "world": "lab",
+      "as": "director",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "node of a link is set only when it is made.", "sets": [{"kind": "link", "id": "l-labeling-kestrel", "field": "node", "expected": "labeling", "value": "labeling"}, {"kind": "link", "id": "l-labeling-kestrel", "field": "to", "expected": "kestrel", "value": "kestrel"}, {"kind": "link", "id": "l-labeling-kestrel", "field": "type", "expected": "depends_on", "value": "calibrated_by"}]}],
+      "ask": {"learned": true},
+      "expect": {"value": []}
+    },
+    {
+      "name": "A revision 9 server's \"node of a link is set only when it is made.\" on a later change of a link's to: said in the server's words, and nothing is turned off",
+      "world": "lab",
+      "as": "director",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "node of a link is set only when it is made.", "sets": [{"kind": "link", "id": "l-labeling-kestrel", "field": "node", "expected": "labeling", "value": "labeling"}, {"kind": "link", "id": "l-labeling-kestrel", "field": "to", "expected": "kestrel", "value": "dyes"}, {"kind": "link", "id": "l-labeling-kestrel", "field": "type", "expected": "depends_on", "value": "depends_on"}]}],
+      "ask": {"projects": {"at": ""}},
+      "expect": {"like": {"status": [{"kind": "refusal", "said": false, "label": "A change of yours was refused", "words": "The shared workspace refused your new link, Labeling efficiency depends on Dye survey, so nothing of it was applied (a fault of this page or of Ship of Tools): project of a link is set only when it is made."}]}, "at": {"projects.labeling.makeLink.name": "link.make"}, "actions": {"l-labeling-kestrel": ["link.end"], "l-labeling-clusters": ["link.end"]}}
+    },
+    {
+      "name": "A revision 9 server's \"node of a link is set only when it is made.\" on a later change of a link's to: the page learns nothing",
+      "world": "lab",
+      "as": "director",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "node of a link is set only when it is made.", "sets": [{"kind": "link", "id": "l-labeling-kestrel", "field": "node", "expected": "labeling", "value": "labeling"}, {"kind": "link", "id": "l-labeling-kestrel", "field": "to", "expected": "kestrel", "value": "dyes"}, {"kind": "link", "id": "l-labeling-kestrel", "field": "type", "expected": "depends_on", "value": "depends_on"}]}],
+      "ask": {"learned": true},
+      "expect": {"value": []}
+    },
+    {
+      "name": "A revision 9 server's \"node of a link is set only when it is made.\" on a later change of a link's node: said in the server's words, and nothing is turned off",
+      "world": "lab",
+      "as": "director",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "node of a link is set only when it is made.", "sets": [{"kind": "link", "id": "l-labeling-kestrel", "field": "node", "expected": "labeling", "value": "beads"}, {"kind": "link", "id": "l-labeling-kestrel", "field": "to", "expected": "kestrel", "value": "kestrel"}, {"kind": "link", "id": "l-labeling-kestrel", "field": "type", "expected": "depends_on", "value": "depends_on"}]}],
+      "ask": {"projects": {"at": ""}},
+      "expect": {"like": {"status": [{"kind": "refusal", "said": false, "label": "A change of yours was refused", "words": "The shared workspace refused your new link, Bead images, 2026 depends on Kestrel microscope, so nothing of it was applied (a fault of this page or of Ship of Tools): project of a link is set only when it is made."}]}, "at": {"projects.labeling.makeLink.name": "link.make"}, "actions": {"l-labeling-kestrel": ["link.end"], "l-labeling-clusters": ["link.end"]}}
+    },
+    {
+      "name": "A revision 9 server's \"node of a link is set only when it is made.\" on a later change of a link's node: the page learns nothing",
+      "world": "lab",
+      "as": "director",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "node of a link is set only when it is made.", "sets": [{"kind": "link", "id": "l-labeling-kestrel", "field": "node", "expected": "labeling", "value": "beads"}, {"kind": "link", "id": "l-labeling-kestrel", "field": "to", "expected": "kestrel", "value": "kestrel"}, {"kind": "link", "id": "l-labeling-kestrel", "field": "type", "expected": "depends_on", "value": "depends_on"}]}],
+      "ask": {"learned": true},
+      "expect": {"value": []}
+    },
+    {
+      "name": "A bad_request with other words on a goal: said in the server's words, and nothing is turned off",
+      "as": "analyst",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "The words of a goal are at most 200 letters.", "sets": [{"kind": "goal", "id": "g-precision", "field": "title", "expected": "Know the new dye's precision", "value": "New words"}]}],
+      "ask": {"project": "drift-study"},
+      "expect": {"like": {"status": [{"kind": "refusal", "said": false, "label": "A change of yours was refused", "words": "The shared workspace refused your change to the goal \"New words\", changing its words, so nothing of it was applied (a fault of this page or of Ship of Tools): The words of a goal are at most 200 letters."}]}, "at": {"addGoal.name": "goal.add"}, "actions": {"g-precision": ["goal.change", "goal.down", "goal.met", "goal.drop", "note.add"]}}
+    },
+    {
+      "name": "A bad_request with other words on a goal: the page learns nothing",
+      "as": "analyst",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "The words of a goal are at most 200 letters.", "sets": [{"kind": "goal", "id": "g-precision", "field": "title", "expected": "Know the new dye's precision", "value": "New words"}]}],
+      "ask": {"learned": true},
+      "expect": {"value": []}
+    },
+    {
+      "name": "A bad_request with other words on a note: said in the server's words, and nothing is turned off",
+      "as": "analyst",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "The words of a goal are at most 200 letters.", "sets": [{"kind": "note", "id": "n-new", "field": "node", "expected": null, "value": "p-drift"}, {"kind": "note", "id": "n-new", "field": "on", "expected": null, "value": "t-compare"}, {"kind": "note", "id": "n-new", "field": "text", "expected": null, "value": "Fits well"}]}],
+      "ask": {"project": "drift-study"},
+      "expect": {"like": {"status": [{"kind": "refusal", "said": false, "label": "A change of yours was refused", "words": "The shared workspace refused your new note, so nothing of it was applied (a fault of this page or of Ship of Tools): The words of a goal are at most 200 letters."}]}, "actions": {"g-precision": ["goal.change", "goal.down", "goal.met", "goal.drop", "note.add"]}}
+    },
+    {
+      "name": "A bad_request with other words on a note: the page learns nothing",
+      "as": "analyst",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "The words of a goal are at most 200 letters.", "sets": [{"kind": "note", "id": "n-new", "field": "node", "expected": null, "value": "p-drift"}, {"kind": "note", "id": "n-new", "field": "on", "expected": null, "value": "t-compare"}, {"kind": "note", "id": "n-new", "field": "text", "expected": null, "value": "Fits well"}]}],
+      "ask": {"learned": true},
+      "expect": {"value": []}
+    },
+    {
+      "name": "A bad_request with other words on a task's done_when: said in the server's words, and nothing is turned off",
+      "as": "analyst",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "What done means is at most 500 letters.", "sets": [{"kind": "task", "id": "t-compare", "field": "done_when", "expected": "", "value": "Fits agree"}]}],
+      "ask": {"project": "drift-study"},
+      "expect": {"like": {"status": [{"kind": "refusal", "said": false, "label": "A change of yours was refused", "words": "The shared workspace refused your change to \"Compare the two dyes\", saying what done means, so nothing of it was applied (a fault of this page or of Ship of Tools): What done means is at most 500 letters."}]}, "keys": {"addTask.inputs": ["title", "assignee", "goal", "date", "by_person", "done_when"]}, "actions": {"t-compare": ["task.done", "task.date", "task.assign", "task.take", "task.goal", "task.keep", "task.doneWhen", "task.ready", "note.add"]}}
+    },
+    {
+      "name": "A bad_request with other words on a task's done_when: the page learns nothing",
+      "as": "analyst",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "What done means is at most 500 letters.", "sets": [{"kind": "task", "id": "t-compare", "field": "done_when", "expected": "", "value": "Fits agree"}]}],
+      "ask": {"learned": true},
+      "expect": {"value": []}
+    },
+    {
+      "name": "A bad_request with other words on a place's state: said in the server's words, and nothing is turned off",
+      "as": "biologist",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "The end of a place is set by a person who may change its project.", "sets": [{"kind": "pointer", "id": "pt-drift-repo", "field": "state", "expected": null, "value": "ended"}]}],
+      "ask": {"project": "drift-study"},
+      "expect": {"like": {"status": [{"kind": "refusal", "said": false, "label": "A change of yours was refused", "words": "The shared workspace refused your end of github.com/example-lab/drift-study, a place of drift-study, so nothing of it was applied (a fault of this page or of Ship of Tools): The end of a place is set by a person who may change its project."}]}, "actions": {"pt-drift-repo": ["place.change", "place.end"], "pt-drift-old": ["place.back"]}}
+    },
+    {
+      "name": "A bad_request with other words on a place's state: the page learns nothing",
+      "as": "biologist",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "The end of a place is set by a person who may change its project.", "sets": [{"kind": "pointer", "id": "pt-drift-repo", "field": "state", "expected": null, "value": "ended"}]}],
+      "ask": {"learned": true},
+      "expect": {"value": []}
+    },
+    {
+      "name": "The sentence of an unknown field naming a field that is not newer than revision 7 (a task's title): said in the server's words, and nothing is turned off",
+      "as": "analyst",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "A task has no field \"title\".", "sets": [{"kind": "task", "id": "t-compare", "field": "title", "expected": "Compare the two dyes", "value": "Compare the dyes"}]}],
+      "ask": {"project": "drift-study"},
+      "expect": {"like": {"status": [{"kind": "refusal", "said": false, "label": "A change of yours was refused", "words": "The shared workspace refused your change to \"Compare the two dyes\", changing it, so nothing of it was applied (a fault of this page or of Ship of Tools): A task has no field \"title\"."}]}, "keys": {"addTask.inputs": ["title", "assignee", "goal", "date", "by_person", "done_when"]}, "actions": {"t-compare": ["task.done", "task.date", "task.assign", "task.take", "task.goal", "task.keep", "task.doneWhen", "task.ready", "note.add"]}}
+    },
+    {
+      "name": "The sentence of an unknown field naming a field that is not newer than revision 7 (a task's title): the page learns nothing",
+      "as": "analyst",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "A task has no field \"title\".", "sets": [{"kind": "task", "id": "t-compare", "field": "title", "expected": "Compare the two dyes", "value": "Compare the dyes"}]}],
+      "ask": {"learned": true},
+      "expect": {"value": []}
+    },
+    {
+      "name": "The sentence of an unknown field naming a field of a link, a kind the server keeps: said in the server's words, and nothing is turned off",
+      "world": "lab",
+      "as": "director",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "A link has no field \"state\".", "sets": [{"kind": "link", "id": "l-labeling-kestrel", "field": "state", "expected": null, "value": "ended"}]}],
+      "ask": {"projects": {"at": ""}},
+      "expect": {"like": {"status": [{"kind": "refusal", "said": false, "label": "A change of yours was refused", "words": "The shared workspace refused your ending of the link Labeling efficiency depends on Kestrel microscope, so nothing of it was applied (a fault of this page or of Ship of Tools): A link has no field \"state\"."}]}, "at": {"projects.labeling.makeLink.name": "link.make"}, "actions": {"l-labeling-kestrel": ["link.end"], "l-labeling-clusters": ["link.end"]}}
+    },
+    {
+      "name": "The sentence of an unknown field naming a field of a link, a kind the server keeps: the page learns nothing",
+      "world": "lab",
+      "as": "director",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "A link has no field \"state\".", "sets": [{"kind": "link", "id": "l-labeling-kestrel", "field": "state", "expected": null, "value": "ended"}]}],
+      "ask": {"learned": true},
+      "expect": {"value": []}
+    },
+    {
+      "name": "The sentence of an unknown kind naming a kind the change does not hold: said in the server's words, and nothing is turned off",
+      "as": "analyst",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "This server knows no kind of record called \"goal\".", "sets": [{"kind": "task", "id": "t-compare", "field": "title", "expected": "Compare the two dyes", "value": "Compare the dyes"}]}],
+      "ask": {"project": "drift-study"},
+      "expect": {"like": {"status": [{"kind": "refusal", "said": false, "label": "A change of yours was refused", "words": "The shared workspace refused your change to \"Compare the two dyes\", changing it, so nothing of it was applied (a fault of this page or of Ship of Tools): This server knows no kind of record called \"goal\"."}]}, "at": {"addGoal.name": "goal.add"}}
+    },
+    {
+      "name": "The sentence of an unknown kind naming a kind the change does not hold: the page learns nothing",
+      "as": "analyst",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "This server knows no kind of record called \"goal\".", "sets": [{"kind": "task", "id": "t-compare", "field": "title", "expected": "Compare the two dyes", "value": "Compare the dyes"}]}],
+      "ask": {"learned": true},
+      "expect": {"value": []}
+    },
+    {
+      "name": "The sentence of an unknown value for a task's state, on a change that sets the state done: said in the server's words, and nothing is turned off",
+      "as": "analyst",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "This is not a value for state of a task.", "sets": [{"kind": "task", "id": "t-compare", "field": "state", "expected": "open", "value": "done"}]}],
+      "ask": {"project": "drift-study"},
+      "expect": {"like": {"status": [{"kind": "refusal", "said": false, "label": "A change of yours was refused", "words": "The shared workspace refused your change to \"Compare the two dyes\", marking it done, so nothing of it was applied (a fault of this page or of Ship of Tools): This is not a value for state of a task."}]}, "actions": {"t-compare": ["task.done", "task.date", "task.assign", "task.take", "task.goal", "task.keep", "task.doneWhen", "task.ready", "note.add"]}}
+    },
+    {
+      "name": "The sentence of an unknown value for a task's state, on a change that sets the state done: the page learns nothing",
+      "as": "analyst",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "This is not a value for state of a task.", "sets": [{"kind": "task", "id": "t-compare", "field": "state", "expected": "open", "value": "done"}]}],
+      "ask": {"learned": true},
+      "expect": {"value": []}
+    },
+    {
+      "name": "The sentence of an unknown field with a code that is not bad_request: said in the server's words, and nothing is turned off",
+      "as": "analyst",
+      "refused": [{"change_id": "c-r", "code": "not_allowed", "words": "A task has no field \"done_when\".", "sets": [{"kind": "task", "id": "t-compare", "field": "done_when", "expected": "", "value": "Fits agree"}]}],
+      "ask": {"project": "drift-study"},
+      "expect": {"like": {"status": [{"kind": "refusal", "said": false, "label": "A change of yours was refused", "words": "The shared workspace refused your change to \"Compare the two dyes\", saying what done means, so nothing of it was applied: A task has no field \"done_when\"."}]}, "keys": {"addTask.inputs": ["title", "assignee", "goal", "date", "by_person", "done_when"]}}
+    },
+    {
+      "name": "The sentence of an unknown field with a code that is not bad_request: the page learns nothing",
+      "as": "analyst",
+      "refused": [{"change_id": "c-r", "code": "not_allowed", "words": "A task has no field \"done_when\".", "sets": [{"kind": "task", "id": "t-compare", "field": "done_when", "expected": "", "value": "Fits agree"}]}],
+      "ask": {"learned": true},
+      "expect": {"value": []}
+    },
+    {
+      "name": "A new goal with a note, refused as an unknown kind of note: only notes are learned, and goals are still offered",
+      "as": "analyst",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "This server knows no kind of record called \"note\".", "sets": [{"kind": "goal", "id": "g-new", "field": "node", "expected": null, "value": "p-drift"}, {"kind": "goal", "id": "g-new", "field": "title", "expected": null, "value": "Publish the comparison"}, {"kind": "note", "id": "n-new", "field": "node", "expected": null, "value": "p-drift"}, {"kind": "note", "id": "n-new", "field": "on", "expected": null, "value": "g-new"}, {"kind": "note", "id": "n-new", "field": "text", "expected": null, "value": "First look"}]}],
+      "ask": {"project": "drift-study"},
+      "expect": {"like": {"status": [{"kind": "refusal", "said": true, "label": "A change of yours was not kept by the server", "words": "The server of the shared workspace does not keep notes yet, so your new goal \"Publish the comparison\" did not happen and all is as it was."}]}, "at": {"addGoal.name": "goal.add"}, "actions": {"g-precision": ["goal.change", "goal.down", "goal.met", "goal.drop"]}}
+    },
+    {
+      "name": "A new goal with a note, refused as an unknown kind of note: the page learns note and not goal",
+      "as": "analyst",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "This server knows no kind of record called \"note\".", "sets": [{"kind": "goal", "id": "g-new", "field": "node", "expected": null, "value": "p-drift"}, {"kind": "goal", "id": "g-new", "field": "title", "expected": null, "value": "Publish the comparison"}, {"kind": "note", "id": "n-new", "field": "node", "expected": null, "value": "p-drift"}, {"kind": "note", "id": "n-new", "field": "on", "expected": null, "value": "g-new"}, {"kind": "note", "id": "n-new", "field": "text", "expected": null, "value": "First look"}]}],
+      "ask": {"learned": true},
+      "expect": {"value": ["note"]}
+    },
+    {
+      "name": "A new task that sets a goal, kept for a person and what done means, refused for by_person: only that is learned, and the other two are still offered",
+      "as": "analyst",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "A task has no field \"by_person\".", "sets": [{"kind": "task", "id": "t-n", "field": "node", "expected": null, "value": "p-drift"}, {"kind": "task", "id": "t-n", "field": "title", "expected": null, "value": "Fit the blue dye"}, {"kind": "task", "id": "t-n", "field": "goal", "expected": null, "value": "g-precision"}, {"kind": "task", "id": "t-n", "field": "by_person", "expected": null, "value": true}, {"kind": "task", "id": "t-n", "field": "done_when", "expected": null, "value": "Fits agree"}]}],
+      "ask": {"project": "drift-study"},
+      "expect": {"like": {"status": [{"kind": "refusal", "said": true, "label": "A change of yours was not kept by the server", "words": "The server of the shared workspace does not keep tasks kept for a person yet, so your new task \"Fit the blue dye\" in drift-study did not happen and all is as it was."}]}, "keys": {"addTask.inputs": ["title", "assignee", "goal", "date", "done_when"]}}
+    },
+    {
+      "name": "A new task that sets a goal, kept for a person and what done means, refused for by_person: the page learns task.by_person and no other",
+      "as": "analyst",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "A task has no field \"by_person\".", "sets": [{"kind": "task", "id": "t-n", "field": "node", "expected": null, "value": "p-drift"}, {"kind": "task", "id": "t-n", "field": "title", "expected": null, "value": "Fit the blue dye"}, {"kind": "task", "id": "t-n", "field": "goal", "expected": null, "value": "g-precision"}, {"kind": "task", "id": "t-n", "field": "by_person", "expected": null, "value": true}, {"kind": "task", "id": "t-n", "field": "done_when", "expected": null, "value": "Fits agree"}]}],
+      "ask": {"learned": true},
+      "expect": {"value": ["task.by_person"]}
+    },
+    {
+      "name": "A task marked ready with its result, refused for the value ready: the page learns task.ready and not task.result",
+      "as": "analyst",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "This is not a value for state of a task.", "sets": [{"kind": "task", "id": "t-compare", "field": "state", "expected": "open", "value": "ready"}, {"kind": "task", "id": "t-compare", "field": "result", "expected": null, "value": "results/compare.csv"}]}],
+      "ask": {"learned": true},
+      "expect": {"value": ["task.ready"]}
+    },
+    {
+      "name": "A task marked ready with its result, refused for the field result: the page learns task.result and not task.ready",
+      "as": "analyst",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "A task has no field \"result\".", "sets": [{"kind": "task", "id": "t-compare", "field": "state", "expected": "open", "value": "ready"}, {"kind": "task", "id": "t-compare", "field": "result", "expected": null, "value": "results/compare.csv"}]}],
+      "ask": {"learned": true},
+      "expect": {"value": ["task.result"]}
+    },
+    {
+      "name": "A task marked ready with its result, refused for the field result: it is not offered to be marked ready again, since that sets the result",
+      "as": "analyst",
+      "refused": [{"change_id": "c-r", "code": "bad_request", "words": "A task has no field \"result\".", "sets": [{"kind": "task", "id": "t-compare", "field": "state", "expected": "open", "value": "ready"}, {"kind": "task", "id": "t-compare", "field": "result", "expected": null, "value": "results/compare.csv"}]}],
+      "ask": {"project": "drift-study"},
+      "expect": {"actions": {"t-compare": ["task.done", "task.date", "task.assign", "task.take", "task.goal", "task.keep", "task.doneWhen", "note.add"]}}
+    }
+  ]
+}

@@ -1,0 +1,78 @@
+{
+  "rule": "Each task is shown with its words, who is to do it (by name; a member with no name as a person not named here), its target date as a day (with the year only when it is not this year's), overdue in a tasks file for everyone and in the workspace only for the task's owner and its maker, its state, what done means, kept for a person, and its result (a web address to open, anything else as written, shortened past 56 characters). A finished task shows the day it was marked done and no target date. A state the view does not know is shown as written and offers nothing; a task closed (dropped) is not listed.",
+  "cases": [
+    {
+      "name": "A task's person, date and what done means",
+      "as": "biologist",
+      "ask": { "project": "drift-study" },
+      "expect": { "like": { "goals[id=g-precision].open[key=t-compare]": { "text": "Compare the two dyes", "owner": "m-biologist", "ownerName": "Biologist", "ownerInitial": "B", "mine": true, "due": { "day": "2026-12-20", "words": "Dec 20", "over": false }, "doneWhen": "both dyes on the same beads", "kept": false, "known": true } } }
+    },
+    {
+      "name": "A date past is overdue for the task's maker (Biologist made it)",
+      "as": "biologist",
+      "ask": { "project": "drift-study" },
+      "expect": { "at": { "rest.open[key=t-stage].due": { "day": "2026-12-10", "words": "Dec 10", "over": true }, "rest.open[key=t-stage].owner": "", "rest.open[key=t-stage].ownerName": "" } }
+    },
+    {
+      "name": "The same date is not marked overdue for someone who neither holds nor made the task",
+      "as": "analyst",
+      "ask": { "project": "drift-study" },
+      "expect": { "at": { "rest.open[key=t-stage].due.over": false } }
+    },
+    {
+      "name": "A date in another year says its year",
+      "as": "biologist",
+      "set": { "task:t-compare": { "date": "2027-01-05" } },
+      "ask": { "project": "drift-study" },
+      "expect": { "at": { "goals[id=g-precision].open[key=t-compare].due.words": "Jan 5, 2027" } }
+    },
+    {
+      "name": "A member the answer gives no name for is a person not named here",
+      "as": "analyst",
+      "set": { "task:t-compare": { "assignee": "m-gone" } },
+      "ask": { "project": "drift-study" },
+      "expect": { "at": { "goals[id=g-precision].open[key=t-compare].ownerName": "a person not named here", "goals[id=g-precision].open[key=t-compare].ownerInitial": "A" } }
+    },
+    {
+      "name": "A result's web address is shortened past 56 characters, keeping its start and end",
+      "as": "analyst",
+      "set": { "task:t-ask": { "result": "https://example.org/a/very/long/path/to/the/answer/from/the/maker/of/the/dye.pdf" } },
+      "ask": { "project": "drift-study" },
+      "expect": { "at": { "goals[id=g-precision].open[key=t-ask].result": { "text": "https://example.org/a/very/long/path/to/the/answer/from/the/maker/of/the/dye.pdf", "url": "https://example.org/a/very/long/path/to/the/answer/from/the/maker/of/the/dye.pdf", "short": "example.org/a/very/long/pa…m/the/maker/of/the/dye.pdf" } } }
+    },
+    {
+      "name": "A state the view does not know is shown as written and offers nothing",
+      "as": "analyst",
+      "set": { "task:t-stage": { "state": "proposed" } },
+      "ask": { "project": "drift-study" },
+      "expect": { "at": { "rest.open[key=t-stage].state": "proposed", "rest.open[key=t-stage].known": false }, "actions": { "t-stage": [] } }
+    },
+    {
+      "name": "A task closed is not listed",
+      "as": "analyst",
+      "set": { "task:t-stage": { "state": "dropped" } },
+      "ask": { "project": "drift-study" },
+      "expect": { "at": { "rest.open": [] } }
+    },
+    {
+      "name": "A finished task kept for a person does not say so; an open one does",
+      "as": "analyst",
+      "set": { "task:t-lamp": { "by_person": true } },
+      "ask": { "project": "drift-study" },
+      "expect": { "at": { "goals[id=g-methods].open[key=t-draft].kept": true, "rest.done[key=t-lamp].kept": true, "rest.done[key=t-lamp].due": null } }
+    },
+    {
+      "name": "A task of a tasks file finished with no day (done = true) is listed after those with one",
+      "shown": false,
+      "entries": [{ "id": "bench-notes", "name": "bench-notes", "pointers": [], "tasks": { "file": "tasks file", "items": [{ "text": "a", "done": "true" }, { "text": "b", "done": "2026-12-02" }, { "text": "c", "done": "2026-12-09" }] } }],
+      "ask": { "project": "bench-notes" },
+      "expect": { "at": { "rest.done.0.text": "c", "rest.done.1.text": "b", "rest.done.2.text": "a", "rest.done.2.doneWords": "" } }
+    },
+    {
+      "name": "A task's goal shown in a list is the goal's words",
+      "as": "analyst",
+      "ask": { "list": { "at": "", "mine": true } },
+      "expect": { "at": { "groups[key=drift-study].shown[key=t-draft].goal": { "id": "g-methods", "title": "Write the methods section" } } }
+    }
+  ]
+}

@@ -1,0 +1,150 @@
+{
+  "rule": "A project's goals are listed by their order, smallest first, then those with none by when they were made. Each goal shows its place in the order, its words, whether it is met or dropped, what it is measured by, its notes, the results of its finished tasks, its open tasks (ready to check among them) in the order they were made, and its finished tasks, newest first. Tasks under no goal of the project are listed after the goals.",
+  "cases": [
+    {
+      "name": "The goals of drift-study in their order, with their places, words, state and what each is measured by",
+      "as": "curator",
+      "ask": { "project": "drift-study" },
+      "expect": {
+        "at": {
+          "title": "Goals and tasks",
+          "goals.0.id": "g-precision", "goals.0.ord": "1st", "goals.0.of": 3, "goals.0.title": "Know the new dye's precision", "goals.0.metWhen": "under 10 nm at 1,000 photons, on beads", "goals.0.stateWords": "",
+          "goals.1.id": "g-methods", "goals.1.ord": "2nd", "goals.1.metWhen": "",
+          "goals.2.id": "g-stage", "goals.2.ord": "3rd", "goals.2.state": "dropped", "goals.2.stateWords": "dropped"
+        }
+      }
+    },
+    {
+      "name": "Goals whose records come in another order than their order field are listed by the field",
+      "as": "curator",
+      "set": { "goal:g-precision": { "order": 7 }, "goal:g-methods": { "order": 2 }, "goal:g-stage": { "order": 5 } },
+      "ask": { "project": "drift-study" },
+      "expect": { "at": { "goals.0.id": "g-methods", "goals.1.id": "g-stage", "goals.2.id": "g-precision", "goals.2.ord": "3rd" } }
+    },
+    {
+      "name": "A goal with no order comes after those with one, and among them by when it was made",
+      "as": "curator",
+      "set": { "goal:g-precision": { "order": null }, "goal:g-methods": { "order": null } },
+      "ask": { "project": "drift-study" },
+      "expect": { "at": { "goals.0.id": "g-stage", "goals.1.id": "g-precision", "goals.2.id": "g-methods" } }
+    },
+    {
+      "name": "Under a goal: its open tasks, ready to check among them, in the order they were made, and its finished task with its result",
+      "as": "analyst",
+      "ask": { "project": "drift-study" },
+      "expect": {
+        "at": {
+          "goals[id=g-precision].open.0.key": "t-ask", "goals[id=g-precision].open.0.state": "ready",
+          "goals[id=g-precision].open.0.result": { "text": "https://example.org/dye-answer", "url": "https://example.org/dye-answer", "short": "example.org/dye-answer" },
+          "goals[id=g-precision].open.1.key": "t-compare", "goals[id=g-precision].open.1.doneWhen": "both dyes on the same beads",
+          "goals[id=g-precision].done.0.key": "t-beads", "goals[id=g-precision].done.0.doneWords": "Dec 15", "goals[id=g-precision].done.0.ownerName": "Biologist",
+          "goals[id=g-precision].results.length": 1,
+          "goals[id=g-precision].results.0.result": { "text": "/srv/shared/drift-data/beads-order.pdf", "url": "", "short": "/srv/shared/drift-data/beads-order.pdf" },
+          "goals[id=g-methods].open.0.key": "t-draft", "goals[id=g-methods].open.0.kept": true,
+          "goals[id=g-stage].open.length": 0, "goals[id=g-stage].done.length": 0
+        }
+      }
+    },
+    {
+      "name": "Tasks under no goal come after the goals: open in the order of the records, finished newest first",
+      "as": "analyst",
+      "ask": { "project": "drift-study" },
+      "expect": { "at": { "rest.open.length": 1, "rest.open.0.key": "t-stage", "rest.done.0.key": "t-lamp", "rest.done.0.doneWords": "Dec 12" } }
+    },
+    {
+      "name": "A task whose goal belongs to another project is under no goal here",
+      "as": "analyst",
+      "add": [{ "kind": "goal", "id": "g-elsewhere", "fields": { "node": "p-dye", "title": "Fit every dye", "order": 1, "state": "open" } }],
+      "set": { "task:t-stage": { "goal": "g-elsewhere" } },
+      "ask": { "project": "drift-study" },
+      "expect": { "at": { "rest.open.0.key": "t-stage", "rest.open.0.goal": null, "goals.length": 3 } }
+    },
+    {
+      "name": "Finished tasks are listed newest first by the day they were marked done",
+      "as": "analyst",
+      "add": [{ "kind": "task", "id": "t-fresh", "fields": { "node": "p-drift", "title": "Clean the slides", "state": "done", "goal": "g-precision" }, "changed": { "at": 1797440400 } }],
+      "ask": { "project": "drift-study" },
+      "expect": { "at": { "goals[id=g-precision].done.0.key": "t-fresh", "goals[id=g-precision].done.0.doneWords": "Dec 16", "goals[id=g-precision].done.1.key": "t-beads" } }
+    },
+    {
+      "name": "A note on a goal and a thank-you on a finished task, each with its writer and day",
+      "as": "curator",
+      "ask": { "project": "drift-study" },
+      "expect": {
+        "like": {
+          "goals[id=g-precision].notes": [{ "id": "n-slides", "text": "Bead slides are in the cold room", "writerName": "Biologist", "day": "Nov 28" }],
+          "goals[id=g-precision].results.0.notes": [{ "id": "n-thanks", "text": "Thank you for the quick order", "writerName": "Analyst", "day": "Dec 15" }]
+        }
+      }
+    },
+    {
+      "name": "A note whose words were taken back is not listed",
+      "as": "curator",
+      "set": { "note:n-slides": { "text": null } },
+      "ask": { "project": "drift-study" },
+      "expect": { "at": { "goals[id=g-precision].notes": [] } }
+    },
+    {
+      "name": "A project with no goal lists its tasks under the title Tasks, all under no goal",
+      "as": "analyst",
+      "ask": { "project": "dye-tools" },
+      "expect": { "at": { "title": "Tasks", "goals": [], "rest.open.0.key": "t-fit" }, "like": { "addGoal": { "name": "goal.add", "item": "p-dye" } } }
+    },
+    {
+      "name": "A new goal goes after the project's others, one past the largest order",
+      "as": "biologist",
+      "ask": { "change": { "name": "goal.add", "item": "p-drift" }, "entered": { "title": "Publish the comparison", "met_when": "a preprint" }, "ids": ["g-new"] },
+      "expect": { "value": { "changes": [[
+        { "kind": "goal", "id": "g-new", "field": "node", "expected": null, "value": "p-drift" },
+        { "kind": "goal", "id": "g-new", "field": "title", "expected": null, "value": "Publish the comparison" },
+        { "kind": "goal", "id": "g-new", "field": "met_when", "expected": null, "value": "a preprint" },
+        { "kind": "goal", "id": "g-new", "field": "state", "expected": null, "value": "open" },
+        { "kind": "goal", "id": "g-new", "field": "order", "expected": null, "value": 4 }
+      ]] } }
+    },
+    {
+      "name": "A goal moved up: the goals are numbered 1, 2, 3 in the new order, each set only where its number changes",
+      "as": "biologist",
+      "ask": { "change": { "name": "goal.up", "item": "g-methods" } },
+      "expect": { "value": { "changes": [[
+        { "kind": "goal", "id": "g-methods", "field": "order", "expected": 2, "value": 1 },
+        { "kind": "goal", "id": "g-precision", "field": "order", "expected": 1, "value": 2 }
+      ]] } }
+    },
+    {
+      "name": "The first goal is not offered a move up",
+      "as": "biologist",
+      "ask": { "change": { "name": "goal.up", "item": "g-precision" } },
+      "expect": { "value": { "why": "This is not an action you may take here now.", "input": "" } }
+    },
+    {
+      "name": "A goal marked met",
+      "as": "analyst",
+      "ask": { "change": { "name": "goal.met", "item": "g-precision" } },
+      "expect": { "value": { "changes": [[{ "kind": "goal", "id": "g-precision", "field": "state", "expected": "open", "value": "met" }]] } }
+    },
+    {
+      "name": "A goal's words changed: only the fields whose words differ are set",
+      "as": "analyst",
+      "ask": { "change": { "name": "goal.change", "item": "g-precision" }, "entered": { "title": "Know the new dye's precision on beads", "met_when": "under 10 nm at 1,000 photons, on beads" } },
+      "expect": { "value": { "changes": [[{ "kind": "goal", "id": "g-precision", "field": "title", "expected": "Know the new dye's precision", "value": "Know the new dye's precision on beads" }]] } }
+    },
+    {
+      "name": "A goal with no words is not sent, and the person is told why",
+      "as": "analyst",
+      "ask": { "change": { "name": "goal.add", "item": "p-drift" }, "entered": { "title": "  " } },
+      "expect": { "value": { "why": "Write what the project is to achieve first.", "input": "title" } }
+    },
+    {
+      "name": "A note on a goal",
+      "as": "curator",
+      "set": { "right:r-drift-curator": { "level": "change" } },
+      "ask": { "change": { "name": "note.add", "item": "g-methods" }, "entered": { "text": "Use the lab's template" }, "ids": ["n-new"] },
+      "expect": { "value": { "changes": [[
+        { "kind": "note", "id": "n-new", "field": "node", "expected": null, "value": "p-drift" },
+        { "kind": "note", "id": "n-new", "field": "on", "expected": null, "value": "g-methods" },
+        { "kind": "note", "id": "n-new", "field": "text", "expected": null, "value": "Use the lab's template" }
+      ]] } }
+    }
+  ]
+}

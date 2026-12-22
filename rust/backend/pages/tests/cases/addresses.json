@@ -1,0 +1,463 @@
+{
+ "rule": "Each type of place has one form of address, so that programs written apart find the same place for the same content: a repository made from a git remote (no scheme, user, password or port; the host in lowercase; no .git at the end; compared ignoring case), a folder as a whole path from /, a Slack channel as two ids, a page as a whole web address.",
+ "cases": [
+  {
+   "name": "The remote https://forge.example/atlas/probe.git is the repository forge.example/atlas/probe",
+   "ask": {
+    "address": [
+     "repository",
+     "https://forge.example/atlas/probe.git"
+    ]
+   },
+   "expect": {
+    "value": "forge.example/atlas/probe"
+   }
+  },
+  {
+   "name": "The remote git@forge.example:atlas/probe.git is the repository forge.example/atlas/probe",
+   "ask": {
+    "address": [
+     "repository",
+     "git@forge.example:atlas/probe.git"
+    ]
+   },
+   "expect": {
+    "value": "forge.example/atlas/probe"
+   }
+  },
+  {
+   "name": "The remote ssh://git@forge.example:2200/atlas/probe/ is the repository forge.example/atlas/probe",
+   "ask": {
+    "address": [
+     "repository",
+     "ssh://git@forge.example:2200/atlas/probe/"
+    ]
+   },
+   "expect": {
+    "value": "forge.example/atlas/probe"
+   }
+  },
+  {
+   "name": "The remote https://gardener:word@Forge.Example/Atlas/Probe.jl is the repository forge.example/Atlas/Probe.jl",
+   "ask": {
+    "address": [
+     "repository",
+     "https://gardener:word@Forge.Example/Atlas/Probe.jl"
+    ]
+   },
+   "expect": {
+    "value": "forge.example/Atlas/Probe.jl"
+   }
+  },
+  {
+   "name": "The remote forge.example:Atlas/Probe.jl.git is the repository forge.example/Atlas/Probe.jl",
+   "ask": {
+    "address": [
+     "repository",
+     "forge.example:Atlas/Probe.jl.git"
+    ]
+   },
+   "expect": {
+    "value": "forge.example/Atlas/Probe.jl"
+   }
+  },
+  {
+   "name": "The remote https://code.example/team/bench/probe.git/ is the repository code.example/team/bench/probe",
+   "ask": {
+    "address": [
+     "repository",
+     "https://code.example/team/bench/probe.git/"
+    ]
+   },
+   "expect": {
+    "value": "code.example/team/bench/probe"
+   }
+  },
+  {
+   "name": "The remote file:///srv/repos/probe.git is the repository /srv/repos/probe",
+   "ask": {
+    "address": [
+     "repository",
+     "file:///srv/repos/probe.git"
+    ]
+   },
+   "expect": {
+    "value": "/srv/repos/probe"
+   }
+  },
+  {
+   "name": "The remote /srv/repos/probe.git is the repository /srv/repos/probe",
+   "ask": {
+    "address": [
+     "repository",
+     "/srv/repos/probe.git"
+    ]
+   },
+   "expect": {
+    "value": "/srv/repos/probe"
+   }
+  },
+  {
+   "name": "A folder loses its / at the end",
+   "ask": {
+    "address": [
+     "folder",
+     "/srv/shared/beads/"
+    ]
+   },
+   "expect": {
+    "value": "/srv/shared/beads"
+   }
+  },
+  {
+   "name": "A folder from ~ is no address",
+   "ask": {
+    "address": [
+     "folder",
+     "~/data"
+    ]
+   },
+   "expect": {
+    "value": ""
+   }
+  },
+  {
+   "name": "A folder not from / is no address",
+   "ask": {
+    "address": [
+     "folder",
+     "data/x"
+    ]
+   },
+   "expect": {
+    "value": ""
+   }
+  },
+  {
+   "name": "A folder with .. is no address",
+   "ask": {
+    "address": [
+     "folder",
+     "/a/../b"
+    ]
+   },
+   "expect": {
+    "value": ""
+   }
+  },
+  {
+   "name": "A folder's empty parts go",
+   "ask": {
+    "address": [
+     "folder",
+     "/a//b"
+    ]
+   },
+   "expect": {
+    "value": "/a/b"
+   }
+  },
+  {
+   "name": "A Slack channel is its workspace's id and its own",
+   "ask": {
+    "address": [
+     "slack",
+     "T0123ABCD/C0456EFGH"
+    ]
+   },
+   "expect": {
+    "value": "T0123ABCD/C0456EFGH"
+   }
+  },
+  {
+   "name": "A channel's name is no Slack address",
+   "ask": {
+    "address": [
+     "slack",
+     "#lab"
+    ]
+   },
+   "expect": {
+    "value": ""
+   }
+  },
+  {
+   "name": "A web page is its whole address",
+   "ask": {
+    "address": [
+     "page",
+     "https://example.org/tool"
+    ]
+   },
+   "expect": {
+    "value": "https://example.org/tool"
+   }
+  },
+  {
+   "name": "A repository written as host/owner/name stays as written",
+   "ask": {
+    "address": [
+     "repository",
+     "github.com/example-lab/Tool.jl"
+    ]
+   },
+   "expect": {
+    "value": "github.com/example-lab/Tool.jl"
+   }
+  },
+  {
+   "name": "A bare name is no repository",
+   "ask": {
+    "address": [
+     "repository",
+     "tool"
+    ]
+   },
+   "expect": {
+    "value": ""
+   }
+  },
+  {
+   "name": "A map entry's places in the address forms: its checkout a folder, its GitHub address a repository on github.com",
+   "ask": {
+    "mapPlaces": [
+     {
+      "kind": "repository",
+      "address": "/home/u/src/drift-study",
+      "role": "development"
+     },
+     {
+      "kind": "github",
+      "address": "example-lab/drift-study.jl",
+      "role": "development"
+     }
+    ]
+   },
+   "expect": {
+    "value": [
+     {
+      "type": "folder",
+      "address": "/home/u/src/drift-study",
+      "role": "development",
+      "clone": true
+     },
+     {
+      "type": "repository",
+      "address": "github.com/example-lab/drift-study.jl",
+      "role": "development"
+     }
+    ]
+   }
+  },
+  {
+   "name": "How closely a place holds an entry: a repository holds the entry whose remote it is, ignoring case",
+   "ask": {
+    "placeHolds": [
+     {
+      "kind": "repository",
+      "address": "git@GitHub.com:example-lab/drift-study.jl.git"
+     },
+     [
+      {
+       "kind": "repository",
+       "address": "/home/u/src/drift-study",
+       "role": "development"
+      },
+      {
+       "kind": "github",
+       "address": "example-lab/drift-study.jl",
+       "role": "development"
+      }
+     ]
+    ]
+   },
+   "expect": {
+    "value": 1000000
+   }
+  },
+  {
+   "name": "How closely a place holds an entry: a folder inside a repository holds no entry",
+   "ask": {
+    "placeHolds": [
+     {
+      "kind": "repository",
+      "address": "github.com/example-lab/drift-study.jl",
+      "path": "docs"
+     },
+     [
+      {
+       "kind": "repository",
+       "address": "/home/u/src/drift-study",
+       "role": "development"
+      },
+      {
+       "kind": "github",
+       "address": "example-lab/drift-study.jl",
+       "role": "development"
+      }
+     ]
+    ]
+   },
+   "expect": {
+    "value": -1
+   }
+  },
+  {
+   "name": "How closely a place holds an entry: a folder above the checkout holds it, less closely the further up",
+   "ask": {
+    "placeHolds": [
+     {
+      "kind": "folder",
+      "address": "/home/u/src"
+     },
+     [
+      {
+       "kind": "repository",
+       "address": "/home/u/src/drift-study",
+       "role": "development"
+      },
+      {
+       "kind": "github",
+       "address": "example-lab/drift-study.jl",
+       "role": "development"
+      }
+     ]
+    ]
+   },
+   "expect": {
+    "value": 3
+   }
+  },
+  {
+   "name": "How closely a place holds an entry: a folder two above holds it less closely still",
+   "ask": {
+    "placeHolds": [
+     {
+      "kind": "folder",
+      "address": "/home/u"
+     },
+     [
+      {
+       "kind": "repository",
+       "address": "/home/u/src/drift-study",
+       "role": "development"
+      },
+      {
+       "kind": "github",
+       "address": "example-lab/drift-study.jl",
+       "role": "development"
+      }
+     ]
+    ]
+   },
+   "expect": {
+    "value": 2
+   }
+  },
+  {
+   "name": "How closely a place holds an entry: the checkout's own folder holds it exactly",
+   "ask": {
+    "placeHolds": [
+     {
+      "kind": "folder",
+      "address": "/home/u/src/drift-study/"
+     },
+     [
+      {
+       "kind": "repository",
+       "address": "/home/u/src/drift-study",
+       "role": "development"
+      },
+      {
+       "kind": "github",
+       "address": "example-lab/drift-study.jl",
+       "role": "development"
+      }
+     ]
+    ]
+   },
+   "expect": {
+    "value": 1000000
+   }
+  },
+  {
+   "name": "How closely a place holds an entry: a folder inside the checkout holds nothing",
+   "ask": {
+    "placeHolds": [
+     {
+      "kind": "folder",
+      "address": "/home/u/src/drift-study/docs"
+     },
+     [
+      {
+       "kind": "repository",
+       "address": "/home/u/src/drift-study",
+       "role": "development"
+      },
+      {
+       "kind": "github",
+       "address": "example-lab/drift-study.jl",
+       "role": "development"
+      }
+     ]
+    ]
+   },
+   "expect": {
+    "value": -1
+   }
+  },
+  {
+   "name": "How closely a place holds an entry: a folder whose name only begins the same holds nothing",
+   "ask": {
+    "placeHolds": [
+     {
+      "kind": "folder",
+      "address": "/home/u/src/drift-studyX"
+     },
+     [
+      {
+       "kind": "repository",
+       "address": "/home/u/src/drift-study",
+       "role": "development"
+      },
+      {
+       "kind": "github",
+       "address": "example-lab/drift-study.jl",
+       "role": "development"
+      }
+     ]
+    ]
+   },
+   "expect": {
+    "value": -1
+   }
+  },
+  {
+   "name": "How closely a place holds an entry: an ended place holds nothing",
+   "ask": {
+    "placeHolds": [
+     {
+      "kind": "repository",
+      "address": "github.com/example-lab/drift-study.jl",
+      "state": "ended"
+     },
+     [
+      {
+       "kind": "repository",
+       "address": "/home/u/src/drift-study",
+       "role": "development"
+      },
+      {
+       "kind": "github",
+       "address": "example-lab/drift-study.jl",
+       "role": "development"
+      }
+     ]
+    ]
+   },
+   "expect": {
+    "value": -1
+   }
+  }
+ ]
+}
