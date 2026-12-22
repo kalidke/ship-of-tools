@@ -4541,6 +4541,8 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       suite, 2,071, and its page channel target, 44; wire 226; the lints; and the cross-checks. The page's worked cases
       were run again in node for this record at its three commits; its browser check, 144 checks, was run by its own
       session.
-    - GATE: to be filled.
+    - The whole local gate was green on b034b66fd, the last of the three records commits on top of 19b12bf1a, at 01:52 on
+      2026-12-22 (388 s): both of its verdicts passed, the test jobs' and the user-manager suites'. The page's worked cases
+      ran in it with the daemon's unit tests. It compiles the tests that need a display and does not run them.
     - Not proven: any person's use; the page in the Windows view, which no one has run; a window of the branch on macOS,
       where no web view is made; the real server of the shared workspace and a real agent in a project's chat.
