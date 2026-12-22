@@ -4433,3 +4433,48 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       in this record.
       Not proven: the Windows view's half, which is compiled and has not run on Windows, with a desktop test no one has
       run; a real person's desktop, a window drawn by hardware, and macOS.
+- Projects mode on the branch `line/0.8`, 2026-12-21, 87 commits and two merges of `main`, not on `main`: the record so
+    far. Several builders worked from written briefs, a piece in one or two halves (the daemon's and the window's), and
+    five reviews read the pieces, each by one reviewer who ran probes and broken versions of the code. The branch left
+    `main` at 2b0f458db and holds it up to 0691cf87f. The times of the builds, the reviews and the moves were not kept.
+    - The pieces, in the order they stand on the branch, each range from its first commit to its last. The hub's read of
+      the project tree, 7699c62cf to a68246d66 (5); a session's project and widget on the wire, 86af0a1f5 and 3e996b9c6;
+      the mode and its tree in the window, 704c091e6 to c395ea41e (3); the version stamp 0.8.0-dev, f2a8bd83a; the
+      session's widget, 5c9289060 to bae1019ce (4); the fixes of the tree's review, e76e3cf0e to 2bf828173 (12), and of
+      the widget's, 921eaeee5 to b75de2cd9 (5); `main` merged, e04299195. Then the overview's two page verbs in the
+      daemon, 14fb7d4db and 01388e1dd; the daemon's half of placing and of a project's chat, ebb563c60 to cb3771d40 (3);
+      the daemon's half of a project's places, 916f9c7e4 to c27df8943 (3); the overview in the window, 07889ba64 to
+      9ff8b94ed (3), and its review's fixes, 6365ee194 to 9a36b53a1 (15); `main` merged, 108f3f1e7, and the overview's
+      share of a click and of a hide, baeff26e5 and 917c03840; the window's half of placing, with the chat refused on
+      Windows, addd2c63b to d0cfc9143 (3); the window's half of the places, 294868475 to b986890b0 (3); the fixes of
+      placing's review, 2eff60628 to 14a23896f (13); and of the places' review, 888f46a56 to 5c7830fb2 (8).
+    - The tree's review counted 1 blocker, 8 faults to fix, 4 notes and 7 limits. The blocker: against a server that does
+      not say its revision, the top level was empty and every project stood under the other nodes, and a test required it.
+      The widget's counted 1 blocker, 8 faults to fix, 4 notes and 9 limits. The blocker: every form of the command but
+      `clear` failed on a computer with jq 1.6. The overview's counted 1 blocker, 14 faults to fix, 3 notes and 7 limits.
+      The blocker: when the shown session's computer lost its connection, the overview came up over the agent pane and
+      took the person's typing. Placing's counted 2 blockers, 8 faults to fix, 3 notes and 9 limits. The blockers: the
+      overview covered the agent pane being typed in when the shown session's row moved, and a computer's default session
+      lost its project at each daemon start. The places' counted 2 blockers, 10 faults to fix, 5 notes and 7 limits. The
+      blockers: the folder that opened need not be the one the row showed, and in an ordinary window the row cut the
+      address the person was to check. In all, 7 blockers and 48 faults to fix, each fixed in the ranges named above. No
+      review of the fixes is in this record.
+    - The moves. The window's half of placing was built before the overview's fixes and was moved onto them and onto the
+      second merge of `main`, and the window's half of the places onto that; the two reviews read them before the move, and
+      the fixes of each were moved after them in turn. Three rules met there. The overview never comes up over a pane that
+      has the keys, the rule of the overview's first fix, also closed placing's first blocker, so that fix is a test
+      (14a23896f). No session is left in Projects mode (4380265be), which took out the entry by a switch of session that
+      an overview fix had added (75e77e5fe). And `main`'s event for a click into a page serves the overview's page as it
+      serves the preview's (baeff26e5).
+    - The checks on the tip, 5c7830fb2, as the builders reported them, none failing: the window's unit tests, 1,809; the
+      daemon's whole unit suite, 2,061, and every daemon integration target; platform 248, wire 225 and shared 150; the
+      State fixtures under a virtual display, 181 of 181; the lints; and the Windows and macOS cross-checks. The hosted
+      Rust run at the first merge of `main` (e04299195), which holds the tree and the widget with their fixes, was green
+      on every job; the one before it, at f2a8bd83a, had failed on Windows and macOS in a test that bounded the tree's
+      cost by a time, which dcfed7474 replaced with a bound on its growth. No hosted run of a later commit is in this
+      record.
+    - Not proven: any person's use; a window of the branch on Windows or macOS, where what came after the first merge is
+      compiled only, but for the two Windows desktop tests of the web view named in its contract; and a mount that stops
+      answering, for which the tests hold a stand-in. Built and not on the branch: the overview showing the page that ships with a
+      release, four commits that wait for the page's files. Unbuilt: several kept chats for one project, and goals and
+      tasks in the tree.
