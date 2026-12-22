@@ -7,6 +7,7 @@
 //   2. Take it sends one shared.change with the right set, and the card shows the person on the task, marked as not yet kept
 //      until a read holds it
 //   3. a task added on the project's own page sends one shared.change, and the task shows
+//      a folder added as a place goes out as data when its role is left as the form shows it
 //   4. a read that holds a task another member added shows it within one poll, with no reload and the keys where they were
 //   5. with the hub answering not joined, or no right to shared records, or no channel at all, the page says so in the
 //      view's words and draws no project; an address that ends after records were read says that, in the view's words
@@ -132,6 +133,16 @@ try {
       const add = sent(H).slice(n3);
       ok(add.length === 1 && add[0].sets.some((s) => s.kind === 'task' && s.field === 'title' && s.value === 'Photograph the south bed') && add[0].sets.every((s) => s.kind === 'task' && s.id === add[0].sets[0].id) && add[0].sets.some((s) => s.field === 'node' && s.value === 'cobble'),
         '3: one shared.change makes the task, on the project, with its words', JSON.stringify(add));
+      // 3b: a folder added as a place, its role left as the form shows it, and one filed under a role chosen
+      const roles3 = [];
+      for (const [address, role] of [['/srv/shared/cobble-photos', ''], ['/srv/shared/cobble-maps', 'results']]) {
+        await P.click('[data-act="place.add:cobble"]'); await until(P, `!!document.querySelector('[data-in="place.add:cobble:type"]')`);
+        await P.evaluate(`(() => { const set = (k, v) => { const e = document.querySelector('[data-in="place.add:cobble:' + k + '"]'); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); }; set('type', 'folder'); if (${JSON.stringify(role)}) set('role', ${JSON.stringify(role)}); return true; })()`);
+        const at3 = sent(H).length; await P.click('[data-in="place.add:cobble:address"]'); await P.type(address); await P.key('Enter');
+        await until(P, `document.querySelector('.cd-places').innerText.includes(${JSON.stringify(address)})`);
+        roles3.push(sent(H).slice(at3).map((x) => x.sets.filter((s) => s.field === 'role').map((s) => s.value).join()).join('|'));
+      }
+      ok(JSON.stringify(roles3) === '["data","results"]', '3b: a folder added as a place with the role left as the form shows it is sent as data, and one with a role chosen as that role', JSON.stringify(roles3));
       await P.click('.cd-crumb');
       ok(await until(P, `document.querySelector('.cd').dataset.screen === 'line'`), 'back on the line of cards');
 

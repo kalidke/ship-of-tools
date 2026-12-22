@@ -338,7 +338,7 @@ where the view names it; a skin offers no other.
 | `top.start` | the person's own node | none | where the server keeps the list and the person has chosen: sets it to none, so the starting set is back |
 | `link.make` | the project | `link` | says what the project is part of or depends on (below) |
 | `link.end` | the link | none | ends a link; it is not shown after, and the record keeps it, marked ended |
-| `place.add` | the project | `type`, `role`, `address` | adds a place the project points at |
+| `place.add` | the project | `type`, `role`, `address` | adds a place the project points at. `role` starts on `usual`, which stands for the usual role of the `type` sent with it: `data` for a folder, `development` for any other |
 | `place.change` | the place | `type`, `role`, `address` | changes it |
 | `place.end`, `place.back` | the place | none | ends a place the project no longer uses, or brings it back |
 

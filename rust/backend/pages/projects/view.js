@@ -494,7 +494,11 @@ const choice = (value, choices) => ({ kind: 'choice', value, choices: choices.ma
 const text = (value = '') => ({ kind: 'text', value });
 const KINDS = ['project', 'paper', 'package', 'instrument', 'data set'];
 const OFFERED = ['repository', 'folder', 'slack', 'page'];   // the types a person picks from (a data folder is a folder, role data)
-const ROLES = ['development', 'data', 'archived'];
+// The roles a person picks from. Ship of Tools' tree lists a repository under Code whatever its role, and any other place by
+// its role, under Data, Results or References. A place added starts on USUAL, which is no role itself: change() sends the
+// usual role of the kind chosen with it, so a folder whose role nobody touched has its row in that tree.
+const ROLES = ['development', 'data', 'results', 'references', 'archived'];
+const USUAL = 'usual', USUAL_WORDS = 'usual (folder: data; else development)', usualRole = (type) => (type === 'folder' ? 'data' : 'development');
 const withCurrent = (list, cur) => (cur && !list.includes(cur) ? [...list, cur] : list);
 const goalOK = (C, sid) => canChange(C.D, sid) && ['node', 'title', 'state', 'order'].every((f) => offers(C.D, 'goal', f));
 const noteOK = (C, sid) => canChange(C.D, sid) && ['node', 'on', 'text'].every((f) => offers(C.D, 'note', f));
@@ -521,7 +525,7 @@ function placeActions(C, sid, p) {
   return out;
 }
 const addPlaceAction = (C, sid) => (canChange(C.D, sid) ? act('place.add', sid, { type: choice('repository', OFFERED.map((k) => [k, placeWord(k)])),
-  role: choice('development', [['', 'none'], ...ROLES.map((r) => [r, r])]), address: text() }) : null);
+  role: choice(USUAL, [[USUAL, USUAL_WORDS], ['', 'none'], ...ROLES.map((r) => [r, r])]), address: text() }) : null);
 const roleWords = (role) => (role && role !== 'development' ? ` (${role})` : '');
 // what a workspace project points at: those it points at now, those it ended, and the action that adds one
 function placesOf(C, sid, lead) {
@@ -1099,7 +1103,7 @@ function change(input, action, entered = {}, ids = []) {
     if (long) return why(long, 'address');
     const address = addressOf(type, typed);
     if (!address) return why(`This is not an address of ${NOUN[type] || 'this kind'}. Write ${FORM_WORDS[type]}.`, 'address');
-    const role = e('role') || '';
+    const role = name === 'place.add' && e('role') === USUAL ? usualRole(type) : e('role') || '';
     changes = name === 'place.add' ? make.addPlace(D, item, { kind: type, address, role }, ids) : make.setPlace(D, item, { type, address, role });
   } else if (name === 'place.end' || name === 'place.back') changes = make.endPlace(D, item, name === 'place.end');
   else if (name === 'refusal.dismiss') return { changes: [], dismiss: item };

@@ -123,6 +123,41 @@
       "expect": { "value": { "changes": [[{ "kind": "task", "id": "t-compare", "field": "done_when", "expected": "both dyes on the same beads", "value": "both dyes on two bead slides" }]] } }
     },
     {
+      "name": "The roles offered for a place added, starting on the usual one of its kind",
+      "ask": { "project": "drift-study" },
+      "expect": { "at": { "places.add.inputs.role": { "kind": "choice", "value": "usual", "choices": [{ "value": "usual", "words": "usual (folder: data; else development)" }, { "value": "", "words": "none" }, { "value": "development", "words": "development" }, { "value": "data", "words": "data" }, { "value": "results", "words": "results" }, { "value": "references", "words": "references" }, { "value": "archived", "words": "archived" }] } } }
+    },
+    {
+      "name": "The roles offered for a place changed, starting on the one it has",
+      "ask": { "project": "drift-study" },
+      "expect": { "at": { "places.live[id=pt-drift-data].actions[name=place.change].inputs.role": { "kind": "choice", "value": "data", "choices": [{ "value": "", "words": "none" }, { "value": "development", "words": "development" }, { "value": "data", "words": "data" }, { "value": "results", "words": "results" }, { "value": "references", "words": "references" }, { "value": "archived", "words": "archived" }] } } }
+    },
+    {
+      "name": "A folder added with the role left as the form shows it is data",
+      "ask": { "change": { "name": "place.add", "item": "p-drift" }, "entered": { "type": "folder", "address": "/srv/shared/bead-runs", "role": "usual" }, "ids": ["pt-n"] },
+      "expect": { "value": { "changes": [[{ "kind": "pointer", "id": "pt-n", "field": "node", "expected": null, "value": "p-drift" }, { "kind": "pointer", "id": "pt-n", "field": "type", "expected": null, "value": "folder" }, { "kind": "pointer", "id": "pt-n", "field": "address", "expected": null, "value": "/srv/shared/bead-runs" }, { "kind": "pointer", "id": "pt-n", "field": "role", "expected": null, "value": "data" }]] } }
+    },
+    {
+      "name": "A folder added with no word on its role is data",
+      "ask": { "change": { "name": "place.add", "item": "p-drift" }, "entered": { "type": "folder", "address": "/srv/shared/bead-runs" }, "ids": ["pt-n"] },
+      "expect": { "value": { "changes": [[{ "kind": "pointer", "id": "pt-n", "field": "node", "expected": null, "value": "p-drift" }, { "kind": "pointer", "id": "pt-n", "field": "type", "expected": null, "value": "folder" }, { "kind": "pointer", "id": "pt-n", "field": "address", "expected": null, "value": "/srv/shared/bead-runs" }, { "kind": "pointer", "id": "pt-n", "field": "role", "expected": null, "value": "data" }]] } }
+    },
+    {
+      "name": "A repository added with the role left as the form shows it is for development",
+      "ask": { "change": { "name": "place.add", "item": "p-drift" }, "entered": { "type": "repository", "address": "github.com/example-lab/bead-code", "role": "usual" }, "ids": ["pt-n"] },
+      "expect": { "value": { "changes": [[{ "kind": "pointer", "id": "pt-n", "field": "node", "expected": null, "value": "p-drift" }, { "kind": "pointer", "id": "pt-n", "field": "type", "expected": null, "value": "repository" }, { "kind": "pointer", "id": "pt-n", "field": "address", "expected": null, "value": "github.com/example-lab/bead-code" }, { "kind": "pointer", "id": "pt-n", "field": "role", "expected": null, "value": "development" }]] } }
+    },
+    {
+      "name": "A role chosen for a folder stands: results",
+      "ask": { "change": { "name": "place.add", "item": "p-drift" }, "entered": { "type": "folder", "address": "/srv/shared/bead-runs", "role": "results" }, "ids": ["pt-n"] },
+      "expect": { "value": { "changes": [[{ "kind": "pointer", "id": "pt-n", "field": "node", "expected": null, "value": "p-drift" }, { "kind": "pointer", "id": "pt-n", "field": "type", "expected": null, "value": "folder" }, { "kind": "pointer", "id": "pt-n", "field": "address", "expected": null, "value": "/srv/shared/bead-runs" }, { "kind": "pointer", "id": "pt-n", "field": "role", "expected": null, "value": "results" }]] } }
+    },
+    {
+      "name": "A role chosen for a folder stands, also development",
+      "ask": { "change": { "name": "place.add", "item": "p-drift" }, "entered": { "type": "folder", "address": "/srv/shared/bead-runs", "role": "development" }, "ids": ["pt-n"] },
+      "expect": { "value": { "changes": [[{ "kind": "pointer", "id": "pt-n", "field": "node", "expected": null, "value": "p-drift" }, { "kind": "pointer", "id": "pt-n", "field": "type", "expected": null, "value": "folder" }, { "kind": "pointer", "id": "pt-n", "field": "address", "expected": null, "value": "/srv/shared/bead-runs" }, { "kind": "pointer", "id": "pt-n", "field": "role", "expected": null, "value": "development" }]] } }
+    },
+    {
       "name": "A place added from a git remote is written in the repository's form",
       "as": "biologist",
       "ask": { "change": { "name": "place.add", "item": "p-drift" }, "entered": { "type": "repository", "address": "git@GitHub.com:example-lab/drift-figures.git", "role": "" }, "ids": ["pt-n"] },
