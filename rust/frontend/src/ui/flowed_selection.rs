@@ -67,6 +67,16 @@ impl FlowedSelection {
         self.dragging = false;
     }
 
+    /// The buffer is replaced by another walk of the same text: each end moves to where `to` finds it, and the selection
+    /// goes when it finds one nowhere.
+    pub(in crate::ui) fn carry(&mut self, to: impl Fn(Cursor) -> Option<Cursor>) {
+        let Some((start, end)) = self.range else { return };
+        match (to(start), to(end)) {
+            (Some(start), Some(end)) => self.range = Some((start, end)),
+            _ => self.clear(),
+        }
+    }
+
     fn ordered(&self) -> Option<(Cursor, Cursor)> {
         let (a, b) = self.range?;
         // Affinity distinguishes the two sides of a soft wrap, not selected bytes.

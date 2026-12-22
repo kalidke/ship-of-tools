@@ -118,7 +118,7 @@ fn table_emits_media_block_not_inline_text() {
         .filter(|b| matches!(b, MediaBlock::Table { .. }))
         .collect();
     assert_eq!(tables.len(), 1, "exactly one table block expected");
-    let MediaBlock::Table { rendered, n_lines, line_h_px, font_px } = tables[0] else {
+    let MediaBlock::Table { rendered, n_lines, line_h_px, font_px, .. } = tables[0] else {
         unreachable!("filter above guarantees Table variant")
     };
     assert!(*line_h_px > 0.0, "line_h_px must be positive");
@@ -481,7 +481,7 @@ fn a_table_row_is_one_drawn_row_however_wide() {
         .media_blocks
         .iter()
         .find_map(|block| match block {
-            MediaBlock::Table { rendered, n_lines, font_px, line_h_px } => Some((rendered.clone(), *n_lines, *font_px, *line_h_px)),
+            MediaBlock::Table { rendered, n_lines, font_px, line_h_px, .. } => Some((rendered.clone(), *n_lines, *font_px, *line_h_px)),
             _ => None,
         })
         .expect("a table block");
@@ -513,7 +513,7 @@ fn a_tables_width_is_known_before_it_is_shaped_and_shaping_never_lowers_it() {
 
 #[test]
 fn a_tables_place_is_paired_by_its_index_among_the_tables() {
-    let table = |rendered: &str| MediaBlock::Table { rendered: rendered.into(), n_lines: 1, line_h_px: 10.0, font_px: 8.0 };
+    let table = |rendered: &str| MediaBlock::Table { rendered: rendered.into(), n_lines: 1, rows: vec![0], line_h_px: 10.0, font_px: 8.0 };
     let blocks = [MediaBlock::Math { latex: "x".into(), display: true, cell: None }, table("a"), table("b"), table("c")];
     let at = |y: f32| crate::ui::render::quad::ScreenRect { x: 0.0, y, w: 100.0, h: 10.0 };
     // The second table's place is missing: the third is still the third.
@@ -576,7 +576,7 @@ fn a_table_shaped_row_by_row_draws_what_whole_shaping_draws() {
             .media_blocks
             .iter()
             .find_map(|block| match block {
-                MediaBlock::Table { rendered, n_lines, font_px, line_h_px } => Some((rendered.clone(), *n_lines, *font_px, *line_h_px)),
+                MediaBlock::Table { rendered, n_lines, font_px, line_h_px, .. } => Some((rendered.clone(), *n_lines, *font_px, *line_h_px)),
                 _ => None,
             })
             .expect("a table block");
@@ -788,7 +788,7 @@ fn cell_formulas(fs: &mut FontSystem, p: &MarkdownPreview, x: f32, y: f32, scrol
     let mut places = Vec::new();
     let mut tables = Vec::new();
     for block in &p.media_blocks {
-        if let MediaBlock::Table { rendered, n_lines, line_h_px, font_px } = block {
+        if let MediaBlock::Table { rendered, n_lines, line_h_px, font_px, .. } = block {
             places.push((tables.len(), crate::ui::ScreenRect { x, y, w: 700.0, h: *n_lines as f32 * line_h_px }));
             tables.push(media::table_buffer(fs, rendered.clone(), *font_px, *line_h_px));
         }
@@ -819,13 +819,14 @@ fn a_cells_formula_is_painted_inside_its_cell() {
     ];
     let source = "| name | $head$ |\n|---|---|\n| a $short$ b | é $tall$ |\n| $deep$ | $long$ |\n| $short$ x $short$ | last |\n";
     let p = preview_with_math(&mut fs, source, (800.0, 600.0), &math);
-    let Some(MediaBlock::Table { rendered, n_lines, line_h_px, font_px }) = p.media_blocks.first() else { panic!("a table") };
+    let Some(MediaBlock::Table { rendered, n_lines, rows: rows_begin, line_h_px, font_px }) = p.media_blocks.first() else { panic!("a table") };
     let lines: Vec<&str> = rendered.lines().collect();
     assert_eq!(lines.len(), *n_lines);
     let widths: Vec<usize> = lines.iter().map(|line| line.chars().count()).collect();
     assert!(widths.iter().all(|w| *w == widths[0]), "the borders line up: {widths:?}");
     // Borders, a header, its separator, a row three lines tall and two of one line.
     assert_eq!(*n_lines, 1 + 1 + 1 + 3 + 2 + 1, "{rendered}");
+    assert_eq!(*rows_begin, [1, 3, 6, 7], "the line each row begins at");
     let advance = crate::ui::render::text::monospace_advance(&mut fs, Metrics::new(*font_px, *line_h_px)).unwrap();
     let (x, y) = (30.0, 50.0);
     let got = cell_formulas(&mut fs, &p, x, y, 0.0);
@@ -885,7 +886,7 @@ fn a_cells_formula_is_painted_only_with_its_row() {
     let math = [("x", MathMetrics { width_px: 20.0, height_px: 14.0, baseline_drop_px: 2.0 })];
     let source = format!("| h |\n|---|\n{}", "| $x$ |\n".repeat(20));
     let p = preview_with_math(&mut fs, &source, (400.0, 300.0), &math);
-    let Some(MediaBlock::Table { rendered, n_lines, line_h_px, font_px }) = p.media_blocks.first() else { panic!("a table") };
+    let Some(MediaBlock::Table { rendered, n_lines, line_h_px, font_px, .. }) = p.media_blocks.first() else { panic!("a table") };
     let place = crate::ui::ScreenRect { x: 0.0, y: 0.0, w: 400.0, h: *n_lines as f32 * line_h_px };
     let pane = crate::ui::ScreenRect { x: 0.0, y: 7.0 * line_h_px, w: 400.0, h: 5.0 * line_h_px };
     let mut tables = vec![media::table_entry(&mut fs, rendered.clone(), *font_px, *line_h_px)];
@@ -913,4 +914,63 @@ fn a_cells_formula_is_painted_only_with_its_row() {
         let got: Vec<usize> = media::cell_formula_places(&p.media_blocks, &tables(first..end), &[(0, place)], pane, 0.0).iter().map(|(block, _)| block - 1).collect();
         assert_eq!(got, want, "lines {first}..{end}");
     }
+}
+
+/// A cell's formula fits the pane it was walked for, and says so: a pane that would scale it otherwise walks the page
+/// again, one that gives it the same size does not.
+#[test]
+fn a_pane_of_another_size_walks_a_page_again_only_when_a_cells_formula_changes_size() {
+    let mut fs = FontSystem::new();
+    let math = [("x", MathMetrics { width_px: 400.0, height_px: 20.0, baseline_drop_px: 4.0 })];
+    let pane = |w: f32, h: f32| crate::ui::ScreenRect { x: 0.0, y: 0.0, w, h };
+    // 340 px wide at the table's size: whole in the first pane, scaled to the second.
+    let page = "| h |\n|---|\n| $x$ |\n";
+    let whole = preview_with_math(&mut fs, page, (700.0, 500.0), &math);
+    let scaled = preview_with_math(&mut fs, page, (200.0, 500.0), &math);
+    assert!(whole.fits(pane(700.0, 500.0)) && whole.fits(pane(350.0, 100.0)) && !whole.fits(pane(300.0, 500.0)));
+    assert!(scaled.fits(pane(200.0, 400.0)) && !scaled.fits(pane(250.0, 500.0)) && !scaled.fits(pane(700.0, 500.0)));
+    let text = preview_with_math(&mut fs, "$x$ in the text, and a table.\n\n| h |\n|---|\n| b |\n", (200.0, 500.0), &math);
+    assert!(text.fits(pane(700.0, 500.0)) && text.fits(pane(1.0, 1.0)), "no formula is in a cell");
+}
+
+/// A place in a page is found again in another walk of it, by its block, its row and, in a table, the table's row,
+/// whatever the formulas and pictures above came to; two pages of other blocks have none in common.
+#[test]
+fn a_place_is_found_again_in_another_walk_of_the_page() {
+    let mut fs = FontSystem::new();
+    let highlight = crate::ui::preview::markdown::highlight::HighlightService::new().expect("highlight service init");
+    let rows: String = (0..8).map(|r| format!("| row {r} | $t_{r}$ |\n")).collect();
+    let page = format!("Start $a$.\n\n$$b$$\n\n![p](p.png)\n\n- one\n- two $c$\n\n| h | k |\n|---|---|\n{rows}\nThe end, at last.\n");
+    let mut walk = |math: &[(&str, bool, MathMetrics)], figure: Option<f32>, page: &str| {
+        let math: MathMetricsMap = math.iter().map(|(latex, display, m)| ((latex.to_string(), *display), *m)).collect();
+        let figures: FigureMetricsMap = figure.map(|h| ("p.png".to_string(), FigureMetrics { width_px: h, height_px: h })).into_iter().collect();
+        MarkdownPreview::new(&mut fs, page, 700.0, 500.0, 1.0, &math, &figures, &highlight, &HashMap::new(), false)
+    };
+    let size = |height_px| MathMetrics { width_px: 30.0, height_px, baseline_drop_px: 2.0 };
+    let waiting = walk(&[], None, &page);
+    let drawn = walk(&[("b", true, size(300.0)), ("t_1", false, size(90.0)), ("t_4", false, size(60.0)), ("a", false, size(20.0))], Some(40.0), &page);
+    let failed = walk(&[("b", true, MathMetrics::NOT_DRAWN), ("c", false, MathMetrics::NOT_DRAWN), ("t_1", false, MathMetrics::NOT_DRAWN)], Some(0.0), &page);
+    let line_top = |md: &MarkdownPreview, text: &str| {
+        md.buffer.layout_runs().find(|run| run.text.contains(text)).map(|run| run.line_top).unwrap_or_else(|| panic!("no line {text}"))
+    };
+    let table = |md: &MarkdownPreview| -> (f32, Vec<usize>, f32) {
+        let place = md.buffer.layout_runs().filter(|run| run.text == "\u{FFFC}").last().map(|run| run.line_top).unwrap();
+        md.media_blocks.iter().find_map(|b| match b { MediaBlock::Table { rows, line_h_px, .. } => Some((place, rows.clone(), *line_h_px)), _ => None }).unwrap()
+    };
+    let walks = [("waiting", &waiting), ("drawn", &drawn), ("failed", &failed)];
+    for (from, a) in &walks {
+        for (to, b) in &walks {
+            for text in ["Start", "one", "two", "The end"] {
+                assert_eq!(a.same_place(b, line_top(a, text) + 3.0), Some(line_top(b, text) + 3.0), "`{text}`, {from} to {to}");
+            }
+            let ((at, rows, pitch), (there, rows_there, _)) = (table(a), table(b));
+            assert_eq!(rows.len(), 9);
+            for row in 0..rows.len() {
+                let got = a.same_place(b, at + (rows[row] as f32 + 0.25) * pitch).unwrap();
+                assert!((got - there - (rows_there[row] as f32 + 0.25) * pitch).abs() < 0.01, "table row {row}, {from} to {to}: {got}");
+            }
+        }
+    }
+    let other = walk(&[], None, "Another page.\n");
+    assert_eq!(waiting.same_place(&other, 40.0), None);
 }

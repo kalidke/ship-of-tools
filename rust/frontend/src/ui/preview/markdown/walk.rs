@@ -31,6 +31,7 @@ pub(super) fn walk<'a, 'b>(
         NodeValue::FrontMatter(fm) => state.line_offset = fm.matches('\n').count(),
         NodeValue::Document => {
             for ch in node.children() {
+                state.block_spans.push(out.len());
                 walk(ch, ctx, out, media, metrics, figures, state);
             }
         }

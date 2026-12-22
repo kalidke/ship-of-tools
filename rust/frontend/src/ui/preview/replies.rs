@@ -230,9 +230,10 @@ impl State {
             // dispatch_pending_figures. figure_cache hits and
             // in-flight figure_pending entries are untouched.
             self.figures.clear_failed();
-            self.md_media.clear_failed_math();
         }
         self.render_preview_source(&mime, &bytes);
+        // The page's formulas that failed are tried again too, their source standing meanwhile.
+        self.retry_failed_math();
         self.result_preview_installed(generation, node_id.as_deref());
         // ADR 0025 `preview --roi`: certify a pending aim once its
         // image is the INSTALLED quad. A preview reply installs

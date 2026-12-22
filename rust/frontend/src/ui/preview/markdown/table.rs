@@ -47,8 +47,9 @@ fn walk_cell<'a, 'b>(node: &'a AstNode<'a>, ctx: Ctx, metrics: &MathMetricsMap, 
     Cell { text, formulas }
 }
 
-/// Render a GFM table to a box-drawing string + line count + the
-/// formulas of its cells, each placed in that string. The walk
+/// Render a GFM table to a box-drawing string + the line each row
+/// begins at + line count + the formulas of its cells, each placed
+/// in that string. The walk
 /// previously pushed the rendered string straight into the main
 /// markdown buffer; we now route it through a per-table cosmic-text
 /// buffer instead so it can be laid out at *natural* width without
@@ -57,7 +58,7 @@ fn walk_cell<'a, 'b>(node: &'a AstNode<'a>, ctx: Ctx, metrics: &MathMetricsMap, 
 ///
 /// Loses inline emphasis (bold, italic, links) inside cells:
 /// acceptable v1, listed on the TODO under per-glyph rendering.
-pub(super) fn build_table_block<'a, 'b>(table_node: &'a AstNode<'a>, ctx: Ctx, metrics: &MathMetricsMap, figures: &FigureMetricsMap, state: &mut WalkState<'b>) -> Option<(String, usize, Vec<MediaBlock>)> {
+pub(super) fn build_table_block<'a, 'b>(table_node: &'a AstNode<'a>, ctx: Ctx, metrics: &MathMetricsMap, figures: &FigureMetricsMap, state: &mut WalkState<'b>) -> Option<(String, Vec<usize>, usize, Vec<MediaBlock>)> {
     let mut rows: Vec<(bool, Vec<Cell>)> = Vec::new();
     for row_node in table_node.children() {
         if let NodeValue::TableRow(is_header) = &row_node.data.borrow().value {
@@ -86,6 +87,7 @@ pub(super) fn build_table_block<'a, 'b>(table_node: &'a AstNode<'a>, ctx: Ctx, m
     let mut block = String::new();
     let mut n_lines: usize = 0;
     let mut formulas: Vec<MediaBlock> = Vec::new();
+    let mut row_lines: Vec<usize> = Vec::new();
     // Top border.
     block.push('┌');
     for (i, w) in col_widths.iter().enumerate() {
@@ -98,6 +100,7 @@ pub(super) fn build_table_block<'a, 'b>(table_node: &'a AstNode<'a>, ctx: Ctx, m
     n_lines += 1;
     let last_row = rows.len() - 1;
     for (ridx, (is_header, row)) in rows.into_iter().enumerate() {
+        row_lines.push(n_lines);
         let tall = row.iter().flat_map(|cell| &cell.formulas).map(|formula| match formula {
             MediaBlock::Math { cell: Some(place), .. } => place.lines,
             _ => 1,
@@ -153,5 +156,5 @@ pub(super) fn build_table_block<'a, 'b>(table_node: &'a AstNode<'a>, ctx: Ctx, m
     }
     block.push('\n');
     n_lines += 1;
-    Some((block, n_lines, formulas))
+    Some((block, row_lines, n_lines, formulas))
 }

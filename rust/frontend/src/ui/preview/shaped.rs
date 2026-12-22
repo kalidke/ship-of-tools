@@ -10,7 +10,8 @@ use cosmic_text::Cursor;
 use std::time::{Duration, Instant};
 
 /// What the preview pane's flowed text is: one buffer, shaped for the rect the last layout pass gave it. A new
-/// installation clears selection and resets the scroll to the top; the anchor scrolls a code
+/// installation clears selection and resets the scroll to the top; the same document walked again (`reflow`) keeps both
+/// where they were in it; the anchor scrolls a code
 /// preview to the definition a modules row names, once per request.
 pub(in crate::ui) struct ShapedPreview {
     md: MarkdownPreview,
@@ -25,9 +26,12 @@ pub(in crate::ui) struct ShapedPreview {
     /// The definition line the shown code preview is anchored to, so a cursor move between items of the same file
     /// re-anchors without a re-fetch, and only on a real change (never fighting a manual scroll).
     anchored_to: Option<u32>,
-    /// Scroll offset in body lines from the top, whole at rest and fractional while a person's scroll eases;
-    /// clamped at layout to the content's end. Image-only previews ignore it.
+    /// Scroll offset in body lines from the top, whole at rest (`rest` past a whole line) and fractional while a
+    /// person's scroll eases; clamped at layout to the content's end. Image-only previews ignore it.
     scroll: f32,
+    /// How far past a whole line the scroll rests: a reflow leaves the text at the pane's top where it is, and what the
+    /// formulas and figures above it came to is no whole number of lines. Zero once a place is asked for by its line.
+    rest: f32,
     /// What a person's scroll still owes `scroll`, spent at each layout.
     motion: ScrollMotion,
     /// An End asked and not yet resolved: its distance is known only against the layout's end.
@@ -51,7 +55,7 @@ impl ShapedPreview {
     pub(in crate::ui) fn new(
         md: MarkdownPreview, highlight: crate::ui::preview::markdown::highlight::HighlightService, rect: ScreenRect,
     ) -> Self {
-        Self { md, rect, highlight, anchor_line: None, anchored_to: None, scroll: 0.0,
+        Self { md, rect, highlight, anchor_line: None, anchored_to: None, scroll: 0.0, rest: 0.0,
             motion: ScrollMotion::default(), end_asked: None, edit_shown: false,
             selection: FlowedSelection::default(), fatal: None, generation: 0, note: false }
     }
@@ -77,6 +81,26 @@ impl ShapedPreview {
         self.generation = self.generation.wrapping_add(1);
         self.note = false;
         self.moves_at_once(0.0);
+    }
+
+    /// The shown document walked again, now that a formula, a figure or a fence's colors came or failed, or the pane has
+    /// another size: the text at the pane's top stays where it is, what a person's scroll still owes stays owed, and the
+    /// selection keeps the text it has, unless an end of it lies past something that changed in its own line.
+    pub(in crate::ui) fn reflow(&mut self, md: MarkdownPreview) {
+        let line_h = self.md.line_height().max(1.0);
+        let top = self.scroll_px();
+        if let Some(there) = self.md.same_place(&md, top).filter(|_| self.scroll > 0.0) {
+            self.scroll = (self.scroll + (there - top) / line_h).max(0.0);
+            self.rest = self.scroll.fract();
+        }
+        self.selection.carry(|end| {
+            let line = self.md.same_line(&md, end.line)?;
+            let before = |md: &MarkdownPreview, line: usize| md.buffer.lines.get(line)?.text().get(..end.index).map(str::to_owned);
+            (before(&self.md, end.line)? == before(&md, line)?).then_some(Cursor { line, ..end })
+        });
+        self.md = md;
+        self.generation = self.generation.wrapping_add(1);
+        self.note = false;
     }
 
     /// `install` of a note the window wrote in place of the file's text: its lines are not the file's, so a report of
@@ -197,12 +221,15 @@ impl ShapedPreview {
     }
 
     /// The layout pass's rect: the buffer is resized only when the rect changed by more than half a pixel.
-    pub(in crate::ui) fn layout(&mut self, rect: ScreenRect, font_system: &mut glyphon::FontSystem) {
+    /// Whether the page's formulas in cells have the size this rect gives them (`MarkdownPreview::fits`): not when the
+    /// page must be walked again.
+    pub(in crate::ui) fn layout(&mut self, rect: ScreenRect, font_system: &mut glyphon::FontSystem) -> bool {
         let size_changed = (rect.w - self.rect.w).abs() > 0.5 || (rect.h - self.rect.h).abs() > 0.5;
         if size_changed {
             self.md.resize(font_system, rect.w, rect.h);
         }
         self.rect = rect;
+        self.md.fits(rect)
     }
 
     /// A person asked to move by `delta` body lines at `now`: they arrive over `length`, or at once when it is zero.
@@ -250,6 +277,7 @@ impl ShapedPreview {
     fn scroll_to(&mut self, target: f32, now: Instant, length: Duration) {
         // The last ask wins: an End not yet resolved is this ask's to replace.
         self.end_asked = None;
+        self.rest = 0.0;
         self.ask(target - self.scroll - self.motion.owed(), now, length);
     }
 
@@ -257,11 +285,12 @@ impl ShapedPreview {
     fn moves_at_once(&mut self, to: f32) {
         self.motion.stop();
         self.end_asked = None;
+        self.rest = 0.0;
         self.scroll = to;
     }
 
     /// One layout: an End asked resolves against `max_scroll`, a frame at `now` spends what is owed (at most
-    /// `visible` lines of it eased), the end and the top stop it, and a rest lands on a whole line. Returns whether
+    /// `visible` lines of it eased), the end and the top stop it, and a rest lands on a whole line (`rest` past one). Returns whether
     /// frames must keep coming. The editor's buffer and the preview's are not the same ground, so a change of which
     /// is drawn ends what is owed.
     pub(in crate::ui) fn advance(&mut self, now: Instant, max_scroll: u16, visible: f32, show_edit: bool) -> bool {
@@ -278,8 +307,12 @@ impl ShapedPreview {
             self.motion.stop();
         }
         self.scroll = next.min(max).max(0.0);
+        // Either end is a whole line of its own.
+        if self.scroll == 0.0 || self.scroll == max {
+            self.rest = 0.0;
+        }
         if !self.motion.moving() {
-            self.scroll = self.scroll.round();
+            self.scroll = ((self.scroll - self.rest).round() + self.rest).clamp(0.0, max);
         }
         self.motion.moving()
     }

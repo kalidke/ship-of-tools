@@ -39,8 +39,10 @@ fn picture_places<'a>(
     out
 }
 
-/// A `w` by `h` picture in the middle of `rect`.
-fn centered(rect: &ScreenRect, w: f32, h: f32) -> ScreenRect {
+/// A `w` by `h` picture in the middle of `rect`, made smaller where it does not fit, by one scale for both sides.
+fn fitted(rect: &ScreenRect, w: f32, h: f32) -> ScreenRect {
+    let s = (rect.w / w.max(1.0)).min(rect.h / h.max(1.0)).min(1.0).max(0.001);
+    let (w, h) = (w * s, h * s);
     ScreenRect { x: rect.x + ((rect.w - w) * 0.5).max(0.0), y: rect.y + ((rect.h - h) * 0.5).max(0.0), w, h }
 }
 
@@ -255,19 +257,20 @@ impl State {
             // size policy. Math SVGs are pre-rasterised at a size
             // that already fits the row reservation (uniform
             // downscale done at rasterise time), so the paint pass
-            // just centres them inside the rect; a table cell's rect
-            // is smaller by the table's text size, in both sides
-            // alike. Figures are
+            // just centers them inside the rect; a table cell's rect
+            // is smaller by the table's text size, and a pane made
+            // narrower leaves a smaller one than the raster's.
+            // Figures are
             // cached at natural pixel size and might exceed the
-            // row reservation in either dimension; uniform-scale
-            // them to fit on the paint side.
+            // row reservation in either dimension. Both are
+            // uniform-scaled to fit on the paint side (`fitted`).
             let quad: &mut Quad = match block {
                 crate::ui::preview::markdown::MediaBlock::Math { latex, display, .. } => {
                     let Some(q) = self.md_media.math_raster_mut(&(latex.clone(), *display)) else {
                         continue;
                     };
                     let (pw, ph) = q.size_px;
-                    rects.extend(places.iter().map(|rect| centered(rect, (pw as f32).min(rect.w), (ph as f32).min(rect.h))));
+                    rects.extend(places.iter().map(|rect| fitted(rect, pw as f32, ph as f32)));
                     q
                 }
                 crate::ui::preview::markdown::MediaBlock::Figure { url, .. } => {
@@ -276,13 +279,7 @@ impl State {
                     };
                     let pw = entry.natural_w_px as f32;
                     let ph = entry.natural_h_px as f32;
-                    rects.extend(places.iter().map(|rect| {
-                        let s = (rect.w / pw.max(1.0))
-                            .min(rect.h / ph.max(1.0))
-                            .min(1.0)
-                            .max(0.001);
-                        centered(rect, pw * s, ph * s)
-                    }));
+                    rects.extend(places.iter().map(|rect| fitted(rect, pw, ph)));
                     &mut entry.quad
                 }
                 // Tables paint via the extras text path, not the
@@ -538,14 +535,26 @@ impl State {
 
 #[cfg(test)]
 mod tests {
-    use super::{picture_places, ScreenRect};
+    use super::{fitted, picture_places, ScreenRect};
     use crate::ui::preview::markdown::MediaBlock;
+
+    #[test]
+    fn a_picture_keeps_its_shape_in_a_place_too_small_for_it() {
+        // A formula drawn in a wide pane, painted in one made narrower: the numbers of the case seen.
+        let place = |w, h| ScreenRect { x: 10.0, y: 20.0, w, h };
+        let got = fitted(&place(235.0, 30.0), 448.0, 30.0);
+        assert!((got.w - 235.0).abs() < 0.01 && (got.h - 235.0 * 30.0 / 448.0).abs() < 0.01, "{got:?}");
+        assert!(got.x == 10.0 && (got.y - 20.0 - (30.0 - got.h) / 2.0).abs() < 0.01, "in the middle of its place: {got:?}");
+        // One that fits is painted at its own size.
+        let got = fitted(&place(100.0, 40.0), 60.0, 20.0);
+        assert_eq!((got.x, got.y, got.w, got.h), (30.0, 30.0, 60.0, 20.0));
+    }
 
     #[test]
     fn a_picture_shown_in_several_places_is_one_draw_of_them_all() {
         let math = |latex: &str, display| MediaBlock::Math { latex: latex.into(), display, cell: None };
         let figure = |url: &str| MediaBlock::Figure { url: url.into(), alt: String::new() };
-        let table = MediaBlock::Table { rendered: String::new(), n_lines: 1, line_h_px: 10.0, font_px: 8.0 };
+        let table = MediaBlock::Table { rendered: String::new(), n_lines: 1, rows: vec![0], line_h_px: 10.0, font_px: 8.0 };
         // A figure and a formula of one name are two pictures, and so are a formula's inline and display forms.
         let blocks = [math("x", false), table, figure("x"), math("x", false), math("x", true), figure("x"), math("x", false)];
         let at = |y: f32| ScreenRect { x: 0.0, y, w: 10.0, h: 10.0 };

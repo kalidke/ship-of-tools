@@ -80,11 +80,19 @@ impl State {
     #[allow(dead_code, reason = "runs only inside a native State, from the premise overlays; no libtest body can construct one")]
     pub(in crate::ui) fn a_table_cells_formula_is_drawn_and_one_that_will_not_draw_shows_its_source(&mut self) -> anyhow::Result<()> {
         let source = "| name | $q_{good}$ |\n|---|---|\n| $q_{norender}$ | $q_{nodraw}$ |\n\nFirst $q_{good}$.\n\nThen $q_{good}$.\n\n$q_{wide}$\n";
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        self.conns = vec![(self.selected.host().clone(), tx)];
         self.show_page("files:cells.md", source);
         self.redraw()?;
+        let mut asked = Vec::new();
+        while let Ok(request) = rx.try_recv() {
+            if let crate::net::transport::OutgoingReq::MathRender { latex, .. } = request {
+                asked.push(latex);
+            }
+        }
         let key = |latex: &str| (latex.to_owned(), false);
         for latex in ["q_{good}", "q_{norender}", "q_{nodraw}", "q_{wide}"] {
-            anyhow::ensure!(self.md_media.math_handled(&key(latex)), "`{latex}` was not asked of the daemon");
+            anyhow::ensure!(asked.iter().filter(|asked| *asked == latex).count() == 1, "`{latex}` was not asked of the daemon once: {asked:?}");
         }
         self.on_math_rendered("q_{good}".into(), math_shaped_svg(900).into_bytes(), 8.0, false);
         self.on_math_rendered("q_{wide}".into(), math_shaped_svg(901).replace("9.4ex", "940ex").into_bytes(), 8.0, false);

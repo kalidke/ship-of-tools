@@ -316,7 +316,7 @@ fn a_close_request_cuts_in_first(
 }
 
 fn run_state_fixtures(state: &mut State) -> Result<()> {
-    let fixtures: [(&str, fn(&mut State) -> Result<()>); 98] = [
+    let fixtures: [(&str, fn(&mut State) -> Result<()>); 100] = [
         // First: the window's start-up picture is still the preview's.
         (
             "primary_u_over_the_start_picture_says_the_preview_shows_no_file",
@@ -391,6 +391,8 @@ fn run_state_fixtures(state: &mut State) -> Result<()> {
             "a_table_cells_formula_is_drawn_and_one_that_will_not_draw_shows_its_source",
             State::a_table_cells_formula_is_drawn_and_one_that_will_not_draw_shows_its_source,
         ),
+        ("a_formula_is_sized_by_the_pane_it_is_seen_in", State::a_formula_is_sized_by_the_pane_it_is_seen_in),
+        ("a_formulas_reply_moves_nothing_a_person_looks_at", State::a_formulas_reply_moves_nothing_a_person_looks_at),
         (
             "a_chat_of_200_messages_scrolls_posts_and_recovers",
             State::a_chat_of_200_messages_scrolls_posts_and_recovers,

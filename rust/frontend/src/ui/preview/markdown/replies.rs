@@ -80,3 +80,7 @@ impl State {
 #[cfg(test)]
 #[path = "replies_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "replies_native_fixture_tests.rs"]
+mod replies_native_fixture_tests;

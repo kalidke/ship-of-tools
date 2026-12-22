@@ -742,7 +742,15 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   definition-line anchor, the `ScrollMotion` that spends a person's scroll over frames, the refused-hello overlay and a `FlowedSelection`. Its `hit`,
   `press`, `extend_drag`, `release`, `clear_selection`, `selected_text` and pure `selection_rects` operations lend the
   selection the text origin, top padding, scroll and media placeholder; the render pass tints the clipped rectangles before painting glyphs.
-  Installing a buffer clears selection, scrolls to the top and raises its `generation`, so a reflow at the top in the same rect is a change the report's signature sees (`every_install_is_a_new_generation_at_the_same_scroll_and_rect`). A row switch, Escape in the preview
+  Installing a buffer clears selection, scrolls to the top and raises its `generation`. The shown markdown walked again in
+  place (`State::reflow_markdown_preview`, `ShapedPreview::reflow`: a formula's, a figure's or a fence's reply, good or failed, or a pane whose size changes a cell's formula) raises it too, so a
+  reflow at the top in the same rect is a change the report's signature sees (`every_install_is_a_new_generation_at_the_same_scroll_and_rect`), and moves nothing a person looks at: the row at the
+  pane's top stays where it is, found in the new buffer by its top-level block, its line and its wrapped row, and inside a table by the table's row (`MarkdownPreview::same_place`, `block_lines`,
+  `MediaBlock::Table::rows`), so the scroll can rest past a whole line (`rest`, until a place is asked for by its line or an end is met); what a scroll still owes stays owed; and the selection keeps its text unless an end of it lies past a change in
+  its own line (`FlowedSelection::carry`). Tests: `a_reflow_leaves_the_text_at_the_panes_top_where_it_is`, `markdown::tests::a_place_is_found_again_in_another_walk_of_the_page` and the
+  State fixture `a_formulas_reply_moves_nothing_a_person_looks_at`. A file's new bytes, a text-size step and a row's return are installs and start at the top. A covered pane has no size, so `layout_markdown` leaves the text the
+  rect it was last seen at: a page read, walked or resized for under a cover is laid out for the pane it will be uncovered in, and its
+  formulas are asked for at that size (`prepare_media`); nothing of it is painted, hit or reported as lines meanwhile. A row switch, Escape in the preview
   and opening edit mode also clear selection. `released_selection` answers the file's text: a plain or token buffer's
   own range and text, rendered markdown's source lines whole (`TextOrigin::Rendered`), and nothing for a rendered buffer
   with no map (`TextOrigin::Unshared`). `lines_in_view` answers the file lines (1-based, inclusive) of the rows drawn whole between the pane's text top
@@ -898,8 +906,11 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   neither cached nor in flight; a reply caches, settles its key and asks for one reflow; a formula whose picture will not
   come is settled as failed and asks for one too (its rule is below, with the math draws); a figure's landing or failure asks for one too, and the frame takes it once. A table
   set holds an entry for every table of the page, keyed by its rendered text and metrics, each holding every row of
-  its table, none shaped at first; a new set returns the shared horizontal scroll to the left, and the scroll is
-  clamped each frame to the widest table. Every row is shaped at most once. A row in view is shaped by the first frame
+  its table, none shaped at first; the set belongs to a page (`TablePage`: the row and the file), another page's returns the shared horizontal scroll to the left,
+  and the same page keeps at the left edge the character of the column that stood there, whatever its tables became by a reply or a change of the file (`show_tables`, `TableBufferEntry::same_left`,
+  `a_page_scrolled_sideways_keeps_the_text_at_its_left_edge`; the widest table's, since the scroll is shared; nearly so in a table with text wider than the face's advance); the scroll is
+  clamped each frame to the widest table. When the page's tables change, each one that is the same keeps its buffer and
+  its shaped rows, and only the others are made again. Every row is shaped at most once. A row in view is shaped by the first frame
   not deferred whose pane shows it (`TableBufferEntry::rows_in`: from the first row whose foot is below the pane's top
   to the last that ends at the bottom of the last whole row the pane holds, the draw's clip; no margin; `show`): a
   reply's frame, the frame after a return with no set kept, the frame after an uncover, a text-scale step and a scroll
@@ -950,8 +961,9 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   and metrics never change after it is made, since any change of them lays out every shaped row again. The other
   readers of a page with tables read no table buffer: a selection, its copy and the source lines it shares with the
   agent, and the hit test, read the markdown buffer, where a table is one placeholder that adds no text; cells hold
-  no link (`table::walk_cell` keeps their text). A set is not thrown away for a row's leaving: a set the frame no
-  longer shows is kept (`park`), newest first, within `PARKED_TABLE_BYTES`, 200,000 bytes of rendered table text (the
+  no link (`table::walk_cell` keeps their text). A set is not thrown away for a row's leaving: the set of another page, or of this page at another text size, is kept (`park`), newest first, one for a page at a
+  text size, its last: the versions a page's tables go through as its formulas arrive are not kept (kept, they pushed other sessions'
+  sets out of the budget; `a_page_has_one_set_at_a_text_size_whatever_its_tables_became`), within `PARKED_TABLE_BYTES`, 200,000 bytes of rendered table text (the
   text `build_table_block` makes, box-drawing characters and padding included, not the markdown file's bytes), charged
   for every table it holds, whatever rows are shaped. In a reader's terms: one file of the diagnosed size (140,198
   bytes of table text) stays warm beside the shown set, or any number of others that total at most 59,802 bytes;
@@ -961,7 +973,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   a table with one long cell pads every row to it), and a row not shaped holds its text alone, so the kept sets hold
   up to about 104 MB beside the shown set. Nothing bounds the shown set: the text cap bounds the markdown file, not
   what its tables render to (a 28 KB file with one 3,000-character cell and 2,000 short rows renders 6 MB of table
-  text, `docs/defects.md`, PREVIEW-TABLE-PADDING-AMPLIFIES). A kept set is taken back (`take_parked`) only for the same
+  text, `docs/defects.md`, PREVIEW-TABLE-PADDING-AMPLIFIES). A kept set is taken back (by `show_tables`, before the set it replaces is kept, `a_kept_set_is_taken_back_though_the_two_do_not_fit_the_budget_together`) only for the same
   table texts, in the same order and count, at the same font size and line height (`built_from`), with the rows it
   had shaped: those are drawn at once and the others are shaped as they come into view; its width is fixed and its
   color is applied at the draw, so nothing else shapes it. Both sizes are in the key, so a set shaped at another size
@@ -991,7 +1003,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   its text first and its rows in view a frame later, in that frame. A page that arrives as a reply (a row's first
   visit, a `preview` command into the shown row, a file that changed while the row was away) shapes its rows in view
   in the reply's own frame: that frame is not deferred, because a document that changes every few hundred ms would
-  blank its tables for a frame at each change. Each change makes a new set and starts the fill again, so a file
+  blank its tables for a frame at each change. Each change of a table makes that table again and starts its fill again, so a file
   rewritten about once a second costs more of the UI thread than main did, which shaped it in one frame, where that
   frame was short (about 200 ms), and about as much where it was long, while its longest frame is a third of main's or
   less (measured in PREVIEW-TABLES-FIRST-VIEW-SHAPES-ALL). Not built: the cheap shaping mode. Tests, in
@@ -1039,9 +1051,11 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   thread: the paint pass (`prepare_media`) collects the shown snippets that want a raster (`MathSvg::wants_raster`: not
   drawn, and not asked under the pane's generation) with each one's pixel size, and `request_rasters` asks for them as
   one batch (`SvgDraws::submit_batch`: one child for the frame's snippets, and for every other batched job waiting),
-  marking each asked under that generation. A snippet is asked once per generation: a refusal is terminal for it
-  until the source is installed anew (a later generation asks again) or its entry is replaced by a fresh reply, and a
-  resize or a later frame asks nothing. An outcome counts only if the snippet was asked under the generation it
+  marking each asked under that generation and at that size. A snippet with no picture is asked once per generation: a refusal is terminal for it
+  until the source is installed anew (a later generation asks again) or its entry is replaced by a fresh reply. One that has
+  a picture is asked for again only when its place has become larger by more than a pixel (a wider pane, a larger text size), once for each such
+  size, the picture it has standing meanwhile and for good if the new one is refused; a smaller place is painted from the picture there is, by one scale for both
+  sides (`fitted`, `a_picture_keeps_its_shape_in_a_place_too_small_for_it`). A later frame asks nothing (`a_raster_is_asked_for_again_only_at_a_larger_size`). An outcome counts only if the snippet was asked under the generation it
   carries (`settle_drawing`): a departed generation's `Stale` can arrive after the new one asked again, and changes
   nothing; it needs no reset, since the next paint asks again under the new generation. A batch the worker refuses at
   submit (a full queue) leaves its snippets asked, so they are not sent again each frame. The window keeps only the
@@ -1057,18 +1071,24 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   its column is as wide as it is, and a row whose formula is taller than a line takes as many lines as it needs, an odd
   number, its text on the middle one, so a formula covers no text and no other row
   (`a_cells_formula_is_painted_inside_its_cell`). One wider or taller than the pane is scaled to fit it, and its column and
-  row with it (`a_cells_formula_larger_than_the_pane_is_scaled_to_it`); the table's sideways scroll takes it along. It is
+  row with it (`a_cells_formula_larger_than_the_pane_is_scaled_to_it`), and a pane made another size walks the page again when that changes
+  the size of a cell's formula (`MarkdownPreview::fits`, `a_pane_of_another_size_walks_a_page_again_only_when_a_cells_formula_changes_size`; the State fixture
+  `a_formula_is_sized_by_the_pane_it_is_seen_in` reads by pixels a page read again and a formula first drawn under a full-height drawer, and a wide formula in the text and in a cell through a pane made
+  narrow and wide again); the table's sideways scroll takes it along. It is
   painted while a line of its row is drawn, from the frame in which the line of its text is, and not before that line is
   shaped (`a_cells_formula_is_painted_only_with_its_row`). A page whose table holds formulas builds that table's set
   again when their replies come, since their widths are part of its text. An image has no picture for a formula in its alt
   text, which shows the source. A formula whose picture will not come (the render failed or could not be sent, the drawing
-  was refused, the worker took no more, or the upload failed: `MarkdownMedia::fail_math`) shows its source where it
-  stands, as inline code between its dollar signs, and never an empty place: the walk is told
-  `MathMetrics::NOT_DRAWN` and records no block, so no reflow asks for it again and it cannot loop; a fresh markdown reply
-  and a row's first visit clear the failures, as they do the figures' (`clear_failed_math`), so each formula is tried again
-  (`a_formula_that_cannot_be_drawn_shows_its_source_in_every_container`,
-  `media_store::tests::a_formula_whose_picture_will_not_come_is_told_to_the_walk_once_until_a_fresh_reply`). While its reply
-  is on the way a formula's place is empty. A picture the page shows in several places, a formula or a figure, is one
+  was refused, the worker took no more, or the upload failed: `MarkdownMedia::fail_math`, `fail_drawing`) shows its source where it
+  stands, as inline code between its dollar signs, and never an empty place: the walk is told `MathMetrics::NOT_DRAWN` and records no block, so no reflow asks for it again and it cannot loop
+  (`a_formula_that_cannot_be_drawn_shows_its_source_in_every_container`). The retry: each fresh markdown reply for a page (its first view, a change of its file, a
+  reconnect's re-fetch, the person's own selection of it) asks the daemon once again for each failed formula the page shows (`State::retry_failed_math`,
+  `MarkdownPreview::undrawn_math`), or the worker, where the SVG is here and its drawing was refused; one already on its way is not asked twice. Its source stands until its picture is drawn, so a retry that
+  fails too changes nothing on the page, and the page does not move. Nothing else retries: no timer, no reflow, no return to a session whose file did not change. What ends it is the
+  picture. A failed formula is its latex, so it is one for every page and session of the window (a figure's failure is its session's, since its URL is):
+  a page of another computer shows the source of a formula that failed on this one until its own daemon's answer is drawn. Tests:
+  `media_store::tests::a_formula_whose_picture_will_not_come_is_told_to_the_walk_once_and_until_it_is_drawn` and the State fixture
+  `a_formulas_reply_moves_nothing_a_person_looks_at` (the requests counted at each step). While its first reply is on the way a formula's place is empty. A picture the page shows in several places, a formula or a figure, is one
   texture and one draw of all its places (`render/pass/preview.rs`, `picture_places`), since a quad's vertex buffer holds
   one draw's rectangles (`a_picture_shown_in_several_places_is_one_draw_of_them_all`). The native fixture
   `a_table_cells_formula_is_drawn_and_one_that_will_not_draw_shows_its_source` runs a cell's formula through the frame and
@@ -2846,9 +2866,8 @@ start, end, `len` and the text's digest (`the_want_carries_what_the_daemon_check
   buffer positions. Tests `markdown/source_lines_tests.rs`: `a_block_of_prose_maps_to_its_file_lines`,
   `each_code_line_maps_to_its_own_file_line`, `decorations_and_media_hold_no_line_and_a_range_across_them_covers_them`,
   `the_map_is_kept_only_when_it_lines_up_with_the_buffer`; `shaped_tests.rs`:
-  `a_rendered_markdown_selection_is_shared_as_the_files_own_lines`, `a_rendered_buffer_with_no_map_shares_nothing`. A
-  math, figure or `markdown.tokenize` reply reflows a markdown preview and clears its selection a frame after the share
-  was sent (SELECTION-WITHDRAWN-ON-REFRESH).
+  `a_rendered_markdown_selection_is_shared_as_the_files_own_lines`, `a_rendered_buffer_with_no_map_shares_nothing`. A math, figure or `markdown.tokenize` reply reflows a markdown preview, and the selection stays with its text (`ShapedPreview::reflow`), so its share stands; a
+  changed file's new bytes and a text-size step clear it (SELECTION-WITHDRAWN-ON-REFRESH).
 - Limits: a clear made while disconnected relies on the daemon's withdrawal at the connection's end (for a half-open peer
   that waits for its ping deadline); a reply is matched to the request in flight by content, not id, which is sound only
   because fe-net emits every `Ended` of a session before its `Disconnected` and the next `Connected`; the selected text

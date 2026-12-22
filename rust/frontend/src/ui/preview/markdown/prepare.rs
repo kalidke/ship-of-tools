@@ -8,6 +8,10 @@ use crate::ui::preview::markdown::MediaBlock;
 impl State {
     pub(in crate::ui) fn prepare_media(&mut self, show_md: bool, md_rect: ScreenRect, preview_rect: ScreenRect,
                      preview_scroll_px: f32) -> Vec<(usize, ScreenRect)> {
+        // A covered pane draws nothing, and its page is laid out as it was last seen (`layout_markdown`): its formulas are
+        // asked for at that size, so an uncover finds them drawn.
+        let covered = self.preview_covered();
+        let md_rect = if covered { self.shaped.rect() } else { md_rect };
         // Walk the laid-out markdown buffer for FFFC placeholders, zip
         // with the shaped buffer's `media_blocks` by appearance order, and
         // pre-rasterise any math SVGs we have that haven't been
@@ -25,7 +29,7 @@ impl State {
         // the shaped buffer's `media_blocks` it builds nothing; once the
         // set is whole it shapes nothing either (typical steady-state
         // across redraws). It also resets
-        // the table scroll to 0 whenever buffers are rebuilt, so
+        // the table scroll to 0 when the page shown is another, so
         // navigating to a different doc starts at scroll-left.
         // A covered preview (a full-height drawer or a maximized pane) builds nothing but keeps the set it holds, so
         // uncovering it draws the tables as they were, whatever the set's size. Markdown not shown drops the set (kept
@@ -34,7 +38,7 @@ impl State {
         // shapes the table rows the pane shows, no margin, and, when there were none to shape, rows beyond the view
         // for `BACKGROUND_SHAPING`, asking for the next frame while a row is left.
         let defer = self.md_media.take_defer();
-        if show_md && !self.preview_covered() {
+        if show_md && !covered {
             let places = table_places(&self.shaped.md().media_blocks, &media_paint_targets);
             self.ensure_table_buffers(defer, &places, preview_rect);
         } else {
@@ -74,7 +78,7 @@ impl State {
                 continue;
             };
             let key = (latex.clone(), *display);
-            let Some(entry) = self.md_media.math_to_rasterise(&key, generation) else {
+            let Some(entry) = self.md_media.math(&key) else {
                 continue;
             };
             // Natural pixel size, derived from the SVG's ex-unit
@@ -97,7 +101,21 @@ impl State {
                 // root tag is well-formed in every observed case.
                 _ => ((rect.w.min(md_rect.w) as u32).max(1), (rect.h as u32).max(1)),
             };
-            wanted.push((key, size));
+            if entry.wants_raster(generation, size) {
+                wanted.push((key, size));
+            }
+        }
+        // A formula shown as its source whose SVG has come since, or could not be drawn before, has no place on the page
+        // yet: it is asked for at its own size, within the pane, and takes one once it is drawn.
+        for key in &self.shaped.md().undrawn_math {
+            let Some(entry) = self.md_media.math(key) else {
+                continue;
+            };
+            let natural = |ex: Option<f32>| ex.map_or(body_em_px, |ex| (ex * MATHJAX_EX_FACTOR * body_em_px).max(1.0));
+            let size = math_raster_size(natural(entry.width_ex), natural(entry.height_ex), md_rect.w, md_rect.h);
+            if entry.wants_raster(generation, size) {
+                wanted.push((key.clone(), size));
+            }
         }
         // The worker draws them, one child for the frame's batch (`MarkdownMedia::request_rasters`).
         self.md_media.request_rasters(&mut self.svg_draws, generation, wanted);
@@ -105,7 +123,10 @@ impl State {
             // The worker did not take them: the next frame shows their source.
             self.pacer.mark_dirty();
         }
-        if show_md && !self.preview_covered() {
+        if covered {
+            return Vec::new();
+        }
+        if show_md {
             let blocks = &self.shaped.md().media_blocks;
             let places = table_places(blocks, &media_paint_targets);
             media_paint_targets.extend(cell_formula_places(blocks, self.md_media.tables(), &places, preview_rect, self.md_media.table_scroll_px()));

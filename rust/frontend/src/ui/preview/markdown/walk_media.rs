@@ -11,7 +11,7 @@ pub(super) fn walk_table<'a, 'b>(node: &'a AstNode<'a>, ctx: Ctx, out: &mut Vec<
     // tables don't soft-wrap against the preview pane (that
     // wrap destroys the box-drawing column alignment — the
     // whole reason for Path 1 of (e)).
-    let Some((rendered, n_lines, formulas)) = build_table_block(node, ctx, metrics, figures, state) else {
+    let Some((rendered, rows, n_lines, formulas)) = build_table_block(node, ctx, metrics, figures, state) else {
         return;
     };
     let Metrics { font_size: font_px, line_height: line_h_px } = table_metrics(ctx.scale);
@@ -32,6 +32,7 @@ pub(super) fn walk_table<'a, 'b>(node: &'a AstNode<'a>, ctx: Ctx, out: &mut Vec<
     media.push(MediaBlock::Table {
         rendered,
         n_lines,
+        rows,
         line_h_px,
         font_px,
     });
@@ -43,10 +44,11 @@ pub(super) fn walk_table<'a, 'b>(node: &'a AstNode<'a>, ctx: Ctx, out: &mut Vec<
 /// that did not fit the rest of its line was cut at the pane's edge with its tail of spaces on the next line.
 const WORD_JOINER: char = '\u{2060}';
 
-pub(super) fn walk_math(ctx: Ctx, m: NodeMath, out: &mut Vec<(String, Attrs<'static>)>, media: &mut Vec<MediaBlock>, metrics: &MathMetricsMap, state: &WalkState<'_>) {
+pub(super) fn walk_math(ctx: Ctx, m: NodeMath, out: &mut Vec<(String, Attrs<'static>)>, media: &mut Vec<MediaBlock>, metrics: &MathMetricsMap, state: &mut WalkState<'_>) {
     let cached = metrics.get(&(m.literal.clone(), m.display_math)).copied();
     if cached.is_some_and(|c| c.not_drawn()) {
         walk_undrawn_math(ctx, &m, out);
+        state.undrawn_math.push((m.literal, m.display_math));
     } else if ctx.cell {
         walk_cell_math(ctx, m, cached, out, media, state);
     } else if m.display_math {
@@ -152,7 +154,8 @@ fn walk_cell_math(ctx: Ctx, m: NodeMath, cached: Option<MathMetrics>, out: &mut 
         }
         None => (table.font_size * INLINE_MATH_FALLBACK_EM_SPACES as f32, table.line_height, 0.0),
     };
-    let fit = (state.pane.0 / w.max(1.0)).min(state.pane.1 / h.max(1.0)).min(1.0);
+    let own = (w, h);
+    let fit = cell_fit(own, state.pane);
     let (w, h, drop) = (w * fit, h * fit, drop * fit);
     let cols = ((w / state.cell_advance).ceil() as usize).max(1);
     // Odd, so the row's text has a middle line and the formula hangs on its baseline.
@@ -161,7 +164,7 @@ fn walk_cell_math(ctx: Ctx, m: NodeMath, cached: Option<MathMetrics>, out: &mut 
     media.push(MediaBlock::Math {
         latex: m.literal,
         display: m.display_math,
-        cell: Some(CellMath { line: 0, col: 0, cols, lines, w, h, drop }),
+        cell: Some(CellMath { line: 0, col: 0, cols, lines, own, w, h, drop }),
     });
 }
 

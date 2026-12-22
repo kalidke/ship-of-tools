@@ -196,6 +196,9 @@ pub enum MediaBlock {
         /// can sanity-check its laid-out row count.
         #[allow(dead_code)]
         n_lines: usize,
+        /// The line of `rendered` each of the table's rows begins at, the header first: a row is one line, or more for
+        /// a tall formula, so what a person looks at in a table is told by its row (`same_place`).
+        rows: Vec<usize>,
         /// Per-line height (scaled px) the walk reserved on the main
         /// buffer's FFFC. The per-table Buffer is built with the same
         /// metrics so the rendered block fits exactly inside the
@@ -219,11 +222,18 @@ pub(in crate::ui) struct CellMath {
     /// The rendered lines the row takes, odd, `line` the middle one: a formula taller than a line makes its row taller,
     /// so it covers no other row.
     lines: usize,
+    /// Its own width and height at the table's font size, scaled px: what a pane of any size fits it from.
+    own: (f32, f32),
     /// Scaled px.
     w: f32,
     h: f32,
     /// How far it hangs below the baseline of `line`.
     drop: f32,
+}
+
+/// What a formula of `own` size is scaled by in a cell to be seen whole in `pane`, never enlarged.
+fn cell_fit(own: (f32, f32), pane: (f32, f32)) -> f32 {
+    (pane.0 / own.0.max(1.0)).min(pane.1 / own.1.max(1.0)).min(1.0)
 }
 
 impl CellMath {
@@ -281,6 +291,12 @@ pub struct MarkdownPreview {
     /// distinct key, and to paint cached bitmaps over the FFFC
     /// placeholders the walk emitted.
     pub media_blocks: Vec<MediaBlock>,
+    /// The formulas (latex, display) shown as their source because their picture did not come: what a fresh reply for
+    /// the page asks for again.
+    pub(in crate::ui) undrawn_math: Vec<(String, bool)>,
+    /// The buffer line each top-level block of the document begins at. A walk of the same document again has the same
+    /// blocks, whatever its formulas and figures came to since, so a line is found in it by its block.
+    block_lines: Vec<usize>,
     /// Fences that were walked but not yet covered by the
     /// `markdown.tokenize` cache. Each entry is `(lang, source_hash,
     /// padded_source)` — caller (`dispatch_pending_markdown_tokens`, ui/preview/markdown/media.rs) drains this after construction
@@ -370,6 +386,10 @@ struct WalkState<'a> {
     cell_advance: f32,
     /// The pane, px: a formula in a cell is scaled to fit it.
     pane: (f32, f32),
+    /// The formulas walked as their source (`MarkdownPreview::undrawn_math`).
+    undrawn_math: Vec<(String, bool)>,
+    /// The first span of each top-level block, for `MarkdownPreview::block_lines`.
+    block_spans: Vec<usize>,
     /// The lines a front matter took: comrak numbers the document after it from 1 again.
     line_offset: usize,
     /// Each paragraph's, heading's and code block's span indices and file lines, in order and disjoint.
