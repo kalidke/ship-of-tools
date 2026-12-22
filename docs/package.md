@@ -1157,9 +1157,10 @@ the person. It may read and change the shared workspace and answer any session's
 tree the window reads, by a fourth shared verb, and moves the tree's cursor, by the verb `select`. The maintainer decided on
 2026-12-21 that the page's source is added to this public repository, with plain names. The overview takes the place of the
 preview and the agent pane on every row but the shown session's own and those of a place opened in that session, where the
-two panes show as usual. It never comes up over a pane that has the keys, and the agent's terminal beneath it is not resized. Where no web view can be made (macOS, Wayland), where the
-hub's daemon is older than the page or gives none, or after its view has ended, the two panes show on every row and the
-status line says why.
+two panes show as usual; while an open drawer leaves the two panes uneven it takes the place of the preview alone. It never
+comes up over a pane that has the keys, and the agent's terminal beneath it is not resized. Where no web view can be made
+(macOS, Wayland), where the hub's daemon is older than the page or gives none, or after its view has ended, the two panes
+show on every row and the status line says why.
 Placing: `Primary+Shift+p` holds the session under the cursor, and the same key on a project places it there, or on the
 Sandbox takes it out. The session's own computer keeps its project across restarts. No session is placed by itself: the
 hub only suggests a project for a session whose folder is in a git checkout that a project points at. `Primary+Enter` on
@@ -1184,15 +1185,19 @@ and the places were each read by a reviewer, whose blocking findings and faults 
 recorded. A session then operated the built window at 5c7830fb2 the same way, with stand-ins for the agent, for the
 workspace's server and for the overview's page: 29 things were seen working, 7 wrong and 10 not seen. Six of the seven are
 fixed on the branch. The seventh, a line of the program's own state on the status line when the Terminal drawer opens, was
-fixed on `main` (TERMINAL-DRAWER-DEBUG-WORDS, Closed) and is gone from the branch since its merge of `main` at b641854ca. The release's own page was seen beside
-the tree in the built window by the session that put it there. A session operated the built window again with that page, on
-2026-12-22 and with no home page set: 20 things were seen working, 4 wrong and 6 not seen. The six fixes were seen
-working, and with the keys in the tree each of 18 first clicks on the page did what was clicked. Of the four seen wrong,
-three were small faults of how the page draws, fixed on the branch the same day, and the fourth is the Terminal drawer's
-line. The session that landed those fixes saw each of them in the built window under a virtual display on Linux, beside the
-page as it was before, and saw nine first clicks of nine act. Not set
-up in that run: a question in the Queue, Windows, macOS, a window manager, the real server of the workspace, and a real
-Claude or Codex.
+fixed on `main` (TERMINAL-DRAWER-DEBUG-WORDS, Closed) and is gone from the branch since its merge of `main` at b641854ca.
+The release's own page was seen beside the tree in the built window by the session that put it there. A session operated
+the built window again with that page, on 2026-12-22 and with no home page set: 20 things were seen working, 4 wrong and 6
+not seen. The six fixes were seen working, and with the keys in the tree each of 18 first clicks on the page did what was
+clicked. Of the four seen wrong, three were small faults of how the page draws, and the fourth was the Terminal drawer's
+line. Not set up in that run: a question in the Queue, Windows, macOS, a window manager, the real server of the workspace,
+and a real Claude or Codex. The page's three faults are fixed on the branch since that day, with three more that its source
+or the session that landed the fixes had met: that session saw each of the six fixed in the built window under a virtual
+display on Linux, and nine first clicks of nine act. The branch holds `main` up to b641854ca since the same day, with what
+this page says is on `main` since the night of 2026-12-21. The session that merged it saw in the built window, in the same
+way, the overview beside the tree with first clicks acting, the tree correcting itself with no key pressed when the
+workspace's server went away and came back, the Terminal drawer with a clean status line and a new shell after its shell
+had ended, the home page's key from the page, formulas in a table's cells, and a formula with a mistake shown as its source.
 On Windows and macOS no window of it has run: the tests of the tree and of the widget passed there in one hosted run, and
 the overview, its page, the placing, the chats and the places are compiled only, except that the web view's two new
 Windows desktop tests ran once on a hosted runner, one passing (the web view contract has them). Three faults seen are open: text

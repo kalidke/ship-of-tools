@@ -4621,3 +4621,42 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       ran in it with the daemon's unit tests. It compiles the tests that need a display and does not run them.
     - Not proven: any person's use; the page in the Windows view, which no one has run; a window of the branch on macOS,
       where no web view is made; the real server of the shared workspace and a real agent in a project's chat.
+- Projects mode on the branch `line/0.8`, its next batch, 2026-12-22: two deliveries of the page's source and a merge of
+    `main`, a0123f7f7, 6ddd03621 and 38113134a, on d4aef5766, not on `main`. None of the three had a separate review: the
+    page's source is written, reviewed and tested by its own session, outside this repository, and the builder who takes
+    a delivery reads its difference whole and runs it here; the merge was read by the session that made it.
+    - The fifth delivery, a0123f7f7. The three faults of the page that the second operated run had seen are fixed: a space
+      between a task's title and its person in the list of tasks ready to check
+      (PAGE-READY-LIST-RUNS-TITLE-INTO-PERSON), a top bar that takes a second line beside an open drawer of the window
+      (PAGE-TOP-BAR-DOES-NOT-FIT-BESIDE-A-DRAWER), and a long address that wraps in the Tasks drawer
+      (PAGE-TASKS-DRAWER-CUTS-A-LONG-ADDRESS). Two more came with it: the number on the Tasks button had followed the last
+      list asked for (PAGE-TASKS-COUNT-FOLLOWED-THE-LIST), and the page of the Sandbox drew the line of the projects' cards
+      above its own (PAGE-SANDBOX-SHOWED-THE-LINE-OF-CARDS). Its builder saw each in the built window under a virtual
+      display on Linux, beside the page as it was before, and nine first clicks of nine act, and filed two more faults
+      seen there. The page's browser check was run here, 163 checks; its worked cases stay 370.
+    - The sixth delivery, 6ddd03621, answers one of those two: the buttons New project and Add a goal can be read while
+      their forms are open (PAGE-FORM-BUTTON-LOSES-ITS-WORDS-WHILE-OPEN). Seen on both in the built window by the same
+      builder; the browser check, 172 checks, now holds the contrast of the words of every button that opens a form or a
+      list. The other is open: PAGE-QUEUE-COVERS-THE-SANDBOX-CARD.
+    - The merge of `main` at b641854ca, 38113134a: the thirty-six commits of the landing of the night of 2026-12-21, whose
+      own record stands above. What met: the records, where each entry of the defects list stands once; the State
+      fixtures' list, whose count is 124; and the last-key cell, which shows a key that scrolls the preview as `main` has
+      it, after the overview's rule that a key acts on nothing beneath it. Two things met with no conflict in the text.
+      `main` asks for the formulas of a page under a full-height drawer, so that the uncover finds them drawn; the
+      overview covers the pane too, so the same rule holds under it now, with a fixture extended for it and seen red
+      without it. And each side had given a new test of the page grants the same made-up owner number, which failed two of
+      the daemon's tests; the branch's has another now. The branch's tests no longer set the variable that keeps the web
+      view helper off the accessibility bus, since the helper does it itself.
+    - The checks at the merge, as its builder reported them, none failing: the window's unit tests, 1,832; the State
+      fixtures under a virtual display, 198, twice, without that variable; the web view helper's display suite, 48; the
+      daemon's unit suite, 2,079, and every daemon integration target; shared 151, wire 226 and topology 88; the lints; the
+      Windows and macOS cross-checks; and 60 shell suites, and 44 under bash 3.2.
+    - The built window at the merge, looked at by the same builder under a virtual display on Linux: the overview beside
+      the tree with first clicks acting; the tree correcting itself with no key pressed after the workspace's server went
+      away and came back; the Terminal drawer with a clean status line, and a new shell at its next opening after its
+      shell had ended; the home page's key from the page; formulas in a table's cells; and a formula with a mistake shown
+      as its source. No session has operated the merged window through a whole list, as the two runs above did.
+    - GATE: to be filled.
+    - The times of the builds were not kept. Not proven: any person's use; anything of the branch on Windows or macOS past
+      compiling, but for what the records above name; the real server of the shared workspace; and a real agent in a
+      project's chat.
