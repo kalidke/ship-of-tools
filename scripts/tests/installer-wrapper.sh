@@ -402,7 +402,7 @@ sed -i.bak 's/^\[.*/echo "sotd topology: the reason" >\&2; exit 2/' "$d/prefix/b
 run_as "$d" pipe "$d/remote"
 check "a refused plan: the launcher says sotd's own reason, and the window opens with no host" \
     "topology: sotd topology: the reason - continuing with no declared hosts|window args: " \
-    "$(grep '^topology: ' "$d/piped" | head -1)|$(grep '^window args' "$d/piped")"
+    "$(grep -m1 '^topology: ' "$d/piped")|$(grep '^window args' "$d/piped")"
 
 case_start "window_log_remote_launcher"
 d="$WORK/l-remote-text"; mk_wrapper "$d" "0" 0 0; mk_remote "$d" new

@@ -65,7 +65,8 @@ fn a_new_pairs_launcher_opens_the_window_on_its_server() {
     for (dir, files) in [("", &["launch-sot.sh"][..]), ("lib", &["sot-hosts.sh", "sot-daemon.sh"][..])] {
         std::fs::create_dir_all(laptop.path("repo/scripts").join(dir)).unwrap();
         for f in files {
-            std::fs::copy(scripts.join(dir).join(f), laptop.path("repo/scripts").join(dir).join(f)).unwrap();
+            let text = std::fs::read(scripts.join(dir).join(f)).unwrap();
+            sot_platform::test_exec::write_executable(&laptop.path("repo/scripts").join(dir).join(f), text);
         }
     }
     std::fs::create_dir_all(laptop.path("prefix/bin")).unwrap();
