@@ -1,0 +1,117 @@
+{
+  "rule": "A person is offered an action only where their right allows it. On a project, see shows everything and offers nothing; change offers every action on its tasks, goals and places; a note is changed or taken back only by the member who wrote it, whatever their right; manage offers what change does. Making a project needs change on the workspace's own node.",
+  "cases": [
+    {
+      "name": "Analyst, who manages drift-study, is offered every action on its tasks, goals and places, and none on Biologist's note",
+      "as": "analyst",
+      "ask": { "project": "drift-study" },
+      "expect": {
+        "actions": {
+          "t-ask": ["task.done", "task.date", "task.assign", "task.goal", "task.keep", "task.doneWhen", "task.unready", "note.add"],
+          "t-compare": ["task.done", "task.date", "task.assign", "task.take", "task.goal", "task.keep", "task.doneWhen", "task.ready", "note.add"],
+          "t-beads": ["task.reopen", "task.goal", "note.add"],
+          "t-draft": ["task.done", "task.date", "task.assign", "task.goal", "task.keep", "task.doneWhen", "task.ready", "note.add"],
+          "t-stage": ["task.done", "task.date", "task.assign", "task.take", "task.goal", "task.keep", "task.doneWhen", "task.ready", "note.add"],
+          "t-lamp": ["task.reopen", "task.goal", "note.add"],
+          "g-precision": ["goal.change", "goal.down", "goal.met", "goal.drop", "note.add"],
+          "g-methods": ["goal.change", "goal.up", "goal.down", "goal.met", "goal.drop", "note.add"],
+          "g-stage": ["goal.change", "goal.up", "goal.reopen", "note.add"],
+          "n-slides": [],
+          "n-thanks": ["note.change", "note.takeBack"],
+          "p-drift": ["task.add", "goal.add", "place.add"],
+          "pt-drift-repo": ["place.change", "place.end"],
+          "pt-drift-data": ["place.change", "place.end"],
+          "pt-drift-old": ["place.back"]
+        },
+        "at": { "may": true, "from": "Shared in the shared workspace (Bench lab): a change here reaches everyone who may see this project within seconds." }
+      }
+    },
+    {
+      "name": "Biologist, who may change drift-study, is offered what Analyst is, takes the tasks Analyst holds, and alone changes the note Biologist wrote",
+      "as": "biologist",
+      "ask": { "project": "drift-study" },
+      "expect": {
+        "actions": {
+          "t-ask": ["task.done", "task.date", "task.assign", "task.take", "task.goal", "task.keep", "task.doneWhen", "task.unready", "note.add"],
+          "t-compare": ["task.done", "task.date", "task.assign", "task.goal", "task.keep", "task.doneWhen", "task.ready", "note.add"],
+          "t-draft": ["task.done", "task.date", "task.assign", "task.take", "task.goal", "task.keep", "task.doneWhen", "task.ready", "note.add"],
+          "g-precision": ["goal.change", "goal.down", "goal.met", "goal.drop", "note.add"],
+          "n-slides": ["note.change", "note.takeBack"],
+          "n-thanks": [],
+          "p-drift": ["task.add", "goal.add", "place.add"],
+          "pt-drift-repo": ["place.change", "place.end"]
+        },
+        "at": { "may": true }
+      }
+    },
+    {
+      "name": "Curator, who may only see drift-study, is shown its goals, tasks, results, notes and places and offered nothing",
+      "as": "curator",
+      "ask": { "project": "drift-study" },
+      "expect": {
+        "actions": { "*": [] },
+        "at": {
+          "may": false,
+          "addTask": null,
+          "addGoal": null,
+          "goals.length": 3,
+          "goals[id=g-precision].open.length": 2,
+          "goals[id=g-precision].results.0.result.text": "/srv/shared/drift-data/beads-order.pdf",
+          "goals[id=g-precision].notes.0.text": "Bead slides are in the cold room",
+          "places.live.length": 2,
+          "places.ended.length": 1,
+          "from": "Shared in the shared workspace (Bench lab): a change here reaches everyone who may see this project within seconds. You may see these tasks, not change them."
+        }
+      }
+    },
+    {
+      "name": "Curator's whole list offers only what Curator's own private list allows: adding a private task",
+      "as": "curator",
+      "ask": { "list": { "at": "", "mine": false } },
+      "expect": { "actions": { "*": ["task.add"], "own-curator": ["task.add"] }, "at": { "make": null } }
+    },
+    {
+      "name": "Biologist, who holds change on the workspace, may make a project from the whole list",
+      "as": "biologist",
+      "ask": { "list": { "at": "" } },
+      "expect": { "like": { "make": { "name": "project.make", "item": "ws-bench" } } }
+    },
+    {
+      "name": "An action the view does not offer the person is never made into a change: Curator marking a task done",
+      "as": "curator",
+      "ask": { "change": { "name": "task.done", "item": "t-compare" } },
+      "expect": { "value": { "why": "This is not an action you may take here now.", "input": "" } }
+    },
+    {
+      "name": "Analyst, who manages drift-study, cannot change the note Biologist wrote",
+      "as": "analyst",
+      "ask": { "change": { "name": "note.change", "item": "n-slides" }, "entered": { "text": "Slides moved" } },
+      "expect": { "value": { "why": "This is not an action you may take here now.", "input": "" } }
+    },
+    {
+      "name": "Biologist changes the note Biologist wrote, expecting its words as shown",
+      "as": "biologist",
+      "ask": { "change": { "name": "note.change", "item": "n-slides" }, "entered": { "text": "Bead slides are in the second cold room" } },
+      "expect": { "value": { "changes": [[{ "kind": "note", "id": "n-slides", "field": "text", "expected": "Bead slides are in the cold room", "value": "Bead slides are in the second cold room" }]] } }
+    },
+    {
+      "name": "Biologist takes the note back: its words set to nothing",
+      "as": "biologist",
+      "ask": { "change": { "name": "note.takeBack", "item": "n-slides" } },
+      "expect": { "value": { "changes": [[{ "kind": "note", "id": "n-slides", "field": "text", "expected": "Bead slides are in the cold room", "value": null }]] } }
+    },
+    {
+      "name": "A member who no longer holds change on the project is not offered a change of their own note",
+      "as": "biologist",
+      "set": { "right:r-drift-biologist": { "level": "see" } },
+      "ask": { "project": "drift-study" },
+      "expect": { "actions": { "*": [] }, "at": { "goals[id=g-precision].notes.0.writer": "m-biologist" } }
+    },
+    {
+      "name": "A project Biologist may not see is not in Biologist's answer, so the whole list does not show it",
+      "as": "biologist",
+      "ask": { "list": { "at": "", "mine": false } },
+      "expect": { "not words": ["stage-tests", "Level the stage"] }
+    }
+  ]
+}

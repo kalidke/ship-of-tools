@@ -1,0 +1,3138 @@
+{
+  "rule": "A link is a record of the node it starts from (revision 9): its node, its far end (to: a node, or the workspace's own node), its kind (type, one lowercase word) and its state (active, or ended). A person is shown a link only while they may see both its ends, so one to the workspace itself needs a right on the workspace's node, and a record without all three of node, to and type, or one that carries from in place of node, is no link. The view offers a person two actions: to make a link from a project they may change, toward a node they may see, and to end a link that starts at a project they may change and that they see both ends of. Each sends the kind, fields and values the server's change needs, node, to and type together when a link is made. Asked in the made-up lab (../lab.js), whose server here gives a link to anyone who sees either of its ends.",
+  "world": "lab",
+  "cases": [
+    {
+      "name": "The made-up lab written with real link records gives Director the projects answer it gave before: main projects, the others, rows, parts, dependencies and the pair that depend on each other",
+      "as": "director",
+      "ask": {
+        "projects": {
+          "at": ""
+        }
+      },
+      "expect": {
+        "at": {
+          "main": [
+            "dyes",
+            "kestrel",
+            "larkfit",
+            "tracking",
+            "membrane"
+          ],
+          "others": [
+            "beads"
+          ],
+          "rows": [
+            {
+              "id": "dyes",
+              "depth": 0,
+              "under": "",
+              "again": false,
+              "words": ""
+            },
+            {
+              "id": "kestrel",
+              "depth": 0,
+              "under": "",
+              "again": false,
+              "words": ""
+            },
+            {
+              "id": "larkfit",
+              "depth": 0,
+              "under": "",
+              "again": false,
+              "words": ""
+            },
+            {
+              "id": "tracking",
+              "depth": 0,
+              "under": "",
+              "again": false,
+              "words": ""
+            },
+            {
+              "id": "pairs",
+              "depth": 1,
+              "under": "tracking",
+              "again": false,
+              "words": ""
+            },
+            {
+              "id": "membrane",
+              "depth": 0,
+              "under": "",
+              "again": false,
+              "words": ""
+            },
+            {
+              "id": "paper",
+              "depth": 1,
+              "under": "membrane",
+              "again": false,
+              "words": ""
+            },
+            {
+              "id": "clusters",
+              "depth": 1,
+              "under": "membrane",
+              "again": false,
+              "words": ""
+            },
+            {
+              "id": "labeling",
+              "depth": 1,
+              "under": "membrane",
+              "again": false,
+              "words": ""
+            },
+            {
+              "id": "beads",
+              "depth": 0,
+              "under": "",
+              "again": false,
+              "words": ""
+            }
+          ],
+          "links": [
+            {
+              "id": "l-labeling",
+              "from": "labeling",
+              "to": "membrane",
+              "kind": "part_of",
+              "words": "is part of",
+              "backWords": "has as a part",
+              "sentence": "Labeling efficiency is part of Membrane clusters.",
+              "pair": "",
+              "pairWords": ""
+            },
+            {
+              "id": "l-clusters",
+              "from": "clusters",
+              "to": "membrane",
+              "kind": "part_of",
+              "words": "is part of",
+              "backWords": "has as a part",
+              "sentence": "Cluster statistics is part of Membrane clusters.",
+              "pair": "",
+              "pairWords": ""
+            },
+            {
+              "id": "l-paper",
+              "from": "paper",
+              "to": "membrane",
+              "kind": "part_of",
+              "words": "is part of",
+              "backWords": "has as a part",
+              "sentence": "Cluster sizes paper is part of Membrane clusters.",
+              "pair": "",
+              "pairWords": ""
+            },
+            {
+              "id": "l-pairs",
+              "from": "pairs",
+              "to": "tracking",
+              "kind": "part_of",
+              "words": "is part of",
+              "backWords": "has as a part",
+              "sentence": "Pair detector is part of Live tracking.",
+              "pair": "",
+              "pairWords": ""
+            },
+            {
+              "id": "l-labeling-kestrel",
+              "from": "labeling",
+              "to": "kestrel",
+              "kind": "depends_on",
+              "words": "depends on",
+              "backWords": "is needed by",
+              "sentence": "Labeling efficiency depends on Kestrel microscope.",
+              "pair": "",
+              "pairWords": ""
+            },
+            {
+              "id": "l-tracking-kestrel",
+              "from": "tracking",
+              "to": "kestrel",
+              "kind": "depends_on",
+              "words": "depends on",
+              "backWords": "is needed by",
+              "sentence": "Live tracking depends on Kestrel microscope.",
+              "pair": "",
+              "pairWords": ""
+            },
+            {
+              "id": "l-dyes-kestrel",
+              "from": "dyes",
+              "to": "kestrel",
+              "kind": "depends_on",
+              "words": "depends on",
+              "backWords": "is needed by",
+              "sentence": "Dye survey depends on Kestrel microscope.",
+              "pair": "",
+              "pairWords": ""
+            },
+            {
+              "id": "l-pairs-larkfit",
+              "from": "pairs",
+              "to": "larkfit",
+              "kind": "depends_on",
+              "words": "depends on",
+              "backWords": "is needed by",
+              "sentence": "Pair detector depends on Larkfit.",
+              "pair": "",
+              "pairWords": ""
+            },
+            {
+              "id": "l-clusters-larkfit",
+              "from": "clusters",
+              "to": "larkfit",
+              "kind": "depends_on",
+              "words": "depends on",
+              "backWords": "is needed by",
+              "sentence": "Cluster statistics depends on Larkfit.",
+              "pair": "",
+              "pairWords": ""
+            },
+            {
+              "id": "l-labeling-clusters",
+              "from": "labeling",
+              "to": "clusters",
+              "kind": "depends_on",
+              "words": "depends on",
+              "backWords": "is needed by",
+              "sentence": "Labeling efficiency depends on Cluster statistics.",
+              "pair": "l-clusters-labeling",
+              "pairWords": "Labeling efficiency and Cluster statistics depend on each other: each needs something from the other."
+            },
+            {
+              "id": "l-clusters-labeling",
+              "from": "clusters",
+              "to": "labeling",
+              "kind": "depends_on",
+              "words": "depends on",
+              "backWords": "is needed by",
+              "sentence": "Cluster statistics depends on Labeling efficiency.",
+              "pair": "l-labeling-clusters",
+              "pairWords": "Cluster statistics and Labeling efficiency depend on each other: each needs something from the other."
+            },
+            {
+              "id": "l-clusters-paper",
+              "from": "clusters",
+              "to": "paper",
+              "kind": "feeds",
+              "words": "feeds",
+              "backWords": "is fed by",
+              "sentence": "Cluster statistics feeds Cluster sizes paper.",
+              "pair": "",
+              "pairWords": ""
+            },
+            {
+              "id": "l-kestrel-beads",
+              "from": "kestrel",
+              "to": "beads",
+              "kind": "calibrated_by",
+              "words": "is calibrated by",
+              "backWords": "calibrates",
+              "sentence": "Kestrel microscope is calibrated by Bead images, 2026.",
+              "pair": "",
+              "pairWords": ""
+            },
+            {
+              "id": "l-larkfit-beads",
+              "from": "larkfit",
+              "to": "beads",
+              "kind": "tested_on",
+              "words": "is tested on",
+              "backWords": "tests",
+              "sentence": "Larkfit is tested on Bead images, 2026.",
+              "pair": "",
+              "pairWords": ""
+            },
+            {
+              "id": "l-dyes-beads",
+              "from": "dyes",
+              "to": "beads",
+              "kind": "depends_on",
+              "words": "depends on",
+              "backWords": "is needed by",
+              "sentence": "Dye survey depends on Bead images, 2026.",
+              "pair": "",
+              "pairWords": ""
+            }
+          ],
+          "types": [
+            {
+              "type": "project",
+              "words": "project",
+              "many": "projects",
+              "ids": [
+                "clusters",
+                "dyes",
+                "labeling",
+                "tracking",
+                "membrane",
+                "pairs"
+              ],
+              "main": [
+                "dyes",
+                "tracking",
+                "membrane"
+              ]
+            },
+            {
+              "type": "paper",
+              "words": "paper",
+              "many": "papers",
+              "ids": [
+                "paper"
+              ],
+              "main": []
+            },
+            {
+              "type": "package",
+              "words": "body of code",
+              "many": "bodies of code",
+              "ids": [
+                "larkfit"
+              ],
+              "main": [
+                "larkfit"
+              ]
+            },
+            {
+              "type": "instrument",
+              "words": "instrument",
+              "many": "instruments",
+              "ids": [
+                "kestrel"
+              ],
+              "main": [
+                "kestrel"
+              ]
+            },
+            {
+              "type": "data set",
+              "words": "data set",
+              "many": "data sets",
+              "ids": [
+                "beads"
+              ],
+              "main": []
+            }
+          ]
+        },
+        "like": {
+          "projects.beads": {
+            "id": "beads",
+            "name": "Bead images, 2026",
+            "type": "data set",
+            "main": false,
+            "may": "manage",
+            "partOf": [],
+            "parts": [],
+            "dependsOn": [],
+            "neededBy": [
+              {
+                "id": "dyes",
+                "name": "Dye survey",
+                "type": "project",
+                "link": "l-dyes-beads",
+                "kind": "depends_on",
+                "words": "is needed by",
+                "mutual": false
+              },
+              {
+                "id": "kestrel",
+                "name": "Kestrel microscope",
+                "type": "instrument",
+                "link": "l-kestrel-beads",
+                "kind": "calibrated_by",
+                "words": "calibrates",
+                "mutual": false
+              },
+              {
+                "id": "larkfit",
+                "name": "Larkfit",
+                "type": "package",
+                "link": "l-larkfit-beads",
+                "kind": "tested_on",
+                "words": "tests",
+                "mutual": false
+              }
+            ],
+            "eachOther": []
+          },
+          "projects.paper": {
+            "id": "paper",
+            "name": "Cluster sizes paper",
+            "type": "paper",
+            "main": false,
+            "may": "manage",
+            "partOf": [
+              {
+                "id": "membrane",
+                "name": "Membrane clusters",
+                "type": "project",
+                "link": "l-paper",
+                "kind": "part_of",
+                "words": "is part of",
+                "mutual": false
+              }
+            ],
+            "parts": [],
+            "dependsOn": [],
+            "neededBy": [
+              {
+                "id": "clusters",
+                "name": "Cluster statistics",
+                "type": "project",
+                "link": "l-clusters-paper",
+                "kind": "feeds",
+                "words": "is fed by",
+                "mutual": false
+              }
+            ],
+            "eachOther": []
+          },
+          "projects.clusters": {
+            "id": "clusters",
+            "name": "Cluster statistics",
+            "type": "project",
+            "main": false,
+            "may": "manage",
+            "partOf": [
+              {
+                "id": "membrane",
+                "name": "Membrane clusters",
+                "type": "project",
+                "link": "l-clusters",
+                "kind": "part_of",
+                "words": "is part of",
+                "mutual": false
+              }
+            ],
+            "parts": [],
+            "dependsOn": [
+              {
+                "id": "paper",
+                "name": "Cluster sizes paper",
+                "type": "paper",
+                "link": "l-clusters-paper",
+                "kind": "feeds",
+                "words": "feeds",
+                "mutual": false
+              },
+              {
+                "id": "labeling",
+                "name": "Labeling efficiency",
+                "type": "project",
+                "link": "l-clusters-labeling",
+                "kind": "depends_on",
+                "words": "depends on",
+                "mutual": true
+              },
+              {
+                "id": "larkfit",
+                "name": "Larkfit",
+                "type": "package",
+                "link": "l-clusters-larkfit",
+                "kind": "depends_on",
+                "words": "depends on",
+                "mutual": false
+              }
+            ],
+            "neededBy": [
+              {
+                "id": "labeling",
+                "name": "Labeling efficiency",
+                "type": "project",
+                "link": "l-labeling-clusters",
+                "kind": "depends_on",
+                "words": "is needed by",
+                "mutual": true
+              }
+            ],
+            "eachOther": [
+              {
+                "id": "labeling",
+                "name": "Labeling efficiency",
+                "type": "project",
+                "links": [
+                  "l-clusters-labeling",
+                  "l-labeling-clusters"
+                ],
+                "words": "Cluster statistics and Labeling efficiency depend on each other: each needs something from the other."
+              }
+            ]
+          },
+          "projects.dyes": {
+            "id": "dyes",
+            "name": "Dye survey",
+            "type": "project",
+            "main": true,
+            "may": "manage",
+            "partOf": [],
+            "parts": [],
+            "dependsOn": [
+              {
+                "id": "beads",
+                "name": "Bead images, 2026",
+                "type": "data set",
+                "link": "l-dyes-beads",
+                "kind": "depends_on",
+                "words": "depends on",
+                "mutual": false
+              },
+              {
+                "id": "kestrel",
+                "name": "Kestrel microscope",
+                "type": "instrument",
+                "link": "l-dyes-kestrel",
+                "kind": "depends_on",
+                "words": "depends on",
+                "mutual": false
+              }
+            ],
+            "neededBy": [],
+            "eachOther": []
+          },
+          "projects.kestrel": {
+            "id": "kestrel",
+            "name": "Kestrel microscope",
+            "type": "instrument",
+            "main": true,
+            "may": "manage",
+            "partOf": [],
+            "parts": [],
+            "dependsOn": [
+              {
+                "id": "beads",
+                "name": "Bead images, 2026",
+                "type": "data set",
+                "link": "l-kestrel-beads",
+                "kind": "calibrated_by",
+                "words": "is calibrated by",
+                "mutual": false
+              }
+            ],
+            "neededBy": [
+              {
+                "id": "dyes",
+                "name": "Dye survey",
+                "type": "project",
+                "link": "l-dyes-kestrel",
+                "kind": "depends_on",
+                "words": "is needed by",
+                "mutual": false
+              },
+              {
+                "id": "labeling",
+                "name": "Labeling efficiency",
+                "type": "project",
+                "link": "l-labeling-kestrel",
+                "kind": "depends_on",
+                "words": "is needed by",
+                "mutual": false
+              },
+              {
+                "id": "tracking",
+                "name": "Live tracking",
+                "type": "project",
+                "link": "l-tracking-kestrel",
+                "kind": "depends_on",
+                "words": "is needed by",
+                "mutual": false
+              }
+            ],
+            "eachOther": []
+          },
+          "projects.labeling": {
+            "id": "labeling",
+            "name": "Labeling efficiency",
+            "type": "project",
+            "main": false,
+            "may": "manage",
+            "partOf": [
+              {
+                "id": "membrane",
+                "name": "Membrane clusters",
+                "type": "project",
+                "link": "l-labeling",
+                "kind": "part_of",
+                "words": "is part of",
+                "mutual": false
+              }
+            ],
+            "parts": [],
+            "dependsOn": [
+              {
+                "id": "clusters",
+                "name": "Cluster statistics",
+                "type": "project",
+                "link": "l-labeling-clusters",
+                "kind": "depends_on",
+                "words": "depends on",
+                "mutual": true
+              },
+              {
+                "id": "kestrel",
+                "name": "Kestrel microscope",
+                "type": "instrument",
+                "link": "l-labeling-kestrel",
+                "kind": "depends_on",
+                "words": "depends on",
+                "mutual": false
+              }
+            ],
+            "neededBy": [
+              {
+                "id": "clusters",
+                "name": "Cluster statistics",
+                "type": "project",
+                "link": "l-clusters-labeling",
+                "kind": "depends_on",
+                "words": "is needed by",
+                "mutual": true
+              }
+            ],
+            "eachOther": [
+              {
+                "id": "clusters",
+                "name": "Cluster statistics",
+                "type": "project",
+                "links": [
+                  "l-labeling-clusters",
+                  "l-clusters-labeling"
+                ],
+                "words": "Labeling efficiency and Cluster statistics depend on each other: each needs something from the other."
+              }
+            ]
+          },
+          "projects.larkfit": {
+            "id": "larkfit",
+            "name": "Larkfit",
+            "type": "package",
+            "main": true,
+            "may": "manage",
+            "partOf": [],
+            "parts": [],
+            "dependsOn": [
+              {
+                "id": "beads",
+                "name": "Bead images, 2026",
+                "type": "data set",
+                "link": "l-larkfit-beads",
+                "kind": "tested_on",
+                "words": "is tested on",
+                "mutual": false
+              }
+            ],
+            "neededBy": [
+              {
+                "id": "clusters",
+                "name": "Cluster statistics",
+                "type": "project",
+                "link": "l-clusters-larkfit",
+                "kind": "depends_on",
+                "words": "is needed by",
+                "mutual": false
+              },
+              {
+                "id": "pairs",
+                "name": "Pair detector",
+                "type": "project",
+                "link": "l-pairs-larkfit",
+                "kind": "depends_on",
+                "words": "is needed by",
+                "mutual": false
+              }
+            ],
+            "eachOther": []
+          },
+          "projects.tracking": {
+            "id": "tracking",
+            "name": "Live tracking",
+            "type": "project",
+            "main": true,
+            "may": "manage",
+            "partOf": [],
+            "parts": [
+              {
+                "id": "pairs",
+                "name": "Pair detector",
+                "type": "project",
+                "link": "l-pairs",
+                "kind": "part_of",
+                "words": "has as a part",
+                "mutual": false
+              }
+            ],
+            "dependsOn": [
+              {
+                "id": "kestrel",
+                "name": "Kestrel microscope",
+                "type": "instrument",
+                "link": "l-tracking-kestrel",
+                "kind": "depends_on",
+                "words": "depends on",
+                "mutual": false
+              }
+            ],
+            "neededBy": [],
+            "eachOther": []
+          },
+          "projects.membrane": {
+            "id": "membrane",
+            "name": "Membrane clusters",
+            "type": "project",
+            "main": true,
+            "may": "manage",
+            "partOf": [],
+            "parts": [
+              {
+                "id": "paper",
+                "name": "Cluster sizes paper",
+                "type": "paper",
+                "link": "l-paper",
+                "kind": "part_of",
+                "words": "has as a part",
+                "mutual": false
+              },
+              {
+                "id": "clusters",
+                "name": "Cluster statistics",
+                "type": "project",
+                "link": "l-clusters",
+                "kind": "part_of",
+                "words": "has as a part",
+                "mutual": false
+              },
+              {
+                "id": "labeling",
+                "name": "Labeling efficiency",
+                "type": "project",
+                "link": "l-labeling",
+                "kind": "part_of",
+                "words": "has as a part",
+                "mutual": false
+              }
+            ],
+            "dependsOn": [],
+            "neededBy": [],
+            "eachOther": []
+          },
+          "projects.pairs": {
+            "id": "pairs",
+            "name": "Pair detector",
+            "type": "project",
+            "main": false,
+            "may": "manage",
+            "partOf": [
+              {
+                "id": "tracking",
+                "name": "Live tracking",
+                "type": "project",
+                "link": "l-pairs",
+                "kind": "part_of",
+                "words": "is part of",
+                "mutual": false
+              }
+            ],
+            "parts": [],
+            "dependsOn": [
+              {
+                "id": "larkfit",
+                "name": "Larkfit",
+                "type": "package",
+                "link": "l-pairs-larkfit",
+                "kind": "depends_on",
+                "words": "depends on",
+                "mutual": false
+              }
+            ],
+            "neededBy": [],
+            "eachOther": []
+          }
+        }
+      }
+    },
+    {
+      "name": "The same for Fellow, who may not see Pair detector: it is absent, and so is every link to it",
+      "as": "fellow",
+      "ask": {
+        "projects": {
+          "at": ""
+        }
+      },
+      "expect": {
+        "at": {
+          "main": [
+            "dyes",
+            "kestrel",
+            "larkfit",
+            "tracking",
+            "membrane"
+          ],
+          "others": [
+            "beads"
+          ],
+          "rows": [
+            {
+              "id": "dyes",
+              "depth": 0,
+              "under": "",
+              "again": false,
+              "words": ""
+            },
+            {
+              "id": "kestrel",
+              "depth": 0,
+              "under": "",
+              "again": false,
+              "words": ""
+            },
+            {
+              "id": "larkfit",
+              "depth": 0,
+              "under": "",
+              "again": false,
+              "words": ""
+            },
+            {
+              "id": "tracking",
+              "depth": 0,
+              "under": "",
+              "again": false,
+              "words": ""
+            },
+            {
+              "id": "membrane",
+              "depth": 0,
+              "under": "",
+              "again": false,
+              "words": ""
+            },
+            {
+              "id": "paper",
+              "depth": 1,
+              "under": "membrane",
+              "again": false,
+              "words": ""
+            },
+            {
+              "id": "clusters",
+              "depth": 1,
+              "under": "membrane",
+              "again": false,
+              "words": ""
+            },
+            {
+              "id": "labeling",
+              "depth": 1,
+              "under": "membrane",
+              "again": false,
+              "words": ""
+            },
+            {
+              "id": "beads",
+              "depth": 0,
+              "under": "",
+              "again": false,
+              "words": ""
+            }
+          ],
+          "links": [
+            {
+              "id": "l-labeling",
+              "from": "labeling",
+              "to": "membrane",
+              "kind": "part_of",
+              "words": "is part of",
+              "backWords": "has as a part",
+              "sentence": "Labeling efficiency is part of Membrane clusters.",
+              "pair": "",
+              "pairWords": ""
+            },
+            {
+              "id": "l-clusters",
+              "from": "clusters",
+              "to": "membrane",
+              "kind": "part_of",
+              "words": "is part of",
+              "backWords": "has as a part",
+              "sentence": "Cluster statistics is part of Membrane clusters.",
+              "pair": "",
+              "pairWords": ""
+            },
+            {
+              "id": "l-paper",
+              "from": "paper",
+              "to": "membrane",
+              "kind": "part_of",
+              "words": "is part of",
+              "backWords": "has as a part",
+              "sentence": "Cluster sizes paper is part of Membrane clusters.",
+              "pair": "",
+              "pairWords": ""
+            },
+            {
+              "id": "l-labeling-kestrel",
+              "from": "labeling",
+              "to": "kestrel",
+              "kind": "depends_on",
+              "words": "depends on",
+              "backWords": "is needed by",
+              "sentence": "Labeling efficiency depends on Kestrel microscope.",
+              "pair": "",
+              "pairWords": ""
+            },
+            {
+              "id": "l-tracking-kestrel",
+              "from": "tracking",
+              "to": "kestrel",
+              "kind": "depends_on",
+              "words": "depends on",
+              "backWords": "is needed by",
+              "sentence": "Live tracking depends on Kestrel microscope.",
+              "pair": "",
+              "pairWords": ""
+            },
+            {
+              "id": "l-dyes-kestrel",
+              "from": "dyes",
+              "to": "kestrel",
+              "kind": "depends_on",
+              "words": "depends on",
+              "backWords": "is needed by",
+              "sentence": "Dye survey depends on Kestrel microscope.",
+              "pair": "",
+              "pairWords": ""
+            },
+            {
+              "id": "l-clusters-larkfit",
+              "from": "clusters",
+              "to": "larkfit",
+              "kind": "depends_on",
+              "words": "depends on",
+              "backWords": "is needed by",
+              "sentence": "Cluster statistics depends on Larkfit.",
+              "pair": "",
+              "pairWords": ""
+            },
+            {
+              "id": "l-labeling-clusters",
+              "from": "labeling",
+              "to": "clusters",
+              "kind": "depends_on",
+              "words": "depends on",
+              "backWords": "is needed by",
+              "sentence": "Labeling efficiency depends on Cluster statistics.",
+              "pair": "l-clusters-labeling",
+              "pairWords": "Labeling efficiency and Cluster statistics depend on each other: each needs something from the other."
+            },
+            {
+              "id": "l-clusters-labeling",
+              "from": "clusters",
+              "to": "labeling",
+              "kind": "depends_on",
+              "words": "depends on",
+              "backWords": "is needed by",
+              "sentence": "Cluster statistics depends on Labeling efficiency.",
+              "pair": "l-labeling-clusters",
+              "pairWords": "Cluster statistics and Labeling efficiency depend on each other: each needs something from the other."
+            },
+            {
+              "id": "l-clusters-paper",
+              "from": "clusters",
+              "to": "paper",
+              "kind": "feeds",
+              "words": "feeds",
+              "backWords": "is fed by",
+              "sentence": "Cluster statistics feeds Cluster sizes paper.",
+              "pair": "",
+              "pairWords": ""
+            },
+            {
+              "id": "l-kestrel-beads",
+              "from": "kestrel",
+              "to": "beads",
+              "kind": "calibrated_by",
+              "words": "is calibrated by",
+              "backWords": "calibrates",
+              "sentence": "Kestrel microscope is calibrated by Bead images, 2026.",
+              "pair": "",
+              "pairWords": ""
+            },
+            {
+              "id": "l-larkfit-beads",
+              "from": "larkfit",
+              "to": "beads",
+              "kind": "tested_on",
+              "words": "is tested on",
+              "backWords": "tests",
+              "sentence": "Larkfit is tested on Bead images, 2026.",
+              "pair": "",
+              "pairWords": ""
+            },
+            {
+              "id": "l-dyes-beads",
+              "from": "dyes",
+              "to": "beads",
+              "kind": "depends_on",
+              "words": "depends on",
+              "backWords": "is needed by",
+              "sentence": "Dye survey depends on Bead images, 2026.",
+              "pair": "",
+              "pairWords": ""
+            }
+          ],
+          "types": [
+            {
+              "type": "project",
+              "words": "project",
+              "many": "projects",
+              "ids": [
+                "clusters",
+                "dyes",
+                "labeling",
+                "tracking",
+                "membrane"
+              ],
+              "main": [
+                "dyes",
+                "tracking",
+                "membrane"
+              ]
+            },
+            {
+              "type": "paper",
+              "words": "paper",
+              "many": "papers",
+              "ids": [
+                "paper"
+              ],
+              "main": []
+            },
+            {
+              "type": "package",
+              "words": "body of code",
+              "many": "bodies of code",
+              "ids": [
+                "larkfit"
+              ],
+              "main": [
+                "larkfit"
+              ]
+            },
+            {
+              "type": "instrument",
+              "words": "instrument",
+              "many": "instruments",
+              "ids": [
+                "kestrel"
+              ],
+              "main": [
+                "kestrel"
+              ]
+            },
+            {
+              "type": "data set",
+              "words": "data set",
+              "many": "data sets",
+              "ids": [
+                "beads"
+              ],
+              "main": []
+            }
+          ]
+        },
+        "like": {
+          "projects.beads": {
+            "id": "beads",
+            "name": "Bead images, 2026",
+            "type": "data set",
+            "main": false,
+            "may": "see",
+            "partOf": [],
+            "parts": [],
+            "dependsOn": [],
+            "neededBy": [
+              {
+                "id": "dyes",
+                "name": "Dye survey",
+                "type": "project",
+                "link": "l-dyes-beads",
+                "kind": "depends_on",
+                "words": "is needed by",
+                "mutual": false
+              },
+              {
+                "id": "kestrel",
+                "name": "Kestrel microscope",
+                "type": "instrument",
+                "link": "l-kestrel-beads",
+                "kind": "calibrated_by",
+                "words": "calibrates",
+                "mutual": false
+              },
+              {
+                "id": "larkfit",
+                "name": "Larkfit",
+                "type": "package",
+                "link": "l-larkfit-beads",
+                "kind": "tested_on",
+                "words": "tests",
+                "mutual": false
+              }
+            ],
+            "eachOther": []
+          },
+          "projects.paper": {
+            "id": "paper",
+            "name": "Cluster sizes paper",
+            "type": "paper",
+            "main": false,
+            "may": "manage",
+            "partOf": [
+              {
+                "id": "membrane",
+                "name": "Membrane clusters",
+                "type": "project",
+                "link": "l-paper",
+                "kind": "part_of",
+                "words": "is part of",
+                "mutual": false
+              }
+            ],
+            "parts": [],
+            "dependsOn": [],
+            "neededBy": [
+              {
+                "id": "clusters",
+                "name": "Cluster statistics",
+                "type": "project",
+                "link": "l-clusters-paper",
+                "kind": "feeds",
+                "words": "is fed by",
+                "mutual": false
+              }
+            ],
+            "eachOther": []
+          },
+          "projects.clusters": {
+            "id": "clusters",
+            "name": "Cluster statistics",
+            "type": "project",
+            "main": false,
+            "may": "manage",
+            "partOf": [
+              {
+                "id": "membrane",
+                "name": "Membrane clusters",
+                "type": "project",
+                "link": "l-clusters",
+                "kind": "part_of",
+                "words": "is part of",
+                "mutual": false
+              }
+            ],
+            "parts": [],
+            "dependsOn": [
+              {
+                "id": "paper",
+                "name": "Cluster sizes paper",
+                "type": "paper",
+                "link": "l-clusters-paper",
+                "kind": "feeds",
+                "words": "feeds",
+                "mutual": false
+              },
+              {
+                "id": "labeling",
+                "name": "Labeling efficiency",
+                "type": "project",
+                "link": "l-clusters-labeling",
+                "kind": "depends_on",
+                "words": "depends on",
+                "mutual": true
+              },
+              {
+                "id": "larkfit",
+                "name": "Larkfit",
+                "type": "package",
+                "link": "l-clusters-larkfit",
+                "kind": "depends_on",
+                "words": "depends on",
+                "mutual": false
+              }
+            ],
+            "neededBy": [
+              {
+                "id": "labeling",
+                "name": "Labeling efficiency",
+                "type": "project",
+                "link": "l-labeling-clusters",
+                "kind": "depends_on",
+                "words": "is needed by",
+                "mutual": true
+              }
+            ],
+            "eachOther": [
+              {
+                "id": "labeling",
+                "name": "Labeling efficiency",
+                "type": "project",
+                "links": [
+                  "l-clusters-labeling",
+                  "l-labeling-clusters"
+                ],
+                "words": "Cluster statistics and Labeling efficiency depend on each other: each needs something from the other."
+              }
+            ]
+          },
+          "projects.dyes": {
+            "id": "dyes",
+            "name": "Dye survey",
+            "type": "project",
+            "main": true,
+            "may": "see",
+            "partOf": [],
+            "parts": [],
+            "dependsOn": [
+              {
+                "id": "beads",
+                "name": "Bead images, 2026",
+                "type": "data set",
+                "link": "l-dyes-beads",
+                "kind": "depends_on",
+                "words": "depends on",
+                "mutual": false
+              },
+              {
+                "id": "kestrel",
+                "name": "Kestrel microscope",
+                "type": "instrument",
+                "link": "l-dyes-kestrel",
+                "kind": "depends_on",
+                "words": "depends on",
+                "mutual": false
+              }
+            ],
+            "neededBy": [],
+            "eachOther": []
+          },
+          "projects.kestrel": {
+            "id": "kestrel",
+            "name": "Kestrel microscope",
+            "type": "instrument",
+            "main": true,
+            "may": "change",
+            "partOf": [],
+            "parts": [],
+            "dependsOn": [
+              {
+                "id": "beads",
+                "name": "Bead images, 2026",
+                "type": "data set",
+                "link": "l-kestrel-beads",
+                "kind": "calibrated_by",
+                "words": "is calibrated by",
+                "mutual": false
+              }
+            ],
+            "neededBy": [
+              {
+                "id": "dyes",
+                "name": "Dye survey",
+                "type": "project",
+                "link": "l-dyes-kestrel",
+                "kind": "depends_on",
+                "words": "is needed by",
+                "mutual": false
+              },
+              {
+                "id": "labeling",
+                "name": "Labeling efficiency",
+                "type": "project",
+                "link": "l-labeling-kestrel",
+                "kind": "depends_on",
+                "words": "is needed by",
+                "mutual": false
+              },
+              {
+                "id": "tracking",
+                "name": "Live tracking",
+                "type": "project",
+                "link": "l-tracking-kestrel",
+                "kind": "depends_on",
+                "words": "is needed by",
+                "mutual": false
+              }
+            ],
+            "eachOther": []
+          },
+          "projects.labeling": {
+            "id": "labeling",
+            "name": "Labeling efficiency",
+            "type": "project",
+            "main": false,
+            "may": "manage",
+            "partOf": [
+              {
+                "id": "membrane",
+                "name": "Membrane clusters",
+                "type": "project",
+                "link": "l-labeling",
+                "kind": "part_of",
+                "words": "is part of",
+                "mutual": false
+              }
+            ],
+            "parts": [],
+            "dependsOn": [
+              {
+                "id": "clusters",
+                "name": "Cluster statistics",
+                "type": "project",
+                "link": "l-labeling-clusters",
+                "kind": "depends_on",
+                "words": "depends on",
+                "mutual": true
+              },
+              {
+                "id": "kestrel",
+                "name": "Kestrel microscope",
+                "type": "instrument",
+                "link": "l-labeling-kestrel",
+                "kind": "depends_on",
+                "words": "depends on",
+                "mutual": false
+              }
+            ],
+            "neededBy": [
+              {
+                "id": "clusters",
+                "name": "Cluster statistics",
+                "type": "project",
+                "link": "l-clusters-labeling",
+                "kind": "depends_on",
+                "words": "is needed by",
+                "mutual": true
+              }
+            ],
+            "eachOther": [
+              {
+                "id": "clusters",
+                "name": "Cluster statistics",
+                "type": "project",
+                "links": [
+                  "l-labeling-clusters",
+                  "l-clusters-labeling"
+                ],
+                "words": "Labeling efficiency and Cluster statistics depend on each other: each needs something from the other."
+              }
+            ]
+          },
+          "projects.larkfit": {
+            "id": "larkfit",
+            "name": "Larkfit",
+            "type": "package",
+            "main": true,
+            "may": "change",
+            "partOf": [],
+            "parts": [],
+            "dependsOn": [
+              {
+                "id": "beads",
+                "name": "Bead images, 2026",
+                "type": "data set",
+                "link": "l-larkfit-beads",
+                "kind": "tested_on",
+                "words": "is tested on",
+                "mutual": false
+              }
+            ],
+            "neededBy": [
+              {
+                "id": "clusters",
+                "name": "Cluster statistics",
+                "type": "project",
+                "link": "l-clusters-larkfit",
+                "kind": "depends_on",
+                "words": "is needed by",
+                "mutual": false
+              }
+            ],
+            "eachOther": []
+          },
+          "projects.tracking": {
+            "id": "tracking",
+            "name": "Live tracking",
+            "type": "project",
+            "main": true,
+            "may": "see",
+            "partOf": [],
+            "parts": [],
+            "dependsOn": [
+              {
+                "id": "kestrel",
+                "name": "Kestrel microscope",
+                "type": "instrument",
+                "link": "l-tracking-kestrel",
+                "kind": "depends_on",
+                "words": "depends on",
+                "mutual": false
+              }
+            ],
+            "neededBy": [],
+            "eachOther": []
+          },
+          "projects.membrane": {
+            "id": "membrane",
+            "name": "Membrane clusters",
+            "type": "project",
+            "main": true,
+            "may": "manage",
+            "partOf": [],
+            "parts": [
+              {
+                "id": "paper",
+                "name": "Cluster sizes paper",
+                "type": "paper",
+                "link": "l-paper",
+                "kind": "part_of",
+                "words": "has as a part",
+                "mutual": false
+              },
+              {
+                "id": "clusters",
+                "name": "Cluster statistics",
+                "type": "project",
+                "link": "l-clusters",
+                "kind": "part_of",
+                "words": "has as a part",
+                "mutual": false
+              },
+              {
+                "id": "labeling",
+                "name": "Labeling efficiency",
+                "type": "project",
+                "link": "l-labeling",
+                "kind": "part_of",
+                "words": "has as a part",
+                "mutual": false
+              }
+            ],
+            "dependsOn": [],
+            "neededBy": [],
+            "eachOther": []
+          }
+        }
+      }
+    },
+    {
+      "name": "A link record as the protocol writes it (node, to and type, and no state) is read as that link: a project part of the workspace itself is main, and a dependency is listed from both ends",
+      "as": "director",
+      "add": [
+        {
+          "kind": "link",
+          "id": "00000000000000000000000000001001",
+          "fields": {
+            "node": "beads",
+            "to": "ws-larkspur",
+            "type": "part_of"
+          }
+        },
+        {
+          "kind": "link",
+          "id": "00000000000000000000000000001002",
+          "fields": {
+            "node": "pairs",
+            "to": "paper",
+            "type": "depends_on"
+          }
+        }
+      ],
+      "ask": {
+        "projects": {
+          "at": ""
+        }
+      },
+      "expect": {
+        "at": {
+          "projects.beads.main": true,
+          "projects.beads.mainLink.link": "00000000000000000000000000001001",
+          "projects.pairs.dependsOn[id=paper].link": "00000000000000000000000000001002",
+          "projects.pairs.dependsOn[id=paper].words": "depends on",
+          "projects.paper.neededBy[id=pairs].link": "00000000000000000000000000001002",
+          "links[id=00000000000000000000000000001002].sentence": "Pair detector depends on Cluster sizes paper.",
+          "links.length": 16
+        },
+        "like": {
+          "main": [
+            "beads",
+            "dyes",
+            "kestrel",
+            "larkfit",
+            "tracking",
+            "membrane"
+          ]
+        }
+      }
+    },
+    {
+      "name": "A record that carries only a from and no node is not read as a link: nothing is part of, depended on or made main by it",
+      "as": "director",
+      "add": [
+        {
+          "kind": "link",
+          "id": "00000000000000000000000000002001",
+          "fields": {
+            "from": "beads",
+            "to": "ws-larkspur",
+            "type": "part_of"
+          }
+        },
+        {
+          "kind": "link",
+          "id": "00000000000000000000000000002002",
+          "fields": {
+            "from": "pairs",
+            "to": "paper",
+            "type": "depends_on"
+          }
+        }
+      ],
+      "ask": {
+        "projects": {
+          "at": ""
+        }
+      },
+      "expect": {
+        "at": {
+          "main": [
+            "dyes",
+            "kestrel",
+            "larkfit",
+            "tracking",
+            "membrane"
+          ],
+          "links.length": 15,
+          "projects.beads.main": false,
+          "projects.pairs.dependsOn.length": 1,
+          "projects.paper.neededBy.length": 1,
+          "projects.beads.mainLink": null
+        },
+        "not words": [
+          "has no node"
+        ]
+      }
+    },
+    {
+      "name": "A record with a node and a far end but no kind, or with a kind and a node but no far end, is not read as a link: the protocol has the three set together",
+      "as": "director",
+      "add": [
+        {
+          "kind": "link",
+          "id": "00000000000000000000000000002003",
+          "fields": {
+            "node": "beads",
+            "to": "ws-larkspur"
+          }
+        },
+        {
+          "kind": "link",
+          "id": "00000000000000000000000000002004",
+          "fields": {
+            "node": "pairs",
+            "type": "depends_on"
+          }
+        }
+      ],
+      "ask": {
+        "projects": {
+          "at": ""
+        }
+      },
+      "expect": {
+        "at": {
+          "links.length": 15,
+          "projects.beads.main": false,
+          "projects.pairs.dependsOn.length": 1,
+          "projects.paper.neededBy.length": 1
+        }
+      }
+    },
+    {
+      "name": "A link that starts and ends at one node says nothing and is not shown",
+      "as": "director",
+      "add": [
+        {
+          "kind": "link",
+          "id": "00000000000000000000000000002005",
+          "fields": {
+            "node": "paper",
+            "to": "paper",
+            "type": "depends_on"
+          }
+        }
+      ],
+      "ask": {
+        "projects": {
+          "at": ""
+        }
+      },
+      "expect": {
+        "at": {
+          "links.length": 15,
+          "projects.paper.neededBy.length": 1,
+          "projects.paper.partOf.length": 1
+        }
+      }
+    },
+    {
+      "name": "A person with no right on the workspace's own node is shown no link to it: Dye survey is not main for them, and no project is offered as part of the workspace itself",
+      "as": "trainee",
+      "drop": [
+        "r-ws-larkspur-trainee"
+      ],
+      "ask": {
+        "projects": {
+          "at": ""
+        }
+      },
+      "expect": {
+        "at": {
+          "projects.dyes.main": false,
+          "projects.dyes.mainLink": null,
+          "main": [],
+          "projects.labeling.makeLink.inputs.link.value": "part_of:beads"
+        },
+        "like": {
+          "projects.labeling.makeLink.inputs.link.choices": [
+            {
+              "value": "part_of:beads"
+            },
+            {
+              "value": "part_of:paper"
+            },
+            {
+              "value": "part_of:dyes"
+            },
+            {
+              "value": "part_of:kestrel"
+            },
+            {
+              "value": "depends_on:beads"
+            },
+            {
+              "value": "depends_on:paper"
+            },
+            {
+              "value": "depends_on:dyes"
+            },
+            {
+              "value": "depends_on:membrane"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Making a link is offered to a person who may change the project and see the far end: Trainee, who may change Labeling efficiency, is offered each project they may see, part of or depending on, and the workspace itself, but not what already holds",
+      "as": "trainee",
+      "ask": {
+        "projects": {
+          "at": ""
+        }
+      },
+      "expect": {
+        "like": {
+          "projects.labeling.makeLink.inputs.link.choices": [
+            {
+              "value": "part_of:ws-larkspur"
+            },
+            {
+              "value": "part_of:beads"
+            },
+            {
+              "value": "part_of:paper"
+            },
+            {
+              "value": "part_of:dyes"
+            },
+            {
+              "value": "part_of:kestrel"
+            },
+            {
+              "value": "depends_on:beads"
+            },
+            {
+              "value": "depends_on:paper"
+            },
+            {
+              "value": "depends_on:dyes"
+            },
+            {
+              "value": "depends_on:membrane"
+            }
+          ]
+        },
+        "at": {
+          "projects.labeling.makeLink.name": "link.make",
+          "projects.labeling.makeLink.item": "labeling",
+          "projects.labeling.makeLink.words": "Say what Labeling efficiency is part of or depends on",
+          "projects.labeling.makeLink.inputs.link.kind": "choice",
+          "projects.labeling.makeLink.inputs.link.value": "part_of:ws-larkspur",
+          "projects.labeling.makeLink.inputs.link.choices.0.words": "is part of the workspace itself (Larkspur lab)",
+          "projects.labeling.makeLink.inputs.link.choices.1.words": "is part of Bead images, 2026",
+          "projects.labeling.makeLink.inputs.link.choices.5.words": "depends on Bead images, 2026"
+        }
+      }
+    },
+    {
+      "name": "Making a link is not offered to a person who may only see the project: Trainee sees Membrane clusters, Cluster sizes paper and Kestrel microscope and may change none of them",
+      "as": "trainee",
+      "ask": {
+        "projects": {
+          "at": ""
+        }
+      },
+      "expect": {
+        "at": {
+          "projects.membrane.makeLink": null,
+          "projects.paper.makeLink": null,
+          "projects.kestrel.makeLink": null
+        },
+        "actions": {
+          "membrane": [],
+          "paper": []
+        }
+      }
+    },
+    {
+      "name": "A link is never offered toward a node the person may not see: Fellow may change Kestrel microscope but cannot see Pair detector, which is named nowhere in the answer",
+      "as": "fellow",
+      "ask": {
+        "projects": {
+          "at": ""
+        }
+      },
+      "expect": {
+        "like": {
+          "projects.kestrel.makeLink.inputs.link.choices": [
+            {
+              "value": "part_of:beads"
+            },
+            {
+              "value": "part_of:paper"
+            },
+            {
+              "value": "part_of:clusters"
+            },
+            {
+              "value": "part_of:dyes"
+            },
+            {
+              "value": "part_of:labeling"
+            },
+            {
+              "value": "part_of:larkfit"
+            },
+            {
+              "value": "part_of:tracking"
+            },
+            {
+              "value": "part_of:membrane"
+            },
+            {
+              "value": "depends_on:beads"
+            },
+            {
+              "value": "depends_on:paper"
+            },
+            {
+              "value": "depends_on:clusters"
+            },
+            {
+              "value": "depends_on:dyes"
+            },
+            {
+              "value": "depends_on:labeling"
+            },
+            {
+              "value": "depends_on:larkfit"
+            },
+            {
+              "value": "depends_on:tracking"
+            },
+            {
+              "value": "depends_on:membrane"
+            }
+          ]
+        },
+        "not words": [
+          "Pair detector",
+          "pairs"
+        ]
+      }
+    },
+    {
+      "name": "A collaborator who sees one project has no far end to offer, and no right on the workspace's node: no link is offered to them",
+      "as": "visitor",
+      "ask": {
+        "projects": {
+          "at": ""
+        }
+      },
+      "expect": {
+        "at": {
+          "projects.pairs.makeLink": null,
+          "projects.pairs.mainLink": null
+        },
+        "actions": {
+          "pairs": []
+        }
+      }
+    },
+    {
+      "name": "Making a project part of the workspace itself is offered as the protocol decides: Scholar may change Pair detector and may see the workspace's node, so it is offered, though they may only see the workspace",
+      "as": "scholar",
+      "ask": {
+        "projects": {
+          "at": ""
+        }
+      },
+      "expect": {
+        "like": {
+          "projects.pairs.makeLink.inputs.link.choices": [
+            {
+              "value": "part_of:ws-larkspur"
+            },
+            {
+              "value": "part_of:beads"
+            },
+            {
+              "value": "part_of:kestrel"
+            },
+            {
+              "value": "part_of:larkfit"
+            },
+            {
+              "value": "depends_on:beads"
+            },
+            {
+              "value": "depends_on:kestrel"
+            },
+            {
+              "value": "depends_on:tracking"
+            }
+          ]
+        },
+        "at": {
+          "projects.pairs.makeLink.inputs.link.choices.0.words": "is part of the workspace itself (Larkspur lab)"
+        }
+      }
+    },
+    {
+      "name": "A project that is already main is not offered as part of the workspace itself again, and a link that holds is not offered a second time",
+      "as": "director",
+      "ask": {
+        "projects": {
+          "at": ""
+        }
+      },
+      "expect": {
+        "like": {
+          "projects.tracking.makeLink.inputs.link.choices": [
+            {
+              "value": "part_of:beads"
+            },
+            {
+              "value": "part_of:paper"
+            },
+            {
+              "value": "part_of:clusters"
+            },
+            {
+              "value": "part_of:dyes"
+            },
+            {
+              "value": "part_of:kestrel"
+            },
+            {
+              "value": "part_of:labeling"
+            },
+            {
+              "value": "part_of:larkfit"
+            },
+            {
+              "value": "part_of:membrane"
+            },
+            {
+              "value": "part_of:pairs"
+            },
+            {
+              "value": "depends_on:beads"
+            },
+            {
+              "value": "depends_on:paper"
+            },
+            {
+              "value": "depends_on:clusters"
+            },
+            {
+              "value": "depends_on:dyes"
+            },
+            {
+              "value": "depends_on:labeling"
+            },
+            {
+              "value": "depends_on:larkfit"
+            },
+            {
+              "value": "depends_on:membrane"
+            },
+            {
+              "value": "depends_on:pairs"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "A link made but not yet in an answer is held at once: it is shown, and not offered again",
+      "as": "director",
+      "waiting": [
+        {
+          "sets": [
+            {
+              "kind": "link",
+              "id": "00000000000000000000000000003001",
+              "field": "node",
+              "expected": null,
+              "value": "beads"
+            },
+            {
+              "kind": "link",
+              "id": "00000000000000000000000000003001",
+              "field": "to",
+              "expected": null,
+              "value": "paper"
+            },
+            {
+              "kind": "link",
+              "id": "00000000000000000000000000003001",
+              "field": "type",
+              "expected": null,
+              "value": "depends_on"
+            }
+          ]
+        }
+      ],
+      "ask": {
+        "projects": {
+          "at": ""
+        }
+      },
+      "expect": {
+        "at": {
+          "projects.beads.dependsOn[id=paper].kind": "depends_on",
+          "projects.beads.dependsOn.length": 1
+        },
+        "like": {
+          "projects.beads.makeLink.inputs.link.choices": [
+            {
+              "value": "part_of:ws-larkspur"
+            },
+            {
+              "value": "part_of:paper"
+            },
+            {
+              "value": "part_of:clusters"
+            },
+            {
+              "value": "part_of:dyes"
+            },
+            {
+              "value": "part_of:kestrel"
+            },
+            {
+              "value": "part_of:labeling"
+            },
+            {
+              "value": "part_of:larkfit"
+            },
+            {
+              "value": "part_of:tracking"
+            },
+            {
+              "value": "part_of:membrane"
+            },
+            {
+              "value": "part_of:pairs"
+            },
+            {
+              "value": "depends_on:clusters"
+            },
+            {
+              "value": "depends_on:dyes"
+            },
+            {
+              "value": "depends_on:kestrel"
+            },
+            {
+              "value": "depends_on:labeling"
+            },
+            {
+              "value": "depends_on:larkfit"
+            },
+            {
+              "value": "depends_on:tracking"
+            },
+            {
+              "value": "depends_on:membrane"
+            },
+            {
+              "value": "depends_on:pairs"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "A hub that does not name link among what it takes offers no link action; a hub before revision 8, with no list at all, offers none either",
+      "as": "director",
+      "settable": {
+        "node": [
+          "type",
+          "name",
+          "state"
+        ],
+        "pointer": [
+          "node",
+          "type",
+          "address",
+          "path",
+          "role",
+          "state"
+        ],
+        "right": [
+          "node",
+          "holder",
+          "level"
+        ],
+        "member": [
+          "name"
+        ],
+        "goal": [
+          "node",
+          "title",
+          "met_when",
+          "order",
+          "state"
+        ],
+        "task": [
+          "node",
+          "title",
+          "done_when",
+          "goal",
+          "state",
+          "assignee",
+          "by_person",
+          "result",
+          "date"
+        ],
+        "note": [
+          "node",
+          "on",
+          "text"
+        ]
+      },
+      "ask": {
+        "projects": {
+          "at": ""
+        }
+      },
+      "expect": {
+        "at": {
+          "projects.labeling.makeLink": null,
+          "projects.labeling.mainLink": null,
+          "projects.membrane.mainLink.end": null
+        },
+        "actions": {
+          "l-labeling-kestrel": [],
+          "l-membrane": []
+        }
+      }
+    },
+    {
+      "name": "A hub with no settable list offers no link action",
+      "as": "director",
+      "settable": null,
+      "ask": {
+        "projects": {
+          "at": ""
+        }
+      },
+      "expect": {
+        "at": {
+          "projects.labeling.makeLink": null,
+          "projects.membrane.mainLink.end": null
+        },
+        "actions": {
+          "l-labeling-kestrel": [],
+          "l-membrane": []
+        }
+      }
+    },
+    {
+      "name": "A hub that takes the state of a link and not its three fields offers to end a link and not to make one",
+      "as": "director",
+      "settable": {
+        "node": [
+          "type",
+          "name",
+          "state"
+        ],
+        "pointer": [
+          "node",
+          "type",
+          "address",
+          "path",
+          "role",
+          "state"
+        ],
+        "right": [
+          "node",
+          "holder",
+          "level"
+        ],
+        "member": [
+          "name"
+        ],
+        "goal": [
+          "node",
+          "title",
+          "met_when",
+          "order",
+          "state"
+        ],
+        "task": [
+          "node",
+          "title",
+          "done_when",
+          "goal",
+          "state",
+          "assignee",
+          "by_person",
+          "result",
+          "date"
+        ],
+        "note": [
+          "node",
+          "on",
+          "text"
+        ],
+        "link": [
+          "state"
+        ]
+      },
+      "ask": {
+        "projects": {
+          "at": ""
+        }
+      },
+      "expect": {
+        "at": {
+          "projects.labeling.makeLink": null
+        },
+        "actions": {
+          "l-labeling-kestrel": [
+            "link.end"
+          ],
+          "l-membrane": [
+            "link.end"
+          ]
+        }
+      }
+    },
+    {
+      "name": "A server that refused a link as an unknown kind: the page remembers it, and offers no link action afterwards",
+      "as": "director",
+      "page": {
+        "notTaken": [
+          "link"
+        ]
+      },
+      "ask": {
+        "projects": {
+          "at": ""
+        }
+      },
+      "expect": {
+        "at": {
+          "projects.labeling.makeLink": null
+        },
+        "actions": {
+          "l-labeling-kestrel": []
+        }
+      }
+    },
+    {
+      "name": "Ending a link is offered to Director, who manages Labeling efficiency, where the link starts, and shown from both ends",
+      "as": "director",
+      "ask": {
+        "projects": {
+          "at": ""
+        }
+      },
+      "expect": {
+        "actions": {
+          "l-labeling-kestrel": [
+            "link.end"
+          ]
+        },
+        "like": {
+          "projects.labeling.dependsOn": [
+            {
+              "link": "l-labeling-clusters",
+              "end": {
+                "name": "link.end",
+                "item": "l-labeling-clusters"
+              }
+            },
+            {
+              "link": "l-labeling-kestrel",
+              "end": {
+                "name": "link.end",
+                "item": "l-labeling-kestrel",
+                "inputs": {}
+              }
+            }
+          ],
+          "projects.kestrel.neededBy": [
+            {
+              "link": "l-dyes-kestrel"
+            },
+            {
+              "link": "l-labeling-kestrel",
+              "end": {
+                "name": "link.end",
+                "item": "l-labeling-kestrel"
+              }
+            },
+            {
+              "link": "l-tracking-kestrel"
+            }
+          ]
+        },
+        "at": {
+          "projects.labeling.dependsOn[id=kestrel].end.words": "End the link \"Labeling efficiency depends on Kestrel microscope\". It is no longer shown; the record keeps it, marked ended."
+        }
+      }
+    },
+    {
+      "name": "Ending a link is offered to Trainee, who may change Labeling efficiency and see Kestrel microscope",
+      "as": "trainee",
+      "ask": {
+        "projects": {
+          "at": ""
+        }
+      },
+      "expect": {
+        "actions": {
+          "l-labeling-kestrel": [
+            "link.end"
+          ],
+          "l-dyes-kestrel": [
+            "link.end"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Ending a link is offered to Fellow, who manages Labeling efficiency",
+      "as": "fellow",
+      "ask": {
+        "projects": {
+          "at": ""
+        }
+      },
+      "expect": {
+        "actions": {
+          "l-labeling-kestrel": [
+            "link.end"
+          ],
+          "l-tracking-kestrel": []
+        }
+      }
+    },
+    {
+      "name": "Ending a link is not offered to Engineer, who sees both ends of Labeling efficiency depends on Kestrel microscope but may change only Kestrel microscope, where the link ends and does not start",
+      "as": "engineer",
+      "ask": {
+        "projects": {
+          "at": ""
+        }
+      },
+      "expect": {
+        "actions": {
+          "l-labeling-kestrel": []
+        },
+        "at": {
+          "projects.kestrel.neededBy[id=labeling].link": "l-labeling-kestrel",
+          "projects.kestrel.neededBy[id=labeling].end": null
+        }
+      }
+    },
+    {
+      "name": "Ending a link is not offered to Scholar, who sees neither Labeling efficiency nor the link",
+      "as": "scholar",
+      "ask": {
+        "projects": {
+          "at": ""
+        }
+      },
+      "expect": {
+        "actions": {
+          "l-labeling-kestrel": []
+        },
+        "at": {
+          "projects.kestrel.neededBy.length": 1,
+          "projects.kestrel.neededBy.0.link": "l-tracking-kestrel"
+        }
+      }
+    },
+    {
+      "name": "Ending a link is not offered to Visitor, who sees one project and no link",
+      "as": "visitor",
+      "ask": {
+        "projects": {
+          "at": ""
+        }
+      },
+      "expect": {
+        "actions": {
+          "*": []
+        },
+        "at": {
+          "links": [],
+          "projects.pairs.partOf": [],
+          "projects.pairs.dependsOn": []
+        }
+      }
+    },
+    {
+      "name": "A link made and then ended in the same change that is waiting is not shown and not offered to end",
+      "as": "director",
+      "waiting": [
+        {
+          "sets": [
+            {
+              "kind": "link",
+              "id": "l-pairs-larkfit",
+              "field": "state",
+              "expected": null,
+              "value": "ended"
+            }
+          ]
+        }
+      ],
+      "ask": {
+        "projects": {
+          "at": ""
+        }
+      },
+      "expect": {
+        "at": {
+          "projects.pairs.dependsOn": []
+        },
+        "actions": {
+          "l-pairs-larkfit": []
+        }
+      }
+    },
+    {
+      "name": "An ended link is not shown, is not offered to end, and is not offered again as a link to make",
+      "as": "director",
+      "ask": {
+        "projects": {
+          "at": ""
+        }
+      },
+      "expect": {
+        "at": {
+          "links.length": 15,
+          "projects.tracking.dependsOn.length": 1,
+          "projects.dyes.neededBy": []
+        },
+        "actions": {
+          "l-tracking-dyes": []
+        },
+        "like": {
+          "projects.tracking.makeLink.inputs.link.choices": [
+            {
+              "value": "part_of:beads"
+            },
+            {
+              "value": "part_of:paper"
+            },
+            {
+              "value": "part_of:clusters"
+            },
+            {
+              "value": "part_of:dyes"
+            },
+            {
+              "value": "part_of:kestrel"
+            },
+            {
+              "value": "part_of:labeling"
+            },
+            {
+              "value": "part_of:larkfit"
+            },
+            {
+              "value": "part_of:membrane"
+            },
+            {
+              "value": "part_of:pairs"
+            },
+            {
+              "value": "depends_on:beads"
+            },
+            {
+              "value": "depends_on:paper"
+            },
+            {
+              "value": "depends_on:clusters"
+            },
+            {
+              "value": "depends_on:dyes"
+            },
+            {
+              "value": "depends_on:labeling"
+            },
+            {
+              "value": "depends_on:larkfit"
+            },
+            {
+              "value": "depends_on:membrane"
+            },
+            {
+              "value": "depends_on:pairs"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Ending the link to the workspace itself, which makes a project main, is offered to a person who may change the project: Fellow manages Membrane clusters and may only see Dye survey",
+      "as": "fellow",
+      "ask": {
+        "projects": {
+          "at": ""
+        }
+      },
+      "expect": {
+        "at": {
+          "projects.membrane.mainLink": {
+            "link": "l-membrane",
+            "words": "is part of the workspace itself (Larkspur lab)",
+            "sentence": "Membrane clusters is part of the workspace itself (Larkspur lab)",
+            "end": {
+              "id": "link.end:l-membrane",
+              "name": "link.end",
+              "item": "l-membrane",
+              "inputs": {},
+              "words": "End the link \"Membrane clusters is part of the workspace itself (Larkspur lab)\". It is no longer shown; the record keeps it, marked ended."
+            }
+          },
+          "projects.dyes.mainLink.end": null,
+          "projects.labeling.mainLink": null
+        }
+      }
+    },
+    {
+      "name": "Making a project part of the workspace itself sends the link's node, far end and kind together, each expecting nothing, in one change",
+      "as": "trainee",
+      "ask": {
+        "change": {
+          "name": "link.make",
+          "item": "labeling"
+        },
+        "entered": {
+          "link": "part_of:ws-larkspur"
+        },
+        "ids": [
+          "n-link-1",
+          "n-link-2"
+        ]
+      },
+      "expect": {
+        "value": {
+          "changes": [
+            [
+              {
+                "kind": "link",
+                "id": "n-link-1",
+                "field": "node",
+                "expected": null,
+                "value": "labeling"
+              },
+              {
+                "kind": "link",
+                "id": "n-link-1",
+                "field": "to",
+                "expected": null,
+                "value": "ws-larkspur"
+              },
+              {
+                "kind": "link",
+                "id": "n-link-1",
+                "field": "type",
+                "expected": null,
+                "value": "part_of"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "Making a project depend on another sends node, to and type together",
+      "as": "fellow",
+      "ask": {
+        "change": {
+          "name": "link.make",
+          "item": "labeling"
+        },
+        "entered": {
+          "link": "depends_on:larkfit"
+        },
+        "ids": [
+          "n-link-1",
+          "n-link-2"
+        ]
+      },
+      "expect": {
+        "value": {
+          "changes": [
+            [
+              {
+                "kind": "link",
+                "id": "n-link-1",
+                "field": "node",
+                "expected": null,
+                "value": "labeling"
+              },
+              {
+                "kind": "link",
+                "id": "n-link-1",
+                "field": "to",
+                "expected": null,
+                "value": "larkfit"
+              },
+              {
+                "kind": "link",
+                "id": "n-link-1",
+                "field": "type",
+                "expected": null,
+                "value": "depends_on"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "Making a project part of another project sends node, to and type together",
+      "as": "trainee",
+      "ask": {
+        "change": {
+          "name": "link.make",
+          "item": "labeling"
+        },
+        "entered": {
+          "link": "part_of:dyes"
+        },
+        "ids": [
+          "n-link-1",
+          "n-link-2"
+        ]
+      },
+      "expect": {
+        "value": {
+          "changes": [
+            [
+              {
+                "kind": "link",
+                "id": "n-link-1",
+                "field": "node",
+                "expected": null,
+                "value": "labeling"
+              },
+              {
+                "kind": "link",
+                "id": "n-link-1",
+                "field": "to",
+                "expected": null,
+                "value": "dyes"
+              },
+              {
+                "kind": "link",
+                "id": "n-link-1",
+                "field": "type",
+                "expected": null,
+                "value": "part_of"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "With nothing entered, the first choice is the one sent",
+      "as": "trainee",
+      "ask": {
+        "change": {
+          "name": "link.make",
+          "item": "labeling"
+        },
+        "entered": {},
+        "ids": [
+          "n-link-1",
+          "n-link-2"
+        ]
+      },
+      "expect": {
+        "value": {
+          "changes": [
+            [
+              {
+                "kind": "link",
+                "id": "n-link-1",
+                "field": "node",
+                "expected": null,
+                "value": "labeling"
+              },
+              {
+                "kind": "link",
+                "id": "n-link-1",
+                "field": "to",
+                "expected": null,
+                "value": "ws-larkspur"
+              },
+              {
+                "kind": "link",
+                "id": "n-link-1",
+                "field": "type",
+                "expected": null,
+                "value": "part_of"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "Ending a link sets its state to ended, expecting the state it shows (none, for a record that never set one)",
+      "as": "trainee",
+      "ask": {
+        "change": {
+          "name": "link.end",
+          "item": "l-labeling-kestrel"
+        },
+        "entered": {},
+        "ids": [
+          "n-link-1",
+          "n-link-2"
+        ]
+      },
+      "expect": {
+        "value": {
+          "changes": [
+            [
+              {
+                "kind": "link",
+                "id": "l-labeling-kestrel",
+                "field": "state",
+                "expected": null,
+                "value": "ended"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "Ending a link whose state was set to active expects active",
+      "as": "trainee",
+      "set": {
+        "link:l-labeling-kestrel": {
+          "state": "active"
+        }
+      },
+      "ask": {
+        "change": {
+          "name": "link.end",
+          "item": "l-labeling-kestrel"
+        },
+        "entered": {},
+        "ids": [
+          "n-link-1",
+          "n-link-2"
+        ]
+      },
+      "expect": {
+        "value": {
+          "changes": [
+            [
+              {
+                "kind": "link",
+                "id": "l-labeling-kestrel",
+                "field": "state",
+                "expected": "active",
+                "value": "ended"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "Ending the link that makes a project main sends the same",
+      "as": "fellow",
+      "ask": {
+        "change": {
+          "name": "link.end",
+          "item": "l-membrane"
+        },
+        "entered": {},
+        "ids": [
+          "n-link-1",
+          "n-link-2"
+        ]
+      },
+      "expect": {
+        "value": {
+          "changes": [
+            [
+              {
+                "kind": "link",
+                "id": "l-membrane",
+                "field": "state",
+                "expected": null,
+                "value": "ended"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "A person who may only see the project cannot make a link: nothing is sent",
+      "as": "trainee",
+      "ask": {
+        "change": {
+          "name": "link.make",
+          "item": "membrane"
+        },
+        "entered": {
+          "link": "part_of:dyes"
+        },
+        "ids": [
+          "n-link-1",
+          "n-link-2"
+        ]
+      },
+      "expect": {
+        "value": {
+          "why": "This is not an action you may take here now.",
+          "input": ""
+        }
+      }
+    },
+    {
+      "name": "Nor end one they may only see the start of",
+      "as": "engineer",
+      "ask": {
+        "change": {
+          "name": "link.end",
+          "item": "l-labeling-kestrel"
+        },
+        "entered": {},
+        "ids": [
+          "n-link-1",
+          "n-link-2"
+        ]
+      },
+      "expect": {
+        "value": {
+          "why": "This is not an action you may take here now.",
+          "input": ""
+        }
+      }
+    },
+    {
+      "name": "A far end the person may not see is not a choice, though the project may be changed: Fellow cannot link Kestrel microscope to Pair detector",
+      "as": "fellow",
+      "ask": {
+        "change": {
+          "name": "link.make",
+          "item": "kestrel"
+        },
+        "entered": {
+          "link": "depends_on:pairs"
+        },
+        "ids": [
+          "n-link-1",
+          "n-link-2"
+        ]
+      },
+      "expect": {
+        "value": {
+          "why": "This is not something this project may be linked to.",
+          "input": "link"
+        }
+      }
+    },
+    {
+      "name": "A link that holds is not made a second time",
+      "as": "trainee",
+      "ask": {
+        "change": {
+          "name": "link.make",
+          "item": "labeling"
+        },
+        "entered": {
+          "link": "depends_on:kestrel"
+        },
+        "ids": [
+          "n-link-1",
+          "n-link-2"
+        ]
+      },
+      "expect": {
+        "value": {
+          "why": "This is not something this project may be linked to.",
+          "input": "link"
+        }
+      }
+    },
+    {
+      "name": "Depending on the workspace itself is not a choice",
+      "as": "trainee",
+      "ask": {
+        "change": {
+          "name": "link.make",
+          "item": "labeling"
+        },
+        "entered": {
+          "link": "depends_on:ws-larkspur"
+        },
+        "ids": [
+          "n-link-1",
+          "n-link-2"
+        ]
+      },
+      "expect": {
+        "value": {
+          "why": "This is not something this project may be linked to.",
+          "input": "link"
+        }
+      }
+    },
+    {
+      "name": "An ended link cannot be ended again: it is not one the view offers",
+      "as": "director",
+      "ask": {
+        "change": {
+          "name": "link.end",
+          "item": "l-tracking-dyes"
+        },
+        "entered": {},
+        "ids": [
+          "n-link-1",
+          "n-link-2"
+        ]
+      },
+      "expect": {
+        "value": {
+          "why": "This is not an action you may take here now.",
+          "input": ""
+        }
+      }
+    },
+    {
+      "name": "Away from Ship of Tools, a link is not sent",
+      "as": "trainee",
+      "link": {
+        "away": true,
+        "state": "error"
+      },
+      "ask": {
+        "change": {
+          "name": "link.make",
+          "item": "labeling"
+        },
+        "entered": {
+          "link": "part_of:ws-larkspur"
+        },
+        "ids": [
+          "n-link-1",
+          "n-link-2"
+        ]
+      },
+      "expect": {
+        "value": {
+          "why": "Not sent: this page cannot reach Ship of Tools now. If that lasts, make the change again when it does.",
+          "input": ""
+        }
+      }
+    },
+    {
+      "name": "What a made link says when the hub took it",
+      "as": "trainee",
+      "ask": {
+        "said": {
+          "name": "link.make",
+          "item": "labeling"
+        },
+        "entered": {
+          "link": "part_of:ws-larkspur"
+        },
+        "outcome": {
+          "known": true
+        }
+      },
+      "expect": {
+        "value": "Linked: Labeling efficiency is part of the workspace itself (Larkspur lab)."
+      }
+    },
+    {
+      "name": "What a made link says when the hub did not say",
+      "as": "fellow",
+      "ask": {
+        "said": {
+          "name": "link.make",
+          "item": "labeling"
+        },
+        "entered": {
+          "link": "depends_on:larkfit"
+        },
+        "outcome": {
+          "known": false
+        }
+      },
+      "expect": {
+        "value": "Sent: Labeling efficiency depends on Larkfit. Ship of Tools did not say whether it kept it; this page looks for it and does not send it again."
+      }
+    },
+    {
+      "name": "What an ended link says when the hub took it",
+      "as": "trainee",
+      "ask": {
+        "said": {
+          "name": "link.end",
+          "item": "l-labeling-kestrel"
+        },
+        "entered": {},
+        "outcome": {
+          "known": true
+        }
+      },
+      "expect": {
+        "value": "Ended: Labeling efficiency depends on Kestrel microscope. It is no longer shown."
+      }
+    },
+    {
+      "name": "What an ended link says when the hub refused: its own words",
+      "as": "trainee",
+      "ask": {
+        "said": {
+          "name": "link.end",
+          "item": "l-labeling-kestrel"
+        },
+        "entered": {},
+        "outcome": {
+          "error": "The shared workspace refused it."
+        }
+      },
+      "expect": {
+        "value": "The shared workspace refused it."
+      }
+    },
+    {
+      "name": "A link refused for want of a right is said with the link in words and the server's reason",
+      "as": "trainee",
+      "refused": [
+        {
+          "change_id": "c-link",
+          "code": "not_allowed",
+          "words": "the member may not set the to of a link on this node",
+          "sets": [
+            {
+              "kind": "link",
+              "id": "n-x",
+              "field": "node",
+              "expected": null,
+              "value": "labeling"
+            },
+            {
+              "kind": "link",
+              "id": "n-x",
+              "field": "to",
+              "expected": null,
+              "value": "ws-larkspur"
+            },
+            {
+              "kind": "link",
+              "id": "n-x",
+              "field": "type",
+              "expected": null,
+              "value": "part_of"
+            }
+          ]
+        }
+      ],
+      "ask": {
+        "projects": {
+          "at": ""
+        }
+      },
+      "expect": {
+        "like": {
+          "status": [
+            {
+              "kind": "refusal",
+              "key": "c-link",
+              "said": false,
+              "label": "A change of yours was refused",
+              "words": "The shared workspace refused your new link, Labeling efficiency is part of the workspace itself (Larkspur lab), so nothing of it was applied: the member may not set the to of a link on this project"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "A server older than revision 9 refusing a link as bad_request: said as not kept by the server, and the page learns it",
+      "as": "trainee",
+      "refused": [
+        {
+          "change_id": "c-link",
+          "code": "bad_request",
+          "words": "This server knows no kind of record called \"link\".",
+          "sets": [
+            {
+              "kind": "link",
+              "id": "n-x",
+              "field": "node",
+              "expected": null,
+              "value": "labeling"
+            },
+            {
+              "kind": "link",
+              "id": "n-x",
+              "field": "to",
+              "expected": null,
+              "value": "dyes"
+            },
+            {
+              "kind": "link",
+              "id": "n-x",
+              "field": "type",
+              "expected": null,
+              "value": "depends_on"
+            }
+          ]
+        }
+      ],
+      "ask": {
+        "projects": {
+          "at": ""
+        }
+      },
+      "expect": {
+        "like": {
+          "status": [
+            {
+              "kind": "refusal",
+              "key": "c-link",
+              "said": true,
+              "label": "A change of yours was not kept by the server",
+              "words": "The server of the shared workspace does not keep links between projects yet, so your new link, Labeling efficiency depends on Dye survey did not happen and all is as it was."
+            }
+          ]
+        },
+        "at": {
+          "projects.labeling.makeLink": null
+        }
+      }
+    },
+    {
+      "name": "What the page learns from that refusal is what it remembers afterwards",
+      "as": "trainee",
+      "refused": [
+        {
+          "change_id": "c-link",
+          "code": "bad_request",
+          "words": "This server knows no kind of record called \"link\".",
+          "sets": [
+            {
+              "kind": "link",
+              "id": "n-x",
+              "field": "node",
+              "expected": null,
+              "value": "labeling"
+            }
+          ]
+        }
+      ],
+      "ask": {
+        "learned": true
+      },
+      "expect": {
+        "value": [
+          "link"
+        ]
+      }
+    },
+    {
+      "name": "The end of a link refused for want of a right is said with the link in words",
+      "as": "trainee",
+      "refused": [
+        {
+          "change_id": "c-end",
+          "code": "not_allowed",
+          "words": "no such record that you may see",
+          "sets": [
+            {
+              "kind": "link",
+              "id": "l-labeling-kestrel",
+              "field": "state",
+              "expected": null,
+              "value": "ended"
+            }
+          ]
+        }
+      ],
+      "ask": {
+        "projects": {
+          "at": ""
+        }
+      },
+      "expect": {
+        "like": {
+          "status": [
+            {
+              "words": "The shared workspace refused your ending of the link Labeling efficiency depends on Kestrel microscope, so nothing of it was applied: no such record that you may see"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,75 @@
+{
+  "about": "Made-up records for the worked cases: a workspace named Bench lab, three people (Analyst manages, Biologist may change, Curator may only see the project drift-study), their private lists, and a map of three entries. No record here comes from any real work. Ids are short words standing for the 32 hexadecimal digits the protocol uses. Each case asks as one person; that person's answer holds the records of every project they hold a right on (the project, its places, rights, tasks, goals and notes), as a server gives them.",
+  "time": { "now": 1797530400000, "zone": "America/Denver", "locale": "en-US" },
+  "workspace": "ws-bench",
+  "revision": 50,
+  "people": {
+    "analyst": { "member": "m-analyst", "name": "Analyst" },
+    "biologist": { "member": "m-biologist", "name": "Biologist" },
+    "curator": { "member": "m-curator", "name": "Curator" }
+  },
+  "settable": {
+    "node": ["type", "name", "state"],
+    "pointer": ["node", "type", "address", "path", "role", "state"],
+    "right": ["node", "holder", "level"],
+    "member": ["name"],
+    "goal": ["node", "title", "met_when", "order", "state"],
+    "task": ["node", "title", "done_when", "goal", "state", "assignee", "by_person", "result", "date"],
+    "note": ["node", "on", "text"]
+  },
+  "records": [
+    { "kind": "node", "id": "ws-bench", "fields": { "type": "workspace", "name": "Bench lab" } },
+    { "kind": "right", "id": "r-ws-analyst", "fields": { "node": "ws-bench", "holder": "m-analyst", "level": "manage" } },
+    { "kind": "right", "id": "r-ws-biologist", "fields": { "node": "ws-bench", "holder": "m-biologist", "level": "change" } },
+    { "kind": "right", "id": "r-ws-curator", "fields": { "node": "ws-bench", "holder": "m-curator", "level": "see" } },
+
+    { "kind": "node", "id": "own-analyst", "fields": { "type": "person", "name": "Analyst", "member": "m-analyst" } },
+    { "kind": "right", "id": "r-own-analyst", "fields": { "node": "own-analyst", "holder": "m-analyst", "level": "manage" } },
+    { "kind": "task", "id": "tp-paper", "fields": { "node": "own-analyst", "title": "Read the dye paper", "state": "open", "assignee": "m-analyst" }, "made": { "for": "m-analyst" } },
+    { "kind": "node", "id": "own-biologist", "fields": { "type": "person", "name": "Biologist", "member": "m-biologist" } },
+    { "kind": "right", "id": "r-own-biologist", "fields": { "node": "own-biologist", "holder": "m-biologist", "level": "manage" } },
+    { "kind": "node", "id": "own-curator", "fields": { "type": "person", "name": "Curator", "member": "m-curator" } },
+    { "kind": "right", "id": "r-own-curator", "fields": { "node": "own-curator", "holder": "m-curator", "level": "manage" } },
+
+    { "kind": "node", "id": "p-drift", "fields": { "type": "project", "name": "drift-study" } },
+    { "kind": "right", "id": "r-drift-analyst", "fields": { "node": "p-drift", "holder": "m-analyst", "level": "manage" } },
+    { "kind": "right", "id": "r-drift-biologist", "fields": { "node": "p-drift", "holder": "m-biologist", "level": "change" } },
+    { "kind": "right", "id": "r-drift-curator", "fields": { "node": "p-drift", "holder": "m-curator", "level": "see" } },
+    { "kind": "pointer", "id": "pt-drift-repo", "fields": { "node": "p-drift", "type": "repository", "address": "github.com/example-lab/drift-study", "role": "development" } },
+    { "kind": "pointer", "id": "pt-drift-data", "fields": { "node": "p-drift", "type": "folder", "address": "/srv/shared/drift-data", "role": "data" } },
+    { "kind": "pointer", "id": "pt-drift-old", "fields": { "node": "p-drift", "type": "folder", "address": "/srv/shared/old-drift", "role": "development", "state": "ended" } },
+    { "kind": "goal", "id": "g-precision", "fields": { "node": "p-drift", "title": "Know the new dye's precision", "met_when": "under 10 nm at 1,000 photons, on beads", "order": 1, "state": "open" } },
+    { "kind": "goal", "id": "g-methods", "fields": { "node": "p-drift", "title": "Write the methods section", "order": 2, "state": "open" } },
+    { "kind": "goal", "id": "g-stage", "fields": { "node": "p-drift", "title": "Try the old stage", "order": 3, "state": "dropped" } },
+    { "kind": "task", "id": "t-ask", "fields": { "node": "p-drift", "title": "Ask the dye's maker", "state": "ready", "assignee": "m-analyst", "goal": "g-precision", "result": "https://example.org/dye-answer" }, "made": { "for": "m-analyst" } },
+    { "kind": "task", "id": "t-compare", "fields": { "node": "p-drift", "title": "Compare the two dyes", "state": "open", "assignee": "m-biologist", "date": "2026-12-20", "goal": "g-precision", "done_when": "both dyes on the same beads" }, "made": { "for": "m-analyst" } },
+    { "kind": "task", "id": "t-beads", "fields": { "node": "p-drift", "title": "Order beads", "state": "done", "assignee": "m-biologist", "goal": "g-precision", "result": "/srv/shared/drift-data/beads-order.pdf" }, "made": { "for": "m-analyst" }, "changed": { "at": 1797350400 } },
+    { "kind": "task", "id": "t-draft", "fields": { "node": "p-drift", "title": "Draft the methods", "state": "open", "assignee": "m-analyst", "goal": "g-methods", "by_person": true }, "made": { "for": "m-analyst" } },
+    { "kind": "task", "id": "t-stage", "fields": { "node": "p-drift", "title": "Check the stage drift", "state": "open", "date": "2026-12-10" }, "made": { "for": "m-biologist" } },
+    { "kind": "task", "id": "t-lamp", "fields": { "node": "p-drift", "title": "Replace the lamp", "state": "done", "assignee": "m-analyst" }, "made": { "for": "m-analyst" }, "changed": { "at": 1797094800 } },
+    { "kind": "note", "id": "n-slides", "fields": { "node": "p-drift", "on": "g-precision", "text": "Bead slides are in the cold room" }, "made": { "for": "m-biologist", "at": 1795885200 } },
+    { "kind": "note", "id": "n-thanks", "fields": { "node": "p-drift", "on": "t-beads", "text": "Thank you for the quick order" }, "made": { "for": "m-analyst", "at": 1797354000 } },
+
+    { "kind": "node", "id": "p-dye", "fields": { "type": "package", "name": "dye-tools" } },
+    { "kind": "right", "id": "r-dye-analyst", "fields": { "node": "p-dye", "holder": "m-analyst", "level": "manage" } },
+    { "kind": "right", "id": "r-dye-biologist", "fields": { "node": "p-dye", "holder": "m-biologist", "level": "change" } },
+    { "kind": "task", "id": "t-fit", "fields": { "node": "p-dye", "title": "Fit the spectra", "state": "open", "assignee": "m-biologist" }, "made": { "for": "m-biologist" } },
+
+    { "kind": "node", "id": "p-stage", "fields": { "type": "instrument", "name": "stage-tests" } },
+    { "kind": "right", "id": "r-stage-analyst", "fields": { "node": "p-stage", "holder": "m-analyst", "level": "manage" } },
+    { "kind": "pointer", "id": "pt-stage", "fields": { "node": "p-stage", "type": "folder", "address": "/srv/shared/stage-tests", "role": "data" } },
+    { "kind": "task", "id": "t-level", "fields": { "node": "p-stage", "title": "Level the stage", "state": "open", "assignee": "m-analyst" }, "made": { "for": "m-analyst" } }
+  ],
+  "map": {
+    "word": "repo",
+    "person": { "login": "analyst-gh" },
+    "people": [{ "login": "analyst-gh", "name": "Analyst" }],
+    "generated": "2026-12-17T15:00:00Z",
+    "entries": [
+      { "id": "drift-study", "name": "drift-study", "pointers": [{ "kind": "github", "address": "example-lab/drift-study", "role": "development" }, { "kind": "repository", "address": "/home/u/src/drift-study", "role": "development" }], "tasks": null },
+      { "id": "bench-notes", "name": "bench-notes", "pointers": [{ "kind": "folder", "address": "/srv/shared/bench-notes", "role": "development" }],
+        "tasks": { "file": "tasks file", "items": [{ "text": "Label the freezer boxes", "owner": "analyst-gh", "due": "2026-12-01", "done": "" }, { "text": "Clean the objective", "owner": "", "due": "", "done": "2026-11-30" }] } },
+      { "id": "dye-tools", "name": "dye-tools", "pointers": [], "tasks": null }
+    ]
+  }
+}

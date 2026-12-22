@@ -1,0 +1,80 @@
+{
+  "rule": "The view offers an action that sets a field only where the hub's answer says it takes the field (settable). A hub whose answer carries no settable list is older than revision 8 of the protocol: it is offered nothing that revision added (goals, notes, a task's goal, what done means, kept for a person, ready to check with its result, a place's end), and what records of those kinds it holds are still shown. Ready to check needs both the state and the result.",
+  "cases": [
+    {
+      "name": "A hub with no settable list: Analyst is offered only what revision 7 had (a task's state among it, so a ready task may be opened again), and the goals are still shown",
+      "as": "analyst",
+      "settable": null,
+      "ask": { "project": "drift-study" },
+      "expect": {
+        "actions": {
+          "t-compare": ["task.done", "task.date", "task.assign", "task.take"],
+          "t-ask": ["task.done", "task.date", "task.assign", "task.unready"],
+          "t-beads": ["task.reopen"],
+          "g-precision": [], "g-methods": [], "g-stage": [], "n-thanks": [],
+          "p-drift": ["task.add", "place.add"],
+          "pt-drift-repo": ["place.change"],
+          "pt-drift-old": []
+        },
+        "at": { "addGoal": null, "goals.length": 3, "goals.0.title": "Know the new dye's precision" },
+        "keys": { "addTask.inputs": ["title", "assignee", "date"] }
+      }
+    },
+    {
+      "name": "A hub with no settable list: a goal sent anyway is not made into a change",
+      "as": "analyst",
+      "settable": null,
+      "ask": { "change": { "name": "goal.add", "item": "p-drift" }, "entered": { "title": "Publish" } },
+      "expect": { "value": { "why": "This is not an action you may take here now.", "input": "" } }
+    },
+    {
+      "name": "A hub that takes every field of revision 8: the task box asks for its goal, date, kept for a person and what done means",
+      "as": "analyst",
+      "ask": { "project": "drift-study" },
+      "expect": {
+        "keys": { "addTask.inputs": ["title", "assignee", "goal", "date", "by_person", "done_when"] },
+        "like": { "addTask.inputs.goal": { "kind": "choice", "value": "", "choices": [{ "value": "", "words": "none" }, { "value": "g-precision", "words": "Know the new dye's precision" }, { "value": "g-methods", "words": "Write the methods section" }] } }
+      }
+    },
+    {
+      "name": "A task box drawn under a goal has that goal chosen at first, and offers a dropped goal only when it is the one it is under",
+      "as": "analyst",
+      "ask": { "project": "drift-study" },
+      "expect": {
+        "like": {
+          "goals[id=g-methods].addTask": { "name": "task.add", "item": "p-drift", "under": "g-methods", "inputs": { "goal": { "value": "g-methods" } } },
+          "goals[id=g-stage].addTask": { "under": "g-stage", "inputs": { "goal": { "value": "g-stage", "choices": [{ "value": "" }, { "value": "g-precision" }, { "value": "g-methods" }, { "value": "g-stage" }] } } }
+        }
+      }
+    },
+    {
+      "name": "A hub that takes no goal: no goal is offered, and a task's own fields of revision 8 still are",
+      "as": "analyst",
+      "settable": {
+        "node": ["type", "name", "state"], "pointer": ["node", "type", "address", "path", "role", "state"],
+        "task": ["node", "title", "done_when", "goal", "state", "assignee", "by_person", "result", "date"], "note": ["node", "on", "text"]
+      },
+      "ask": { "project": "drift-study" },
+      "expect": {
+        "actions": { "g-precision": ["note.add"], "t-compare": ["task.done", "task.date", "task.assign", "task.take", "task.goal", "task.keep", "task.doneWhen", "task.ready", "note.add"] },
+        "at": { "addGoal": null }
+      }
+    },
+    {
+      "name": "A hub that takes a task's state but not its result: ready to check is not offered",
+      "as": "analyst",
+      "settable": { "task": ["node", "title", "done_when", "goal", "state", "assignee", "by_person", "date"], "goal": ["node", "title", "met_when", "order", "state"], "note": ["node", "on", "text"], "pointer": ["node", "type", "address", "role"] },
+      "ask": { "project": "drift-study" },
+      "expect": {
+        "actions": { "t-compare": ["task.done", "task.date", "task.assign", "task.take", "task.goal", "task.keep", "task.doneWhen", "note.add"], "t-ask": ["task.done", "task.date", "task.assign", "task.goal", "task.keep", "task.doneWhen", "task.unready", "note.add"], "pt-drift-repo": ["place.change"], "pt-drift-old": [] }
+      }
+    },
+    {
+      "name": "A hub that takes goals without what they are measured by: the goal box asks only for its words",
+      "as": "analyst",
+      "settable": { "task": ["node", "title", "state", "assignee", "date"], "goal": ["node", "title", "order", "state"] },
+      "ask": { "project": "drift-study" },
+      "expect": { "keys": { "addGoal.inputs": ["title"], "goals.0.actions.0.inputs": ["title"] }, "actions": { "g-precision": ["goal.change", "goal.down", "goal.met", "goal.drop"] } }
+    }
+  ]
+}

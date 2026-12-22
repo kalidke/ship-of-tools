@@ -1,0 +1,159 @@
+{
+  "rule": "Talking to the hub (link.js), with the hub's answers scripted. A read asks for what came after the last revision it holds, and one read is in flight at a time. An answer of the wrong kind means the page has no shared records; a busy hub or one that cannot be reached is an error, and the page keeps what it showed (reaching nothing at all is remembered as away). A change sent stays laid over until an answer at its revision holds it; one the hub did not answer is never sent again, is looked for by its sets, and is not kept when reads made 10 s after it do not hold it. A dismissal the hub did not answer is sent once more while an answer still holds the change.",
+  "link": true,
+  "cases": [
+    {
+      "name": "The first read asks for everything; the next asks for what came after its revision, and nothing moved",
+      "steps": [
+        { "read": true, "at": 1000, "hub": [{ "status": 200, "answer": { "ok": true, "revision": 5, "connected": true, "records": [], "waiting": [], "conflicts": [], "refused": [] } }],
+          "expect": { "result": { "state": "shared", "fresh": true }, "posts": [{ "verb": "shared.read" }], "page": { "raw.revision": 5, "away": false } } },
+        { "read": true, "at": 2000, "hub": [{ "status": 200, "answer": { "ok": true, "revision": 5, "unchanged": true, "connected": true } }],
+          "expect": { "result": { "state": "shared", "fresh": false }, "posts": [{ "verb": "shared.read", "after": 5 }] } }
+      ]
+    },
+    {
+      "name": "Nothing moved but the connection to the shared workspace: the answer is fresh, and says so",
+      "steps": [
+        { "read": true, "hub": [{ "status": 200, "answer": { "ok": true, "revision": 5, "connected": true, "records": [] } }] },
+        { "read": true, "hub": [{ "status": 200, "answer": { "ok": true, "revision": 5, "unchanged": true, "connected": false } }], "expect": { "result": { "state": "shared", "fresh": true }, "page": { "raw.connected": false } } }
+      ]
+    },
+    {
+      "name": "A page with no page channel has no shared records, and forgets what it read",
+      "steps": [
+        { "read": true, "hub": [{ "status": 200, "answer": { "ok": true, "revision": 5, "records": [] } }] },
+        { "read": true, "hub": [{ "status": 404, "answer": null }], "expect": { "result": { "state": "none", "why": "channel" }, "page": { "raw": null } } }
+      ]
+    },
+    {
+      "name": "No shared right, and no workspace joined, are each said by why",
+      "steps": [
+        { "read": true, "hub": [{ "status": 403, "answer": { "code": "no_shared_scope" } }], "expect": { "result": { "state": "none", "why": "scope" } } },
+        { "read": true, "hub": [{ "status": 409, "answer": { "code": "not_joined" } }], "expect": { "result": { "state": "none", "why": "joined" } } }
+      ]
+    },
+    {
+      "name": "A Ship of Tools without these verbs: an answer of another kind, or a whole answer with no records",
+      "steps": [
+        { "read": true, "hub": [{ "status": 400, "answer": { "error": "unknown verb" } }], "expect": { "result": { "state": "none", "why": "verb" } } },
+        { "read": true, "hub": [{ "status": 200, "answer": { "ok": true, "revision": 3 } }], "expect": { "result": { "state": "none", "why": "verb" } } }
+      ]
+    },
+    {
+      "name": "A busy hub is an error this time, with its words",
+      "steps": [
+        { "read": true, "hub": [{ "status": 503, "answer": { "code": "server_busy", "error": "The server is busy." } }], "expect": { "result": { "state": "error", "why": "The server is busy." }, "page": { "away": false } } }
+      ]
+    },
+    {
+      "name": "A hub that cannot be reached at all: an error, remembered as away until a read reaches it again",
+      "steps": [
+        { "read": true, "hub": [{ "throws": "TypeError" }], "expect": { "result": { "state": "error", "why": "This page cannot reach Ship of Tools." }, "page": { "away": true } } },
+        { "read": true, "hub": [{ "status": 200, "answer": { "ok": true, "revision": 1, "records": [] } }], "expect": { "result": { "state": "shared" }, "page": { "away": false } } }
+      ]
+    },
+    {
+      "name": "A read the hub took 30 s to leave unanswered is an error, and not away",
+      "steps": [
+        { "read": true, "hub": [{ "throws": "AbortError" }], "expect": { "result": { "state": "error", "why": "Ship of Tools did not answer in time." }, "page": { "away": false } } }
+      ]
+    },
+    {
+      "name": "Two reads at once make one question",
+      "steps": [
+        { "reads at once": 2, "hub": [{ "status": 200, "answer": { "ok": true, "revision": 2, "records": [] } }], "expect": { "posts": [{ "verb": "shared.read" }], "result": [{ "state": "shared" }, { "state": "shared" }] } }
+      ]
+    },
+    {
+      "name": "A change sent stays laid over until an answer at its revision holds it",
+      "steps": [
+        { "read": true, "hub": [{ "status": 200, "answer": { "ok": true, "revision": 5, "records": [] } }] },
+        { "send": [{ "kind": "task", "id": "t1", "field": "state", "expected": "open", "value": "done" }], "hub": [{ "status": 200, "answer": { "ok": true, "change_id": "c-7", "revision": 7 } }],
+          "expect": { "result": "c-7", "posts": [{ "verb": "shared.change", "sets": [{ "kind": "task", "id": "t1", "field": "state", "expected": "open", "value": "done" }] }], "page": { "local.length": 1, "local.0.revision": 7 } } },
+        { "read": true, "hub": [{ "status": 200, "answer": { "ok": true, "revision": 6, "records": [] } }], "expect": { "page": { "local.length": 1 } } },
+        { "read": true, "hub": [{ "status": 200, "answer": { "ok": true, "revision": 7, "records": [] } }], "expect": { "page": { "local.length": 0 } } }
+      ]
+    },
+    {
+      "name": "A change the hub timed out on is never sent again, and a read that holds it ends the looking",
+      "steps": [
+        { "read": true, "at": 1000, "hub": [{ "status": 200, "answer": { "ok": true, "revision": 5, "records": [] } }] },
+        { "send": [{ "kind": "task", "id": "t1", "field": "title", "expected": "a", "value": "b" }], "at": 2000, "hub": [{ "status": 503, "answer": { "code": "handler_timeout" } }],
+          "expect": { "result": "", "page": { "local.0.unknown": 2000 } } },
+        { "read": true, "at": 7000, "hub": [{ "status": 200, "answer": { "ok": true, "revision": 6, "records": [], "waiting": [{ "change_id": "c-8", "sets": [{ "kind": "task", "id": "t1", "field": "title", "expected": "a", "value": "b" }] }] } }],
+          "expect": { "posts": [{ "verb": "shared.read", "after": 5 }], "page": { "local.length": 0, "lost.length": 0 } } }
+      ]
+    },
+    {
+      "name": "A change the hub timed out on is found among the changes the server answered, which hold only the sets it applied, and in the conflicts",
+      "steps": [
+        { "read": true, "at": 1000, "hub": [{ "status": 200, "answer": { "ok": true, "revision": 5, "records": [] } }] },
+        { "send": [{ "kind": "task", "id": "t1", "field": "title", "expected": "a", "value": "b" }, { "kind": "task", "id": "t1", "field": "date", "expected": null, "value": "2026-12-24" }], "at": 2000, "hub": [{ "status": 503, "answer": { "code": "handler_timeout" } }],
+          "expect": { "result": "", "page": { "local.0.unknown": 2000 } } },
+        { "read": true, "at": 13000, "hub": [{ "status": 200, "answer": { "ok": true, "revision": 7, "records": [{ "kind": "task", "id": "t1", "fields": { "title": "a" } }],
+            "waiting": [{ "change_id": "c-9", "answered": true, "sets": [{ "kind": "task", "id": "t1", "field": "title", "expected": "a", "value": "b" }] }],
+            "conflicts": [{ "change_id": "c-9", "kind": "task", "id": "t1", "field": "date", "mine": "2026-12-24", "stored": "2026-12-22" }] } }],
+          "expect": { "page": { "local.length": 0, "lost.length": 0 } } }
+      ]
+    },
+    {
+      "name": "A change found in the records as applied is the answer's",
+      "steps": [
+        { "read": true, "at": 1000, "hub": [{ "status": 200, "answer": { "ok": true, "revision": 5, "records": [] } }] },
+        { "send": [{ "kind": "task", "id": "t1", "field": "title", "expected": "a", "value": "b" }], "at": 2000, "hub": [{ "status": 500, "answer": { "code": "handler_error" } }], "expect": { "result": "" } },
+        { "read": true, "at": 3000, "hub": [{ "status": 200, "answer": { "ok": true, "revision": 6, "records": [{ "kind": "task", "id": "t1", "fields": { "title": "b" } }] } }], "expect": { "page": { "local.length": 0, "lost.length": 0 } } }
+      ]
+    },
+    {
+      "name": "A change the hub did not answer, not held by a read made 10 s after it, was not kept",
+      "steps": [
+        { "read": true, "at": 1000, "hub": [{ "status": 200, "answer": { "ok": true, "revision": 5, "records": [] } }] },
+        { "send": [{ "kind": "task", "id": "t1", "field": "title", "expected": "a", "value": "b" }], "at": 2000, "hub": [{ "throws": "TypeError" }], "expect": { "result": "" } },
+        { "read": true, "at": 11000, "hub": [{ "status": 200, "answer": { "ok": true, "revision": 5, "unchanged": true, "connected": true } }], "expect": { "page": { "local.length": 1, "lost.length": 0 } } },
+        { "read": true, "at": 12500, "hub": [{ "status": 200, "answer": { "ok": true, "revision": 5, "unchanged": true, "connected": true } }],
+          "expect": { "result": { "fresh": true }, "page": { "local.length": 0, "lost": [{ "key": "lost:id-1", "code": "not_kept", "sets": [{ "kind": "task", "id": "t1", "field": "title", "expected": "a", "value": "b" }] }] } } }
+      ]
+    },
+    {
+      "name": "A change refused is dropped, and its words given to the person",
+      "steps": [
+        { "send": [{ "kind": "task", "id": "t1", "field": "title", "expected": "a", "value": "b" }], "hub": [{ "status": 400, "answer": { "code": "bad_change", "error": "A set names a field this hub does not take." } }],
+          "expect": { "result": { "throws": "A set names a field this hub does not take." }, "page": { "local.length": 0 } } },
+        { "send": [{ "kind": "task", "id": "t1", "field": "title", "expected": "a", "value": "b" }], "hub": [{ "status": 413, "answer": null }],
+          "expect": { "result": { "throws": "The change is too long to send." }, "page": { "local.length": 0 } } }
+      ]
+    },
+    {
+      "name": "A dismissal taken: the refusal is hidden until an answer no longer holds it",
+      "steps": [
+        { "read": true, "hub": [{ "status": 200, "answer": { "ok": true, "revision": 5, "records": [], "refused": [{ "change_id": "c-r", "code": "not_allowed", "sets": [] }] } }] },
+        { "dismiss": "c-r", "hub": [{ "status": 200, "answer": { "ok": true, "revision": 6 } }], "expect": { "result": "dismissed", "posts": [{ "verb": "shared.dismiss", "change_id": "c-r" }], "page": { "dismissed": ["c-r"] } } },
+        { "read": true, "hub": [{ "status": 200, "answer": { "ok": true, "revision": 6, "records": [], "refused": [] } }], "expect": { "page": { "dismissed": [] } } }
+      ]
+    },
+    {
+      "name": "A dismissal the hub did not answer is sent once more while an answer still holds the change",
+      "steps": [
+        { "read": true, "hub": [{ "status": 200, "answer": { "ok": true, "revision": 5, "records": [], "refused": [{ "change_id": "c-r", "code": "not_allowed", "sets": [] }] } }] },
+        { "dismiss": "c-r", "hub": [{ "status": 503, "answer": { "code": "handler_timeout" } }], "expect": { "result": "dismissed", "page": { "dismissed": ["c-r"] } } },
+        { "read": true, "hub": [{ "status": 200, "answer": { "ok": true, "revision": 6, "records": [], "refused": [{ "change_id": "c-r", "code": "not_allowed", "sets": [] }] } }, { "status": 200, "answer": { "ok": true, "revision": 7 } }],
+          "expect": { "posts": [{ "verb": "shared.read", "after": 5 }, { "verb": "shared.dismiss", "change_id": "c-r" }], "page": { "dismissed": ["c-r"] } } }
+      ]
+    },
+    {
+      "name": "A dismissal the hub refused is said, and the refusal shown again",
+      "steps": [
+        { "dismiss": "c-r", "hub": [{ "status": 400, "answer": { "code": "bad_request" } }], "expect": { "result": { "throws": "Ship of Tools did not take the dismissal; try again." }, "page": { "dismissed": [] } } }
+      ]
+    },
+    {
+      "name": "Dismissing a change not kept is the page's own: nothing is sent",
+      "steps": [
+        { "read": true, "at": 1000, "hub": [{ "status": 200, "answer": { "ok": true, "revision": 5, "records": [] } }] },
+        { "send": [{ "kind": "task", "id": "t1", "field": "title", "expected": "a", "value": "b" }], "at": 2000, "hub": [{ "throws": "TypeError" }] },
+        { "read": true, "at": 13000, "hub": [{ "status": 200, "answer": { "ok": true, "revision": 5, "unchanged": true, "connected": true } }], "expect": { "page": { "lost.length": 1 } } },
+        { "dismiss": "lost:id-1", "expect": { "result": "dismissed", "posts": [], "page": { "lost": [] } } }
+      ]
+    }
+  ]
+}
