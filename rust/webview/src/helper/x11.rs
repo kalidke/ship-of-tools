@@ -1,7 +1,9 @@
 //! What wry has no call for, on the helper's own Xlib connection: a window's background, its place and the input
 //! focus.
 
-use x11_dl::xlib::{Display, Xlib};
+use std::os::fd::RawFd;
+
+use x11_dl::xlib::{self, Display, Xlib};
 
 pub struct X {
     xlib: Xlib,
@@ -65,6 +67,42 @@ impl X {
             (self.xlib.XSync)(self.dpy, 0);
         }
         inside
+    }
+
+    /// This connection is told each move of the keyboard to and from `window` (`focus_moved`).
+    pub fn hear_focus(&self, window: u64) {
+        unsafe {
+            (self.xlib.XSelectInput)(self.dpy, window, xlib::FocusChangeMask);
+            (self.xlib.XSync)(self.dpy, 0);
+        }
+    }
+
+    /// The next move of the keyboard the X server has told of, oldest first: to the window heard (`true`) or away from it. Two
+    /// kinds of event are no move and are passed over: that the pointer rests over the window while the keyboard comes to a
+    /// window around it or leaves it, and that a program grabs the keyboard or ends its grab (a menu, a window manager's
+    /// shortcut), which leaves the focus where it is.
+    pub fn focus_moved(&self) -> Option<bool> {
+        unsafe {
+            while (self.xlib.XPending)(self.dpy) > 0 {
+                let mut event = std::mem::zeroed::<xlib::XEvent>();
+                (self.xlib.XNextEvent)(self.dpy, &mut event);
+                let kind = event.get_type();
+                if kind != xlib::FocusIn && kind != xlib::FocusOut {
+                    continue;
+                }
+                let told = event.focus_change;
+                if told.detail != xlib::NotifyPointer && told.mode != xlib::NotifyGrab && told.mode != xlib::NotifyUngrab {
+                    return Some(kind == xlib::FocusIn);
+                }
+            }
+        }
+        None
+    }
+
+    /// The connection's socket, readable when the server has told of something no other call has read yet: every call that waits
+    /// for the server's answer reads what came before it, so `focus_moved` is asked after those as well.
+    pub fn socket(&self) -> RawFd {
+        unsafe { (self.xlib.XConnectionNumber)(self.dpy) }
     }
 
     /// The parent of `window`, 0 for the root.

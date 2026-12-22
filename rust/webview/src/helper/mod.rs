@@ -281,6 +281,8 @@ impl Live {
         });
         let live = Live { view, x, parent, container, inner, keyed, origin, page, bounds, parking: Parking::new() };
         live.keys(false);
+        live.x.hear_focus(inner);
+        watch(live.x.socket());
         Ok(live)
     }
 
@@ -407,19 +409,26 @@ impl Live {
         self.page.held.set(0);
         self.page.down_at_focus.set(if window == self.inner { self.x.keys_down() } else { [0; 32] });
         self.keys(window == self.inner);
-        self.tell_gtk(window == self.inner);
     }
 
     /// A view that leaves the window's sight holds no keys. The X focus goes to the window where the view has it, and stays where it
-    /// is where another program does. GTK is told, or it would give the page the focus again at the next show, with the keys at the
-    /// window. The view's windows select no key event either, as after `FocusParent`: a view shown again takes no key under the
+    /// is where another program does; X tells of the move (`tell_page`), and a parked view, which stays mapped, would keep the focus
+    /// without it. The view's windows select no key event either, as after `FocusParent`: a view shown again takes no key under the
     /// pointer until it is given the keys or clicked.
     fn give_up_keys(&self) {
         if self.x.focused() == self.inner {
             self.x.focus(self.parent);
         }
         self.keys(false);
-        self.tell_gtk(false);
+    }
+
+    /// The page is told where the keys are by X alone, which tells of every move of them to and from WebKit's window, whoever made
+    /// it: this helper, a click, an unmap, or another program that takes them. Nothing else tells GTK, so the page's belief has
+    /// one source.
+    fn tell_page(&self) {
+        while let Some(held) = self.x.focus_moved() {
+            self.tell_gtk(held);
+        }
     }
 
     /// GTK is told whether the view holds the keys, by the one focus change GDK gives a window of its own. wry's container is
@@ -466,8 +475,26 @@ fn with_live(f: impl FnOnce(&mut Live)) {
     LIVE.with(|live| {
         if let Some(live) = live.borrow_mut().as_mut() {
             f(live);
+            // a move of the keys `f` made is told before anything else happens to the view: a show after a hide finds GTK knowing
+            live.tell_page();
         }
     });
+}
+
+/// Has the main loop tell the page of a move of the keys that comes while nothing uses the view: `with_live` does, whatever it
+/// is given. The helper ends with the view, so the watch is never taken back.
+fn watch(socket: std::os::fd::RawFd) {
+    use gtk::glib::ffi;
+    unsafe extern "C" fn came(_: *mut ffi::GIOChannel, _: ffi::GIOCondition, _: ffi::gpointer) -> ffi::gboolean {
+        with_live(|_| ());
+        ffi::GTRUE
+    }
+    // SAFETY: the watch holds its own reference to the channel, so the one made here is given back; the callback takes no data.
+    unsafe {
+        let channel = ffi::g_io_channel_unix_new(socket);
+        ffi::g_io_add_watch(channel, ffi::G_IO_IN, Some(came), std::ptr::null_mut());
+        ffi::g_io_channel_unref(channel);
+    }
 }
 
 fn handle(command: Command) {

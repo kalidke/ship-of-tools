@@ -106,20 +106,26 @@ URL (a URL carries a grant).
    the time between the two). `Bounds` moves the view, and the page is laid out at the rectangle last given, hidden or shown. Three pieces serve that: `Hide` hides the window and leaves WebKit's own widget shown, unmapped under it, because GTK allocates a hidden widget no size, so a rectangle given while the view was hidden never reached the page (a page loaded into the hidden view then measured the size the view had when it was hidden); the build does the same after its first hide, so a rectangle given before the first show reaches the page; and `Show` gives the last rectangle again after the view is shown, because a view built at another rectangle than the one it is shown at has its page laid out at the build's size after the show (measured with the view built at the window's area and given the pane's). A page that sizes itself once, from a script in its head, reads the size of the rectangle the view has when its script first runs, a few milliseconds after a load begins: the rectangle given to `Open`, or the last `Bounds` before a `Navigate`; the window gives the pane's at both (fe-ui's contract). A rectangle that changes after that reaches the page's layout, not a measurement it took already; `Navigate` keeps the current page's fragment (guarantee 4); a view between pages is kept drawing out of the window's sight
    (guarantee 12a);
    `FocusView` and `FocusParent` each give the X input focus to WebKit's window or to the window's own, so the keys go to
-   the page or to the window, and tell GTK the same by the one focus change GDK gives a window it made: wry's container is
+   the page or to the window. The page is told where the keys are by X alone (`Live::tell_page`): the helper's own X connection
+   selects the focus events of WebKit's window, which come at every move of the keys to it or away from it, whoever made it (these two calls, a
+   click, a hide, an unmap, or another program that takes them), and nothing else tells the page. An event that tells only
+   that the pointer rests over the view, or that a program grabs the keyboard or ends its grab, moves no keys and tells the
+   page nothing. The events are read after each use of the view, since a call that waits for the X server reads them off the
+   socket, and by the main loop when they come at another time. Each is given to GTK as the one focus change GDK gives a window it made: wry's container is
    a window GDK did not make, and GDK follows the X focus of its own toplevels only, so the X focus alone reaches no part of
    GTK. With the change the GTK window turns active and WebKit's view
-   takes the focus, so the page hears `focus` when it is given the keys and `blur` when they are taken back (WebKit tells
+   takes the focus, so the page hears `focus` when it is given the keys and `blur` when they leave it (WebKit tells
    `focus` two or three times at once, for the view's focus, its window's activation and the first time its frame, as for
-   any window whose activation and focus come in one change). Both move the X focus only where the window's own program has it
+   any window whose activation and focus come in one change). Both calls move the X focus only where the window's own program has it
    (`Live::focus_from_window`, whose one look is `X::focus_from_inside`: the X focus is on the window, on a window inside it, such as
    this view's or another view's, or on none, with the X server held from the look to the move): a person who types in
    another program keeps the keys there whatever the window does with the view meanwhile. There `FocusView` changes nothing and
    `FocusParent` has the view give up what it has, as a hide does; the window gives the keys again when the person comes back to it. A press in
    the page is the person's own move and takes the keys from any program. A view gives up the keys at every hide, a parked view's that
    stays mapped included, and at a parked view's unmap at its bound (it can be given the keys with no show asked): the X
-   focus goes to the window where the view has it, and stays where it is where another program has it; GTK is told the keys
-   are gone, since otherwise it gives the page the focus again at the next show, with the keys at the window; and the key
+   focus goes to the window where the view has it (X itself leaves it on a parked view, which stays mapped), and stays where it is
+   where another program has it; X's event of that move has reached GTK before the next command, since otherwise GTK gives the page the focus again at a
+   show, with the keys at the window; and the key
    selection comes off the view's windows, as at `FocusParent`, so a view shown again takes no key, a pointer resting over
    it included, until the window gives it the keys or a click does. Each key typed at a view that holds the keys reaches its page
    once, the first after a show again included, whenever the page answered the keys before it: WebKitGTK marks its next press as
@@ -138,7 +144,11 @@ URL (a URL carries a grant).
    `a_page_clicked_into_takes_the_keys_again_after_the_window_was_given_them_from_outside` (the X focus put on the window, as a window manager does at a return: a key goes to the window until `FocusView`, then to the page),
    `helper_page_hears_focus_and_blur_when_the_window_moves_the_keys` (two rounds of `FocusView` and `FocusParent` and a click
    into the page: each blur heard with the document not focused, each focus with it focused),
+   `a_page_hears_another_program_take_the_keys_and_give_them_back` (one `blur` with the document not focused at each taking, and at each return, to the
+   window and `FocusView` or straight to the view, what a give of the window's tells),
+   `a_page_hears_nothing_of_the_pointer_over_it_or_of_a_grab_of_the_keyboard`,
    `a_page_hidden_with_the_keys_hears_blur_and_no_focus_at_the_next_show`,
+   `a_page_hidden_and_shown_at_once_hears_one_blur_and_no_focus`,
    `a_view_hidden_with_the_keys_takes_none_under_the_pointer_when_shown_again` (the keys given, a hide with no `FocusParent`, a show,
    the pointer over the view: the window gets the key and the page does not),
    `the_first_key_after_a_show_again_reaches_the_page_that_answered_the_last_one_late` (a page held busy with the `Control` of the
@@ -312,15 +322,10 @@ window's); a chord the form cannot express is not taken from the page, a stated 
 is guarantee 10, and the helper's, from GDK key values, guarantee 15. Escape is a chord like the others (the window gives it to the view of the preview pane's page only, not to the home page's, which keeps it); WebView2 treats it as an accelerator key, so the Windows view's handler sees it.
 
 Limits of the helper: a shifted digit
-or other symbol is not a chord on Linux (GDK reports its symbol). A page hears of the keys only from the window's
-`FocusView` and `FocusParent`, a click into it and a hide: when another program takes the keys while the page holds them,
-the page hears no `blur`, keeps its caret and its `:focus` style, and `document.hasFocus()` stays true until the window
-next gives or takes the keys or hides the view. At the return from the other program the window gives the page the keys
-again where its record says the page has them, given by the window or taken by a click (`TookKeys`)
-(LINUX-VIEW-PAGE-NOT-TOLD-ANOTHER-PROGRAM-HAS-THE-KEYS; seen once by hand under mutter 50.1 as the X window manager of its
-Xwayland, where the page's `focus` and `blur` at `FocusView` and `FocusParent` were as under Xvfb). A link a person clicks inside a page's own frame, to another
+or other symbol is not a chord on Linux (GDK reports its symbol). At the return from another program the window gives the page the keys
+again where its record says the page has them, given by the window or taken by a click (`TookKeys`). A link a person clicks inside a page's own frame, to another
 origin, is said as `Outside` like one in the page. Not measured: that WebKitGTK marks a touch or a keyboard activation of a link as started by a person, a window manager
-(focus under click-to-focus), the window's own wgpu frame as the frame the cut shows (the client's test draws the window's frame with Xlib), hardware GL, Wayland, a desktop's
+other than mutter 50.1 (as the X window manager of its Xwayland, where a click and Alt+Tab to another program and back told the page as said above), the window's own wgpu frame as the frame the cut shows (the client's test draws the window's frame with Xlib), hardware GL, Wayland, a desktop's
 XSETTINGS, Ubuntu 22.04 and 24.04.
 
 Limits of the Windows view:

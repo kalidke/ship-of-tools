@@ -332,6 +332,19 @@ impl Screen {
         }
     }
 
+    /// A grab of the keyboard by this connection, as a menu or a window manager's shortcut holds one, or its end: the focus stays.
+    pub fn grab_the_keys(&self, held: bool) {
+        unsafe {
+            if held {
+                let got = (self.xlib.XGrabKeyboard)(self.dpy, self.root, 0, xlib::GrabModeAsync, xlib::GrabModeAsync, xlib::CurrentTime);
+                assert_eq!(got, xlib::GrabSuccess, "the keyboard could not be grabbed");
+            } else {
+                (self.xlib.XUngrabKeyboard)(self.dpy, xlib::CurrentTime);
+            }
+            (self.xlib.XSync)(self.dpy, 0);
+        }
+    }
+
     pub fn children(&self, window: u64) -> Vec<u64> {
         let (mut root, mut up, mut kids, mut n) = (0, 0, std::ptr::null_mut(), 0u32);
         let mut out = Vec::new();
