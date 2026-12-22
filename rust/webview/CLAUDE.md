@@ -127,11 +127,14 @@ URL (a URL carries a grant).
    where another program has it; X's event of that move has reached GTK before the next command, since otherwise GTK gives the page the focus again at a
    show, with the keys at the window; and the key
    selection comes off the view's windows, as at `FocusParent`, so a view shown again takes no key, a pointer resting over
-   it included, until the window gives it the keys or a click does. Each key typed at a view that holds the keys reaches its page
-   once, the first after a show again included, whenever the page answered the keys before it: WebKitGTK marks its next press as
+   it included, until the window gives it the keys or a click does. Each key typed at a view that holds the keys, but for the
+   window's chords and the keys a script's dialog takes, reaches its page once, the first after a show again included, whenever the page answered the keys before it: WebKitGTK marks its next press as
    the second pass of a key its page did not take, and GTK drops that pass where the view is unmapped by then, so the helper
    gives a press again that WebKit let pass and had not been given before (told by its X time: a press no newer than the newest
-   given is a second pass, so of two presses made in one millisecond the second is not given again). X gives a key to the deepest window under the pointer that selects it, at or below the focus
+   given is a second pass, so of two presses made in one millisecond the second is not given again). When more than
+   about 24.8 days pass between two presses at a view, the first key after a show again can be lost as it was before this rule, and is
+   never doubled, because the X time is a count of milliseconds in 32 bits that wraps, and a press more than half its range after the newest reads
+   as older than it (no test covers the wrap). X gives a key to the deepest window under the pointer that selects it, at or below the focus
    window, so the view's two X windows select no key event from `Open` until `FocusView` and again after `FocusParent`: a
    pointer resting over a view that does not hold the keys takes none of the window's. A press in the page gives the view the keyboard (the
    helper's button-press handler, no window manager needed), as `FocusView` does (the page hears `focus`, its document focused), and the helper says `TookKeys`, once for each press, one while the view has the keys already included, and
