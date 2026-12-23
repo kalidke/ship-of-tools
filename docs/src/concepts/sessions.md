@@ -106,7 +106,7 @@ REPL or kernel, so each session's Julia state is where you left it, and two
 sessions can run different versions of the same package side by side.
 
 The kernels are children of the daemon, so a daemon restart restarts them.
-A session's REPL is not: its Julia runs under a REPL host
+A session's REPL that 0.7.7 or a later release started is not: its Julia runs under a REPL host
 of its own that outlives the daemon, so after a daemon restart (an update, a
 launcher's replace, a stop of the daemon's service) the session's next REPL
 request reaches the same Julia process, with its variables, loaded packages
