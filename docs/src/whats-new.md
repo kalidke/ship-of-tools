@@ -3,6 +3,86 @@
 This page lists what each release since 0.7.0 adds to the one before it, newest first. On a Mac, press Cmd where this
 page says Ctrl.
 
+## 0.7.7
+
+0.7.7 is 0.7.6 with these added and changed.
+
+**Keys that moved.** These actions now need Ctrl, so that a letter typed by mistake no longer runs a file or ends a
+session. The old keys no longer do them.
+
+| Action | Old key | New key |
+|--------|---------|---------|
+| Run a Julia file in a fresh REPL | `r` | `Ctrl+r` |
+| Run it in the current REPL | `Shift+r` | `Ctrl+Shift+r` |
+| Open a file in the browser or in Pluto | `o` | `Ctrl+o` |
+| Open a file's built documentation | `Shift+w` | `Ctrl+Shift+w` |
+| Render a Quarto document and run its code | `Shift+o` | `Ctrl+Shift+g` |
+| Download a file | `d` | `Ctrl+Shift+d` |
+| Upload files | `u` | `Ctrl+u` |
+| Copy a file's path | `c` or `Ctrl+c` | `Ctrl+c` |
+| End a session (press twice) | `Shift+d` | `Ctrl+Shift+x` |
+| Edit the file in the preview | `e` | `Ctrl+e` |
+| Copy the code blocks of a markdown preview | `y` | `Ctrl+y` |
+| Send the visible part of an image to the agent | `c` or `Ctrl+c` | `Ctrl+Shift+a` |
+
+- `Ctrl+c` on an image now copies a line of text naming a file that holds the visible part, and sends the agent nothing.
+- When you start typing a sentence while the navigation tree or the preview has the keys,
+  [the window sends it to the agent](guide/interface.md#Focus-and-layout) once four characters come within a second.
+- Typing into a session no longer clears its red card. The card stays until you answer it there or the agent
+  [closes the question](concepts/work-state.md#Where-the-colours-come-from).
+
+**New:**
+
+- [A session's Julia REPL keeps running](concepts/sessions.md#Switching-and-restarts), with its variables, when an update
+  restarts Ship of Tools' background service. On Windows this depends on how the service was started; an update names
+  each REPL it would end.
+- [A home page](guide/interface.md#The-home-base): `Ctrl+h`, on a Mac too, fills the window with a web page of your own
+  that you name in `settings.toml`, and `Ctrl+h` again brings the window back. Programs in the agent pane and the
+  Terminal drawer no longer receive that key.
+- [An `.html` file shows in the preview as the live page](guide/previews.md#HTML-files-show-as-a-live-page), on Windows,
+  and on Linux under X11 with the package `libwebkit2gtk-4.1-0`, which the installer does not add. While the page shows,
+  the file cannot be edited in the window. Typing into a page has not been checked on Windows. On a Mac or under Wayland
+  the preview still shows the file's text, and the home page opens in the browser.
+- [New Slack posts are counted](guide/chat.md#New-posts-in-the-session-strip) after a session's name: `#3` for three posts
+  by others in its project's channel since you last saw it in the Chat drawer, `@2` when two of them mention you.
+  `Ctrl+Shift+n` goes to the next session with new posts.
+- [Codex sessions on Windows](guide/codex-windows.md): `Ctrl+Enter` in the folder picker starts one. This is new and
+  little tried: the tests used a stand-in for Codex. Read the linked page first, because a setup screen of Codex's own can
+  ask for administrator rights when you press Enter.
+- A session can tell [what you have open in the preview](guide/previews.md#What-the-session-sees-of-your-preview), so you
+  can ask it to look at the part you zoomed into. It is also given the words you
+  [select on a page of a PDF](guide/drawing.md#On-a-page-of-a-PDF).
+- A session on Linux or macOS can put text on your clipboard when you ask it to.
+- A session can read and change a [shared workspace](guide/shared-workspace.md), a lab's list of projects, goals and
+  tasks, on a server the lab runs. The window has no page for it.
+
+**Smaller changes:**
+
+- `[mail waits]` after a session's name [in Sessions mode](guide/interface.md#The-lines-around-the-tree) means a message
+  is waiting that did not wake the session. `sotd status`, typed in a terminal, says what to do.
+- [The Terminal drawer](guide/interface.md#The-Terminal-Drawer) starts in the shown session's project folder when that
+  folder is on the window's computer. After its shell ends, closing and reopening the drawer starts a new one.
+- In the [order by recent activity](features.md#Order-of-the-session-strip), a message to a session moves it up too.
+
+**Fixed:**
+
+- Larger text or a shorter window removed a terminal's newest lines for good.
+- `Ctrl+Shift+c` with no text selected interrupted the program in the agent pane.
+- In a markdown preview, formulas in table cells were missing, and long ones could be cut at the pane's edge.
+- `y` did not answer the editor's question about discarding edits.
+- Deleting a file moved the selection to the top of the tree.
+- A window [installed for one server](start/remote.md), with no `hosts.toml` file, opened with no computer in it. The fix
+  has not been tried on Windows.
+
+**Updating.** Where the window and the sessions run on different computers, update both. A computer on 0.7.6 with
+automatic updates on downloads 0.7.7 by itself and changes to it the next time Ship of Tools is started there. To keep
+the sessions, quit with `Ctrl+q` and answer Yes;
+[the updating guide](guide/updating.md#What-updates-a-machine) says what differs on a Mac.
+
+- REPLs open during this update still end, because 0.7.6 started them. Those started afterward can outlive the next.
+  Open Pluto notebooks end at every update.
+- A session started before the update still loses lines when its pane gets shorter, until you end it and start it again.
+
 ## 0.7.6
 
 0.7.6 was released on 2026-12-08. It is 0.7.5 with these changed:
