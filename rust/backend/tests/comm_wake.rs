@@ -820,7 +820,7 @@ async fn a_row_holding_a_persons_unsent_text_is_never_typed_into() {
         ("cwu4", "draft-nl=close the worktrees".to_string()),
     ] {
         let mut row = start_with(tag, None, false, &[&ctl], &[]).await;
-        assert!(row.screen_has("close the worktrees").await, "{ctl}: the draft is not on screen");
+        wait_for_screen(&mut row, "close the worktrees").await;
         append_mail(&row.env, 1);
         two_looks(&row).await;
         assert!(!row.screen_has("[sot-comm]").await, "{ctl}: typed into a person's unsent text: {:?}", row.screen().await);

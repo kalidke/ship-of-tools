@@ -4596,3 +4596,20 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       where the terminal and the Rust of the pair are compiled alone, the PowerShell has been neither parsed nor run and the
       web view, which is other code, was not looked at; macOS, compiled alone; in the window, a real Codex or Claude Code
       session, or two windows on one session at once, at a terminal made shorter; a real ssh login; and a real desktop.
+- A wake leaves the terminal's size with the window, 2026-12-22, two commits and their record on 455f50a56, by two builders
+  (Opus 5.6) from written briefs. Closes WATCHING-WINDOW-RESIZED-DRAWS-ON-OTHER-ROWS for a wake.
+    - 6387caa0a takes the size apart from the place to type, with no timer, retry or new operation (product 27 lines added
+      and 10 removed). The whole local gate was green on it (398 s).
+    - One reading, by a reviewer who also ran the built window under a virtual display on Linux with a stand-in for the agent:
+      the box stayed whole after a wake where the code before the change tore it, no key was lost and the wake's line was sent
+      once. It found one thing the change broke: a page's answer stayed typed and unsent when the pane was made larger within
+      about 0.1 s after the typing (6 of 28), since the daemon's copy of the screen kept its old size.
+    - cedd7038b sends the daemon's client the screen again at a new size (19 lines of code, one file). Its first form sent it
+      to every other viewer, which cut a second window's history to 200 rows and lost its place at each size; its builder saw
+      that and it was changed before it landed. In the built window every answer typed was then sent (30 of 30), and a second
+      window scrolled back through a drag kept its place and its history.
+    - Minutes: the first builder 37, the reviewer 23, the second builder 43 in its two rounds.
+    - Two reds on the way, neither from the change: a test of a supervisor's status with a 50 ms bound, run beside a build,
+      which failed 1 of 10 with and without the change; and a test of the wake that looked at the screen once, under load,
+      which now waits (WAKE-AND-MAIL-TESTS-RACE-A-FIXED-TIME).
+    - Not proven: a real Claude Code or Codex session, Windows, macOS, and a real desktop.

@@ -628,7 +628,9 @@ owned by `docs/CLAUDE.md`.
   child's start against the 10 s bound of the Codex queue request; their file was not recorded. Four sleep in a thread of
   the test: they are in `rust/backend/src/comm/mail/filer_comm_file_tests.rs`,
   `rust/backend/src/comm/mail/hub_link_tests.rs` and `rust/backend/src/comm/cli/wire_tests.rs`. The names of the other
-  fourteen were not recorded. Fix, for each: a hold the test releases, or a clock the test moves, in place of the time. When
+  fourteen were not recorded. One more was red once on 2026-12-22 in a run on a loaded computer and is fixed:
+  `a_row_holding_a_persons_unsent_text_is_never_typed_into` looked for the draft on the screen once, as soon as the session
+  was ready, and now waits for it. Fix, for each: a hold the test releases, or a clock the test moves, in place of the time. When
   one is red under load, fix that test; do not run it again until it passes.
 - **COMM-GUARD-RACES-ENV** [note] The comm-home guard (`rust/backend/src/comm/mod.rs`) catches a test that resolves
   the comm folder from the process environment only when no concurrent guarded test holds `SOT_COMM_HOME` at that

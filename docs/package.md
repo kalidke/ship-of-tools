@@ -607,6 +607,12 @@ held, since no session had new posts, and the installer's last line for a pair, 
 No session has operated a window with the whole of this landing in it: that one ran before the pair's change took its
 present form, and before the Terminal drawer's folder, the status line's words on a shown file, the session list's last
 line, the rule that filed mail moves a session, the emoji chooser and the refused list's box.
+v0.7.7-rc.3 (2026-12-22) is an unpublished draft, cut from `main` that morning on the maintainer's word in a session's
+pane, after the whole local gate had passed at the commit before the release's; its release workflow's builds, smokes and
+install smokes passed. It carries everything this page says is on `main` up to that landing, and not the later change told
+above, which leaves a terminal's size with the window through a wake. That afternoon the hub moved, on his word, to a
+development build of the next line, 0.8, which holds the same code and more; its sessions kept their processes. One window
+computer moved to that build by its own session, and he used it there that day and reported that it seemed to work.
 A session that uses the shared workspace reported on 2026-12-17 a fault of it that the second candidate
 carries: between the server's answer to a person's change and the next read, the hub's answers held the change
 nowhere (SHARED-ANSWERED-CHANGE-ABSENT-UNTIL-THE-NEXT-READ, Closed). On `main` since 2026-12-20, used by no person
