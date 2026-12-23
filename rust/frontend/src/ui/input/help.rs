@@ -111,6 +111,11 @@ impl Context {
     }
     pub fn allows(&self, action: Action) -> bool {
         use Scope::*;
+        // The one window key with exceptions: Help's cheat sheet has its chord there, and a question, a prompt or the folder
+        // picker is about the tree or the edit it stands over, so it keeps its own keys.
+        if action == Action::ProjectsToggle && (self.pane == Pane::Help || self.confirmation != Confirmation::None || self.prompt || self.picker) {
+            return false;
+        }
         if self.confirmation != Confirmation::None {
             return match action.spec().scope {
                 Global => true,

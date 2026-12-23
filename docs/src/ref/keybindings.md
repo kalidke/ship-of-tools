@@ -21,7 +21,8 @@ instead of being advertised as working. Embedded terminal applications own
 their own shortcuts, except the window's own keys, which the agent pane and the Terminal drawer lose to the window:
 `F1`, `F5`, `F11`, `Alt+=`, `Alt++`, `Shift+ArrowLeft` and `Shift+ArrowRight`, `Ctrl+Alt+ArrowLeft` and
 `Ctrl+Alt+ArrowRight`, and the chords spelled `Primary` (Ctrl on Windows and Linux, Cmd on a Mac) for the help, the text
-size, the focus moves, the drawers (`Ctrl+j`, `Ctrl+t`, `Ctrl+m`, `Ctrl+k`), the screenshot, the session order and the next
+size, the focus moves, the drawers (`Ctrl+j`, `Ctrl+t`, `Ctrl+m`, `Ctrl+k`), Projects mode (`Ctrl+p`, which a shell and most
+other programs read as the previous line; the Up arrow does the same in most of them), the screenshot, the session order and the next
 session with new posts. On a Mac those Ctrl forms still reach the program. `Ctrl+h`, the home page key, is Ctrl on all
 three systems, so the program loses it on a Mac too (a terminal reads it as a second Backspace; the Backspace key still
 deletes). `Escape` is the window's while a maximized pane or the wide preview can be undone. A program keeps `Ctrl+q`.
@@ -33,7 +34,7 @@ same there. A selection in the agent pane is dropped when the pane gets fewer ro
 `Ctrl+c` interrupts the program, on every system.
 
 The catalog describes SoT controls around them.
-**Primary+p** (`Ctrl+p` on Windows/Linux, `⌘p` on macOS) in the Help drawer
+**Primary+p** (`Ctrl+p` on Windows/Linux, `⌘p` on macOS), which goes into [Projects mode](@ref projects-mode) from any other pane, in the Help drawer
 writes a printable cheat sheet of the loaded bindings and opens it in the
 browser; print it or save it as PDF there.
 
@@ -42,7 +43,7 @@ browser; print it or save it as PDF there.
 When the preview shows a web page (an `.html` file), the page has the keys while the preview pane is focused, and a click
 into it gives it the keyboard too (measured on Linux; on Windows the code is written and no test has seen it work yet). The
 window's own keys still act from inside the page: the Help keys, F5 and F11, the text size keys, the focus moves between
-panes, `Alt+=` and `Alt++` for the layout, the screenshot, the session order, the home page key, the four drawers, the
+panes, `Alt+=` and `Alt++` for the layout, the screenshot, the session order, the home page key, the key into Projects mode, the four drawers, the
 quit key and Escape. Each does what it does when typed in the preview pane, and a key that moves the focus (a drawer, a focus move)
 takes the keyboard from the page. Every other key is the page's, `Primary+e` too, so an `.html` file shown in the preview cannot be edited from the window while its page shows. A key you rebind to one of these actions moves with it,
 unless it is one a page view cannot name (Enter, Tab, Space, Home and the like): that one is not passed on.
@@ -53,7 +54,7 @@ and `Ctrl+ArrowLeft` or `Escape` gives them back to the tree. The two covered pa
 while the focus is on the agent pane the overview does not cover it.
 
 Limits, which a page loses to the window: Ctrl+Arrow (so it does not move the cursor by word in the page's text fields),
-F5, and Ctrl+`=`, Ctrl+`-` and Ctrl+`0` (the window's text size, not the page's zoom).
+F5, Ctrl+`p` (so it does not print the page), and Ctrl+`=`, Ctrl+`-` and Ctrl+`0` (the window's text size, not the page's zoom).
 - Escape inside a page is the window's, not the page's: it does what it does typed in the preview pane, undoing the
   maximized pane, then the wide preview, one layer at a time, and with nothing to undo it moves the focus to the
   navigation tree. The home page, which fills the window, keeps Escape. A page therefore never sees Escape while it is in
@@ -200,6 +201,7 @@ Normal text entry and terminal-application controls retain their own input handl
 | `view.selfie` | `Primary+Shift+s` | Save a PNG of the whole frontend window. |
 | `strip.cycle_order` | `Primary+Shift+o` | Cycle the session strip's order: by state, alphabetical, by recent activity. |
 | `home.toggle` | `Ctrl+h` | Show the home page in the window; Enter on a session in it shows that session here. Where the window cannot show a page it opens in the browser, and the status line says why. |
+| `projects.toggle` | `Primary+p` | Go into Projects mode from any pane, and out of it again: back to the mode the shown session was in and to the pane that had the keys. In the Help drawer the chord prints the cheat sheet. |
 | `drawer.repl` | `Primary+j` | Show the Julia REPL, again for full height, again to hide it. Changing drawer views keeps Julia running. |
 | `drawer.terminal` | `Primary+t` | Show the frontend-local terminal, again for full height, again to hide it. |
 | `drawer.monitor` | `Primary+m` | Show host resource charts, again for full height, again to hide them. |

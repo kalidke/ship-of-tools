@@ -237,6 +237,8 @@ actions! {
     PickerParent, "picker.parent", ["Backspace"], "Parent folder", "Go to the parent folder in the new-session picker.", "Picker", Picker;
     ReplSubmit, "repl.submit", ["Enter"], "Evaluate", "Evaluate the current Julia input.", "Julia", Repl;
     ReplNewline, "repl.newline", ["Shift+Enter"], "Insert newline", "Continue the Julia input on another line.", "Julia", Repl;
+    // Last, so an action a person binds to the same chord wins it in its own pane (`resolve` takes the first).
+    ProjectsToggle, "projects.toggle", ["Primary+p"], "Projects mode, in and out", "Go into Projects mode from any pane, and out of it again: back to the mode the shown session was in and to the pane that had the keys. In the Help drawer the chord prints the cheat sheet.", "Window", Global;
 }
 
 impl Action {

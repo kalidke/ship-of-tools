@@ -751,4 +751,100 @@ impl State {
             Ok(())
         })
     }
+
+    /// `Primary+p` as a press, or a held key's repeat of it.
+    fn toggle_key(&mut self, event_loop: &ActiveEventLoop, repeat: bool) -> anyhow::Result<()> {
+        send_key(self, event_loop, Key::Character("p".into()), PRIMARY, repeat);
+        self.redraw()
+    }
+
+    /// `Primary+p` goes into Projects mode and out of it again, from the tree, the agent pane, a drawer and the overview with the
+    /// keys: in, the keys are the tree's; out, the shown session is in the mode it was in, a session shown meanwhile in its own,
+    /// and the keys are in the pane that had them where it is still shown, else in the tree. Held, it acts once, and it reaches
+    /// no program, no draft and no question's prompt.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn primary_p_goes_into_the_projects_mode_and_out_of_it_from_every_pane(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.overview_wide(|s, _w, made| {
+            let is = |s: &State, what: &str, mode: Mode, focus: PaneFocus| -> anyhow::Result<()> {
+                let now = (s.nav.mode(), s.focus_prompts.focus());
+                ensure!(now == (mode, focus), "{what}: {now:?}, not {:?}", (mode, focus));
+                ensure!(s.overview_shown() == (mode == Mode::Projects), "{what}: the overview shows: {}", s.overview_shown());
+                Ok(())
+            };
+            s.enter_mode(Mode::Modules);
+            let to_program = s.held_press.to_program;
+            for pane in [PaneFocus::NavTree, PaneFocus::Llm, PaneFocus::Preview] {
+                s.set_focus(pane);
+                s.redraw()?;
+                s.toggle_key(event_loop, false)?;
+                is(s, "in", Mode::Projects, PaneFocus::NavTree)?;
+                s.toggle_key(event_loop, true)?;
+                is(s, "in, the key held", Mode::Projects, PaneFocus::NavTree)?;
+                s.toggle_key(event_loop, false)?;
+                is(s, "out", Mode::Modules, pane)?;
+                s.toggle_key(event_loop, true)?;
+                is(s, "out, the key held", Mode::Modules, pane)?;
+            }
+            // from the page, which tells the chord to the window
+            s.set_focus(PaneFocus::Llm);
+            s.toggle_key(event_loop, false)?;
+            s.overview_key(event_loop, NamedKey::ArrowRight);
+            s.redraw()?;
+            ensure!(s.overview_has_keys(), "the overview has not the keys");
+            let chord = made.borrow()[0].chords.iter().find(|c| c.key == sot_webview::ChordKey::Char('p') && c.ctrl && !c.shift).copied();
+            page_chord(s, event_loop, chord.ok_or_else(|| anyhow::anyhow!("the page keeps the chord"))?);
+            s.redraw()?;
+            is(s, "out, from the page", Mode::Modules, PaneFocus::Llm)?;
+            // a session shown in the mode comes back in its own mode, and the one left in the mode it had
+            s.toggle_key(event_loop, false)?;
+            s.switch_to_workspace(A.to_string(), Some("bravo".into()), None, false);
+            s.redraw()?;
+            s.toggle_key(event_loop, false)?;
+            is(s, "out, over another session", Mode::Files, PaneFocus::Llm)?;
+            s.switch_to_workspace(A.to_string(), Some("alpha".into()), None, false);
+            is(s, "the session left in the mode", Mode::Modules, PaneFocus::Llm)?;
+            // another mode's key leaves as before, and the chord enters again
+            s.toggle_key(event_loop, false)?;
+            send_key(s, event_loop, Key::Character("s".into()), Modifiers::default(), false);
+            s.redraw()?;
+            is(s, "another mode's key", Mode::Sessions, PaneFocus::NavTree)?;
+            s.toggle_key(event_loop, false)?;
+            s.toggle_key(event_loop, false)?;
+            is(s, "in and out after it", Mode::Sessions, PaneFocus::NavTree)?;
+            // a drawer, and one closed or changed in the mode
+            for (closed, back) in [(None, PaneFocus::Repl), (Some(DrawerContent::Repl), PaneFocus::NavTree), (Some(DrawerContent::Chat), PaneFocus::NavTree)] {
+                let _ = s.layout_help.show_drawer(DrawerContent::Repl);
+                s.set_focus(PaneFocus::Repl);
+                s.toggle_key(event_loop, false)?;
+                is(s, "in, from the drawer", Mode::Projects, PaneFocus::NavTree)?;
+                if let Some(tenant) = closed {
+                    let _ = s.layout_help.toggle_drawer(tenant, PaneFocus::NavTree);
+                }
+                s.toggle_key(event_loop, false)?;
+                is(s, "out, to the drawer", Mode::Sessions, back)?;
+                ensure!(s.repl_model.input().is_empty(), "the chord typed {:?}", s.repl_model.input());
+            }
+            let _ = s.layout_help.toggle_drawer(DrawerContent::Chat, PaneFocus::NavTree);
+            // a pane the layout no longer shows
+            s.set_focus(PaneFocus::Llm);
+            s.toggle_key(event_loop, false)?;
+            let wide = |s: &mut State| s.layout_help.layout_action(Some(Action::ToggleWidePreview), &help::Context::default(), PaneFocus::NavTree, Default::default());
+            let _ = wide(s);
+            s.redraw()?;
+            s.toggle_key(event_loop, false)?;
+            is(s, "out, the agent pane not shown", Mode::Sessions, PaneFocus::NavTree)?;
+            let _ = wide(s);
+            // a question keeps its own keys, and one left standing takes the keys back
+            let _ = s.focus_prompts.open_delete("files:a.txt".into(), "a.txt".into());
+            s.set_focus(PaneFocus::Llm);
+            s.toggle_key(event_loop, false)?;
+            is(s, "a question under the tree", Mode::Sessions, PaneFocus::NavTree)?;
+            ensure!(s.focus_prompts.prompt().is_some(), "the question went unanswered");
+            s.toggle_key(event_loop, false)?;
+            is(s, "at the question", Mode::Sessions, PaneFocus::NavTree)?;
+            ensure!(s.focus_prompts.prompt().is_none(), "another key than its own did not answer the question");
+            ensure!(s.held_press.to_program == to_program, "a program was sent the chord");
+            Ok(())
+        })
+    }
 }

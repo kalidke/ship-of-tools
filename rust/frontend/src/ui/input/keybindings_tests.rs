@@ -205,7 +205,7 @@ fn primary_k_opens_the_chat_drawer_and_primary_shift_k_chooses_its_channel_in_th
 #[test]
 fn preview_reference_rows_match_catalog() {
     let manual = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/src/ref/keybindings.md"));
-    for name in ["agent.copy", "agent.copy_line", "preview.copy_selection", "preview.capture", "preview.capture_copy", "preview.draw", "preview.ink_undo", "preview.ink_clear", "drawer.chat", "chat.latest", "chat.mark_older", "chat.mark_newer", "chat.thread_open", "chat.thread_close", "chat.open_image", "chat.copy_selection", "chat.setup", "chat.send", "chat.newline", "workspace.first", "workspace.last", "chat.next_posts", "home.toggle", "mode.projects", "projects.place", "projects.chat", "projects.chat_claude", "projects.chat_codex"] {
+    for name in ["agent.copy", "agent.copy_line", "preview.copy_selection", "preview.capture", "preview.capture_copy", "preview.draw", "preview.ink_undo", "preview.ink_clear", "drawer.chat", "chat.latest", "chat.mark_older", "chat.mark_newer", "chat.thread_open", "chat.thread_close", "chat.open_image", "chat.copy_selection", "chat.setup", "chat.send", "chat.newline", "workspace.first", "workspace.last", "chat.next_posts", "home.toggle", "mode.projects", "projects.toggle", "projects.place", "projects.chat", "projects.chat_claude", "projects.chat_codex"] {
         let spec = ACTIONS.iter().find(|s| s.name == name).expect("preview action");
         let row = manual.lines().find(|line| line.starts_with(&format!("| `{name}` |"))).expect("manual row");
         let shortcuts = spec.defaults.iter().map(|s| format!("`{s}`")).collect::<Vec<_>>().join(" / ");
@@ -934,7 +934,8 @@ fn home_toggle_is_a_window_key() {
 
 /// A window key (Global scope) shadows every other action on its chord, because catalog order decides: no default of another
 /// action may be the same chord, whatever its scope or its spelling (`Control+h` is `Ctrl+h`), with `Primary` read as Control
-/// and as Command, so none is dead on either system.
+/// and as Command, so none is dead on either system. The one chord shared is the Projects mode's with Help's cheat sheet,
+/// which no context allows together (`no_default_chord_is_shadowed_by_another_action_in_an_overlapping_scope`).
 #[test]
 fn no_default_repeats_the_chord_of_a_window_key() {
     for primary in ["Ctrl", "Cmd"] {
@@ -942,7 +943,8 @@ fn no_default_repeats_the_chord_of_a_window_key() {
         for window in ACTIONS.iter().filter(|s| s.scope == Scope::Global) {
             for chord in window.defaults {
                 let window_chord = parsed(chord);
-                for other in ACTIONS.iter().filter(|o| o.action != window.action) {
+                let helps = |o: &ActionSpec| (window.name, o.name) == ("projects.toggle", "help.cheatsheet");
+                for other in ACTIONS.iter().filter(|o| o.action != window.action && !helps(o)) {
                     if let Some(same) = other.defaults.iter().find(|d| parsed(d) == window_chord) {
                         panic!("{} repeats {chord} as {same}, the chord of the window key {}, with Primary as {primary}", other.name, window.name);
                     }
@@ -1128,6 +1130,37 @@ fn p_is_the_projects_mode_and_shift_p_is_the_pin() {
     assert_eq!(bindings.resolve(&p, Some(&p), none, false, any), Some(Action::ModeProjects));
     assert_eq!(bindings.resolve(&Key::Character("P".into()), Some(&p), shift, false, any), Some(Action::TogglePin));
     assert_eq!(bindings.resolve(&p, Some(&p), none, true, any), None, "a bare letter types where the pane takes text");
+}
+
+/// `Primary+p` is the window's key into Projects mode and out of it in every pane, in an editor and in a page, and acts once.
+/// Help's cheat sheet keeps the chord there; a question, a prompt and the folder picker keep their own keys; and an action a
+/// person binds to the chord wins it in its own pane alone.
+#[test]
+fn primary_p_is_the_key_into_the_projects_mode_and_out_of_it_but_in_help_and_at_a_question() {
+    use crate::ui::input::help::{Confirmation, Context, Pane};
+    let p = Key::Character("p".into());
+    let of = |b: &KeyBindings, c: &Context| c.resolve(b, &p, Some(&p), primary()).map(|a| a.spec().name);
+    let toggle = Some("projects.toggle");
+    let mut b = KeyBindings::defaults();
+    for pane in [Pane::Nav, Pane::Agent, Pane::Repl, Pane::Terminal, Pane::Preview, Pane::Chat, Pane::Monitor] {
+        assert_eq!(of(&b, &Context { pane, ..Context::default() }), toggle, "{pane:?}");
+    }
+    let editor = Context { pane: Pane::Preview, editing: true, workspace_locked: true, ..Context::default() };
+    assert_eq!((of(&b, &editor), of(&b, &Context::web_chords())), (toggle, toggle), "an editor, and a page");
+    assert_eq!(of(&b, &Context { pane: Pane::Help, ..Context::default() }), Some("help.cheatsheet"));
+    for c in [
+        Context { prompt: true, ..Context::default() },
+        Context { picker: true, ..Context::default() },
+        Context { prompt: true, confirmation: Confirmation::Delete, ..Context::default() },
+        Context { confirmation: Confirmation::Discard, ..editor.clone() },
+        Context { confirmation: Confirmation::Stale, ..editor },
+    ] {
+        assert_eq!(of(&b, &c), None, "{c:?}");
+    }
+    assert!(ACTIONS.iter().any(|s| Some(s.name) == toggle && !s.action.repeats()), "held, it acts once");
+    b.merge_text("repl.history_prev = \"Primary+p\"\n");
+    assert_eq!(of(&b, &Context { pane: Pane::Repl, ..Context::default() }), Some("repl.history_prev"));
+    assert_eq!(of(&b, &Context { pane: Pane::Agent, ..Context::default() }), toggle);
 }
 
 /// The place key and the key to a project's chat are primary chords of the navigation pane in Projects mode, with a session

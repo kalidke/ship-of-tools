@@ -67,6 +67,7 @@ impl State {
     pub(super) fn projects_wired(&mut self, hub: &str, body: impl FnOnce(&mut Self, &mut Wired) -> anyhow::Result<()>) -> anyhow::Result<()> {
         // A window in a known state: a hub, no page shown, the keys the navigation pane's.
         let _ = self.pane_web_fixture(true);
+        self.forget_projects_tree();
         let ((tx_a, rx_a), (tx_b, rx_b)) = (tokio::sync::mpsc::unbounded_channel(), tokio::sync::mpsc::unbounded_channel());
         let (events, receiver) = std::sync::mpsc::channel();
         let saved = (
@@ -95,12 +96,16 @@ impl State {
             self.on_workspaces(host.to_string(), Vec::new());
             self.hosts.host_connected.remove(host);
         }
-        // The mode's tree is not parked with this fixture's openings, nor with what the move off its sessions opened.
+        self.forget_projects_tree();
+        (self.conns, self.evt_rx, self.monitor) = wired.saved;
+        result
+    }
+
+    /// Files mode, with no tree of the Projects mode parked: a fixture's openings, or those of one that pressed every key.
+    fn forget_projects_tree(&mut self) {
         self.enter_mode(Mode::Projects);
         self.nav.clear_active();
         self.enter_mode(Mode::Files);
-        (self.conns, self.evt_rx, self.monitor) = wired.saved;
-        result
     }
 
     /// The hub's answer, or a computer's, through the window's own event queue.

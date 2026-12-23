@@ -4767,3 +4767,15 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     - The times of the builds were not kept. Not proven: any person's use; anything of the branch on Windows or macOS past
       compiling, but for what the records above name; the real server of the shared workspace; and a real agent in a
       project's chat.
+- `Primary+p`, the key into Projects mode and out of it, on the branch `line/0.8`, 2026-12-22, not on `main`. The maintainer,
+    after using the mode on a Windows computer that day, asked for one key that goes in and out of it.
+    - `projects.toggle` acts from every pane, the agent pane, the drawers, an editor and a page included. In, the keys are
+      the tree's, as `p` leaves them. Out, the shown session is in the mode it has beneath this one, which the navigation
+      already kept, and the keys are in the pane that had them at the entry, which is the one new fact held. In the Help
+      drawer the chord still prints the cheat sheet, and at a question, a prompt or the folder picker their own keys rule.
+      A program in a terminal no longer gets `Ctrl+p`; the manual says so, and that the Up arrow does the same in most.
+    - Tests, red without the change: one unit test of where the chord resolves, and one State fixture under a virtual
+      display on Linux that goes in and out from the tree, the preview, the agent pane, a drawer and the overview with the
+      keys, over a session shown meanwhile, held, and at a question. The window's unit tests passed, 1,837, and the State
+      fixtures, 207, of which the few that need the web view helper beside the test were skipped.
+    - Limit: a drawer at full height comes back at its own height.

@@ -96,6 +96,8 @@ pub(in crate::ui) struct ProjectsView {
     held: Option<Held>,
     keepers: HashSet<HostKey>,
     reading: Option<Reading>,
+    /// The pane that had the keys when the mode was entered, with the drawer shown then, for the key that leaves it.
+    entry: Option<(PaneFocus, DrawerContent)>,
 }
 
 /// A read of the tree is out: the hub it was asked of, and whether the tree is wanted again since, for one more read at the
@@ -403,6 +405,17 @@ impl ProjectsView {
     #[must_use]
     pub(in crate::ui) fn let_go(&mut self) -> Option<Held> {
         self.held.take()
+    }
+
+    /// The mode was entered with the keys in `focus` and the drawer showing `drawer`.
+    pub(in crate::ui) fn entered(&mut self, focus: PaneFocus, drawer: DrawerContent) {
+        self.entry = Some((focus, drawer));
+    }
+
+    /// The pane that had the keys at the entry; the tree's where that was the drawer and it shows something else now, or
+    /// where the window started in the mode.
+    pub(in crate::ui) fn entry_pane(&self, drawer: DrawerContent) -> PaneFocus {
+        self.entry.filter(|(focus, then)| *focus != PaneFocus::Repl || *then == drawer).map_or(PaneFocus::NavTree, |(focus, _)| focus)
     }
 
     /// The mode was left: nothing is held or waited for in another.

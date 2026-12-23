@@ -45,7 +45,8 @@ surface: which project and which machine. Projects lists the projects of the
 [shared workspace](shared-workspace.md).
 
 In Files mode the key that pins a file in the preview is `Shift+p`, since the bare `p`
-enters Projects mode.
+enters Projects mode. `Ctrl+p` (`Cmd+p` on a Mac) goes into Projects mode from any pane and out of it again
+([below](@ref projects-mode)).
 
 A folder with more entries than one listing holds, about 5,000 with ordinary names, is listed in part: its last row says how
 many entries are not listed and after which name. A folder that does not answer within 10 seconds, on a network drive that has
@@ -147,7 +148,15 @@ moves the Sessions view to that host's group; there is nothing to relaunch.
 The launcher's primary host is the hub unless `SOT_HOST_NAME` (or `SOT_HOST`)
 names another.
 
-### Projects mode (`p`)
+### [Projects mode (`p`)](@id projects-mode)
+
+`p` in the navigation pane enters Projects mode, and `Ctrl+p` (`Cmd+p` on a Mac) enters it from any pane, the agent pane, a
+drawer, the editor and a page in the preview included, with the keys then in the tree. Pressed again, `Ctrl+p` leaves: the session shown
+is back in the mode it was in, and the keys are back in the pane that had them when you went in, or in the navigation pane where that
+pane is not shown any more. A drawer that was at full height comes back at its own height. Programs in a terminal no longer
+get `Ctrl+p`, the agent and the Terminal drawer's shell among them, on Linux and Windows; most of them read it as the previous line, and the Up arrow does the
+same there. In the Help drawer the key prints the cheat sheet, and while the window asks a question or a folder is being chosen
+it does nothing of its own. To give it another key, set `projects.toggle` in your [keys file](../ref/keybindings.md).
 
 Projects mode shows the shared workspace your hub's daemon has joined as a tree. The first
 row, `Projects`, carries the workspace's name, or why there is no tree; a workspace whose name

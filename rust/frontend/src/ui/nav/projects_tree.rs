@@ -12,6 +12,7 @@ impl State {
     /// again, every computer's session list is asked for again, as entering Sessions asks it, the rows
     /// are made from what is held, and the hub is asked for the project tree.
     pub(in crate::ui) fn start_projects(&mut self) {
+        self.projects.entered(self.focus_prompts.focus(), self.layout_help.drawer());
         self.overview.entered();
         for (host, _) in &self.conns {
             if let Err(e) = self.send_to(host, OutgoingReq::WorkspaceList) {
@@ -20,6 +21,28 @@ impl State {
         }
         self.rebuild_projects_tree();
         self.read_projects();
+    }
+
+    /// The window key that goes into the mode and out of it (`projects.toggle`). In: as `p` does, the keys in the tree. Out: the
+    /// shown session's own mode, which the mode keeps beneath it, and the keys in the pane that had them at the entry, where the
+    /// layout still shows it. A question, a prompt or the folder picker left standing by a move of the focus takes the keys back
+    /// first, since it is about the tree it stands under.
+    pub(in crate::ui) fn toggle_projects(&mut self) {
+        let mut to = PaneFocus::NavTree;
+        if self.focus_prompts.prompt().is_some() || self.workspace_picker.is_some() {
+            return self.set_focus(to);
+        }
+        if self.nav.mode() == Mode::Projects {
+            let entry = self.projects.entry_pane(self.layout_help.drawer());
+            let (columns, drawer) = self.layout_help.spatial_slots(self.settings.resolve_preset(self.monitor_aspect), entry);
+            if columns.contains(&entry.slot()) || drawer == Some(entry.slot()) {
+                to = entry;
+            }
+            self.enter_mode(self.nav.session_mode());
+        } else {
+            self.enter_mode(Mode::Projects);
+        }
+        self.set_focus(to);
     }
 
     /// One `shared.projects` read to the hub, carrying the revision held, and never two out at once (`wants_read`). A declared

@@ -2467,6 +2467,17 @@ with its test:
   that the mode stays, and that it keeps its cursor and what is open, also after another mode: red when the tree is keyed per
   workspace instead of `TreeScope::Global`), `a_cursor_on_a_projects_row_asks_the_daemon_for_nothing` and the done test, which has two computers each listing a session
   labelled `alpha` and compares the Sandbox's computer rows and session rows with the Sessions tree's.
+- The key in and out (`projects.toggle`, `Primary+p`; `State::toggle_projects`, called by `window_chords`). It is a Global key, so
+  every pane and page gives it up, with the exceptions `Context::allows` states: Help, whose cheat sheet has the chord, and a
+  question, a prompt or the folder picker, which keep their own keys (one left standing with the focus elsewhere gets the keys
+  back and the mode stays). In, it is `p` with the keys moved to the tree. Out, `enter_mode` takes the mode the shown session has
+  beneath this one (`Navigation::session_mode`), and the focus goes to the pane that had it at the entry
+  (`ProjectsView::entry`, set by `start_projects` at every entry, with the drawer's tenant then), where the layout still has that
+  pane and the drawer still shows that tenant, else to the tree. It is last in the catalog, so an action a person binds to the
+  chord wins it in its own pane. While the home page fills the window the key is the page's, as every key but the home key is
+  (`home_native_key`). Limit: a drawer at full height comes back at its own height, since the focus in the tree ends the full
+  height. Tests: `primary_p_is_the_key_into_the_projects_mode_and_out_of_it_but_in_help_and_at_a_question` and the State fixture
+  `primary_p_goes_into_the_projects_mode_and_out_of_it_from_every_pane`.
 - Keys. `mode.projects` is `p` in the Nav scope; `files.pin` is `Shift+p`. Up and Down move by row, Right opens a closed row and goes
   into an open one, Left closes an open row and else goes to the parent, and Enter on a row that is not a session is Right.
   `Shift+Left` and `Shift+Right` stay the one binding `workspace.cycle_prev` and `_next`; in the navigation pane in Projects mode
