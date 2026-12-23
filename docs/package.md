@@ -554,9 +554,11 @@ an update: no pairing loses more than before, and a session started before the u
 started again. A reviewer, with a stand-in for a program that keeps a box at the foot of the screen and draws it at rows
 it names by number, saw old rows of that box stay in the conversation for good after a loss of rows. tmux 3.6 and VTE
 0.84, given the same bytes and the same sizes, leave the same rows, so that is how terminals behave, and the capsule's
-contract states it. What they do not do: in a window that does not set the terminal's size, as every window is after a
-wake typed for mail until its next key, such a program draws on other rows while the pane is smaller than the terminal
-(WATCHING-WINDOW-RESIZED-DRAWS-ON-OTHER-ROWS, open, met by a session operating the built window, as told below). No one has run a real Codex session or a session on a Windows
+contract states it. What they do not do: in a window that does not set the terminal's size, as every window was after a
+wake typed for mail until its next key, such a program draws on other rows while the pane is smaller than the terminal.
+A later change of the same day, used by no person and not seen in a window, leaves the size with the window a person last
+typed in while the daemon types and after it, so a wake no longer does this; a second window open on the session still
+does until a key is typed in it (WATCHING-WINDOW-RESIZED-DRAWS-ON-OTHER-ROWS, Closed, which has the limits). No one has run a real Codex session or a session on a Windows
 computer made shorter by ten rows or more and taller again, by the window that sets the size and after a mail wake: the
 candidate's first use is that run.
 The second change of that landing: a computer takes a first copy of its server's `hosts.toml` only under the name the file
@@ -594,9 +596,9 @@ a virtual display on Linux with real key presses, with no window manager and the
 the wheel reading back every line; the copy chord with nothing selected; a page's list, menu and calendar under the home
 page's key and the window's chords; a list a busy page opened late; and a pair in scratch homes with a stand-in for ssh. The
 first of the two seen wrong was the manual's sentence on typing a date, which lacked the Right Arrow between the parts and
-now has it. The second is open: after a line the daemon types into a session, as it does to wake one for mail, a pane made
-shorter tears a box that the program draws at fixed rows, until the next key, and the torn pieces stay
-(WATCHING-WINDOW-RESIZED-DRAWS-ON-OTHER-ROWS, open). Not seen: the chord to the next session with new posts moving once when
+now has it. The second is closed by the later change told above: after a line the daemon types into a session, as it does to
+wake one for mail, a pane made shorter tore a box that the program draws at fixed rows, until the next key, and the torn
+pieces stayed (WATCHING-WINDOW-RESIZED-DRAWS-ON-OTHER-ROWS, Closed). Not seen: the chord to the next session with new posts moving once when
 held, since no session had new posts, and the installer's last line for a pair, since the installer was not run.
 No session has operated a window with the whole of this landing in it: that one ran before the pair's change took its
 present form, and before the Terminal drawer's folder, the status line's words on a shown file, the session list's last

@@ -207,6 +207,9 @@ struct Inner {
     input_bound: Duration,
     next_conn: ConnId,
     driver: Option<ConnId>,
+    /// The connection that last sized the terminal as the driver. It goes on sizing it when another takes the pen and sizes
+    /// nothing (a wake), so the size stays with the last window a person typed in.
+    sizer: Option<ConnId>,
     /// Attached connections that wait for a parser ground state to be sent the screen.
     pending: Vec<ConnId>,
     requests: VecDeque<RowRequest>,
@@ -251,6 +254,7 @@ impl RowRun {
                 input_bound: INPUT_BOUND,
                 next_conn: 1,
                 driver: None,
+                sizer: None,
                 pending: Vec::new(),
                 requests: VecDeque::new(),
                 ended: false,
@@ -506,7 +510,8 @@ impl RowRun {
     }
 
     /// Admits an attach: a driver's own size is applied to the terminal first, and only then is the reply sent and the
-    /// screen queued, so the snapshot is cut at the driver's geometry. A reattach as a watcher gives up the pen.
+    /// screen queued, so the snapshot is cut at the driver's geometry. The driver's reattach as a watcher gives up the pen and
+    /// the size; a demoted window's leaves it the size.
     pub(super) fn attach(&self, id: ConnId, req_id: u64, cols: u16, rows: u16, driver: bool) -> Result<(), String> {
         if driver {
             check_size(cols, rows)?;
@@ -523,8 +528,10 @@ impl RowRun {
         }
         if driver {
             inner.make_driver(id);
+            inner.sizer = Some(id);
         } else if inner.driver == Some(id) {
             inner.driver = None;
+            inner.sizer = None;
         }
         Ok(())
     }
@@ -570,10 +577,17 @@ impl RowRun {
         }
     }
 
+    /// Sizes the terminal for the driver, whose size it then is, or for the connection whose size it already is.
     pub(super) fn resize(&self, id: ConnId, cols: u16, rows: u16) -> Result<(), String> {
         check_size(cols, rows)?;
-        if self.lock().driver != Some(id) {
-            return Err(NOT_DRIVER.into());
+        {
+            let mut inner = self.lock();
+            if inner.driver == Some(id) {
+                inner.sizer = Some(id);
+            }
+            if inner.sizer != Some(id) {
+                return Err(NOT_DRIVER.into());
+            }
         }
         self.resize_terminal(cols, rows)
     }

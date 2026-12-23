@@ -248,7 +248,7 @@ impl<C: Client + 'static> RowClient<C> {
         Ok(res.written as usize)
     }
 
-    /// Resizes the terminal; the driver only.
+    /// Resizes the terminal; for the driver, or the connection that last sized it as the driver.
     pub fn resize(&mut self, cols: u16, rows: u16) -> Result<(), RowError> {
         let req = serde_json::to_value(ResizeReq { cols, rows }).unwrap_or_default();
         self.request(OP_RESIZE, req, None).map(|_| ())

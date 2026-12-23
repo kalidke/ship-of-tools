@@ -245,7 +245,10 @@ Waking:
   both as one message; held bytes that end in a CR (an Enter pressed before the screen was live) send both at once.
   Nothing a person typed is lost or sent apart from the wake line. The window is the gate's echo wait, tens of
   milliseconds, up to `OP_BUDGET` for a slow echo. The wake cannot see a person's keys that have not reached the row,
-  so this stays open.
+  so this stays open. The size of the terminal stays the window's through a wake (the capsule's guarantee 6), so a
+  person can change it while the wake reads and types. The wake's own copy keeps the size it attached at, so its read
+  can then differ from the terminal: the hold or the gate before Enter refuses, and the wake is tried again or its owed
+  Enter sent at a later tick; a page's reply, which owes nothing, can stay in the box unsent (from the code, not run).
 - What a wake never touches: a dialog, a menu, a working session, and a person's unsent text. Text a person typed is not
   dim and is not free wherever the cursor sits, on one row or on several (a draft that wraps or holds a newline puts
   the cursor's row out of the box's one line), so the wake types nothing into it, appends nothing to it and sends no
