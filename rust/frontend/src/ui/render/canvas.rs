@@ -29,6 +29,8 @@ pub(in crate::ui) struct Canvas {
     cell_h: f32,
     origin_x: f32,
     origin_y: f32,
+    /// The grid keeps the session strip's band free beneath it.
+    strip: bool,
 }
 
 impl Canvas {
@@ -36,7 +38,7 @@ impl Canvas {
         text: TextLayer, terminal: Terminal<WgpuBackend>, scale: f32, cell_w: f32, cell_h: f32, origin_x: f32,
         origin_y: f32,
     ) -> Self {
-        Self { text, terminal, scale, text_scale_mult: 1.0, cell_w, cell_h, origin_x, origin_y }
+        Self { text, terminal, scale, text_scale_mult: 1.0, cell_w, cell_h, origin_x, origin_y, strip: true }
     }
 
     pub(in crate::ui) fn scale(&self) -> f32 { self.scale }
@@ -75,9 +77,19 @@ impl Canvas {
         self.rederive_grid(width, height);
     }
 
+    /// Whether the session strip has its band under the grid, on a `width` by `height` surface: the grid follows a change.
+    pub(in crate::ui) fn set_strip(&mut self, strip: bool, width: u32, height: u32) {
+        if self.strip != strip {
+            self.strip = strip;
+            self.rederive_grid(width, height);
+        }
+    }
+
+    pub(in crate::ui) fn strip(&self) -> bool { self.strip }
+
     /// Recompute the chrome grid from the surface size and cell metrics and tell ratatui.
     fn rederive_grid(&mut self, width: u32, height: u32) {
-        let (cols, rows) = cell_grid_for(width, height, self.cell_w, self.cell_h, self.origin_x, self.origin_y);
+        let (cols, rows) = cell_grid_for(width, height, self.cell_w, self.cell_h, self.origin_x, self.origin_y, self.strip);
         self.terminal.backend_mut().resize(cols, rows);
         // ratatui needs to know the grid changed so it reallocates its buffers.
         let _ = self

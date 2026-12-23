@@ -158,6 +158,11 @@ get `Ctrl+p`, the agent and the Terminal drawer's shell among them, on Linux and
 same there. In the Help drawer the key prints the cheat sheet, and while the window asks a question or a folder is being chosen
 it does nothing of its own. To give it another key, set `projects.toggle` in your [keys file](../ref/keybindings.md).
 
+While the mode shows, the session strip along the window's bottom edge does not: the tree lists the sessions, and the panes
+take the strip's rows. The strip is back, as it was, when you leave the mode, and the keys that go from one session to the
+next follow its order meanwhile. The tree colors a session's row as the strip colors its name, on the rows that are open; the overview's
+Queue lists the questions that wait on you.
+
 Projects mode shows the shared workspace your hub's daemon has joined as a tree. The first
 row, `Projects`, carries the workspace's name, or why there is no tree; a workspace whose name
 your copy does not hold leaves the row as `Projects`. Beneath it come your top-level projects,

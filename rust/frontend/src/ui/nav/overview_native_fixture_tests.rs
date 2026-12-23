@@ -33,6 +33,11 @@ pub(super) fn at(fragment: &str) -> String {
     format!("{OVERVIEW}#{fragment}")
 }
 
+/// The calls but for the view's sizes: its pane has the session strip's rows in the mode alone, and a hidden view is given each.
+pub(super) fn unsized_calls(calls: &[Call]) -> Vec<Call> {
+    calls.iter().filter(|c| !matches!(c, Call::SetBounds(_))).cloned().collect()
+}
+
 pub(super) fn chord_of(made: &Views, key: sot_webview::ChordKey) -> Option<usize> {
     made.borrow()[0].chords.iter().position(|c| c.key == key && !c.ctrl && !c.alt && !c.shift && !c.super_)
 }
@@ -383,7 +388,7 @@ impl State {
             s.enter_mode(Mode::Files);
             s.redraw()?;
             let calls = probe.calls();
-            ensure!(calls.ends_with(&[Call::Hide, Call::Navigate(sot_webview::BLANK.to_string())]), "leaving the mode: {calls:?}");
+            ensure!(unsized_calls(&calls).ends_with(&[Call::Hide, Call::Navigate(sot_webview::BLANK.to_string())]), "leaving the mode: {calls:?}");
             s.redraw()?;
             ensure!(probe.calls() == calls, "the empty view was driven again outside the mode");
             // the next entry: the page, with the fragment of the cursor's row

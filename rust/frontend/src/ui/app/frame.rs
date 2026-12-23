@@ -16,6 +16,8 @@ impl State {
             self.pacer.drawn(std::time::Instant::now());
             return Ok(());
         }
+        // The Projects tree lists the sessions, so its mode shows no session strip and the panes have the strip's rows.
+        self.canvas.set_strip(self.nav.mode() != crate::ui::nav::Mode::Projects, self.gpu.config().width, self.gpu.config().height);
         let (preview_cells, repl_cells, repl_scrollback_cells, repl_window, llm_selection, owed, owed_line,
             owed_drawn, leaving_drawn, presentation_candidate) = self.draw_chrome()?;
         let (lines, border_rects_by_color, strip_logo_rects, mut cell_backs) = self.project_chrome()?;

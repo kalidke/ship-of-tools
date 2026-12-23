@@ -25,7 +25,8 @@ keys, so with focus the agent pane's title reads `Agent` followed by its keys.
 The drawer shows the Julia REPL, a terminal, the host monitor, the project
 chat or Help.
 Below the drawer, the row of names along the bottom edge is the session
-strip, one entry per session; the window's own bottom border reads
+strip, one entry per session (Projects mode, `Ctrl+p`, hides it, since its tree
+lists the sessions); the window's own bottom border reads
 `fe <version> · be <version>`, highlighted when they differ. See
 [The interface](../guide/interface.md).
 

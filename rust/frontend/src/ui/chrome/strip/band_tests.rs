@@ -85,6 +85,7 @@ fn a_reserved_grid_still_lays_out_every_pane() {
             cell_h,
             BASE_CHROME_ORIGIN_X * scale,
             BASE_CHROME_ORIGIN_Y * scale,
+            true,
         );
         let area = ratatui::layout::Rect {
             x: 0,
@@ -167,7 +168,7 @@ fn strip_band_never_touches_the_grids_last_row() {
         );
         let mut h = (240.0 * scale) as u32;
         while h <= (2160.0 * scale) as u32 {
-            let (_, rows) = cell_grid_for(1920, h, cell_w, cell_h, ox, oy);
+            let (_, rows) = cell_grid_for(1920, h, cell_w, cell_h, ox, oy, true);
             let grid_bottom = oy + rows as f32 * cell_h;
             let (names_y, hull_y) = strip_row_tops(grid_bottom, cell_h);
             // The air's LOWER bound. The band's top now sits INSIDE the
@@ -224,7 +225,7 @@ fn the_air_above_the_session_names_is_one_named_length_at_every_window_height() 
     let mut air: Vec<(u32, f32, f32)> = Vec::new();
     for &h in &[768_u32, 1050, 1058, 1080] {
         let u = (h as f32 - 2.0 * oy) % cell_h;
-        let (_, rows) = cell_grid_for(1920, h, cell_w, cell_h, ox, oy);
+        let (_, rows) = cell_grid_for(1920, h, cell_w, cell_h, ox, oy, true);
         let grid_bottom = oy + rows as f32 * cell_h;
         let (names_y, _) = strip_row_tops(grid_bottom, cell_h);
         air.push((h, u, names_y - grid_bottom));

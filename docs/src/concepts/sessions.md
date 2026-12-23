@@ -9,7 +9,8 @@ is just another host.
 - A **host** is a machine running the backend daemon, `sotd`.
 - A **session** is one project directory on one host. The backend calls it a
   *workspace*, and the words mean the same thing: one session is one row in
-  Sessions mode and one entry in the session strip along the bottom edge.
+  Sessions mode and one entry in the session strip along the bottom edge (the strip is not shown in
+  [Projects mode](@ref projects-mode), whose tree lists the sessions).
   `Shift+Arrow` moves between sessions.
 - Each session has its own **agent pane** (Claude Code, Codex or a plain
   shell), its own **Julia REPL**, and its own **kernel**, the Julia process

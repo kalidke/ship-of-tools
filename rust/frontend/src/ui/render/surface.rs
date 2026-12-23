@@ -66,7 +66,8 @@ pub(in crate::ui) fn clear_color_for_surface(visible_srgb: (f64, f64, f64), is_s
 /// the strip floats off `config.height` while everything the chrome draws
 /// floats off this grid — including the FE/BE version stamp on the bottom
 /// border line, which the strip's names row otherwise lands on top of.
-/// The bottom pane boundary may move up for exactly this.
+/// The bottom pane boundary may move up for exactly this. With no `strip`
+/// (the Projects mode) nothing is held back and the panes have those rows.
 pub(in crate::ui) fn cell_grid_for(
     width: u32,
     height: u32,
@@ -74,10 +75,11 @@ pub(in crate::ui) fn cell_grid_for(
     cell_h: f32,
     ox: f32,
     oy: f32,
+    strip: bool,
 ) -> (u16, u16) {
     let cols = ((width as f32 - 2.0 * ox).max(0.0) / cell_w).floor() as u16;
     let rows = ((height as f32 - 2.0 * oy).max(0.0) / cell_h).floor() as u16;
-    let rows = rows.saturating_sub(strip_reserved_rows(cell_h, oy));
+    let rows = if strip { rows.saturating_sub(strip_reserved_rows(cell_h, oy)) } else { rows };
     (cols.max(1), rows.max(1))
 }
 
@@ -257,6 +259,7 @@ pub(in crate::ui) fn build_text_grid(
         cell_h,
         chrome_origin_x,
         chrome_origin_y,
+        true,
     );
     let backend = WgpuBackend::new(cols, rows);
     let terminal = Terminal::new(backend)

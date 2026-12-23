@@ -71,7 +71,8 @@ Delivery in a real Codex session still needs checking. See
 
 ### Order of the session strip
 
-`Ctrl+Shift+o` cycles the order of the session strip along the bottom edge:
+`Ctrl+Shift+o` cycles the order of the session strip along the bottom edge, which every mode but
+[Projects mode](@ref projects-mode) shows:
 by state, alphabetical, or by recent activity. A session's recent activity
 is the latest of when it was created, when something was last typed into it
 (by you in any window, or by another session), when a message was last sent

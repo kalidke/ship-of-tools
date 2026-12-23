@@ -4,7 +4,7 @@
 //! the window_minimized target's fixtures child (`ui/app/native_children.rs`).
 
 use super::native_fixture_tests::{answer, Wired, A, B};
-use super::overview_fixture_tests::{at, chord_of, navigations, Views, OVERVIEW};
+use super::overview_fixture_tests::{at, chord_of, navigations, unsized_calls, Views, OVERVIEW};
 use super::*;
 use crate::net::transport::{ProjectsPageReply, SharedProjectsReply};
 use crate::ui::home::Event as HomeEvent;
@@ -394,7 +394,7 @@ impl State {
                 let before = probe.calls().len();
                 s.enter_mode(Mode::Files);
                 s.redraw()?;
-                let left = probe.calls()[before..].to_vec();
+                let left = unsized_calls(&probe.calls()[before..]);
                 ensure!(left == [Call::FocusParent, Call::Hide, Call::Navigate(sot_webview::BLANK.to_string())], "{by}, then the mode left: {left:?}");
                 s.set_focus(PaneFocus::NavTree);
                 let before = probe.calls().len();
@@ -847,4 +847,72 @@ impl State {
             Ok(())
         })
     }
+
+    /// The session strip's text lines: those the chrome draws beneath its grid.
+    fn strip_words(&mut self) -> anyhow::Result<Vec<String>> {
+        let (lines, ..) = self.project_chrome()?;
+        let foot = self.canvas.origin_y() + f32::from(self.canvas.chrome().rows()) * self.canvas.cell_h();
+        // The active name is lifted a little into the air above the band.
+        Ok(lines.into_iter().filter(|l| l.y > foot - self.canvas.cell_h() * 0.75).map(|l| l.text).collect())
+    }
+
+    /// Projects mode has no session strip: its rows are the panes', a click in the last of them lands in the pane there, and each
+    /// way out of the mode brings the strip back with its scroll. An agent pane under the overview is not drawn, so its terminal
+    /// keeps its size over an in and an out; one that is drawn takes the pane's new height.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn the_projects_mode_gives_the_session_strips_rows_to_the_panes(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.overview_wide(|s, _w, _made| {
+            s.enter_mode(Mode::Files);
+            for focus in [PaneFocus::Llm, PaneFocus::NavTree] {
+                s.set_focus(focus);
+                s.redraw()?;
+                s.redraw()?;
+                let at_rest = |s: &mut State| -> anyhow::Result<_> { Ok((s.canvas.grid_size()?, s.pane_rects.nav, s.pane_rects.llm, s.agent_pane.size(), s.strip_words()?, s.strip_motion.scroll_or(-1.0))) };
+                let before = at_rest(s)?;
+                ensure!(before.4.iter().any(|w| w.contains("alpha")) && before.3 == Some((before.2.width, before.2.height)), "outside the mode: {before:?}");
+                let ways: [(&str, fn(&mut State, &ActiveEventLoop)); 4] = [
+                    ("the key", |s, el| send_key(s, el, Key::Character("p".into()), PRIMARY, false)),
+                    ("another mode's key", |s, el| send_key(s, el, Key::Character("f".into()), Modifiers::default(), false)),
+                    ("a command", |s, _| s.enter_mode(Mode::Files)),
+                    ("a file shown", |s, _| s.force_files_mode()),
+                ];
+                for (way, leave) in ways {
+                    s.set_focus(focus);
+                    s.toggle_key(event_loop, false)?;
+                    let held = strip_reserved(s);
+                    ensure!(held > 0 && s.canvas.grid_size()?.height == before.0.height + held, "in: the grid has {:?} rows, {held} more than {:?}", s.canvas.grid_size()?, before.0);
+                    ensure!(s.pane_rects.nav.height == before.1.height + held && s.pane_rects.llm.height == before.2.height + held, "in: the panes did not take the rows: {:?}", s.pane_rects);
+                    ensure!(s.strip_words()?.is_empty(), "in: the strip is drawn: {:?}", s.strip_words()?);
+                    ensure!(s.overview_shown() && s.agent_pane.size() == before.3, "in: the covered terminal was given {:?}, not {:?}", s.agent_pane.size(), before.3);
+                    // the last row, which was the border's: a click there is the overview's
+                    let last = s.pane_rects.llm.y + s.pane_rects.llm.height - 1;
+                    ensure!(last >= before.2.y + before.2.height, "the last row was a pane's before");
+                    s.pointer.moved_to((
+                        s.canvas.origin_x() + (f32::from(s.pane_rects.llm.x) + 2.5) * s.canvas.cell_w(),
+                        s.canvas.origin_y() + (f32::from(last) + 0.5) * s.canvas.cell_h(),
+                    ));
+                    ensure!(s.press_overview() && s.focus_prompts.focus() == PaneFocus::Preview, "a click in the last row reached no pane: {:?}", s.focus_prompts.focus());
+                    s.set_focus(PaneFocus::NavTree);
+                    s.redraw()?;
+                    leave(s, event_loop);
+                    s.set_focus(focus);
+                    s.redraw()?;
+                    let after = at_rest(s)?;
+                    ensure!(after == before, "out by {way}: {after:?}, not {before:?}");
+                }
+            }
+            // on the shown session's row the panes are drawn, and the terminal is the pane's size
+            s.enter_mode(Mode::Projects);
+            s.projects_follow_shown_session();
+            s.set_focus(PaneFocus::Llm);
+            s.redraw()?;
+            ensure!(!s.overview_shown() && s.agent_pane.size() == Some((s.pane_rects.llm.width, s.pane_rects.llm.height)), "drawn in the mode: {:?} in {:?}", s.agent_pane.size(), s.pane_rects.llm);
+            Ok(())
+        })
+    }
+}
+
+/// The rows the session strip's band takes from the grid at the window's text size.
+fn strip_reserved(s: &State) -> u16 {
+    crate::ui::chrome::strip_reserved_rows(s.canvas.cell_h(), s.canvas.origin_y())
 }

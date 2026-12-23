@@ -20,7 +20,7 @@ impl State {
         // with the strip logo inside the render pass — the per-ship
         // layout it needs only exists in this block.
         let mut strip_logo_rects: Vec<ScreenRect> = Vec::new();
-        if !self.row_presentation.keys().is_empty() {
+        if self.canvas.strip() && !self.row_presentation.keys().is_empty() {
             let (pendings, posts, labels, active) = self.strip_labels();
             // The fleet (asks 2026-09-07 + 2026-09-24 + 2026-09-27, ADR
             // 0042 L2a): each HOST GROUP is a ship — a brand wheel at the bow,

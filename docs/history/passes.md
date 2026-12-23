@@ -4779,3 +4779,19 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       keys, over a session shown meanwhile, held, and at a question. The window's unit tests passed, 1,837, and the State
       fixtures, 207, of which the few that need the web view helper beside the test were skipped.
     - Limit: a drawer at full height comes back at its own height.
+- No session strip in Projects mode, on the branch `line/0.8`, 2026-12-22, not on `main`, asked by the maintainer the same
+    day. The tree lists the sessions, so while the mode shows the strip is not drawn and the panes have its rows (one at the
+    default text size); every way out of the mode brings it back with its scroll.
+    - An agent pane under the overview is sent no size, where it had followed the pane's, so an in and an out tells its
+      program nothing. Beside an open drawer the overview covers the preview alone, so the agent pane is drawn and takes
+      the new height.
+    - What a person loses: the strip showed each session's state at a glance. In the mode a session's state shows on its
+      row where the row is open, and the overview's Queue counts the questions that wait.
+    - Tests: one State fixture, red with the strip kept and red again with the size sent to the covered pane. The window's
+      unit tests passed, 1,837, the State fixtures, 208, and the three lints.
+    - The built window with this and the key before it, looked at by its builder under a virtual display on Linux with real
+      key presses: in and out from the tree, the preview, the agent pane, the Terminal drawer and the overview with the keys,
+      over a shell whose typed, unsent line was there afterward and could be typed on; a program that logs each size it is
+      told was told none over six ins and outs; a held key acted once; a session shown in the mode came back in its own
+      mode; the Help drawer printed its cheat sheet; over the home page the key did nothing; and a click in the last row of
+      the panes gave the overview the keys. Not run on Windows or macOS; the Windows build of the window was compiled.

@@ -2478,6 +2478,12 @@ with its test:
   (`home_native_key`). Limit: a drawer at full height comes back at its own height, since the focus in the tree ends the full
   height. Tests: `primary_p_is_the_key_into_the_projects_mode_and_out_of_it_but_in_help_and_at_a_question` and the State fixture
   `primary_p_goes_into_the_projects_mode_and_out_of_it_from_every_pane`.
+- No session strip shows in the mode, since the tree lists the sessions: each frame tells the canvas whether the strip has its band
+  (`Canvas::set_strip`), so the grid, and every pane with it, has the band's rows here and gives them back in the first frame after
+  the mode is left by any way; `draw_session_strip` draws nothing meanwhile and `StripMotion` keeps the scroll. The keys that go
+  between sessions read `RowPresentation`, not what is drawn, so they and the order are as elsewhere. A terminal that is not drawn
+  is sent no size: an agent pane under the overview keeps the size it was last drawn at (`draw_chrome`), and one that is drawn in the mode takes the
+  pane's. Test: the State fixture `the_projects_mode_gives_the_session_strips_rows_to_the_panes`.
 - Keys. `mode.projects` is `p` in the Nav scope; `files.pin` is `Shift+p`. Up and Down move by row, Right opens a closed row and goes
   into an open one, Left closes an open row and else goes to the parent, and Enter on a row that is not a session is Right.
   `Shift+Left` and `Shift+Right` stay the one binding `workspace.cycle_prev` and `_next`; in the navigation pane in Projects mode
@@ -2588,7 +2594,7 @@ with its test:
   is a new fragment of the same document, which moves the page inside itself and does not load it again (webview guarantee 12a).
   Rule 5, every node row opens (above). Rule 6, the rectangle: the overview fills the union of the preview's and the agent
   pane's content rectangles with the one-cell divider between them when they are adjacent and level, else the preview's alone
-  (`overview::overview_rect`); no pane is resized by it (the agent's terminal gets no resize), nothing the two panes hold is drawn, so the
+  (`overview::overview_rect`); no pane is resized by it (the agent's terminal gets no resize, also while the window changes size under it), nothing the two panes hold is drawn, so the
   overview's pane is blank until its page has drawn and while a box hides it (`redraw_at`, `paint_pane_terminals`; each pane keeps what it
   holds, its scroll included), the chrome draws one
   frame titled `overview` with no divider, and it is hidden wherever the preview's page would be (`pane_page_bounds`: a dialog,
@@ -3463,7 +3469,7 @@ under it, as it reaches a text preview's selection and the drawing
 - `render/`: glyph text, the ratatui cell backend, textured quads, the surface and the capture readback.
 - `render/pass/`: the frame's render pass, one `State` method per section, called in order by `State::redraw`.
 - `chrome/`: pane geometry and focus delegation, the status line, nav spill, colours, the wireframe and the frame's chrome draw.
-- `chrome/strip/`: the session strip band under the panes. A session's name ends with its count of new chat posts, ` #n` (` #99+`
+- `chrome/strip/`: the session strip band under the panes, in every mode but Projects. A session's name ends with its count of new chat posts, ` #n` (` #99+`
   past 99; nothing for none, never `#0`), inside `strip_label`'s one string, after the name is truncated and so never cut: every width
   (the hull, the cursor walk, the centring target) is measured from it. `session_strip_lines` draws the name without the count and the
   count as a line of its own in `STRIP_COUNT_RGB`, so no work-state or badge color ever reaches the count and the count never changes the

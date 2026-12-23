@@ -194,7 +194,12 @@ impl State {
         self.chat.set_body_end(chat_body_end.0, chat_body_end.1);
         self.nav_spill.publish(nav_spill_segs_out);
 
-        self.agent_pane.sync_size(pty_size_observed);
+        // An agent pane under the overview is not drawn, so its terminal keeps the size it was last drawn at; one never drawn
+        // takes the pane's.
+        let covered = overview.is_some() && self.overview_cells().1;
+        if !covered || self.agent_pane.size().is_none() {
+            self.agent_pane.sync_size(pty_size_observed);
+        }
         let candidate = pane_facts.and_then(|facts| self.agent_pane.painted_candidate(facts, pty_size_observed));
 
         self.sync_terminal_drawer_size(term_size_observed);
