@@ -9,7 +9,7 @@ fn a_session_start_joins_and_prints_one_bootstrap_line_and_the_rules() {
     assert_eq!(o.code, 0);
     assert!(o.stdout.contains(&format!("Joined sot-comm as @{h} ")), "{}", o.stdout);
     assert!(o.stdout.contains(&format!("\nBOOTSTRAP-ARM handle={h} identity=ok WAKE: daemon\n")), "{}", o.stdout);
-    assert!(o.stdout.contains("Work-state (nav row colour)") && o.stdout.contains("PERSISTENT REPL"));
+    assert!(o.stdout.contains("Work-state (nav row colour)"), "{}", o.stdout);
     assert!(o.stdout.contains("Others in this computer's registry: ") && o.stdout.contains("still reaches them through the hub"), "{}", o.stdout);
     assert!(o.stdout.lines().any(|line| line.contains("SITREP-QUESTION: <question> Irreversible: <what happens>. Options: (a) ...; (b) .... Recommend (a). Page: <absolute path>")), "{}", o.stdout);
     assert!(!o.stdout.contains("In a row:"), "a session outside any row is told nothing about a window: {}", o.stdout);
@@ -91,6 +91,35 @@ fn a_rows_session_start_says_it_is_in_the_window_and_how_to_give_its_person_a_te
     assert!(line.starts_with("In a row:"), "{line}");
     assert!(line.contains("comm-spawn.sh <a folder no row holds") && line.contains("--agent none") && line.contains("sot-fe goto"), "{line}");
     assert!(line.contains("Shift+Enter"), "{line}");
+}
+
+/// A row's session is ordered to run its Julia in the row's REPL, with the four cases that need a fresh process, by both
+/// forms of the start; a session outside any row has no REPL and reads nothing of one.
+#[test]
+fn a_rows_session_start_orders_julia_into_the_repl_and_one_outside_a_row_names_no_repl() {
+    let mut t = TestHome::new();
+    // A pinned slot that names no row: this process has no capsule above it, so it may not act as a row.
+    let pinned = t.home.join("self").join("mine.txt");
+    t.set("SOT_COMM_SELF_FILE", &pinned);
+    let both = |t: &TestHome| [session_start(&t.env, &[]).stdout, session_start(&t.env, &["--again".into()]).stdout];
+    for out in both(&t) {
+        assert!(out.contains(" identity=ok ") && out.contains("Work-state (nav row colour)"), "{out}");
+        assert!(!out.contains("REPL") && !out.contains("every Julia run") && !out.contains("start julia"), "{out}");
+    }
+    t.set("SOT_WORKSPACE_ID", "ws-1");
+    for out in both(&t) {
+        for phrase in [
+            "every Julia run in this workspace goes through it. Do not start julia yourself.",
+            "for one-line checks and test runs too, and also after an error",
+            "four exceptions, and in each a fresh julia process is required",
+            "a stand-in for real code",
+            "a measurement of what someone waits for when starting Julia",
+            "another checkout or project than this workspace's folder",
+            "parallel or long jobs",
+        ] {
+            assert!(out.contains(phrase), "{phrase:?} is not in: {out}");
+        }
+    }
 }
 
 /// A slot that names another project's identity is never joined over without a pin.

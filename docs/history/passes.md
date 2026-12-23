@@ -4795,3 +4795,16 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       told was told none over six ins and outs; a held key acted once; a session shown in the mode came back in its own
       mode; the Help drawer printed its cheat sheet; over the home page the key did nothing; and a click in the last row of
       the panes gave the overview the keys. Not run on Windows or macOS; the Windows build of the window was compiled.
+- The order to run Julia in the session's REPL, on the branch `line/0.8`, 2026-12-23, not on `main`. The line a session is
+    told at its start said it can use the workspace's persistent REPL. In a benchmark a mild sentence among other rules was
+    kept in none of 5 runs, and a firm rule in the same place in 4 of 5, so the line is an order now.
+    - Both forms of the start print it: every Julia run in the workspace goes through the REPL, one-line checks and test
+      runs too, with four exceptions that need a fresh process (a stand-in for real code, a measurement of Julia's own
+      start, code of another checkout or project, parallel or long jobs). It is printed only in a row. A session outside
+      any row, which has no REPL, was told of one before and is told nothing now. A Codex row on Windows gets its own line,
+      as before.
+    - The `julia-repl` skill opens with the same rule and the same four cases, and no longer sends parse checks to
+      `julia -e`. On `busy` it says to wait a little and ask again. Two of its statements that the code contradicted are
+      corrected: `--fresh` restarts into the workspace's project, not the file's, and the REPL does not end with the daemon.
+    - Test, red without the change: one unit test of both forms, in a row and outside one.
+    - Not proven: that a session keeps the order in use. The benchmark's rule named two exceptions, and this one names four.

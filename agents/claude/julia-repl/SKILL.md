@@ -1,15 +1,25 @@
 ---
 name: julia-repl
-description: Run Julia in the workspace's persistent REPL (`sot-fe repl run|eval|interrupt|status`) instead of spawning `julia` — the packages stay loaded between runs and the call returns real collected output (stdout, stderr, values, errors, figure paths). Use it for anything that would re-pay a heavy package load; read the contamination rule before the first call.
+description: Run Julia in the workspace's persistent REPL (`sot-fe repl run|eval|interrupt|status`) instead of spawning `julia` — the packages stay loaded between runs and the call returns real collected output (stdout, stderr, values, errors, figure paths). Every Julia run in the workspace goes through it, one-line checks and test runs too, except in the four cases listed first, which need a fresh `julia` process. Read this before the first call.
 ---
 
 # julia-repl — the workspace already has a warm Julia
 
-**A workspace has a persistent Julia REPL a session can drive, it returns
-real output, and it is the alternative to spawning `julia` for anything that
-reloads a heavy package.** A fresh `julia -e` pays the whole precompile +
-load bill every time (40 s for a Makie-flavoured package; minutes for a
-headless test file). The REPL pays it once per workspace.
+**House rule: every Julia run in this workspace goes through its persistent
+REPL. Do not start `julia` yourself.** This holds for the whole session, for
+one-line checks and test runs too, and also after an error. A fresh `julia -e`
+pays the whole precompile + load bill every time (40 s for a Makie-flavored
+package; minutes for a headless test file). The REPL pays it once per workspace.
+
+There are four exceptions, and in each a fresh `julia` process is required:
+
+- code that defines a stand-in for real code, such as a stub module or a
+  replaced package function: the REPL is shared, and the stand-in would hide
+  the real code from everyone after you;
+- a measurement of what someone waits for when starting Julia;
+- code of another checkout or project than this workspace's folder: the REPL
+  would load this folder's copy;
+- parallel or long jobs: the REPL runs one thing at a time.
 
 ```bash
 sot-fe repl eval "$SOT_WORKSPACE_ID" --code 'using Pkg; Pkg.status()'
@@ -74,9 +84,10 @@ overlapping run is not queued and not retried — it comes straight back as
 `outcome: busy` and nothing ran. The owner's REPL drawer is the same kernel,
 and so is every subagent you launch.
 
-So divide the labour; do not build a retry loop:
+On `busy`, wait a little and ask again. Work that would keep meeting it is
+divided, not retried in a loop:
 
-- **REPL** — the sequential, stateful, load-heavy work of ONE agent:
+- **REPL** — the sequential work of ONE agent:
   reproduce a failure, iterate on a function, rerun a suite against
   already-compiled packages, inspect state between runs. This is where the
   40-second package load stops being paid per run.
@@ -156,21 +167,24 @@ evals.
 | Run a line or two | `sot-fe repl eval <ws> --code '<julia>'` |
 | Is there a live kernel? | `sot-fe repl status [<ws>]` |
 | Stop a runaway eval, keep the packages | `sot-fe repl interrupt <ws>` |
-| Reset the kernel into a file's project | `sot-fe repl run <ws> <path> --fresh` |
+| Restart the kernel, then run a file in it | `sot-fe repl run <ws> <path> --fresh` |
 
 `<ws>` = workspace id, label or slug. Exit 0 on `outcome: ok`, 2 otherwise.
-`--fresh` **destroys `Main`** (it restarts the kernel into the file's own
-project) and is fire-and-forget — output goes to the owner's drawer, not to
-you. Use it when you mean to reset, e.g. after a struct change.
+`--fresh` **destroys `Main`** (it restarts the kernel) and is
+fire-and-forget — output goes to the owner's drawer, not to you, so read a
+result with a call after it. Use it when you mean to reset, e.g. after a
+struct change.
 
 ## What you need to know before the first call
 
 **Project.** The kernel runs `--project=<workspace root>`, with the default
-load-path entries still on it. A run cannot name a different project;
-`--fresh` is the only retarget and it restarts. `Pkg.activate` inside an eval
-is process-global — it changes the project for the owner and every later run
-until a restart, so do package work (`Pkg.add`, `Pkg.instantiate`) in the
-workspace's own project and never leave another one activated.
+load-path entries still on it. A run cannot name a different project, and
+`--fresh` restarts into the same one; only where the workspace root has no
+`Project.toml` does it take the one nearest above the file. `Pkg.activate`
+inside an eval is process-global — it changes the project for the owner and
+every later run until a restart, so do package work (`Pkg.add`,
+`Pkg.instantiate`) in the workspace's own project and never leave another one
+activated.
 
 **ENV.** Same process, so `ENV["X"] = …` persists into the owner's next eval.
 Use `withenv(...) do … end` so a test tier cannot leak.
@@ -235,8 +249,8 @@ change the next run: `--fresh`, or `using Revise` first when the person's
 default environment already has it (see PARALLEL LANES; never add it).
 
 **Lifetime.** The kernel outlives your session, a `/compact` and every
-subagent; it dies with the daemon. What you leave in `Main` is what the next
-session finds.
+subagent. If it has exited, the next call starts a new one. What you leave in
+`Main` is what the next session finds.
 
 **Visibility.** Every session run registers an entry in the owner's REPL
 drawer, labelled `⟨origin ▸ display⟩` — `--origin <who>` sets the label.
@@ -250,8 +264,6 @@ There is no quiet mode.
 - Drive it from parallel subagents: the second one gets `busy`. A lane that
   needs a warm Julia is a row of its own (see the worktree skill).
 - Add Revise or any package to a shared default environment (`@v1.x`).
-- Use it for throwaway parse checks — every run lands in the owner's history.
-  `julia -e` is right for those.
 - Re-run after a timeout or a missing response — the first run is still going.
 - Kill a wedged kernel by pid: `interrupt`, then `--fresh`.
 - Reach for `--fresh` to "make it clean": it re-pays the whole precompile
