@@ -556,9 +556,13 @@ it names by number, saw old rows of that box stay in the conversation for good a
 0.84, given the same bytes and the same sizes, leave the same rows, so that is how terminals behave, and the capsule's
 contract states it. What they do not do: in a window that does not set the terminal's size, as every window was after a
 wake typed for mail until its next key, such a program draws on other rows while the pane is smaller than the terminal.
-A later change of the same day, used by no person and not seen in a window, leaves the size with the window a person last
+A later change of the same day, used by no person, leaves the size with the window a person last
 typed in while the daemon types and after it, so a wake no longer does this; a second window open on the session still
-does until a key is typed in it (WATCHING-WINDOW-RESIZED-DRAWS-ON-OTHER-ROWS, Closed, which has the limits). No one has run a real Codex session or a session on a Windows
+does until a key is typed in it (WATCHING-WINDOW-RESIZED-DRAWS-ON-OTHER-ROWS, Closed, which has the limits). A session saw
+it work in the built window under a virtual display on Linux, with a stand-in for the agent, and saw a page's answer left
+typed and unsent when the pane was made larger within 0.1 s of its typing; now a new size of the terminal sends the
+daemon's copy the screen again, and in the same steps every answer typed was sent. An answer whose pane changes size in
+the 1.5 s before the typing is refused with nothing typed. No one has run a real Codex session or a session on a Windows
 computer made shorter by ten rows or more and taller again, by the window that sets the size and after a mail wake: the
 candidate's first use is that run.
 The second change of that landing: a computer takes a first copy of its server's `hosts.toml` only under the name the file

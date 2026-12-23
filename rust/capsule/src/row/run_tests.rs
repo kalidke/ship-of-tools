@@ -86,6 +86,55 @@ fn a_viewer_that_falls_behind_is_resynced_with_one_screen_not_cut() {
     drop(slot);
 }
 
+/// A new size sends the screen again to a connection that has only watched, one that took the pen among them, cut at that
+/// size and before the output that follows it; the size the terminal has sends nothing. A window, which attached as the
+/// driver, is sent none for a size, also after it was demoted and asked for its screen as a watcher.
+#[test]
+fn a_new_size_sends_the_screen_again_to_those_that_never_attached_as_the_driver() {
+    let run = RowRun::new("r", "ready");
+    let mut parser = vt100_ctt::Parser::new(24, 80, 0);
+    let open = || run.open(Arc::new(|| {})).expect("a slot");
+    let ((window, window_queue, _a), (daemon, daemon_queue, _b)) = (open(), open());
+    // The loop's part of a driver's attach: the size is applied and answered.
+    std::thread::scope(|s| {
+        let attached = s.spawn(|| run.attach(window, 2, 80, 24, true));
+        while !attached.is_finished() {
+            for request in run.take_requests(16) {
+                let RowRequest::Resize { reply, .. } = request else { unreachable!() };
+                reply.send(Ok(())).unwrap();
+            }
+            std::thread::yield_now();
+        }
+        attached.join().unwrap().expect("the window attaches");
+    });
+    run.attach(daemon, 2, 80, 24, false).expect("the daemon's client attaches");
+    run.take(daemon);
+    run.attach(window, 3, 80, 24, false).expect("the demoted window asks for its screen");
+    run.tick(&parser);
+    let sent = |queue: &OutQueue| {
+        let waiting = queue.lock().items.len();
+        (0..waiting).map(|_| queue.pop().map(|Out::Frame(f, _)| f.op).unwrap()).collect::<Vec<_>>()
+    };
+    assert_eq!(sent(&daemon_queue), [OP_ATTACH, OP_SNAPSHOT]);
+    assert_eq!(sent(&window_queue), [OP_ATTACH, OP_DEMOTED, OP_ATTACH, OP_SNAPSHOT]);
+
+    parser.screen_mut().set_size(24, 80);
+    run.tick(&parser);
+    assert!(sent(&daemon_queue).is_empty(), "the size the terminal has sent a screen");
+    for rows in [30, 16] {
+        parser.screen_mut().set_size(rows, 80);
+        parser.process(b"x");
+        run.output(b"x", &parser);
+        run.output(b"y", &parser);
+        let screen = daemon_queue.lock().items.front().and_then(|(Out::Frame(_, blob), _)| blob.clone());
+        let mut restored = vt100_ctt::Parser::new(2, 2, 0);
+        restored.restore_screen(&screen.expect("a screen")).expect("the screen restores");
+        assert_eq!(restored.screen().size(), (rows, 80));
+        assert_eq!(sent(&daemon_queue), [OP_SNAPSHOT, OP_OUTPUT], "the screen, which holds the first output, then the second");
+        assert_eq!(sent(&window_queue), [OP_OUTPUT, OP_OUTPUT], "a window was sent a screen for a size");
+    }
+}
+
 /// A viewer is sent the screen only at a parser ground state (never inside an escape sequence), as the screen that holds
 /// every byte the parser has seen, and the output after it in order.
 #[test]

@@ -246,9 +246,12 @@ Waking:
   Nothing a person typed is lost or sent apart from the wake line. The window is the gate's echo wait, tens of
   milliseconds, up to `OP_BUDGET` for a slow echo. The wake cannot see a person's keys that have not reached the row,
   so this stays open. The size of the terminal stays the window's through a wake (the capsule's guarantee 6), so a
-  person can change it while the wake reads and types. The wake's own copy keeps the size it attached at, so its read
-  can then differ from the terminal: the hold or the gate before Enter refuses, and the wake is tried again or its owed
-  Enter sent at a later tick; a page's reply, which owes nothing, can stay in the box unsent (from the code, not run).
+  person can change it while the wake reads and types. The row then sends the wake's copy the screen at the new size, so
+  the gate before Enter reads the box where the program drew it, and a wake or a page's reply typed before the size came
+  gets its Enter (`comm_wake::an_answer_is_sent_when_a_window_sizes_the_terminal_right_after_it_is_typed`). Limit: a size
+  that changes during the hold, the 1.5 s before typing, is a screen that moved, so nothing is typed. A wake, and a
+  page's reply that is held, are tried again at a later tick; a reply confirmed on the window's bar is not held: it is
+  refused with `moved during the hold`, and the person sends it again.
 - What a wake never touches: a dialog, a menu, a working session, and a person's unsent text. Text a person typed is not
   dim and is not free wherever the cursor sits, on one row or on several (a draft that wraps or holds a newline puts
   the cursor's row out of the box's one line), so the wake types nothing into it, appends nothing to it and sends no

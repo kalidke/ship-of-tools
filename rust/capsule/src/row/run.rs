@@ -149,6 +149,8 @@ struct Conn {
     queue: Arc<OutQueue>,
     /// The snapshot was sent: output flows to it.
     live: bool,
+    /// It has attached as the driver once: a window, whose copy has a pane's size and is sent no screen for a new size.
+    window: bool,
     /// Ends the connection's stream, so a reader or writer blocked on it returns.
     closer: Arc<dyn Fn() + Send + Sync>,
     /// The connection holds a watch: it is told each change of phase or run, and the exit.
@@ -210,6 +212,8 @@ struct Inner {
     /// The connection that last sized the terminal as the driver. It goes on sizing it when another takes the pen and sizes
     /// nothing (a wake), so the size stays with the last window a person typed in.
     sizer: Option<ConnId>,
+    /// The terminal's size as the loop last showed it, `(rows, cols)`.
+    size: Option<(u16, u16)>,
     /// Attached connections that wait for a parser ground state to be sent the screen.
     pending: Vec<ConnId>,
     requests: VecDeque<RowRequest>,
@@ -255,6 +259,7 @@ impl RowRun {
                 next_conn: 1,
                 driver: None,
                 sizer: None,
+                size: None,
                 pending: Vec::new(),
                 requests: VecDeque::new(),
                 ended: false,
@@ -335,6 +340,7 @@ impl RowRun {
     /// screen as it is now (which already holds the chunk) and goes live behind it.
     pub fn output(&self, bytes: &[u8], parser: &vt100_ctt::Parser) {
         let mut inner = self.lock();
+        inner.note_size(parser);
         let live: Vec<ConnId> = inner.conns.iter().filter(|(_, c)| c.live).map(|(id, _)| *id).collect();
         for chunk in bytes.chunks(OUTPUT_CHUNK) {
             for id in &live {
@@ -354,6 +360,7 @@ impl RowRun {
             }
         }
         let mut inner = self.lock();
+        inner.note_size(parser);
         if !inner.pending.is_empty() {
             inner.serve_pending(parser);
         }
@@ -486,7 +493,7 @@ impl RowRun {
         let id = inner.next_conn;
         inner.next_conn += 1;
         let queue = OutQueue::new();
-        inner.conns.insert(id, Conn { queue: Arc::clone(&queue), live: false, closer, watching: false });
+        inner.conns.insert(id, Conn { queue: Arc::clone(&queue), live: false, window: false, closer, watching: false });
         Some((id, queue, Slot { run: Arc::clone(self), id }))
     }
 
@@ -525,6 +532,7 @@ impl RowRun {
         }
         if let Some(conn) = inner.conns.get_mut(&id) {
             conn.live = false;
+            conn.window |= driver;
         }
         if driver {
             inner.make_driver(id);
@@ -696,6 +704,22 @@ impl Inner {
         }
         if let Some(old) = self.driver.replace(id) {
             self.send(old, Frame::evt(OP_DEMOTED, json!({})), None);
+        }
+    }
+
+    /// At a new size of the terminal every attached connection that is no window is sent the screen again, cut at that size
+    /// and before any output that follows it: its copy has the size of the last screen it was sent, and a program that names
+    /// rows would draw on others there.
+    fn note_size(&mut self, parser: &vt100_ctt::Parser) {
+        let size = parser.screen().size();
+        if self.size.replace(size).is_none_or(|was| was == size) {
+            return;
+        }
+        for (id, conn) in &mut self.conns {
+            if conn.live && !conn.window {
+                conn.live = false;
+                self.pending.push(*id);
+            }
         }
     }
 
