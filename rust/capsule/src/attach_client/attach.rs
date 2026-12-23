@@ -211,7 +211,7 @@ impl AttachWorker {
         true
     }
 
-    /// The size the pane wants; applied to the row when this client holds the pen.
+    /// The size the pane wants; the row applies it unless another window sized the terminal since.
     pub fn resize(&self, cols: u16, rows: u16) {
         *self.shared.size.lock().unwrap_or_else(|p| p.into_inner()) = (cols, rows);
         if self.commands.send(Command::Resize(cols, rows)).is_ok() {
@@ -540,7 +540,9 @@ where
                         }
                     }
                     Command::Resize(cols, rows) => {
-                        if driver && !self.headless && client.resize(cols, rows).is_err() {
+                        // Asked without the pen too: the row knows whether a wake took it, which leaves this window the
+                        // size, or another window.
+                        if !self.headless && client.resize(cols, rows).is_err() {
                             tracing::debug!("the row refused a resize");
                         }
                     }

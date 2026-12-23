@@ -38,6 +38,7 @@ fn fresh_row() -> String {
 
 struct FakeLoop {
     run: Arc<RowRun>,
+    parser: Arc<Mutex<vt100_ctt::Parser>>,
     written: Arc<Mutex<Vec<u8>>>,
     stop: Arc<AtomicBool>,
     thread: Option<std::thread::JoinHandle<()>>,
@@ -55,7 +56,7 @@ impl FakeLoop {
         let written = Arc::new(Mutex::new(Vec::new()));
         let stop = Arc::new(AtomicBool::new(false));
         let thread = {
-            let (run, written, stop) = (Arc::clone(&run), Arc::clone(&written), Arc::clone(&stop));
+            let (run, parser, written, stop) = (Arc::clone(&run), Arc::clone(&parser), Arc::clone(&written), Arc::clone(&stop));
             std::thread::spawn(move || {
                 while !stop.load(Ordering::Acquire) {
                     {
@@ -78,11 +79,16 @@ impl FakeLoop {
                 }
             })
         };
-        Self { run, written, stop, thread: Some(thread) }
+        Self { run, parser, written, stop, thread: Some(thread) }
     }
 
     fn written(&self) -> Vec<u8> {
         self.written.lock().unwrap().clone()
+    }
+
+    /// The terminal's size, `(rows, cols)`.
+    fn size(&self) -> (u16, u16) {
+        self.parser.lock().unwrap().screen().size()
     }
 }
 
@@ -149,6 +155,120 @@ fn a_demoted_window_types_again_after_a_wake() {
     assert_eq!(win.unsent_inputs(), 0, "an input the worker took is still counted as waiting");
     assert_eq!(looped.written(), b"wx");
     assert_eq!(win.status_line(), "attached", "the window never left the row");
+    win.shutdown(Duration::from_millis(500));
+    server.shutdown();
+}
+
+/// A program that draws three rows at the foot of the screen by row numbers, each with the terminal's rows in it.
+const BOX_AT_THE_FOOT: &str =
+    "stty -echo </dev/tty; while :; do set -- $(stty size </dev/tty); printf '\\033[%d;1H\\033[Ktop %d' $(($1 - 2)) $1; \
+     printf '\\033[%d;1H\\033[Kmid %d' $(($1 - 1)) $1; printf '\\033[%d;1H\\033[Kbot %d' $1 $1; sleep 0.1; done";
+
+/// The last three rows of a client's screen.
+fn foot(c: &FeAttachClient) -> Vec<String> {
+    c.screen().rows(0, 80).map(|l| l.trim_end().to_string()).collect::<Vec<_>>().split_off(c.screen().size().0 as usize - 3)
+}
+
+/// A window whose person last typed in it goes on sizing the terminal after a wake, with no key: a program that draws a
+/// box at the foot of the screen by row numbers draws it whole in the shorter pane, on a real supervisor.
+#[test]
+fn a_window_sizes_the_terminal_after_a_wake_with_no_key() {
+    let (_supervisor, _dir, row) = supervise(BOX_AT_THE_FOOT);
+    let mut win = window(&row);
+    pump_until(&mut win, "the box in the tall pane", |c| c.is_checkpointed() && foot(c) == ["top 24", "mid 24", "bot 24"]);
+    let mut waker = wake(&row);
+    pump_until(&mut waker, "the wake's checkpoint", |c| c.is_checkpointed());
+    waker.send_input(b"\r");
+    pump_until(&mut waker, "the wake's input recorded", |c| c.recorded_bytes() == 1);
+    waker.shutdown(Duration::from_millis(500));
+    win.resize(80, 16);
+    let deadline = Instant::now() + BOUND;
+    while foot(&win) != ["top 16", "mid 16", "bot 16"] {
+        win.pump();
+        assert!(Instant::now() < deadline, "the box is torn in the shorter pane:\n{}", win.screen().contents());
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(!win.screen().contents().contains("24"), "a piece of the taller box stayed:\n{}", win.screen().contents());
+    win.shutdown(Duration::from_millis(500));
+}
+
+/// The daemon's own copy of the screen follows a size a window gives the terminal while it is attached: a program that
+/// draws a box by row numbers is on the same rows there as in the terminal, on a real supervisor.
+#[test]
+fn a_headless_client_has_the_terminals_size_after_a_window_sizes_it() {
+    let (_supervisor, _dir, row) = supervise(BOX_AT_THE_FOOT);
+    let mut win = window(&row);
+    pump_until(&mut win, "the box in the window", |c| c.is_checkpointed() && foot(c) == ["top 24", "mid 24", "bot 24"]);
+    let mut waker = wake(&row);
+    pump_until(&mut waker, "the box in the headless copy", |c| c.is_checkpointed() && foot(c) == ["top 24", "mid 24", "bot 24"]);
+    for rows in [32u16, 16] {
+        win.resize(80, rows);
+        let whole = ["top", "mid", "bot"].map(|part| format!("{part} {rows}"));
+        let deadline = Instant::now() + BOUND;
+        while waker.screen().size() != (rows, 80) || foot(&waker) != whole {
+            win.pump();
+            waker.pump();
+            assert!(Instant::now() < deadline, "{rows} rows; the headless copy is {:?}:\n{}", waker.screen().size(), waker.screen().contents());
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+    assert_eq!(win.screen().size(), (16, 80));
+    waker.shutdown(Duration::from_millis(500));
+    win.shutdown(Duration::from_millis(500));
+}
+
+/// A second window, scrolled back, keeps its history and its place when the first gives the terminal another size, on a
+/// real supervisor: a window is sent no screen for a size, whose history is 200 rows at most.
+#[test]
+fn a_second_window_scrolled_back_keeps_its_history_and_place_when_the_first_is_sized() {
+    // 600 lines at the first Enter; at the second a copy request, which tells the reader that what came before it is read.
+    let (_supervisor, _dir, row) = supervise(
+        "read x; i=0; while [ $i -lt 600 ]; do i=$((i+1)); echo \"line $i.\"; done; read x; printf '\\033]52;c;eA==\\007'; exec sleep 600",
+    );
+    let mut second = window(&row);
+    pump_until(&mut second, "the second window's checkpoint", |c| c.is_checkpointed());
+    let mut first = window(&row);
+    pump_until(&mut first, "the first window's checkpoint", |c| c.is_checkpointed());
+    first.send_input(b"\r");
+    pump_until(&mut second, "the lines", |c| c.screen().contents().contains("line 600."));
+    second.screen_mut().set_scrollback(500);
+    let view = second.screen().contents();
+    assert!(view.contains("line 90."), "the premise: the view is more than 200 rows back:\n{view}");
+    first.resize(80, 16);
+    first.send_input(b"\r");
+    pump_until(&mut second, "the output after the size", |c| c.take_copy().is_some());
+    assert_eq!(second.screen().contents(), view, "the second window lost its place");
+    assert!(second.screen().scrollback() >= 500, "the second window lost its history");
+    first.shutdown(Duration::from_millis(500));
+    second.shutdown(Duration::from_millis(500));
+}
+
+/// A resize during the wake's line sizes the terminal and takes no pen, so the wake types on; the keys a person types
+/// during the line are written after it, in order, and the wake's Enter is then refused.
+#[test]
+fn a_window_resized_during_a_wake_leaves_it_the_pen_and_keys_land_after_its_line() {
+    use sot_capsule::attach_client::attach::InputOutcome;
+    let row = fresh_row();
+    let looped = FakeLoop::new(b"");
+    let server = RowServer::bind(&row_socket_path(&row).unwrap(), Arc::clone(&looped.run)).expect("bind");
+    let mut win = window(&row);
+    pump_until(&mut win, "the window's checkpoint", |c| c.is_checkpointed());
+    let mut waker = wake(&row);
+    pump_until(&mut waker, "the wake's checkpoint", |c| c.is_checkpointed());
+    waker.send_input(b"you have ");
+    pump_until(&mut waker, "the line's start recorded", |c| c.recorded_bytes() == 9);
+    win.resize(70, 20);
+    pump_until(&mut win, "the terminal at the window's size", |_| looped.size() == (20, 70));
+    waker.send_input(b"mail");
+    pump_until(&mut waker, "the line's end recorded", |c| c.recorded_bytes() == 13);
+    for key in [b"a", b"b", b"c"] {
+        win.send_input(key);
+    }
+    pump_until(&mut win, "the keys recorded", |c| c.recorded_bytes() == 3);
+    waker.send_input(b"\r");
+    pump_until(&mut waker, "the wake's Enter refused", |c| c.last_input_outcome() == Some(InputOutcome::RefusedStale));
+    assert_eq!(looped.written(), b"you have mailabc");
+    waker.shutdown(Duration::from_millis(500));
     win.shutdown(Duration::from_millis(500));
     server.shutdown();
 }

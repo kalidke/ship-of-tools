@@ -149,7 +149,7 @@ impl FeAttachClient {
                         self.pane_size = self.parser.screen().size();
                     } else {
                         // `restore_screen` replaces the screen with one at the snapshot's own size; reflow it to the
-                        // pane now rather than wait for a resize only the driver may send. `set_size` pads and clips
+                        // pane now rather than wait for a resize the row may refuse. `set_size` pads and clips
                         // deterministically, so the render never depends on the wire.
                         let (rows, cols) = self.pane_size;
                         self.parser.screen_mut().set_size(rows, cols);
@@ -259,8 +259,8 @@ impl FeAttachClient {
         }
     }
 
-    /// Records the pane's size. The local screen is reflowed at once; the row is resized when this client holds the
-    /// pen, and at the next attach otherwise.
+    /// Records the pane's size. The local screen is reflowed at once; the row is resized unless another
+    /// window sized it since, and then at this one's next key or attach.
     pub fn resize(&mut self, cols: u16, rows: u16) {
         let rows = rows.max(2);
         let cols = cols.max(2);

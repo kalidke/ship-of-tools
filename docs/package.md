@@ -566,9 +566,15 @@ an update: no pairing loses more than before, and a session started before the u
 started again. A reviewer, with a stand-in for a program that keeps a box at the foot of the screen and draws it at rows
 it names by number, saw old rows of that box stay in the conversation for good after a loss of rows. tmux 3.6 and VTE
 0.84, given the same bytes and the same sizes, leave the same rows, so that is how terminals behave, and the capsule's
-contract states it. What they do not do: in a window that does not set the terminal's size, as every window is after a
-wake typed for mail until its next key, such a program draws on other rows while the pane is smaller than the terminal
-(WATCHING-WINDOW-RESIZED-DRAWS-ON-OTHER-ROWS, open, met by a session operating the built window, as told below). No one has run a real Codex session or a session on a Windows
+contract states it. What they do not do: in a window that does not set the terminal's size, as every window was after a
+wake typed for mail until its next key, such a program draws on other rows while the pane is smaller than the terminal.
+A later change of the same day, used by no person, leaves the size with the window a person last
+typed in while the daemon types and after it, so a wake no longer does this; a second window open on the session still
+does until a key is typed in it (WATCHING-WINDOW-RESIZED-DRAWS-ON-OTHER-ROWS, Closed, which has the limits). A session saw
+it work in the built window under a virtual display on Linux, with a stand-in for the agent, and saw a page's answer left
+typed and unsent when the pane was made larger within 0.1 s of its typing; now a new size of the terminal sends the
+daemon's copy the screen again, and in the same steps every answer typed was sent. An answer whose pane changes size in
+the 1.5 s before the typing is refused with nothing typed. No one has run a real Codex session or a session on a Windows
 computer made shorter by ten rows or more and taller again, by the window that sets the size and after a mail wake: the
 candidate's first use is that run.
 The second change of that landing: a computer takes a first copy of its server's `hosts.toml` only under the name the file
@@ -606,13 +612,19 @@ a virtual display on Linux with real key presses, with no window manager and the
 the wheel reading back every line; the copy chord with nothing selected; a page's list, menu and calendar under the home
 page's key and the window's chords; a list a busy page opened late; and a pair in scratch homes with a stand-in for ssh. The
 first of the two seen wrong was the manual's sentence on typing a date, which lacked the Right Arrow between the parts and
-now has it. The second is open: after a line the daemon types into a session, as it does to wake one for mail, a pane made
-shorter tears a box that the program draws at fixed rows, until the next key, and the torn pieces stay
-(WATCHING-WINDOW-RESIZED-DRAWS-ON-OTHER-ROWS, open). Not seen: the chord to the next session with new posts moving once when
+now has it. The second is closed by the later change told above: after a line the daemon types into a session, as it does to
+wake one for mail, a pane made shorter tore a box that the program draws at fixed rows, until the next key, and the torn
+pieces stayed (WATCHING-WINDOW-RESIZED-DRAWS-ON-OTHER-ROWS, Closed). Not seen: the chord to the next session with new posts moving once when
 held, since no session had new posts, and the installer's last line for a pair, since the installer was not run.
 No session has operated a window with the whole of this landing in it: that one ran before the pair's change took its
 present form, and before the Terminal drawer's folder, the status line's words on a shown file, the session list's last
 line, the rule that filed mail moves a session, the emoji chooser and the refused list's box.
+v0.7.7-rc.3 (2026-12-22) is an unpublished draft, cut from `main` that morning on the maintainer's word in a session's
+pane, after the whole local gate had passed at the commit before the release's; its release workflow's builds, smokes and
+install smokes passed. It carries everything this page says is on `main` up to that landing, and not the later change told
+above, which leaves a terminal's size with the window through a wake. That afternoon the hub moved, on his word, to a
+development build of the next line, 0.8, which holds the same code and more; its sessions kept their processes. One window
+computer moved to that build by its own session, and he used it there that day and reported that it seemed to work.
 A session that uses the shared workspace reported on 2026-12-17 a fault of it that the second candidate
 carries: between the server's answer to a person's change and the next read, the hub's answers held the change
 nowhere (SHARED-ANSWERED-CHANGE-ABSENT-UNTIL-THE-NEXT-READ, Closed). On `main` since 2026-12-20, used by no person

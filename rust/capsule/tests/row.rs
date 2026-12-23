@@ -352,6 +352,38 @@ fn reattaching_as_a_watcher_gives_up_the_driver() {
     server.shutdown();
 }
 
+/// The terminal is sized by the last connection that sized it as the driver. One that takes the pen and never sizes it (a
+/// wake) leaves the size with the window it demoted, also when that window is sent the screen again; of two windows only
+/// the last typed in sizes it.
+#[test]
+fn the_last_window_typed_in_sizes_the_terminal_while_a_wake_holds_the_pen() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = socket_in(dir.path());
+    let looped = FakeLoop::new(b"");
+    let server = RowServer::bind(&path, Arc::clone(&looped.run)).expect("bind");
+    let connect = || RowClient::connect(&path, "test", BOUND).expect("connect");
+    let (mut first, mut second, mut wake) = (connect(), connect(), connect());
+    first.attach(80, 24, true).expect("the first window attaches");
+    second.attach(90, 25, true).expect("the second window attaches");
+    // A person types in the first window: it takes the pen and sizes the terminal.
+    first.take().expect("take");
+    first.resize(80, 24).expect("the driver sizes the terminal");
+    wake.attach(24, 24, false).expect("the wake attaches");
+    wake.take().expect("the wake takes the pen");
+    first.resize(80, 20).expect("the window last typed in sizes the terminal");
+    assert!(matches!(second.resize(90, 25).unwrap_err(), RowError::Refused(_)), "a window not typed in since sized the terminal");
+    first.attach(80, 20, false).expect("the demoted window asks for the screen again");
+    first.resize(80, 18).expect("it still sizes the terminal");
+    assert_eq!(wake.send_input(b"w").expect("a resize took the pen from the wake"), 1);
+    // A person types in the second window: the size is its own from here, a wake or not.
+    second.take().expect("take");
+    second.resize(90, 25).expect("the driver sizes the terminal");
+    wake.take().expect("another wake");
+    assert!(matches!(first.resize(80, 24).unwrap_err(), RowError::Refused(_)), "two windows traded the size");
+    second.resize(90, 22).expect("the window last typed in sizes the terminal");
+    server.shutdown();
+}
+
 #[test]
 fn a_failed_os_resize_is_a_failure() {
     let dir = tempfile::tempdir().unwrap();
