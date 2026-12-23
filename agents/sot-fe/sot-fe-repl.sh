@@ -52,7 +52,7 @@ send_repl_execute() {
 }
 
 # Send a repl.run_file request with fresh:true — RESTART the workspace's
-# persistent REPL into <path>'s project (daemon: restart_with_project), then
+# persistent REPL (daemon: restart_with_project, in the workspace's own project), then
 # include the file in the fresh kernel. This is the kernel-bounce path (clears a
 # stale in-memory package a struct/field change can't hot-reload; Revise is not
 # wired in). Unlike repl.execute this is FIRE-AND-FORGET: the daemon acks once
@@ -82,7 +82,7 @@ send_repl_run_file() {
     req="$(jq -nc --argjson p "$payload" '{v:1, id:2, kind:"req", op:"repl.run_file", payload:$p}')"
     resp="$(sot_send "$req" repl.run_file || true)"
     if [ -z "$resp" ]; then
-        echo "ERROR: no ack from repl.run_file within ${SEND_TIMEOUT}s via $ENDPOINT. The request is ENQUEUED before any ack is written, so a missing ack (timeout OR a connection dropped after enqueue) does NOT mean nothing happened — the fresh-restart may have ALREADY bounced the workspace REPL into <path>'s project and started the include. Check the drawer for a fresh REPL before re-running, or you'll re-bounce it (and re-run the file)." >&2
+        echo "ERROR: no ack from repl.run_file within ${SEND_TIMEOUT}s via $ENDPOINT. The request is ENQUEUED before any ack is written, so a missing ack (timeout OR a connection dropped after enqueue) does NOT mean nothing happened — the fresh-restart may have ALREADY bounced the workspace REPL and started the include. Check the drawer for a fresh REPL before re-running, or you'll re-bounce it (and re-run the file)." >&2
         exit 1
     fi
     # Ack is either {error,code} or {project_dir,project_source,accepted:true}.

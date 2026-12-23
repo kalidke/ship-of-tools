@@ -4806,5 +4806,7 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     - The `julia-repl` skill opens with the same rule and the same four cases, and no longer sends parse checks to
       `julia -e`. On `busy` it says to wait a little and ask again. Two of its statements that the code contradicted are
       corrected: `--fresh` restarts into the workspace's project, not the file's, and the REPL does not end with the daemon.
+      The first of the two is corrected wherever else it was stated: the manual, the messaging skill, the words of `sot-fe`,
+      the run-file example, and comments of the protocol, the daemon, the window and the REPL's own program.
     - Test, red without the change: one unit test of both forms, in a row and outside one.
     - Not proven: that a session keeps the order in use. The benchmark's rule named two exceptions, and this one names four.

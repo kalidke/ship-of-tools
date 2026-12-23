@@ -371,7 +371,7 @@ recover from a wedged computation without losing the project view.
 Two ways to drive it, without retyping:
 
 - **Run a `.jl` file** from Files mode — `Ctrl+Shift+r` `include`s it into the current
-  session; `Ctrl+r` first resets the REPL into the file's own project, then runs it.
+  session; `Ctrl+r` first restarts the REPL in the session's own project, then runs it.
 - **Type at the prompt** — `Enter` submits, `Shift+Enter` inserts a newline.
 
 Per-line and per-block dispatch (the line at the cursor, or the surrounding

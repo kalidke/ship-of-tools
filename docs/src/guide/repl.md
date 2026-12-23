@@ -87,8 +87,9 @@ You drive the REPL two ways, without retyping code:
 
 - **Run a whole `.jl` file** from Files mode. `Ctrl+Shift+r` `include`s the cursored file
   into the current persistent session, so its definitions land in your
-  interactive state. `Ctrl+r` first resets the REPL into the file's own project —
-  walking up to the nearest `Project.toml` — then runs it there.
+  interactive state. `Ctrl+r` first restarts the REPL in the session's own
+  project, then runs the file there. Only where the session root has no `Project.toml`
+  is it the project nearest above the file.
 - **Type at the prompt** in the REPL drawer. `Enter` submits the input;
   `Shift+Enter` inserts a newline, so you can build a multi-line entry before
   submitting.
@@ -150,7 +151,7 @@ while another runs comes back `busy` (see
 | `sot-fe repl eval <ws> --code '<julia>'` | run a chunk of code and return its output |
 | `sot-fe repl status [<ws>]` | report whether the workspace has a live REPL |
 | `sot-fe repl interrupt <ws>` | stop a running evaluation, keeping loaded packages |
-| `sot-fe repl run <ws> <path> --fresh` | restart the REPL into the file's project, then run it |
+| `sot-fe repl run <ws> <path> --fresh` | restart the REPL in the session's project (as `Ctrl+r` does), then run the file |
 
 `<ws>` is the workspace id, label or slug; a session finds its own id in
 `$SOT_WORKSPACE_ID`. The call returns the collected stdout, stderr, value and

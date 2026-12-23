@@ -4,7 +4,7 @@ A two-file pair that exercises the NavTree run-file keybinds (priority J).
 
 | Key | Action |
 |-----|--------|
-| `Ctrl+r` | Reset the workspace REPL to a fresh `julia --project=<closest Project.toml>`, then `include()` the cursored file. |
+| `Ctrl+r` | Restart the workspace REPL in the workspace's own project, then `include()` the cursored file. |
 | `Ctrl+Shift+r` | `include()` the cursored file into the **existing** REPL — no reset. |
 
 ## Try it

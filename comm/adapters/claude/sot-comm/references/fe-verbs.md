@@ -9,9 +9,10 @@ Runs a `.jl` file (or evals code) in a workspace's persistent REPL and
 returns the COLLECTED output (stdout/stderr/value/error + figure paths). A
 real request/response op (`repl.execute`): blocks until done or `--timeout`
 (120s default), non-destructive — runs in the REPL's *current* project, no
-reset. `--fresh` on `repl run` instead RESTARTS the REPL into the file's
-project first (`repl.run_file`, `fresh:true`) — use it to clear a STALE
-kernel (e.g. after a struct/field change Revise can't hot-reload); it's
+reset. `--fresh` on `repl run` instead RESTARTS the REPL first
+(`repl.run_file`, `fresh:true`), in the workspace's own project, or the one
+nearest above the file where the root has no `Project.toml`. Use it to clear
+a STALE kernel (e.g. after a struct/field change Revise can't hot-reload); it's
 fire-and-forget, the include's output streams to the FE drawer instead of
 being collected.
 

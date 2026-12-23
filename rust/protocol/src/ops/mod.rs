@@ -87,7 +87,7 @@ pub mod op {
     /// Run a `.jl` file in the persistent REPL, via `include`. The daemon
     /// answers `fresh:true` by restarting the REPL and then running the file in
     /// it, so the Julia side only ever sees `fresh:false`.
-    /// Project is auto-detected by walking up from the file path. Same
+    /// The project is the workspace's own (`ReplRunFileReq`). Same
     /// frame stream shape as `repl.eval`.
     pub const REPL_RUN_FILE: &str = "repl.run_file";
     pub const REPL_INTERRUPT: &str = "repl.interrupt";

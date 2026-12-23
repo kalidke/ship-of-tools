@@ -43,16 +43,15 @@ pub struct ReplEvalRes {
     pub frames: Vec<ReplFrame>,
 }
 
-/// Run a `.jl` file. `fresh:true` RESTARTS the persistent REPL into `path`'s
-/// project: the daemon bounces the julia child (`Repl::restart_with_project`
-/// spawns a fresh `julia --project=<project>` supervisor) and rewrites the
+/// Run a `.jl` file. `fresh:true` RESTARTS the persistent REPL in the
+/// workspace's own project, or, where the workspace root has no `Project.toml`,
+/// in the one nearest above `path` (else the root): the daemon bounces the
+/// julia child (`Repl::restart_with_project` spawns a fresh `julia --project=<project>` supervisor) and rewrites the
 /// request to a plain `include` in that fresh process, so the Julia side never
 /// sees `fresh:true`. This is the way to clear a stale kernel after a change
 /// `include` alone can't apply (e.g. a struct/field redefinition). `fresh:false`
 /// calls `include(path)` inside the *current* persistent REPL with no reset.
-/// Either way the include streams the same frame shapes as `repl.eval`. Project
-/// is auto-detected by walking up from `path` for a `Project.toml`; the
-/// persistent REPL's active project is the fallback.
+/// Either way the include streams the same frame shapes as `repl.eval`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ReplRunFileReq {
     /// The caller's number for the run, which its own drawer entry already carries (a window's `r`/`R`); the daemon
@@ -87,8 +86,8 @@ pub struct ReplRunFileRes {
     /// surfaced so the frontend can warn on mismatches.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_dir: Option<String>,
-    /// "discovered" (a Project.toml was found), "fallback" (REPL's
-    /// active project), or "none".
+    /// A fresh run's: "workspace" (the root has a Project.toml), "discovered"
+    /// (the nearest one above the file), or "fallback" (neither: the root).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_source: Option<String>,
     /// Phase-2 streaming: see `ReplEvalRes::frames`. Empty on the response;

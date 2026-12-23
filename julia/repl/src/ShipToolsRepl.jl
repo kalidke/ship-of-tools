@@ -414,10 +414,10 @@ end
     handle_run_file
 
 Run a `.jl` file in the persistent REPL with `include`. A fresh run never
-reaches the shim: the daemon restarts the REPL into the file's project and then
-sends a plain run. Project is discovered by walking up from `path`; the
-persistent REPL's active project is the fallback. Streams frames like
-`repl.eval`.
+reaches the shim: the daemon restarts the REPL and then sends a plain run. The
+file's project, which the reply names and a note compares with the active one,
+is discovered by walking up from `path`; the persistent REPL's active project is
+the fallback. Streams frames like `repl.eval`.
 """
 function handle_run_file(io::IO, id, payload)
     eval_id = get(payload, :eval_id, UInt64(0))
@@ -502,8 +502,8 @@ end
 """
     discover_project(path; fallback=nothing) -> (dir, toml, source)
 
-Walk up from `path` looking for the nearest `Project.toml`; the fresh
-`julia --project=...` subprocess `repl.run_file` starts runs in that env.
+Walk up from `path` looking for the nearest `Project.toml`: the project a run's
+file belongs to, which need not be the REPL's.
 """
 function discover_project(path::AbstractString;
                           fallback::Union{AbstractString, Nothing} = nothing)

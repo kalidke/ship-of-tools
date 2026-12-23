@@ -1,6 +1,6 @@
 # Ship of Tools `Ctrl+r` demo — run this one FIRST, with `Ctrl+r` in NavTree.
 #
-# `Ctrl+r` resets the workspace REPL to a fresh `julia --project=<closest Project.toml>`
+# `Ctrl+r` restarts the workspace REPL in the workspace's own project
 # and then include()s this file. It is fully self-contained: it defines some
 # globals and helpers in Main and prints a confirmation, so it works from a
 # clean REPL with no prior state.

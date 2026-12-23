@@ -547,8 +547,8 @@ impl Repl {
 
     /// Retire the persistent REPL child and start another with `user_project`
     /// active (`julia --project=<user_project>`). Used by the `r` keybind in
-    /// the frontend (priority J): "reset and run" walks up from the file to
-    /// find the closest `Project.toml`, calls this, then forwards a plain
+    /// the frontend (priority J): "reset and run" picks the workspace's own
+    /// project (`ops::handle_repl_run_file`), calls this, then forwards a plain
     /// `repl.run_file { fresh: false }` to the fresh child.
     ///
     /// The old supervisor is stopped directly, whatever clones of its submit

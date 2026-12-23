@@ -118,9 +118,9 @@
 #   repl status — what the daemon already knows about a workspace's REPL:
 #              lifecycle (not_started | starting | ready | dead) and the
 #              workspace root it serves. NOTE the reported root is the
-#              WORKSPACE's, not necessarily the child's active project — a
-#              --fresh run restarts the child into the FILE's project, and a
-#              workspace without Project.toml runs in the shim env; the wire
+#              WORKSPACE's, not necessarily the child's active project: a
+#              workspace without Project.toml runs in the shim env, or after
+#              a --fresh run in the project nearest above that file; the wire
 #              carries neither. Also NOT here: a busy/idle bit (the wire has
 #              none), so status cannot confirm an interrupt landed — the
 #              interrupt's own reply carries that. Omit <workspace> to list
@@ -343,10 +343,11 @@
 #                  signals. Can crash or hang the REPL inside C code, while
 #                  compiling or collecting garbage, and under heavy CPU load
 #                  may not stop it; --fresh restarts it.
-#   --fresh        (repl run) RESTART the workspace's persistent REPL into
-#                  <path>'s project before including it (op repl.run_file,
-#                  fresh:true) — the way to clear a STALE kernel from a backend
-#                  session (e.g. after a struct/field change Revise can't
+#   --fresh        (repl run) RESTART the workspace's persistent REPL before
+#                  including <path> (op repl.run_file, fresh:true), in the
+#                  workspace's own project, or the one nearest above <path>
+#                  where the root has no Project.toml: the way to clear a
+#                  STALE kernel from a backend session (e.g. after a struct/field change Revise can't
 #                  hot-reload). Fire-and-forget: acks the bounce; the include's
 #                  output streams to every window's REPL drawer (labelled
 #                  --origin), not collected here. Without
@@ -403,7 +404,7 @@ ROI=""         # preview: source-px rect "x,y,w,h" to frame the image at (ADR-00
 CAPTION=""     # preview/reveal: figure caption rendered under the image
 CAPTION_SET=false  # distinguishes "--caption ''" (explicit clear) from "no --caption"
 FORCE=false    # repl interrupt: force the interrupt into code with no safepoint
-FRESH=false    # repl run: restart the persistent REPL into the file's project
+FRESH=false    # repl run: restart the persistent REPL first
 ENTER=false    # type: append Enter after the literal text (the daemon types a CR on the capsule row)
 POS=()         # positional args for the subcommand
 # widget takes flags of its own (--unit, --label), reads a negative number as an argument and exits 2 for arguments it
@@ -642,7 +643,7 @@ case "$CMD" in
                 FILE="$(sot_daemon_path "$FILE")" \
                     || { echo "ERROR: cannot give the path in the spelling of the daemon at $ENDPOINT (cygpath failed)" >&2; exit 1; }
                 if [ "$FRESH" = true ]; then
-                    # Bounce the persistent REPL into <path>'s project, then include.
+                    # Bounce the persistent REPL, then include.
                     send_repl_run_file "$FILE" "$WS"
                 else
                     # FILE is a path: it reaches jq on stdin (comm-lib-base.sh, free text and jq).

@@ -142,11 +142,10 @@ pub(in crate::ui) fn nav_file_key(state: &mut State, key: KeyPress<'_>) -> Contr
         {
             state.start_upload();
         }
-        // Priority J: `Primary+r` resets the workspace's
-        // persistent REPL into the file's closest-
-        // ancestor Project.toml then include()s the
-        // file. `Primary+Shift+r` just include()s in the
-        // existing REPL — no env change. Both gate
+        // Priority J: `Primary+r` restarts the workspace's
+        // persistent REPL in the workspace's own project,
+        // then include()s the file. `Primary+Shift+r`
+        // just include()s in the existing REPL — no env change. Both gate
         // on a `.jl` cursored row; non-.jl rows are
         // a no-op. Output flows back through the
         // existing repl frame stream into the REPL

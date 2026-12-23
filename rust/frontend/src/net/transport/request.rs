@@ -440,8 +440,8 @@ pub enum OutgoingReq {
     /// `IncomingEvt::QuartoOpened` carrying the HTML bytes.
     QuartoOpen { path: String, execute: bool },
     /// Run a `.jl` file in the workspace's persistent REPL. Priority J:
-    /// `r` in NavTree maps to `fresh: true` (REPL reset into the file's
-    /// closest-ancestor Project.toml then include), `R` to `fresh:
+    /// `r` in NavTree maps to `fresh: true` (REPL restarted in the
+    /// workspace's own project, then include), `R` to `fresh:
     /// false` (just include in the existing REPL). Response surfaces as
     /// `IncomingEvt::ReplRunFileDone`.
     ReplRunFile {
