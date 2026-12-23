@@ -28,7 +28,7 @@ the `tui-term` feature and its ratatui glue, which the only consumer had
 already switched off.
 
 **Changed — six behaviors: three to stop a panic, one a scrollback
-correctness fix, one a wrap flag, one the rows a smaller screen keeps.**
+correctness fix, one a wrap flag, one what a screen of another size keeps.**
 
 `Row::resize` now clears a wide character's leading cell when shrinking cuts
 off its continuation, which `Row::truncate` already did. Without it, shrinking
@@ -88,8 +88,18 @@ VTE's rule. More rows are still blank ones below; those two bring lines back
 from the scrollback, kitty by default does not. A grid with no scrollback, the
 alternate one, is still cut at the bottom alone, where tmux drops its top rows:
 a full-screen program names rows from the top, so what it writes before it has
-drawn again lands on its row. A narrower screen still cuts each row at its new
-width. Pinned in `tests/scroll.rs`.
+drawn again lands on its row. Pinned in `tests/scroll.rs`.
+
+A change of width wraps the scrollback again. Upstream cut each of its rows at
+the new width, for good. Now rows joined by a wrap flag become one line and a
+longer line is split into rows flagged as wrapped, never through a wide
+character, so no text is lost and the old width gives the old rows back, but
+for a blank cell before a wide character or a blank wrapped row here and there.
+The rows that leave the top in the same resize go in first, whole; the bound
+keeps the newest rows after the split; a view scrolled back starts at the line
+it started in. The screen's own rows are still cut one for one, where tmux and
+VTE wrap them too: a program that counts the rows it drew finds each where it
+was. Pinned in `tests/scroll.rs`.
 
 Nothing else about parsing differs from the release this vendors — and that
 sentence is now checked rather than asserted; see below. (The fixture corpus

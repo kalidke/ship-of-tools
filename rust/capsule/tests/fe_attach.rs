@@ -243,6 +243,42 @@ fn a_second_window_scrolled_back_keeps_its_history_and_place_when_the_first_is_s
     second.shutdown(Duration::from_millis(500));
 }
 
+/// A window narrower than the one before it is sent the session's history whole, on a real supervisor: a program that
+/// draws its screen again draws no line that has left it, so the end of one cut there would be gone for good.
+#[test]
+fn a_narrower_window_is_sent_the_history_whole() {
+    let line = |i: usize| format!("line {i:02} {} end", "x".repeat(138)); // 150 characters
+    let (_supervisor, _dir, row) = supervise(&format!(
+        "read x; i=0; while [ $i -lt 60 ]; do i=$((i+1)); printf 'line %02d {} end\\n' $i; done; exec sleep 600",
+        "x".repeat(138)
+    ));
+    let attach = |cols| FeAttachClient::attach(PlatformEndpoint::default(), row.clone(), cols, 24, Box::new(|| {})).expect("start a window's client");
+    let mut wide = attach(200);
+    pump_until(&mut wide, "the wide window's checkpoint", |c| c.is_checkpointed());
+    wide.send_input(b"\r");
+    pump_until(&mut wide, "the lines", |c| c.screen().contents().contains(&line(60)));
+    wide.shutdown(Duration::from_millis(500));
+
+    let mut narrow = attach(70);
+    pump_until(&mut narrow, "the narrow window's checkpoint", |c| c.is_checkpointed());
+    narrow.screen_mut().set_scrollback(usize::MAX);
+    let rows = narrow.screen().scrollback();
+    let mut history = String::new();
+    for back in (1..=rows).rev() {
+        narrow.screen_mut().set_scrollback(back);
+        history.extend(narrow.screen().rows(0, 70).next());
+        if !narrow.screen().row_wrapped(0) {
+            history.push('\n');
+        }
+    }
+    let lines: Vec<&str> = history.lines().filter(|l| l.starts_with("line ")).collect();
+    assert!(lines.len() > 30, "the premise: most lines are in the history:\n{history}");
+    for (i, got) in lines.iter().enumerate() {
+        assert_eq!(*got, line(i + 1), "a line of the history lost its end");
+    }
+    narrow.shutdown(Duration::from_millis(500));
+}
+
 /// A resize during the wake's line sizes the terminal and takes no pen, so the wake types on; the keys a person types
 /// during the line are written after it, in order, and the wake's Enter is then refused.
 #[test]

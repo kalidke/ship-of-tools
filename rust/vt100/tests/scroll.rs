@@ -376,19 +376,20 @@ fn a_full_screen_programs_rows_keep_their_place() {
     assert_eq!(whole(&mut parser).1, ["row 1", "row 2 again", "row 3", "row 4"]);
 }
 
-/// A wide character the new width cuts in half goes whole, in a row that leaves for the scrollback as in one that stays,
-/// and both rows can be drawn over and saved.
+/// A wide character the new width would cut in half is never halved: in a row that leaves for the scrollback it starts the
+/// next row, from one that stays on the screen it goes, and both rows can be drawn over and saved.
 #[test]
 fn a_wide_character_at_the_cut_goes_whole_in_the_rows_that_leave_too() {
     let mut parser = vt100_ctt::Parser::new(4, 8, 200);
     parser.process("ab\u{4e2d}c\r\nab\u{4e2d}d\r\nab\u{4e2d}e\r\nab\u{4e2d}f".as_bytes());
     parser.screen_mut().set_size(2, 3); // the third column holds the character's first half
-    assert_eq!(whole(&mut parser), (vec!["ab".into(); 2], vec!["ab".into(); 2]));
+    let ring: Vec<String> = ["ab", "\u{4e2d}c", "ab", "\u{4e2d}d"].map(String::from).into();
+    assert_eq!(whole(&mut parser), (ring.clone(), vec!["ab".into(); 2]), "whole on the next row, or gone from the screen");
     let bytes = parser.screen().checkpoint().expect("the resized screen is one the format holds");
     let mut restored = vt100_ctt::Parser::new(2, 3, 200);
     restored.restore_screen(&bytes).unwrap();
     restored.process(b"\x1b[1;1Hxyz");
-    assert_eq!(whole(&mut restored), (vec!["ab".into(); 2], vec!["xyz".into(), "ab".into()]));
+    assert_eq!(whole(&mut restored), (ring, vec!["xyz".into(), "ab".into()]));
 }
 
 /// Where the cursor stands above the last row, the rows below it go and then only as many top rows as are still too many.
@@ -408,4 +409,101 @@ fn the_rows_below_the_cursor_go_and_then_only_the_top_rows_still_too_many() {
         assert_eq!(whole(&mut parser), (all, left), "12 rows to {rows}");
         assert_eq!(parser.screen().cursor_position(), (9.min(rows - 1), 2), "12 rows to {rows}");
     }
+}
+
+/// A narrower screen splits a line of the history into rows that say they are one line, and the width it had gives back
+/// the same rows, wraps and colors included.
+#[test]
+fn a_narrower_screen_wraps_the_history_again_and_the_old_width_gives_it_back() {
+    let mut parser = vt100_ctt::Parser::new(3, 20, 200);
+    // One row full to its end, one line the terminal wrapped, an empty one, a short one; then a screen narrow enough to stay.
+    parser.process(b"0123456789abcdefghij\r\n\x1b[31mABCDEFGHIJKLMNOPQRST\x1b[42mUVWXYZ\x1b[m\r\n\r\nshort\r\none\r\ntwo\r\n$ ");
+    let before = parser.screen().checkpoint().unwrap();
+
+    parser.screen_mut().set_size(3, 8);
+    let (ring, rows) = whole(&mut parser);
+    assert_eq!(ring, ["01234567", "89abcdef", "ghij", "ABCDEFGH", "IJKLMNOP", "QRSTUVWX", "YZ", "", "short"]);
+    assert_eq!(rows, ["one", "two", "$ "]);
+    parser.screen_mut().set_scrollback(6);
+    assert_eq!(parser.screen().contents(), "ABCDEFGHIJKLMNOPQRSTUVWX", "a copy reads one line");
+    parser.screen_mut().set_scrollback(0);
+
+    parser.screen_mut().set_size(3, 20);
+    assert_eq!(whole(&mut parser).0, ["0123456789abcdefghij", "ABCDEFGHIJKLMNOPQRST", "UVWXYZ", "", "short"]);
+    assert!(parser.screen().checkpoint().unwrap() == before, "the old width gives back every cell and wrap flag");
+}
+
+/// The rows a shorter and narrower screen sends to the scrollback go there before the cut, so they lose no text.
+#[test]
+fn rows_that_leave_in_the_same_resize_leave_whole() {
+    let mut parser = vt100_ctt::Parser::new(5, 12, 200);
+    parser.process(b"one abcdefgh\r\ntwo abcdefgh\r\nsix abcdefgh\r\nten abcdefgh\r\n$ ");
+    parser.screen_mut().set_size(3, 8);
+    let (ring, rows) = whole(&mut parser);
+    assert_eq!(ring, ["one abcd", "efgh", "two abcd", "efgh"]);
+    assert_eq!(rows, ["six abcd", "ten abcd", "$ "], "the rows that stay are cut");
+}
+
+/// The screen's own rows stay one for one at a narrower width: a program that names rows finds each where it drew it.
+#[test]
+fn the_screens_own_rows_are_cut_one_for_one() {
+    let mut parser = vt100_ctt::Parser::new(4, 12, 200);
+    parser.process(b"gone\r\nrow 1 abcdef\r\nrow 2 abcdef\r\nrow 3 abcdef\r\nrow 4 abcdef\x1b[3;10H");
+    parser.screen_mut().set_size(4, 7);
+    assert_eq!(whole(&mut parser), (vec!["gone".into()], ["row 1 a", "row 2 a", "row 3 a", "row 4 a"].map(String::from).into()));
+    assert_eq!(parser.screen().cursor_position(), (2, 6));
+    parser.process(b"\x1b[2;1H2 again");
+    assert_eq!(whole(&mut parser).1, ["row 1 a", "2 again", "row 3 a", "row 4 a"]);
+}
+
+/// Where the split makes more rows than the scrollback holds, the oldest give way.
+#[test]
+fn the_historys_bound_keeps_the_newest_rows_after_a_split() {
+    let mut parser = vt100_ctt::Parser::new(2, 12, 4);
+    for i in 1..=6 {
+        parser.process(format!("line {i} wxyz\r\n").as_bytes());
+    }
+    assert_eq!(whole(&mut parser).0, ["line 2 wxyz", "line 3 wxyz", "line 4 wxyz", "line 5 wxyz"]);
+    parser.screen_mut().set_scrollback(4);
+    parser.screen_mut().set_size(2, 7);
+    assert_eq!(parser.screen().scrollback(), 4, "a view of a row that gave way is of the oldest one left");
+    assert_eq!(whole(&mut parser).0, ["line 4 ", "wxyz", "line 5 ", "wxyz"]);
+}
+
+/// A view scrolled back starts at the line it started in, whichever of the line's rows that was.
+#[test]
+fn a_view_scrolled_back_starts_at_its_line_after_a_change_of_width() {
+    let mut parser = vt100_ctt::Parser::new(4, 20, 200);
+    for i in 1..=30 {
+        parser.process(format!("line {i} abcdefghijk\r\n").as_bytes());
+    }
+    parser.screen_mut().set_scrollback(12);
+    let top = |p: &vt100_ctt::Parser| p.screen().rows(0, 8).next().unwrap();
+    assert_eq!(top(&parser), "line 16 ");
+    for cols in [8, 13, 40, 20] {
+        parser.screen_mut().set_size(4, cols);
+        assert_eq!(top(&parser), "line 16 ", "at {cols} columns");
+    }
+    assert_eq!(parser.screen().scrollback(), 12);
+
+    parser.screen_mut().set_size(4, 8);
+    let back = parser.screen().scrollback();
+    parser.screen_mut().set_scrollback(back - 1);
+    assert_eq!(top(&parser), "abcdefgh", "the premise: the view starts at the line's second row");
+    parser.screen_mut().set_size(4, 13);
+    assert_eq!(top(&parser), "line 16 ");
+}
+
+/// The blanks a program moved its cursor over are part of a line where a cut falls in them, and a wide character that does
+/// not fit starts the next row; neither is changed by a narrower screen and back.
+#[test]
+fn a_gap_and_a_wide_character_survive_a_narrower_screen_and_back() {
+    let mut parser = vt100_ctt::Parser::new(2, 20, 200);
+    parser.process("ab\x1b[10Gcd\r\nabcdefg\u{4e2d}hi\r\n\r\n\r\n$ ".as_bytes());
+    let before = parser.screen().checkpoint().unwrap();
+    parser.screen_mut().set_size(2, 8);
+    assert_eq!(whole(&mut parser).0, ["ab", " cd", "abcdefg", "\u{4e2d}hi", ""]);
+    parser.screen_mut().set_size(2, 20);
+    assert_eq!(whole(&mut parser).0, ["ab       cd", "abcdefg\u{4e2d}hi", ""]);
+    assert!(parser.screen().checkpoint().unwrap() == before);
 }

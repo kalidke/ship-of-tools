@@ -95,6 +95,50 @@ impl Row {
         }
     }
 
+    /// Puts the row a wrapped line goes on in at this one's end. Blank cells
+    /// stay, since a program may have moved its cursor over them, but for
+    /// the one a wide character left at the end, not fitting it.
+    pub(crate) fn join(&mut self, next: Self) {
+        if next.cells.first().is_some_and(crate::Cell::is_wide)
+            && self.cells.last().is_some_and(crate::Cell::is_blank)
+        {
+            self.cells.pop();
+        }
+        self.cells.extend(next.cells);
+        self.wrapped = next.wrapped;
+    }
+
+    /// Adds the row to `rows` as rows of `cols` cells, all but the last
+    /// wrapped, with no wide character cut in half.
+    pub(crate) fn split(
+        &self,
+        cols: u16,
+        rows: &mut std::collections::VecDeque<Self>,
+    ) {
+        let cols = usize::from(cols);
+        let text = self
+            .cells
+            .iter()
+            .rposition(|cell| !cell.is_blank())
+            .map_or(0, |last| last + 1);
+        let mut start = 0;
+        loop {
+            let mut end = start + cols;
+            let wrapped = text > end;
+            if wrapped && self.cells[end - 1].is_wide() {
+                end -= 1;
+            }
+            let mut cells =
+                self.cells[start..end.min(self.cells.len())].to_vec();
+            cells.resize(cols, crate::Cell::new());
+            rows.push_back(Self { cells, wrapped });
+            if !wrapped {
+                return;
+            }
+            start = end;
+        }
+    }
+
     pub fn wrap(&mut self, wrap: bool) {
         self.wrapped = wrap;
     }

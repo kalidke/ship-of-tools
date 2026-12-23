@@ -98,6 +98,12 @@ impl Cell {
         self.len() > 0
     }
 
+    /// Whether nothing is written here: no text, and no second half of a wide
+    /// character.
+    pub(crate) fn is_blank(&self) -> bool {
+        !self.has_contents() && !self.is_wide_continuation()
+    }
+
     /// Returns whether the text data in the cell represents a wide character.
     #[must_use]
     pub fn is_wide(&self) -> bool {

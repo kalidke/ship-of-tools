@@ -125,8 +125,14 @@ A test of a Windows or macOS arm runs on the hosted runner for its OS;
    64 sizes is cut, as any viewer whose answers wait, and redials. Fewer
    rows take the rows below the cursor first, then move the top rows into the history, so the newest lines stay; more rows
    are blank ones below; the alternate screen, which has no history, is cut at the bottom alone, since its program names
-   rows from the top and draws again; fewer columns cut every row, the history's too, and more do not bring the cut text
-   back (docs/defects.md item TERMINAL-FEWER-COLUMNS-CUT-LINES). That is the vt100 fork's `Grid::set_size`, one rule for
+   rows from the top and draws again. Another width wraps the history again: rows the terminal wrapped are joined and
+   the line is split at the new width, so it loses no text, the old width gives the old rows back, the bound keeps the
+   newest rows, and a view scrolled back starts at the line it started in; the rows that leave the top in the same resize
+   go into the history whole. The screen's rows stay one for one and are cut, since a program counts the rows it drew and
+   draws them again: a shell does not, so its lines standing on the screen lose their ends for good (docs/defects.md item
+   TERMINAL-FEWER-COLUMNS-CUT-LINES, Closed). An attach sizes the terminal before the screen is cut for it, so a narrower
+   window is sent the history whole (`fe_attach::a_narrower_window_is_sent_the_history_whole`), by a supervisor of this
+   rule: one started before the update cuts the history until its session is started again. That is the vt100 fork's `Grid::set_size`, one rule for
    the run's screen, each viewer's copy and the window's Terminal drawer. A window resizes its own copy and is sent no
    screen for a resize, only the output that follows, so a window and a supervisor of different releases can hold
    different older rows; the cursor's row after a resize is the same under this rule and under the cut at the bottom that
@@ -199,8 +205,8 @@ A test of a Windows or macOS arm runs on the hosted runner for its OS;
    terminal has them (mouse reporting and its encoding, bracketed paste, application cursor keys and keypad off, the
    cursor shown, out of the alternate screen), in its parser and in the checkpoint an attach is answered with; the grids,
    the history and the restart line are kept, and the new program sets what it needs. Limits: the file can be 5 s old and a failing disk can leave
-   it old for good; a retained line is cut at 80 columns, the
-   run's first width; the end waits for the writer at most 2 s, and a writer that timed out at a run's end can still
+   it old for good; a retained line that stays on the screen is cut at 80 columns, the
+   run's first width, and one in the history is wrapped there; the end waits for the writer at most 2 s, and a writer that timed out at a run's end can still
    publish a stale snapshot over a later run's file (docs/defects.md item SCREEN-WRITER-SPAN); content held only in the alternate
    grid is hidden when restore switches to the normal grid and is not shown above the restart line. Both grids remain
    encoded, but restore does not copy the alternate grid's content into the normal grid.

@@ -64,30 +64,6 @@ impl Grid {
 
     pub fn set_size(&mut self, size: Size) {
         let size = size.clamped();
-        // `Row::resize` clears the row's own `wrapped` flag internally --
-        // it has to, since a wrap flag computed for one width is not
-        // meaningful at another -- so the per-row WIDTH resize below must
-        // run ONLY when the column count actually changed (Codex round on
-        // #194, finding 2). An unconditional resize here silently
-        // discarded real wrap state on every SAME-width `set_size` call,
-        // including the one `attach_client/client.rs`'s `pump()` makes right
-        // after every restore -- decoding a checkpoint's wrap flags only
-        // to throw them away before the first paint. No separate
-        // `row.wrap(false)` call is needed alongside it: `Row::resize`
-        // already does that internally.
-        if size.cols != self.size.cols {
-            for row in &mut self.rows {
-                row.resize(size.cols, crate::Cell::new());
-            }
-            // The scrollback ring gets the SAME treatment as the visible
-            // rows: a ring row at the old width would misalign with the
-            // resized screen above it, and there is no smarter reflow
-            // here for the visible rows either.
-            for row in &mut self.scrollback {
-                row.resize(size.cols, crate::Cell::new());
-            }
-        }
-
         if self.scroll_bottom == self.size.rows - 1 {
             self.scroll_bottom = size.rows - 1;
         }
@@ -116,6 +92,28 @@ impl Grid {
         self.pos.row -= off_top;
         self.saved_pos.row = self.saved_pos.row.saturating_sub(off_top);
 
+        // `Row::resize` clears the row's own `wrapped` flag internally --
+        // it has to, since a wrap flag computed for one width is not
+        // meaningful at another -- so the WIDTH step must run ONLY when the
+        // column count actually changed (Codex round on #194, finding 2).
+        // An unconditional resize here silently discarded real wrap state
+        // on every SAME-width `set_size` call, including the one
+        // `attach_client/client.rs`'s `pump()` makes right after every
+        // restore -- decoding a checkpoint's wrap flags only to throw them
+        // away before the first paint.
+        //
+        // The screen's rows stay one for one and are cut: a program counts
+        // the rows it drew and draws them again. None names a row of the
+        // scrollback or draws it again, so that one is wrapped again and
+        // loses no text. The rows that left the top just above are among it,
+        // still at the old width.
+        if size.cols != self.size.cols {
+            for row in &mut self.rows {
+                row.resize(size.cols, crate::Cell::new());
+            }
+            self.rewrap_scrollback(size.cols);
+        }
+
         self.size = size;
         // The ROW COUNT, independent of width: always applied, since a
         // row-count-only change (rows differ, cols the same) must still
@@ -139,6 +137,45 @@ impl Grid {
         if self.saved_pos.col > self.size.cols - 1 {
             self.saved_pos.col = self.size.cols - 1;
         }
+    }
+
+    /// Gives the scrollback another width: the rows of each line the
+    /// terminal wrapped are joined and the line is split again, the oldest
+    /// rows giving way at the bound. A view scrolled back starts at the line
+    /// it started in.
+    fn rewrap_scrollback(&mut self, cols: u16) {
+        let view = self.scrollback.len() - self.scrollback_offset;
+        let mut view_line = 0;
+        let mut rows = std::collections::VecDeque::new();
+        let mut line: Option<crate::row::Row> = None;
+        let old = std::mem::take(&mut self.scrollback);
+        for (i, row) in old.into_iter().enumerate() {
+            let joined = if let Some(mut line) = line.take() {
+                line.join(row);
+                line
+            } else {
+                if i <= view {
+                    view_line = rows.len();
+                }
+                row
+            };
+            if joined.wrapped() {
+                line = Some(joined);
+            } else {
+                joined.split(cols, &mut rows);
+            }
+        }
+        // A line that runs on into the screen ends here: its rows there were
+        // cut.
+        if let Some(line) = line {
+            line.split(cols, &mut rows);
+        }
+        if self.scrollback_offset > 0 {
+            self.scrollback_offset =
+                (rows.len() - view_line).min(self.scrollback_len);
+        }
+        rows.drain(..rows.len().saturating_sub(self.scrollback_len));
+        self.scrollback = rows;
     }
 
     pub fn pos(&self) -> Pos {

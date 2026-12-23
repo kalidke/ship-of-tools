@@ -4810,3 +4810,28 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       the run-file example, and comments of the protocol, the daemon, the window and the REPL's own program.
     - Test, red without the change: one unit test of both forms, in a row and outside one.
     - Not proven: that a session keeps the order in use. The benchmark's rule named two exceptions, and this one names four.
+- A narrower terminal wraps its history again, on the branch `line/0.8`, 2026-12-23, not on `main`
+    (TERMINAL-FEWER-COLUMNS-CUT-LINES, Closed). Until then a pane made narrower, or a narrower window on the same session,
+    cut the right end of every line of the history for good.
+    - The rule, in the vt100 fork's `Grid::set_size`: at another width the rows the terminal wrapped are joined and each
+      line is split again, after the rows that leave the top in the same resize have gone into the history whole. The
+      screen's rows are cut one for one as before, because programs count them. The form in which each cut row keeps its
+      unseen end was tried and left out: it gains only in a shell, and brings old letters back in a row edited after the cut.
+    - Tests: six in the fork, one for each rule, and one in the capsule with a real supervisor, in which a window of 200
+      columns sees 60 lines of 150 characters and leaves and one of 70 finds every line of its history whole. Red without the
+      change: that one and five of the six. The sixth, that the screen's rows are cut one for one, guards what did not
+      change. Two tests that stated the old rule state the new one.
+    - The checks, none failing: the fork's tests, 201; the capsule's, 273; the wake's, 51; the daemon's
+      sessions, 67; the window's unit tests, 1,882; the State fixtures under a virtual display on Linux, 204; the defects
+      check; and the three lints. A random run of 55 s beside the code before the change, not committed: 35,330 runs and 415,452 changes of width with the same screen, cursor, colors and wrap flags
+      and no text of the history lost. There and back, the rows of the history differed in 268 of 93,161 tries, in the
+      eleven looked at by one blank cell before a wide character or one blank wrapped row. 5,000 full rows of 203 columns
+      took 10 ms to wrap at 69.
+    - The built window, looked at by its builder under a virtual display on Linux with real key presses, over a stand-in for
+      an agent that lays out its own text: 100 long paragraphs printed in a wide agent pane were whole in the narrow one and
+      back in their old rows in the wide one, to the first; a second, narrower window on the session found the paragraphs its
+      200 rows hold whole, and the first window's history was as it had been; and the Terminal drawer's lines were whole
+      after a larger text size, but for those that stood on its screen, while a view scrolled back stayed at its line
+      through two text sizes and two window widths.
+    - Not run: a real agent program at a change of width, and Windows and macOS. First use: a Claude Code session, started
+      after the update, opened on a narrower computer.

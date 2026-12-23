@@ -336,24 +336,15 @@ fn set_size_resizes_scrollback_ring_rows_too() {
         parser.process(format!("row number {i}\r\n").as_bytes());
     }
     parser.screen_mut().set_scrollback(usize::MAX);
-    let ring_len_before = parser.screen().scrollback();
-    assert!(ring_len_before > 0, "the test needs a nonempty ring");
+    assert!(parser.screen().scrollback() > 0, "the test needs a nonempty ring");
     parser.screen_mut().set_scrollback(0);
 
     // Widen, then narrow past the original width — every ring row must
-    // come along, matching whatever width the visible rows themselves
-    // would show at each size.
+    // have the width of the visible ones at each size. What it holds then
+    // is `tests/scroll.rs`'s.
     for (rows, cols) in [(4_u16, 20_u16), (4, 3)] {
         parser.screen_mut().set_size(rows, cols);
         assert_eq!(parser.screen().size(), (rows, cols));
-
-        parser.screen_mut().set_scrollback(usize::MAX);
-        assert_eq!(
-            parser.screen().scrollback(),
-            ring_len_before,
-            "resizing must not itself drop or duplicate ring rows"
-        );
-        parser.screen_mut().set_scrollback(0);
 
         // Every ring row (and the visible ones) must now be exactly `cols`
         // wide: a row `set_size` missed would make this checkpoint disagree
