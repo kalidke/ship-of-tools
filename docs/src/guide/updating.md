@@ -148,7 +148,7 @@ self-updates** and updates by `git pull` and a rebuild):
 disables it, and `auto` additionally restarts the backend to apply, if no frontend is attached when the daily check arms
 an update (otherwise it applies at the next launch or restart). That restarts the kernels, the Pluto server and every
 REPL whose host does not outlive the daemon, so their in-memory state is lost, which is why it is opt-in; agent
-sessions survive it between 0.7 releases, and so do their REPLs.
+sessions survive it between 0.7 releases, and so do REPLs that 0.7.7 or a later release started.
 
 While this computer's daemon has a newer release in hand, the window says so on its bottom border, right after the
 version stamp (`fe ... · be ...`), for as long as it is true:
@@ -176,8 +176,8 @@ while an older one is ready shows as the newer one's gray mark; a start meanwhil
 update before the window opens, and restarts that computer's daemon on the new version.
 
 - The daemon's restart ends that computer's Pluto server, so what it held in memory is lost.
-  A session's REPL keeps running through it, with its variables (see
-  [Sessions](../concepts/sessions.md)). Sessions and their agents keep running through it between 0.7 releases: a session's terminal runs outside the daemon,
+  A session's REPL keeps running through it, with its variables, when 0.7.7 or a later release started it; one that
+  0.7.6 or an earlier release started ends (see [Sessions](../concepts/sessions.md)). Sessions and their agents keep running through it between 0.7 releases: a session's terminal runs outside the daemon,
   and the restarted daemon finds it again.
 - Getting to that start is where sessions are lost. A plain close of the last window on a computer (the close button,
   the system's close, `Cmd+q` on macOS) ends every session on that computer and their agents, as it always does (see
@@ -258,7 +258,7 @@ to be read again for this answer. A long reason keeps its beginning and its end,
 out.
 
 Applying a ready update restarts that computer's daemon, which ends its Pluto server; sessions keep running between 0.7
-releases, and so do their REPLs. `sotd status` needs the computer's `hosts.toml`; on a computer without one,
+releases, and so do REPLs that 0.7.7 or a later release started. `sotd status` needs the computer's `hosts.toml`; on a computer without one,
 `sot-fe version` prints the same words for the one daemon it asks, on a line that begins `update` (`update  0.7.4
 ready: ...`, `update  off: dev build`). A daemon reads the prepared update from disk again each time it is asked, so
 both commands say what is on disk at that moment. The window's mark is told by its daemon when the state changes and
