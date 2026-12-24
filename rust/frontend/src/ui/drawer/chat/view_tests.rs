@@ -614,8 +614,12 @@ fn the_mark_is_a_held_record_and_in_view() {
     let mut tall = held.clone();
     tall[10] = rec_at(&tall[10].ts.as_str().to_string(), &format!("{}message 10", "word ".repeat(300)));
     view.reset();
-    for _ in 0..16 {
-        view.mark(true, Instant::now(), Duration::ZERO);
+    // Sixteen records up, and the presses that read through the tall one.
+    for _ in 0..60 {
+        if number(&view) != Some(4) {
+            view.mark(true, Instant::now(), Duration::ZERO);
+            lay(&mut view, &mut fonts, &tall, h);
+        }
     }
     let shown = lay(&mut view, &mut fonts, &tall, h);
     assert!(top_of(&shown).0 == "4" && near(top_of(&shown).1, 0.0), "an unplaced record above shows its top: {shown:?}");
@@ -2014,6 +2018,136 @@ fn an_arrow_that_marks_out_of_view_eases_there() {
     assert!(view.moving() && place_of(&view, &held, h) > 8.0, "still gliding at the first key's length");
     lay_at(&mut view, &mut fonts, &held, h, ms(200));
     assert!(!view.moving() && near(place_of(&view, &held, h), 8.0) && view.mark.as_ref() == Some(&held[8].ts), "{} {:?}", place_of(&view, &held, h), view.mark);
+}
+
+/// Thirty records with a tall one, `message 20`, and the body's height; `last` leaves it the newest.
+fn with_a_tall_one(last: bool) -> (FontSystem, Vec<ChatRecord>, f32) {
+    let (fonts, mut held, h) = thirty();
+    held[20] = rec_at(held[20].ts.as_str(), &format!("{}message 20", "word ".repeat(300)));
+    held.truncate(if last { 21 } else { 30 });
+    (fonts, held, 4.5 * h)
+}
+
+/// The marked record's number, its top and its end, as the last frame placed it.
+fn marked_at(view: &ChatView) -> (usize, f32, f32) {
+    let i = view.placed_marks().iter().position(|m| *m).expect("a placed mark");
+    let height = view.placed_buffers()[i].layout_runs().map(|r| r.line_height).sum::<f32>();
+    (view.mark.as_ref().unwrap().as_str()[7..10].parse().unwrap(), view.placed_tops()[i], view.placed_tops()[i] + height)
+}
+
+#[test]
+fn a_marked_record_taller_than_the_body_is_read_through() {
+    for last in [true, false] {
+        let (mut fonts, held, body) = with_a_tall_one(last);
+        let mut view = ChatView::default();
+        let mut press = |view: &mut ChatView, older: bool| {
+            view.mark(older, Instant::now(), Duration::ZERO);
+            lay_px(view, &mut fonts, &held, body);
+            marked_at(view)
+        };
+        // Reached from no mark when it is the newest, and from a newer record when it is not: its end is at the foot.
+        let mut at = press(&mut view, true);
+        while at.0 > 20 {
+            at = press(&mut view, true);
+        }
+        assert!(at.0 == 20 && near(at.2, body), "its end at the foot: {at:?}, a body of {body}");
+        assert_eq!(view.anchor.is_none(), last, "the newest's end in view is following");
+        // Up moves the view a page at a time until its top is in view, and only the next press moves the mark.
+        let pages = ((at.2 - at.1 - body) / (body / 3.0)).ceil() as usize;
+        assert!(pages > 2);
+        for n in 1..=pages {
+            let next = press(&mut view, true);
+            assert!(next.0 == 20 && near(next.1, (at.1 + n as f32 * body / 3.0).min(0.0)), "press {n} of {pages}: {next:?} from {at:?}");
+        }
+        let above = press(&mut view, true);
+        assert!(above.0 == 19 && near(above.1, 0.0), "{above:?}");
+        // From the older record it shows its top; Down reads it to its end, and only then goes on.
+        let top = press(&mut view, false);
+        assert!(top.0 == 20 && near(top.1, 0.0), "{top:?}");
+        for n in 1..=pages {
+            let next = press(&mut view, false);
+            assert!(next.0 == 20 && near(next.2, (top.2 - n as f32 * body / 3.0).max(body)), "press {n} of {pages}: {next:?} from {top:?}");
+        }
+        // Past the end the newest stays as it is, and is followed.
+        let after = press(&mut view, false);
+        assert!(near(after.2, body) && after.0 == if last { 20 } else { 21 }, "{after:?}");
+        assert_eq!(view.anchor.is_none(), last);
+    }
+}
+
+#[test]
+fn keys_inside_a_tall_record_ease_and_rest_where_they_rest_at_once() {
+    let (mut fonts, held, body) = with_a_tall_one(true);
+    let t0 = Instant::now();
+    let ms = |n: u64| t0 + Duration::from_millis(n);
+    let mut lay = |view: &mut ChatView, at: Instant| {
+        lay_at(view, &mut fonts, &held, body / 4.5, at);
+        marked_at(view)
+    };
+    // Three presses at once: the mark, then two pages up from its end.
+    let mut once = ChatView::default();
+    (0..3).for_each(|_| once.mark(true, t0, Duration::ZERO));
+    let rest = lay(&mut once, t0);
+    assert!(near(rest.2, body + 2.0 * body / 3.0), "{rest:?}");
+    // Eased, the third press during the glide of the second.
+    let mut view = ChatView::default();
+    (0..2).for_each(|_| view.mark(true, t0, GLIDE));
+    lay(&mut view, t0);
+    let part = lay(&mut view, ms(40));
+    assert!(part.2 > body && part.2 < body + body / 3.0, "part of the way: {part:?}");
+    view.mark(true, ms(50), GLIDE);
+    lay(&mut view, ms(50));
+    let landed = lay(&mut view, ms(200));
+    assert!(!view.moving() && landed.0 == 20 && near(landed.2, rest.2), "{landed:?} wanted {rest:?}");
+}
+
+#[test]
+fn a_prompt_that_grows_covers_no_end_that_was_in_view() {
+    let (mut fonts, held, body) = with_a_tall_one(false);
+    let shorter = body - 2.0 * BODY_LINE_H;
+    // Following: the newest's end stays at the foot, whatever the prompt takes.
+    let mut view = ChatView::default();
+    view.mark(true, Instant::now(), Duration::ZERO);
+    for h in [body, shorter] {
+        lay_px(&mut view, &mut fonts, &held, h);
+        assert!(view.anchor.is_none() && marked_at(&view).0 == 29 && near(marked_at(&view).2, h), "{:?} in {h}", marked_at(&view));
+    }
+    // A marked record that is not the newest, its end at the foot (one that fits, and the tall one read to its end): the end
+    // stays in view and the mark stays on it. The body grown again covers nothing, so nothing moves.
+    for (i, presses) in [(15, 1), (20, 30)] {
+        let mut view = ChatView::default();
+        (view.anchor, view.mark) = (Some((held[11].ts.clone(), 0.0)), Some(held[14].ts.clone()));
+        lay_px(&mut view, &mut fonts, &held, body);
+        for _ in 0..presses {
+            if marked_at(&view).0 < i || marked_at(&view).2 > body + 0.01 {
+                view.mark(false, Instant::now(), Duration::ZERO);
+                lay_px(&mut view, &mut fonts, &held, body);
+            }
+        }
+        assert!(marked_at(&view).0 == i && near(marked_at(&view).2, body), "{:?}", marked_at(&view));
+        for h in [shorter, body] {
+            lay_px(&mut view, &mut fonts, &held, h);
+            let at = marked_at(&view);
+            assert!(at.0 == i && near(at.2, shorter), "in {h}: {at:?}");
+        }
+    }
+    // Larger text in the same body, the marked record's end at the foot: it stays there.
+    let mut view = ChatView::default();
+    (view.anchor, view.mark) = (Some((held[11].ts.clone(), 0.0)), Some(held[14].ts.clone()));
+    lay_px(&mut view, &mut fonts, &held, body);
+    view.mark(false, Instant::now(), Duration::ZERO);
+    let records: Vec<&ChatRecord> = held.iter().collect();
+    for scale in [1.0, 1.25] {
+        view.layout(&mut fonts, &plain(&records), ScreenRect { x: 0.0, y: 0.0, w: 400.0, h: body }, scale, NOW, chrono::FixedOffset::east_opt(0).unwrap());
+        assert!(marked_at(&view).0 == 15 && near(marked_at(&view).2, body), "{scale}: {:?}", marked_at(&view));
+    }
+    // The tall one shown from its top: its end was not in view, so its top stays.
+    let mut view = ChatView::default();
+    (view.anchor, view.mark) = (Some((held[20].ts.clone(), 0.0)), Some(held[20].ts.clone()));
+    for h in [body, shorter] {
+        lay_px(&mut view, &mut fonts, &held, h);
+        assert!(marked_at(&view).0 == 20 && near(marked_at(&view).1, 0.0), "{:?}", marked_at(&view));
+    }
 }
 
 #[test]

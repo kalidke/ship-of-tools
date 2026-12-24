@@ -55,7 +55,7 @@ changed; see [Keybindings](../ref/keybindings.md).
 | `Shift+Enter` | Start a new line in the message. |
 | `Enter` | Post the message. With nothing typed in a project that has no channel, open the channel list. |
 | `Ctrl+u` | Post the file the preview pane shows, with the message as its comment. Where the panel covers the preview (full height or maximized), the first press shows it and posts nothing, and the next posts; in a layout with no preview pane it posts at once. |
-| `ArrowUp`, `ArrowDown` | Mark a message (a highlight that the keys below act on): the first `ArrowUp` marks the newest, then each press marks the next older or newer one. |
+| `ArrowUp`, `ArrowDown` | Mark a message (a highlight that the keys below act on): the first `ArrowUp` marks the newest, then each press marks the next older or newer one. In a marked message taller than the panel, a press first scrolls a third of the panel within it, until its top (`ArrowUp`) or its end (`ArrowDown`) shows. |
 | `ArrowRight` | Open the marked message's thread. |
 | `ArrowLeft` | Close the open thread, while nothing is typed. |
 | `Escape` | Close the open thread; with none open, give the keys back to the navigation tree. |
@@ -82,7 +82,8 @@ Scrolling to the oldest message reads older ones from Slack, up to 256 messages 
 Tools; past it the top line says `older messages beyond the limit are not shown`. An empty channel shows `no messages`.
 
 The mark is a lighter band across the message with a blue bar at its left edge. The view moves to keep the marked
-message in view, and a scroll that leaves it out of view moves the mark to the nearest message still shown.
+message in view, and a scroll that leaves it out of view moves the mark to the nearest message still shown. When what you
+write grows, or the panel or the text changes size, the end of the marked message stays above the prompt if it was shown.
 
 Edits and deletes made in Slack reach the newest 100 messages, a fixed limit of Ship of Tools; an older message edited
 in Slack after the panel read it keeps the text it had then. A message deleted while you watch stays in its place as `(message deleted)` until the panel reads the

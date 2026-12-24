@@ -487,9 +487,12 @@ impl State {
         let real = std::mem::replace(&mut self.svg_draws, crate::ui::preview::image::svg_draws::SvgDraws::new(crate::ui::preview::image::svg_draws::QUEUED_BYTES, || {}, draw));
         self.witness_primary("o", Some(Action::ChatOpenImage))?;
         self.witness_pump(events, sent, &mut daemon)?;
-        for _ in 0..2 {
-            self.witness_key(Key::Named(NamedKey::ArrowUp), (false, false), Some(Action::ChatMarkOlder))?;
-            self.witness_frame(&mut frames, &newest, "marked an older one")?;
+        // Two messages up; one whose pictures make it taller than the body is read through first.
+        for _ in 0..20 {
+            if self.chat.marked() != Some(ts(4)) {
+                self.witness_key(Key::Named(NamedKey::ArrowUp), (false, false), Some(Action::ChatMarkOlder))?;
+                self.witness_frame(&mut frames, &newest, "marked an older one")?;
+            }
         }
         self.witness_primary("o", Some(Action::ChatOpenImage))?;
         self.witness_pump(events, sent, &mut daemon)?;

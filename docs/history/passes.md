@@ -5005,3 +5005,18 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     - Left, each red in some of those eight shard runs and not changed: two of the chat counts' tests, whose wait is 5 s
       (CHAT-COUNTS-TEST-BOUND-UNDER-LOAD), in two runs; two of `pages/site/links_tests.rs`, one of `pages/site/verbs_tests.rs` and
       `the_registry_lock_is_held_through_the_append`, in one run each.
+- The end of a message stays above the Chat panel's prompt, on the branch `line/0.8`, 2026-12-24, not on `main`
+    (CHAT-MESSAGE-END-CUT-AT-THE-PROMPT, Closed), after the maintainer reported that day that a thread's message is cut off
+    there. Up and Down read through a marked message taller than the panel, and the end of the marked message, once shown, is
+    not covered by a draft that grows, a lower panel or larger text.
+    - The first cause was known from reading, and the maintainer's window confirmed it: PageDown showed the rest. The second, the
+      growing draft, was found by operating the window before the change.
+    - Product 64 lines in, 31 out; tests 142 in, 5 out: three unit tests, each rule red when left out, and two older tests that
+      counted presses across a tall message now press until they reach theirs.
+    - In the built window under a virtual display on Linux with real key presses, at 2880 by 1800 and scale 2, with the tests' fake
+      Slack: a thread with a reply of 34 lines and one with short replies, opened from the channel and by the next-posts key, Up and
+      Down, drafts of one, three and five lines, arrivals, full height, a smaller window and three text sizes. Before the change
+      the end was cut after Up on the long reply and after each of five Downs that followed, there with larger text too, and,
+      with a marked short reply at the prompt, by a draft of three lines and by larger text; after it in none of these.
+    - Checks, none failing: the window's unit tests, 1,847; the State fixtures, 209, without the web view helper, whose four
+      fixtures were skipped; the three lints; the defects check. Not run: Windows and macOS.

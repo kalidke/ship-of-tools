@@ -372,7 +372,12 @@ impl ChatView {
     /// is trimmed.
     #[allow(clippy::too_many_arguments)]
     pub(in crate::ui) fn layout_at(&mut self, fonts: &mut FontSystem, records: &[(&ChatRecord, bool)], body: ScreenRect, scale: f32, now: i64, offset: FixedOffset, at: Instant) {
-        let width = text_rect(body, scale).w.max(1.0);
+        let (width, page) = (text_rect(body, scale).w.max(1.0), body.h / 3.0);
+        // The last frame showed the marked record's end, in a body or at a text scale that has changed since.
+        let marked = self.placed.iter().find(|p| self.mark.as_ref() == Some(&p.2));
+        let ended = self.body.zip(marked).is_some_and(|(b, (key, top, _, _, band))| {
+            (b.w, b.h, self.scale) != (body.w, body.h, scale) && top + self.cache[key].height + band.geometry.height <= b.h + FOLLOW_SLACK_PX
+        });
         let cache = &mut self.cache;
         let mut used: HashMap<usize, Key> = HashMap::new();
         // The mark passes on like the anchor: to the nearest newer held record, or to none.
@@ -389,7 +394,7 @@ impl ChatView {
         // every record does the same against the new set.
         let found = self.anchor.as_ref().map(|(ts, dy)| (find(records, ts), *dy));
         // The asked lines and pages are owed pixels; this frame spends its share (a pane's height at most is ever owed).
-        let asked = self.pending.0 * BODY_LINE_H * scale + self.pending.1 * body.h / 3.0;
+        let asked = self.pending.0 * BODY_LINE_H * scale + self.pending.1 * page;
         let at_once = self.asked.take().map_or(0.0, |(when, length)| self.motion.ask(asked, when, length));
         let spent = at_once + self.motion.spend(at, body.h);
         self.pending = (0.0, 0.0);
@@ -405,47 +410,75 @@ impl ChatView {
         if (from.is_none() && !waiting) || (from == Some((0, 0.0)) && self.motion.owed() > 0.0) {
             self.motion.stop();
         }
+        // A prompt that grew, a lower panel or larger text never covers the end of the marked record that was in view: it is put
+        // back at the foot, so typing hides no last line and moves no mark.
+        let from = match held_mark.filter(|_| ended) {
+            Some(i) if height(i) - distance(count, body.h, from, Some((i, 0.0)), &mut height) > body.h => {
+                settle(count, body.h, (i, body.h - height(i)), &mut height)
+            }
+            _ => from,
+        };
         let mut spots = place(count, body.h, from, &mut height);
-        // The mark: keys move it, one at a time, and the view shows it (a record above the body has its top at the body's
-        // top, one below its bottom at the foot, one taller than the body its top). Then the mark is in view: its first
-        // line is inside the body, else it goes to the nearest record whose is; when none is, to the first placed
-        // record, which crosses the top and so covers all of the body but one line.
+        // The mark: keys move it, one at a time, and the view shows it, each key judged where the ones before it leave the view
+        // at rest. A record above the body has its top put at the body's top, one below its bottom at the foot. One taller than
+        // the body is read through: reached from a newer record, or from none, it shows its end, from an older one its top, and
+        // a key moves the view a page within it, toward the end or the top still hidden, before one moves the mark. Then the
+        // mark is in view: its first line is inside the body, or, taller than the body, any of it; else it goes to the nearest
+        // record that is; when none is, to the first placed record, which crosses the top and so covers all of the body but one
+        // line.
         let mut mark = held_mark;
         let keys = std::mem::take(&mut self.mark_keys);
         let mark_asked = self.mark_asked.take();
         let from = if !keys.is_empty() && count > 0 {
-            let i = keys.iter().fold(mark, |at, older| Some(at.map_or(count - 1, |i| if *older { i.saturating_sub(1) } else { (i + 1).min(count - 1) }))).expect("a key");
-            mark = Some(i);
-            let top = spots.iter().find(|p| p.index == i).map(|p| p.top);
-            let h = height(i);
-            if top.is_some_and(|t| t >= 0.0 && t + h <= body.h) {
-                from
-            } else {
-                let above = top.map_or(spots.first().is_none_or(|p| i < p.index), |t| t < 0.0);
-                let to = settle(count, body.h, (i, if above || h > body.h { 0.0 } else { body.h - h }), &mut height);
-                match mark_asked.filter(|(_, length)| !length.is_zero()) {
-                    // Eased: the motion owes the way from where the view is to where the move at once puts it, and rests there.
-                    Some((when, length)) => {
-                        let way = distance(count, body.h, from, to, &mut height);
-                        self.motion.ask(way - self.motion.owed(), when, length);
-                        self.marking = true;
-                        from
-                    }
-                    None => {
-                        self.motion.stop();
-                        spots = place(count, body.h, to, &mut height);
-                        to
-                    }
+            let owed = if self.marking { self.motion.owed() } else { 0.0 };
+            let (i, dy) = from.unwrap_or_else(|| (count - 1, body.h - height(count - 1)));
+            let start = settle(count, body.h, (i, dy + owed), &mut height);
+            let mut to = start;
+            for older in keys {
+                let mut spot = |i: usize| (-distance(count, body.h, to, Some((i, 0.0)), &mut height), height(i));
+                let hides = |(top, h): (f32, f32)| h > body.h && (if older { -top } else { top + h - body.h }) > FOLLOW_SLACK_PX;
+                let i = match mark {
+                    Some(i) if hides(spot(i)) => i,
+                    Some(i) if older => i.saturating_sub(1),
+                    Some(i) => (i + 1).min(count - 1),
+                    None => count - 1,
+                };
+                let (top, h) = spot(i);
+                let put = match (h > body.h, mark == Some(i)) {
+                    (false, _) => top.clamp(0.0, body.h - h),
+                    (true, true) if older => (top + page).min(0.0),
+                    (true, true) => (top - page).max(body.h - h),
+                    (true, false) => if older || mark.is_none() { body.h - h } else { 0.0 },
+                };
+                if put != top {
+                    to = settle(count, body.h, (i, put), &mut height);
+                }
+                mark = Some(i);
+            }
+            match mark_asked.filter(|(_, length)| !length.is_zero()) {
+                _ if distance(count, body.h, start, to, &mut height).abs() <= FOLLOW_SLACK_PX => from,
+                // Eased: the motion owes the way from where the view is to where the move at once puts it, and rests there.
+                Some((when, length)) => {
+                    let way = distance(count, body.h, from, to, &mut height);
+                    self.motion.ask(way - self.motion.owed(), when, length);
+                    self.marking = true;
+                    from
+                }
+                None => {
+                    self.motion.stop();
+                    spots = place(count, body.h, to, &mut height);
+                    to
                 }
             }
         } else {
             from
         };
+        let tall = mark.filter(|i| height(*i) > body.h);
         // A record's band starts below its divider, so its first line is the one that must fit (to the float noise of a glide's
         // spends, so a glide that rests on a mark keeps it).
         let line = BODY_LINE_H * scale;
         let fits = |top: f32, day: f32| top >= -FOLLOW_SLACK_PX && top + day + line <= body.h + FOLLOW_SLACK_PX;
-        let mut seen: Vec<usize> = spots.iter().filter(|p| fits(p.top, cache[&used[&p.index]].day)).map(|p| p.index).collect();
+        let mut seen: Vec<usize> = spots.iter().filter(|p| tall == Some(p.index) || fits(p.top, cache[&used[&p.index]].day)).map(|p| p.index).collect();
         if seen.is_empty() {
             seen = spots.first().map(|p| p.index).into_iter().collect();
         }

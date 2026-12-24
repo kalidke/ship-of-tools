@@ -273,8 +273,8 @@ Normal text entry and terminal-application controls retain their own input handl
 | `preview.down` | `ArrowDown` | Move down through the displayed text. |
 | `preview.start` | `Home` | Scroll to the beginning of the displayed text. |
 | `chat.latest` | `End` | Return the Chat drawer to the newest message and follow it. |
-| `chat.mark_older` | `ArrowUp` | Mark the next older message in the Chat drawer, or the newest when none is marked; the view eases to show it. |
-| `chat.mark_newer` | `ArrowDown` | Mark the next newer message in the Chat drawer, or the newest when none is marked; the view eases to show it. |
+| `chat.mark_older` | `ArrowUp` | Mark the next older message in the Chat drawer, or the newest when none is marked; the view eases to show it. A marked message taller than the drawer scrolls to its top first. |
+| `chat.mark_newer` | `ArrowDown` | Mark the next newer message in the Chat drawer, or the newest when none is marked; the view eases to show it. A marked message taller than the drawer scrolls to its end first. |
 | `chat.thread_open` | `ArrowRight` | Open the marked message's thread in the Chat drawer, showing its parent and replies; Escape closes it. |
 | `chat.thread_close` | `ArrowLeft` | Close the open thread in the Chat drawer, as Escape does; only while the draft is empty. |
 | `chat.open_image` | `Primary+o` | Open the marked message's first picture in the preview pane; a click on a picture opens that one. |
