@@ -2056,6 +2056,13 @@ owned by `docs/CLAUDE.md`.
   `shared.projects` does not carry them. Such places are a Slack channel or a web page added in the page with its role left as
   the form offers it (`development`), and a folder recorded earlier with the role `development`; the page lists them. A folder
   added in the page now starts as `data`. No fix is decided.
+- **ROW-FOLDER-BOUND-SPENT-WAITING-FOR-A-START** [note] Not seen in use; measured on 2026-12-24 in the daemon's unit tests on a
+  shared Linux server at a load near 95 on 64 threads. The daemon starts its children one at a time, since containment holds its
+  registry's lock through each start, and a start took 81 ms there in the middle case. The 5 s a row's folder is given
+  (`FOLDER_BOUND`, `rust/backend/src/shared_suggest.rs`) include the wait for that lock, while `git` itself took under 0.2 s. The
+  first read of the tree asks every row at once, two starts a row, so by that arithmetic a daemon with some 30 rows on a computer
+  as loaded comes near the 5 s, and a row past them has no suggestion, and its checkout opens no place, until the daemon starts
+  again. No fix is decided.
 
 ## records
 

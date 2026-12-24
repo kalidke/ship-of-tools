@@ -172,10 +172,21 @@ pub(crate) async fn until(what: &str, mut ready: impl AsyncFnMut() -> bool) {
     }
 }
 
-/// A service whose folder is in a temporary directory, joined to `server`.
+/// How long a test that is not about a folder's bound lets a folder take. The product's 5 s is reached on a loaded computer:
+/// the process starts its children one at a time, and a `git` that itself took under 0.2 s was seen to answer after 7 s, its
+/// start in line behind those of the tests running beside it.
+pub(crate) const PATIENT: Duration = Duration::from_secs(60);
+
+/// The real `git`, asked with that patience.
+pub(crate) fn patient() -> Suggest {
+    Suggest::with(PathBuf::from("git"), PATIENT)
+}
+
+/// A service whose folder is in a temporary directory, joined to `server`, patient with its rows' folders.
 pub(crate) async fn joined(server: &Fake) -> (tempfile::TempDir, Arc<SharedService>) {
     let dir = tempfile::tempdir().unwrap();
-    let service = SharedService::new(dir.path().join("shared"));
+    let mut service = SharedService::new(dir.path().join("shared"));
+    Arc::get_mut(&mut service).expect("nothing else holds a new service").suggest = patient();
     assert_eq!(service.join(&invitation(WS, &server.addr)).await, Ok((WS.to_string(), ME.to_string())));
     (dir, service)
 }
@@ -1671,8 +1682,14 @@ fn chat_in(rows: &Workspaces, folder: &std::path::Path, node: &str) -> Arc<crate
     rows.insert(row)
 }
 
-/// `shared.open_place` through the op, as a window's request reaches it: the reply's payload.
+/// The place a request names, opened as `shared.open_place` opens it but with patience for its folder: the reply's payload.
+#[cfg(unix)]
 async fn open(service: &Arc<SharedService>, rows: &Workspaces, payload: Json) -> Json {
+    super::told(service.open_place(Shown::of(&payload).expect("a place"), rows, PATIENT).await)
+}
+
+/// `shared.open_place` through the op, as a window's request reaches it: the reply's payload.
+async fn open_op(service: &Arc<SharedService>, rows: &Workspaces, payload: Json) -> Json {
     let frames = open_place_op(1, payload, service, rows).await.unwrap();
     assert_eq!((frames.len(), frames[0].0.op.as_str()), (1, "shared.open_place"));
     frames[0].0.payload.clone()
@@ -1694,6 +1711,7 @@ async fn on_its_row(service: &Arc<SharedService>, n: u32) -> Json {
     shown
 }
 
+#[cfg(unix)]
 async fn open_it(service: &Arc<SharedService>, rows: &Workspaces, n: u32) -> Json {
     open(service, rows, json!({ "place": on_its_row(service, n).await })).await
 }
@@ -1797,10 +1815,10 @@ async fn an_open_without_a_place_and_its_address_is_a_bad_request_and_before_a_j
         json!({ "place": { "pointer": pid(1), "address": "/srv/x", "path": 3 } }),
     ];
     for payload in short {
-        let said = open(&service, &rows, payload.clone()).await;
+        let said = open_op(&service, &rows, payload.clone()).await;
         assert_eq!((said["code"].as_str(), said.get("ok")), (Some("bad_request"), None), "{payload}: {said}");
     }
-    let said = open_it(&service, &rows, 1).await;
+    let said = open_op(&service, &rows, json!({ "place": on_its_row(&service, 1).await })).await;
     assert_eq!(said["code"], json!("not_joined"), "{said}");
     assert!(said["error"].as_str().unwrap().contains("sotd shared join"), "{said}");
 }

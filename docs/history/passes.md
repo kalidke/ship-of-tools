@@ -4990,3 +4990,18 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       defects check.
     - Not run: real Slack, so the form of its event for a session's file share, and whether a post made under the person's own
       token carries the app's `bot_id` (it would then count as an app's), are not known; and no window, which is not changed.
+- Eight tests of the daemon that a loaded computer turned red, on the branch `line/0.8`, 2026-12-24, not on `main`: a whole local
+    gate at a load of 80 to 104 on 64 threads failed them, with no fault in the product. Tests only.
+    - Seven ask `git` about a row's folder under the product's 5 s. `git` was not slow: it took under 0.2 s in every call timed.
+      The daemon's process starts its children one at a time, a start took 81 ms in the middle case at that load, and a `git` answered
+      after up to 7 s, its start in line behind those of the tests beside it. The same tests run by themselves passed at the same load. They now give a
+      folder 60 s, from one constant, and so do the tests that open a place; the op itself is still asked for its refusals.
+      The product's bound and the tests of it are as they were (ROW-FOLDER-BOUND-SPENT-WAITING-FOR-A-START, a note).
+    - One wanted the sampler's four samples to be the stream's first four writes. It now wants each to be a write's newest, rising,
+      since a sampler that falls behind skips some, as it should.
+    - With a stand-in `git` of 6 s, 8 of the 73 tests of the two modules failed before and none after. The daemon's test shard
+      that holds them failed 5 to 8 of them in four runs of five at a load of 88 to 108, and none in three runs after at 64 to 107.
+    - Checks at a load of 64 to 107: the two modules 5 times and the monitor's 8 times, none failing; the three lints; the defects check.
+    - Left, each red in some of those eight shard runs and not changed: two of the chat counts' tests, whose wait is 5 s
+      (CHAT-COUNTS-TEST-BOUND-UNDER-LOAD), in two runs; two of `pages/site/links_tests.rs`, one of `pages/site/verbs_tests.rs` and
+      `the_registry_lock_is_held_through_the_append`, in one run each.

@@ -5,6 +5,7 @@ use sot_platform::test_hold::Holds;
 use sot_platform::test_wait::run_within;
 
 use super::*;
+use crate::shared_service::tests::patient;
 
 const BOUND: Duration = Duration::from_secs(30);
 
@@ -41,7 +42,7 @@ async fn a_row_in_a_checkout_has_its_folder_its_path_and_its_remotes_read_from_g
     let workspaces = Workspaces::new();
     let rows = [("top", top.path()), ("below", below.as_path()), ("none", bare.path()), ("outside", outside.path())];
     let ids: Vec<String> = rows.iter().map(|(label, folder)| row(&workspaces, label, folder).workspace_id.clone()).collect();
-    let found: HashMap<String, Found> = Suggest::new().found(&workspaces).await.into_iter().collect();
+    let found: HashMap<String, Found> = patient().found(&workspaces).await.into_iter().collect();
 
     let folder = |p: &Path| std::fs::canonicalize(p).unwrap().to_str().unwrap().to_string();
     let remotes = vec!["https://forge.example/acme/widget.git".to_string(), "git@forge.example:acme/mirror.git".to_string()];
@@ -62,7 +63,7 @@ async fn a_row_with_a_project_the_anchor_and_a_missing_folder_are_not_asked() {
     workspaces.set_default(&anchor.workspace_id);
     row(&workspaces, "gone", &dir.path().join("not-there"));
     assert!(Suggest::candidates(&workspaces).iter().all(|w| w.slug == "gone"), "only the row with no project and no anchor is a candidate");
-    assert!(Suggest::new().found(&workspaces).await.is_empty());
+    assert!(patient().found(&workspaces).await.is_empty());
 }
 
 /// `git` is asked once for each row however many readers ask at once, and a `git` that does not finish by its bound is ended
@@ -145,6 +146,6 @@ async fn a_git_that_is_missing_or_fails_gives_the_row_no_suggestion() {
     let workspaces = Workspaces::new();
     row(&workspaces, "r", folder.path());
     for program in [dir.path().join("no-such-git"), failing] {
-        assert!(Suggest::with(program.clone(), Duration::from_secs(5)).found(&workspaces).await.is_empty(), "{}", program.display());
+        assert!(Suggest::with(program.clone(), BOUND).found(&workspaces).await.is_empty(), "{}", program.display());
     }
 }

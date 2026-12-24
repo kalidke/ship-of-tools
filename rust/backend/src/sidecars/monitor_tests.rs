@@ -258,7 +258,8 @@
     /// The real `SAMPLER_SH` starts nvidia-smi twice for its life, the count and one stream, however many samples it
     /// gives, and each sample is the stream's newest: a new nvidia-smi for each sample starts and stops the GPU each
     /// time where nothing holds it open. The stand-in streams two GPUs five samples at a time, in one write, the
-    /// utilization rising by one a sample, so a sampler that takes the newest reads multiples of five.
+    /// utilization rising by one a sample, so a sampler that takes the newest reads multiples of five, rising, some
+    /// skipped where a loaded computer makes it fall behind.
     #[cfg(target_os = "linux")]
     #[test]
     fn the_sampler_reads_every_gpu_from_one_nvidia_smi() {
@@ -270,7 +271,7 @@
             assert_eq!(gpus.iter().map(|g| g.0).collect::<Vec<_>>(), [0, 1], "both GPUs in every sample");
             gpus[0].1
         }).collect();
-        assert_eq!(util, [5.0, 10.0, 15.0, 20.0], "each sample the stream's newest");
+        assert!(util.iter().all(|u| u % 5.0 == 0.0) && util.windows(2).all(|w| w[0] < w[1]), "each sample the stream's newest: {util:?}");
         assert_eq!(starts.len(), 2, "the count and one stream, not one a sample: {starts:?}");
         assert_eq!(starts.iter().filter(|l| l.contains(" -l ")).count(), 1, "one stream: {starts:?}");
     }
