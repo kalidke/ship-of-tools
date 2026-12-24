@@ -488,10 +488,11 @@ struct Own {
 /// Slack's answer of the person's read marker of one channel.
 type Marker = (String, Result<Option<Ts>, ApiError>);
 
-/// What an owner keeps to catch its counts up: the channels it reads (the mapped ones that do not deliver mail, whose pass
-/// recovers theirs), the highest gap number it has seen, the instant it started, and the read in flight.
+/// What an owner keeps to catch its counts up: the channels it reads (every mapped one, each once: a delivering channel's pass
+/// hands over mail alone, never a session's post), the highest gap number it has seen, the instant it started, and the read in
+/// flight.
 struct Catch {
-    channels: Vec<String>,
+    channels: BTreeSet<String>,
     gap: u64,
     started: Ts,
     tx: mpsc::Sender<Caught>,
@@ -744,7 +745,7 @@ impl Own {
         let person = self.service.api().ok().and_then(|api| api.person_id());
         let counter = Counter::new(person.as_deref(), plan.mappings().map(|(_, channel, _)| channel));
         lock(&self.hub.counters).insert(self.workspace.clone(), counter);
-        let channels = super::counts::catching(plan.mappings());
+        let channels = plan.mappings().map(|(_, channel, _)| channel.to_string()).collect();
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
         let started = Ts::parse(&format!("{}.{:06}", now.as_secs(), now.subsec_micros())).expect("seconds and six digits are a timestamp");
         self.catch = Some(Catch { channels, gap: 0, started, tx, read: None });

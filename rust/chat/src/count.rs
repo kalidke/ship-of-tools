@@ -1,12 +1,12 @@
-//! The count of new posts in each counted channel of one workspace: the posts other people made that the person has not
-//! yet read. A pure model with no task, no clock and no call: its caller feeds it each record and delete the socket and
+//! The count of new posts in each counted channel of one workspace: every post the person neither made nor has read yet, a
+//! session's and an app's as a member's. A pure model with no task, no clock and no call: its caller feeds it each record and delete the socket and
 //! a delivering channel's pass hand over, the window's record of what a drawer showed (`seen`) and Slack's answers of the
 //! person's read markers (`next_ask`, `answered`, the clock passed in), and reads the counts back. Nothing here is kept past the workspace's service.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::time::{Duration, Instant};
 
-use sot_protocol::chat::{text_segments, ChatRecord, Origin, TextSegment, Ts};
+use sot_protocol::chat::{text_segments, ChatRecord, TextSegment, Ts};
 use sot_protocol::ops::ChatMarks;
 
 use crate::api::ApiError;
@@ -16,7 +16,7 @@ use crate::normalize::{ts_key, Normalized};
 /// Counted posts kept per channel; the oldest leave first, and the count says there are more. The wire's bound, so a
 /// window never refuses what this holds.
 pub const MAX_POSTS: usize = sot_protocol::ops::MAX_COUNT_POSTS as usize;
-/// The person's threads kept per channel; past it the one read longest ago leaves, and its replies count no more.
+/// The person's threads kept per channel; past it the one read longest ago leaves with its replies.
 pub const MAX_THREADS: usize = 64;
 
 /// How often Slack is asked for the person's read marker of a channel that has a count.
@@ -53,12 +53,6 @@ pub struct Count {
     pub marks: ChatMarks,
 }
 
-/// Whether a post of this origin counts when it is not the person's own: another member's does, a session's (`Row`), another
-/// app's and an old drawer's do not. The one place that says whose posts count.
-fn counts(origin: Origin) -> bool {
-    origin == Origin::Member
-}
-
 /// Posts read together, under one mark: a channel's top level, or one thread.
 #[derive(Default)]
 struct Place {
@@ -74,7 +68,8 @@ struct Place {
 #[derive(Default)]
 struct Chan {
     top: Place,
-    /// The threads the person started or replied in, by the parent's time, at most `MAX_THREADS`.
+    /// The person's threads, those they started, replied in or were mentioned in by a reply, by the parent's time, at most
+    /// `MAX_THREADS`.
     threads: BTreeMap<Key, Place>,
     /// The last posts deleted, at most `MAX_POSTS` of them, the oldest leaving first: a record of one that comes
     /// later (a pass's, a catch-up read's page that was asked before the delete) is refused, so a delete is never undone.
@@ -107,10 +102,9 @@ impl Place {
 }
 
 impl Chan {
-    /// The person posted `at` in the thread of `root` (its parent too, for a thread is the person's from their own top-level
-    /// post on): the thread is kept, and read up to there.
-    fn posted_in(&mut self, root: Key, at: Key) {
-        self.threads.entry(root).or_default().read_to(at);
+    /// The thread of `root` is the person's, read up to `to`; past the bound the one read longest ago leaves.
+    fn keep(&mut self, root: Key, to: Key) {
+        self.threads.entry(root).or_default().read_to(to);
         if self.threads.len() > MAX_THREADS {
             let oldest = self.threads.iter().min_by_key(|(_, t)| t.mark).map(|(root, _)| *root);
             self.threads.remove(&oldest.unwrap_or_default());
@@ -135,9 +129,10 @@ impl Counter {
     }
 
     /// One record received. Idempotent by `ts`: a record handed over twice (the socket's, then a pass's) counts once, and
-    /// one at or before its place's mark never counts. A post counts at the channel's top level, a reply only in a thread the
-    /// person posted in, and of either only those `counts` takes. The person's own post reads what came before it in its own
-    /// place: a top-level post the channel's, a reply its thread's alone.
+    /// one at or before its place's mark never counts. The person's own post (`by_owner`) reads what came before it in its own
+    /// place, a top-level post the channel's and a reply its thread's alone, and makes the thread theirs (a top-level post the
+    /// one it may start). Any other post counts, whoever made it: at the channel's top level, or as a reply in a thread of the
+    /// person's, which a reply that mentions them makes it from that reply on.
     pub fn record(&mut self, r: &ChatRecord) {
         let Some(chan) = self.channels.get_mut(&r.channel) else { return };
         let Some(person) = self.person.as_deref() else { return };
@@ -146,16 +141,24 @@ impl Counter {
             if at == root {
                 chan.top.read_to(at);
             }
-            return chan.posted_in(root, at);
+            return chan.keep(root, at);
+        }
+        if chan.gone.contains(&at) {
+            return;
+        }
+        let mention = mentions(&r.text, person);
+        if mention && at != root && !chan.threads.contains_key(&root) {
+            // Read up to just before this reply: it counts, and the thread is not the one read longest ago.
+            chan.keep(root, at.1.checked_sub(1).map_or((at.0.saturating_sub(1), u32::MAX), |frac| (at.0, frac)));
         }
         let place = if at == root { Some(&mut chan.top) } else { chan.threads.get_mut(&root) };
-        if let Some(place) = place.filter(|p| counts(r.origin) && at > p.mark && !chan.gone.contains(&at)) {
-            place.put(at, mentions(&r.text, person));
+        if let Some(place) = place.filter(|p| at > p.mark) {
+            place.put(at, mention);
         }
     }
 
     /// A read of a channel's newest page of top-level messages after the socket was down or being made again, `page` whole:
-    /// a post of another member newer than `after` (the instant the service started, so a read never counts what was there
+    /// a post not the person's newer than `after` (the instant the service started, so a read never counts what was there
     /// before it) and than the mark joins the count, once however often it is read; a counted post inside the page's range
     /// that the page lacks is gone (a delete the socket never told) and leaves; the person's own post reads what came
     /// before it, as `record` does. Posts older than the page are never touched.

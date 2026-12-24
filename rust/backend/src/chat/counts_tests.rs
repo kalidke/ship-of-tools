@@ -34,13 +34,3 @@ fn a_state_is_told_only_when_it_differs() {
     hub.set_counts(one);
     assert!(!rx.has_changed().unwrap(), "the same state was told again");
 }
-
-/// A channel that delivers mail is not read by the catch-up, since its pass recovers what the socket missed; every other
-/// mapped channel is, once however many projects map it.
-#[test]
-fn a_delivering_channel_is_not_read() {
-    let floor = sot_protocol::chat::Ts::parse("1700000000.000100").unwrap();
-    let maps = [("/a", "C0BBBB", None), ("/b", "C0AAAA", None), ("/c", "C0DELI", Some(&floor)), ("/d", "C0AAAA", None)];
-    assert_eq!(catching(maps.into_iter()), ["C0AAAA", "C0BBBB"]);
-    assert_eq!(catching([("/c", "C0DELI", Some(&floor))].into_iter()), Vec::<String>::new());
-}

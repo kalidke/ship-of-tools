@@ -1076,9 +1076,9 @@ pub enum ChatMarks {
     Other,
 }
 
-/// One channel's count of new posts: other people's posts after the person's read mark. `posts` is at most
+/// One channel's count of new posts: every post but the person's own after their read mark, a session's too. `posts` is at most
 /// `MAX_COUNT_POSTS`, `more` says older ones were dropped, `mentions` (at most `posts`) are those naming the person,
-/// `replies` and `reply_mentions` are the same of the new replies in the threads the person posted in (apart from `posts`, for
+/// `replies` and `reply_mentions` are the same of the new replies in the threads the person posted or was mentioned in (apart from `posts`, for
 /// showing the channel's newest post reads no thread, and a reader of the last release, which can clear none, counts none), and
 /// `rows` are the hub's sessions whose project is this channel, at most `MAX_COUNT_ROWS` of 256 bytes. Decoding refuses a
 /// count past any of these.

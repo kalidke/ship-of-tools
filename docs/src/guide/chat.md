@@ -399,8 +399,8 @@ defend this against another program running under your own account, which can na
 ## New posts in the session strip
 
 A session whose project has a Slack channel shows, after its name in the strip at the bottom of the window and in the
-Sessions list, `#` and the number of posts other people have made in that channel since you last looked at it: `#3`, and
-`#99+` past 99. A session with no channel, or on a computer other than the one that runs your sessions, shows no number,
+Sessions list, `#` and the number of posts made in that channel since you last looked at it: `#3`, and
+`#99+` past 99. Every post but your own counts: other people's, your sessions' and other apps'. A session with no channel, or on a computer other than the one that runs your sessions, shows no number,
 and sessions of one project show the same number. Where one of those posts names you (Slack's `@` mention of your own
 account; `@here`, `@channel` and a group you belong to do not count), the number is replaced by `@` and the count of the
 posts that name you, as `@2`, on a filled cream background, in the strip, in the Sessions list and in the total. The number is drawn in its own color, so it never changes the color that
@@ -419,19 +419,19 @@ new posts arrive while the panel stays there, in every window; a panel left open
 this too. A post you make yourself
 clears what came before it.
 
-A reply in a thread counts too, but only in a thread you started or replied in since the count last
-started (below). Opening the thread in the Chat panel (Up to its first message, then Right) and showing its newest reply clears its
-replies, and so does a reply of your own there; looking at the channel does not. With the thread left open, a new reply shows
+A reply in a thread counts too, a session's as anyone's, but only in a thread that has become yours since the count last
+started (below): one you started, one you replied in, or one where a reply names you, from that reply on. A reply that names
+you is counted after `@`, as a post that names you is. To clear a thread's replies, open the thread in the Chat panel (Up to
+its first message, then Right) with its newest reply showing, or reply there yourself. Looking at the channel does not clear
+them, and neither does reading the thread in Slack's own app. With the thread left open, a new reply shows
 in it within about 5 seconds and clears itself. In a thread of more than 155 replies the panel shows the oldest ones, so a
 newer reply stays counted until you reply there.
 
-What a session posts never counts, neither its posts nor its replies: the number is of what other people wrote.
-
 The count comes from the posts the computer that runs your sessions receives while it runs: it starts at zero when
 that computer's Ship of Tools daemon starts and again when any project's channel is paired or unpaired, and a post made
-while the daemon was down is not counted, except in a channel whose posts reach the session as mail, where the mail's own
-read finds it. When the connection to Slack is made again (Slack ends it from time to time), the newest 20 posts of each
-other counted channel are read, one channel at a time and a second and a half apart, and the posts among them that were
+while the daemon was down is not counted, except another person's in a channel whose posts reach the session as mail, where the
+mail's own read finds it. When the connection to Slack is made again (Slack ends it from time to time), the newest 20 posts of each
+project's channel are read, one channel at a time and a second and a half apart, and the posts among them that were
 made since the count last started at zero and that the computer had not received are counted; a post deleted while the
 connection was down leaves the count when it is among those 20, and one older than them stays counted. A post made in
 the seconds between the count's start and the first connection is not counted, and a read that fails or that Slack's rate

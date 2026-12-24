@@ -1392,17 +1392,20 @@ bot identity, workspace name, read-pacing instant, name cache, member list (guar
    `a_file_post_that_names_no_time_is_found_by_a_read_and_deleted`; the op's place: `dispatch_place_tests.rs`, and
    `chat_ops_tests::every_chat_op_name_has_a_handler_or_a_stated_answer`.
 
-38. **Another member's new posts in a channel are counted, once each, until the person has read them.** `count::Counter`
+38. **Every new post in a channel but the person's own is counted, once each, until the person has read it.** `count::Counter`
    is a pure model, one per workspace, built from the workspace's person (the Slack id the start's `auth.test` under the
    user token named) and fed by its caller: each event the socket hands over (`event`: a new record, `record`, or a delete, `deleted`;
    an edit changes nothing), the records a delivering channel's pass hands over (`record`) and the window's record of the
-   newest post a drawer showed (`seen`). A record counts when its origin is `Member`, its author is not
-   the person and it is after the mark of its place; a `Row`, `Bot`, `Drawer` or other record never counts, so a session's own
-   posts and replies never do (`count::counts`, the one function that says whose posts count). A record's place is the
-   channel's top level or, for a reply, its thread, and a thread is a place only when the person started it or replied in it
-   since the service started (at most `MAX_THREADS`, 64, a channel; past it the one read longest ago leaves with its
-   replies): any other reply never counts (`a_reply_counts_only_in_a_thread_the_person_posted_in`,
-   `the_threads_and_their_replies_stop_at_their_bounds`). `Count.posts` and `Count.mentions` are the top level's,
+   newest post a drawer showed (`seen`). A record counts when it is not the person's own and is after the mark of its place,
+   whatever its origin: a session's post, which can be a periodic update, and another app's as a member's (the maintainer's
+   decision of 2026-12-24; `every_top_level_post_but_the_persons_own_counts`). A record's place is the
+   channel's top level or, for a reply, its thread, and a thread is a place only when, since the service started, the person
+   started it, replied in it or was mentioned in it by a reply; any other reply never counts
+   (`a_reply_counts_only_in_a_thread_the_person_posted_in`). A thread a mention makes theirs is read up to just before that
+   reply, so the reply counts and one before it does not; a top-level post that mentions the person makes its thread nobody's
+   (`a_reply_that_mentions_the_person_makes_its_thread_theirs`). At most `MAX_THREADS`, 64, threads a channel are kept, whichever
+   way each came in; past it the one read longest ago leaves with its replies
+   (`the_threads_and_their_replies_stop_at_their_bounds`). `Count.posts` and `Count.mentions` are the top level's,
    `Count.replies` and `Count.reply_mentions` the threads' together, at most `MAX_POSTS`. Whether a post is the person's own is `mail::by_owner`, the one function the mail's first line
    uses too. A place's mark moves only forward: by the person's own post in that place to that post's `ts`, and by a `seen` of it to
    its `ts`, since every post at or before the newest one a drawer shows is one it showed or an older one; a reply moves
@@ -1427,7 +1430,8 @@ bot identity, workspace name, read-pacing instant, name cache, member list (guar
    **The daemon's half** (`rust/backend/src/chat/watch.rs`, `chat/counts.rs`): each workspace's owner makes its counter
    when it starts, before the socket is first taken, from the person's id as the start's check read it and the channels of
    its unit's plan (so every new and deleted record of those channels is counted whether or not any connection watches or
-   the channel delivers); it feeds the counter from each take of the socket (`Own::hand_over`) and from the records a delivering channel's pass recovers, and drops it when it ends,
+   the channel delivers); it feeds the counter from each take of the socket (`Own::hand_over`: every message event, the hub's own app's posts among them,
+   a file's share in either form guarantee 2 names; a `file_shared` event is no message) and from the mail a delivering channel's pass recovers, and drops it when it ends,
    so a stopped service takes its counts with it and a reload that changes the plan starts them from zero. One task
    (`Chat::start_counts`, started by the daemon's boot with the workspace bus) makes the latest state, `ChatCounts`, from
    every counter and the sessions whose folder maps to each counted channel now (`Chat::resolve` on the blocking pool, which
@@ -1438,10 +1442,11 @@ bot identity, workspace name, read-pacing instant, name cache, member list (guar
    work state, since only the bus tells that a session was made or removed (each event the socket hands over while any count
    stands resolves every session's folder again, a disk call each on the blocking pool; that is kept, since a session's folder
    can change under the task). Limits: a thread the person posted in before the service started is not known until they reply
-   in it again, except one they started whose first post a catch-up read finds; a reply made while the socket was down is not
-   counted, for a channel that delivers no mail; a post made while the daemon was down, in a channel that delivers no mail, is
-   not counted, though Slack's marker could now tell which are unread; nor is a post made since the
-   service started and before its first hello, unless its channel delivers mail, whose pass recovers it; a mention is a mention
+   in it again or a reply in it mentions them, except one they started whose first post a catch-up read finds; a reply made while the socket was down is not
+   counted, nor a post made while the daemon was down, though Slack's marker could now tell which are unread, nor one made since the
+   service started and before its first hello, except a member's in a channel that delivers mail, whose pass recovers all three;
+   `by_owner` takes a `Member` record alone, so if Slack gives a post made under the person's user token a `bot_id` (not measured,
+   guarantee 2), the person's own post from the Chat drawer reads as an app's and counts until it is seen; a mention is a mention
    token in the post's text wherever it is, so one inside a code span or block counts (not measured against Slack's own notice),
    and an edit changes no post's mention; a
    post that has replies and was deleted, which Slack may tell as a change to a tombstone that normalization skips, leaves
@@ -1451,13 +1456,13 @@ bot identity, workspace name, read-pacing instant, name cache, member list (guar
    which the workspace counts nothing; and a reply that was also sent to the channel counts as the reply it is, and never as a top-level post.
    **The catch-up read** (`Own::catch_up` and `Own::caught`, `Counter::catch_up`): each socket hello after the owner's first
    take is a gap (guarantee 23), and the owner reads the newest page of top-level messages (`MAX_PAGE`, 20) of every mapped
-   channel that does not deliver mail (`counts::catching`, each channel once) one at a time, the delivery's `read_pace` (1.5 s in the product, `Timing`) apart, on a task of its own, so
+   channel, each once, one at a time, the delivery's `read_pace` (1.5 s in the product, `Timing`) apart, on a task of its own, so
    the reads are never sent at once and no drawer's read waits behind them (the drawer's reads share only Slack's own rate
    limit, which refuses every read of the workspace for the retry header's wait, up to `MAX_RETRY_SECS`); a read still going when
    the next gap comes is dropped for it, and a read that fails, a rate limit's refusal included, is skipped with one debug line
    and not tried again before the next gap. The read starts at any rise of the socket's gap number the owner takes, a hello
    after a loss being the usual one. Each page goes
-   to the counter whole: another member's post newer than the instant the owner started and than the channel's mark joins
+   to the counter whole: a post not the person's newer than the instant the owner started and than the channel's mark joins
    the count once however often it is read (so a post the socket already gave is not counted twice, and one from before
    the start never is, since with no mark known nothing older than the start may count); a counted post inside the page's
    range that the page lacks was deleted where no event told, and leaves; a post older or newer than the page is not the
@@ -1470,15 +1475,14 @@ bot identity, workspace name, read-pacing instant, name cache, member list (guar
    a service a pairing restarts begins its counts and its start instant again. Tests: `count_tests.rs`:
    `a_catch_up_counts_a_new_post_once_and_none_from_before_the_start`,
    `a_counted_post_the_page_lacks_leaves_the_count_and_the_ones_outside_it_stay`,
-   `the_persons_own_post_in_a_catch_up_page_reads_what_came_before_it`; the daemon's `chat/counts_tests.rs`
-   `a_delivering_channel_is_not_read` and `server/chat_counts_tests.rs` `a_post_made_while_the_socket_was_down_is_counted_once`
+   `the_persons_own_post_in_a_catch_up_page_reads_what_came_before_it`; the daemon's `server/chat_counts_tests.rs`
+   `a_post_made_while_the_socket_was_down_is_counted_once`
    (the first hello reads nothing; the page's old post is not counted; a second read counts nothing again),
    `a_post_deleted_while_the_socket_was_down_leaves_the_count`, `the_catch_up_reads_one_channel_at_a_time_a_read_pace_apart` and
-   `a_delivering_channel_is_not_read_by_the_catch_up` (the wiring: a delivering rig's socket comes back and no channel's
-   newest page is asked for; a pass's own reads always carry a lower bound). A delivering channel is left out because the
-   counter learns what its pass recovers through `record` (`Done::Passed`), so a post made while its socket was down counts
-   without a read of its own; what that costs is the delete reconciliation a page gives: a delete lost in a gap for such a
-   channel leaves its post counted, since a pass hands over no deletes, until the person reads the channel.
+   `a_sessions_post_made_while_the_socket_was_down_is_counted_whether_or_not_the_channel_delivers`. A delivering channel is read
+   too: the counter learns what its pass recovers through `record` (`Done::Passed`), but a pass hands over mail alone, which a
+   session's or an app's post never is, and no deletes. The cost is one `conversations.history` for each such channel at each
+   gap, beside its pass's own reads.
    **Reading in Slack clears.** The person's read marker of a channel (`Api::last_read`, one `conversations.info` under the
    person's own token) moves the mark of the channel's top level, and never back; it reads no reply, since Slack documents no
    marker of a thread (`slacks_marker_clears_top_level_posts_and_no_reply`). Slack tells nobody that a person has read, so the
@@ -1510,8 +1514,7 @@ bot identity, workspace name, read-pacing instant, name cache, member list (guar
    included, hides the posts made up to that time, and only the service's restart, which forgets every mark, undoes it. The window
    sends only the time of a post it drew. Limits: the first window to show a channel clears it for every window, and any
    client admitted for the channel, not only a window, may clear its count or hide later posts as told; a delete the socket lost in a reconnect leaves its post
-   counted until the person reads the channel when the channel delivers mail (its pass hands over no deletes and no page is read
-   for it) or the post is older than the 20-post page (more than 20 newer posts were made); a post Slack lists before an older one reaches the hub can be marked read
+   counted until the person reads the channel when the post is older than the 20-post page (more than 20 newer posts were made); a post Slack lists before an older one reaches the hub can be marked read
    with it.
 
 The timestamp rule (exactly `<seconds>.<six digits>`) is wire's `Ts`; this crate builds only `Ts` values, so a record
@@ -1631,7 +1634,7 @@ Paths are under `rust/chat/src/`.
 | 33 | a picture of the channel, bounded | `api_tests.rs`: `a_fetch_reads_only_a_picture_shared_in_its_channel` (the thumbnail and the original with the bearer, to the file's host; another channel's file, a file shared nowhere, a PDF, an SVG, a direct message's share and an original over the bound each with no GET; a JPEG, a GIF and a WebP; a thumbnail of a large original or with no `size`, an original with no `size` `Malformed`; both membership forms and a private share; `url_private` without a download URL; a file Slack does not know, an `info` for another file, a bad id, a closed client and one closed while `files.info` was answered, which sends no GET; the `Debug` of a result), `a_thumbnail_falls_back_to_a_small_original_and_never_to_a_large_one` (the three keys' order; a small original at exactly `MAX_THUMB`; one byte over `NoThumbnail` with no GET), `an_answer_that_is_not_an_image_is_refused` (HTML, octet-stream, `image/` alone, SVG, icon, `image/jpg` and no type refused; a type in capitals with parameters, JPEG, GIF and WebP accepted; no bytes), `each_variant_is_read_under_its_own_deadline` (a stalled thumbnail times out at a read's deadline and a stalled original at the transfer's), `a_fetch_is_bounded_while_it_streams` (a false `size`; one byte over and exactly the bound, both variants), `a_fetch_redirected_off_slack_sends_nothing_there` (two foreign hosts, no request reaches them; a redirect within Slack keeps the bearer), `a_fetch_shares_the_transfer_permits_and_a_rate_limit_waits_the_next_read` (two stalled originals make a fetch and a post `busy` at once; a dropped one frees its permit; a 429 on the URL), and the token test `a_file_post_shows_no_token_or_private_url_in_any_error` (extended: a fetch's errors) |
 | 36 | a delete of a post: the read first, the app's own message only, each file judged before any is deleted, files then message, each stop finished by the same ask, a fresh admission before each later call, one deadline, the daemon's admission, outcomes and log line | `delete_tests.rs`: the twelve named in guarantee 36 (`a_files_verdict_is_delete_only_for_the_apps_file_shared_in_this_one_message` is a table over `files.info` as the fake plays it from Slack's measured answers and the variants of each part); `api_tests.rs`: `the_fake_plays_a_shares_deletes_as_slack_was_measured` (the fake they run on); the daemon's: the six named in guarantee 36 under "The daemon's `chat.delete_post`" |
 | 37 | a session's read of its channel: admission as a delete's, one scan, `not-shown`, a thread Slack does not find, a file post found by its id | `rust/backend/src/server/chat_mail_tests.rs`: `a_session_reads_its_own_channel_in_one_scan_and_is_told_where_older_ones_begin`, `a_session_reads_a_thread_and_one_slack_does_not_find_is_empty`, `a_read_under_another_name_or_of_another_projects_channel_reaches_no_slack_call`, `a_file_post_that_names_no_time_is_found_by_a_read_and_deleted`; the lines: `mail_tests.rs` (guarantee 24) |
-| 38 | a post counts once, only another member's, at the top level or in a thread the person posted in, after that place's mark; the mark moves forward only (own post, `seen`, Slack's read marker, asked for only while there is a count); a delete leaves the count and no later record of the post brings it back; the bound and `more`; no person, no count; every event is handed over whole; the catch-up counts a new post once, drops a deleted one, reads one channel at a time a read pace apart and none that delivers mail | `rust/chat/src/count_tests.rs`: `only_another_members_top_level_post_counts`, `the_persons_own_post_clears_what_came_before_it`, `a_seen_moves_the_mark_forward_and_never_back`, `a_seen_ahead_of_every_post_moves_the_mark_to_it`, `a_seen_reads_what_it_covers_in_any_order`, `a_deleted_post_leaves_the_count`, `a_post_handed_over_after_its_delete_never_counts`, `a_delete_told_while_a_catch_up_read_was_in_flight_is_not_undone_by_its_page`, `deletes_never_take_the_place_of_an_unread_post`, `past_a_hundred_the_oldest_leave_and_the_count_says_more`, `a_workspace_with_no_person_counts_nothing`, `a_post_received_twice_is_counted_once`, `a_mention_is_the_persons_id_in_a_mention_token_alone`, `an_event_is_a_record_or_a_delete_and_nothing_else_is`, `counted_names_only_the_channels_that_have_a_count`, `a_catch_up_counts_a_new_post_once_and_none_from_before_the_start`, `a_counted_post_the_page_lacks_leaves_the_count_and_the_ones_outside_it_stay`, `the_persons_own_post_in_a_catch_up_page_reads_what_came_before_it`, `a_reply_counts_only_in_a_thread_the_person_posted_in`, `an_own_reply_clears_its_thread_and_not_the_channel`, `a_threads_seen_clears_its_replies`, `the_threads_and_their_replies_stop_at_their_bounds`, `a_channel_is_asked_only_while_it_has_a_count_at_its_pace`, `slacks_marker_clears_top_level_posts_and_no_reply`, `a_channel_without_a_marker_is_asked_again_after_ten_minutes`; `rust/backend/src/chat/counts_tests.rs`: `a_delivering_channel_is_not_read`; `rust/backend/src/server/chat_counts_tests.rs`: `a_member_post_in_a_paired_channel_that_neither_delivers_nor_is_watched_is_counted`, `the_counts_name_every_session_of_the_folder_and_no_channel_without_one`, `a_session_made_in_a_counted_folder_is_named_at_once`, `a_stopped_service_takes_its_counts_with_it`, `a_window_that_reads_counts_is_told_each_change_and_a_shell_client_nothing`, `a_seen_from_one_window_clears_the_count_in_every_window`, `a_reply_in_the_persons_thread_is_counted_until_the_thread_is_seen`, `the_persons_own_post_clears_what_came_before_it`, `a_sessions_post_and_another_apps_post_are_not_counted`, `a_post_that_mentions_the_person_counts_as_a_mention`, `a_seen_for_a_stale_row_changes_nothing`, `reading_in_slack_clears_the_count_at_the_next_ask`, `a_login_without_the_read_scopes_keeps_posting_and_clears_by_the_window_alone`, `no_slack_call_is_made_for_a_channel_with_no_count`, `a_post_made_while_the_socket_was_down_is_counted_once`, `a_post_deleted_while_the_socket_was_down_leaves_the_count`, `the_catch_up_reads_one_channel_at_a_time_a_read_pace_apart`, `a_delivering_channel_is_not_read_by_the_catch_up`; `rust/backend/src/server/chat_mail_tests.rs`: `a_post_a_pass_recovers_is_counted_once` |
+| 38 | a post counts once, anyone's but the person's own, at the top level or in a thread the person posted in or was mentioned in by a reply, after that place's mark; the mark moves forward only (own post, `seen`, Slack's read marker, asked for only while there is a count); a delete leaves the count and no later record of the post brings it back; the bound and `more`; no person, no count; every event is handed over whole; the catch-up counts a new post once, drops a deleted one, reads one channel at a time a read pace apart, one that delivers mail too | `rust/chat/src/count_tests.rs`: `every_top_level_post_but_the_persons_own_counts`, `the_persons_own_post_clears_what_came_before_it`, `a_seen_moves_the_mark_forward_and_never_back`, `a_seen_ahead_of_every_post_moves_the_mark_to_it`, `a_seen_reads_what_it_covers_in_any_order`, `a_deleted_post_leaves_the_count`, `a_post_handed_over_after_its_delete_never_counts`, `a_delete_told_while_a_catch_up_read_was_in_flight_is_not_undone_by_its_page`, `deletes_never_take_the_place_of_an_unread_post`, `past_a_hundred_the_oldest_leave_and_the_count_says_more`, `a_workspace_with_no_person_counts_nothing`, `a_post_received_twice_is_counted_once`, `a_mention_is_the_persons_id_in_a_mention_token_alone`, `an_event_is_a_record_or_a_delete_and_nothing_else_is`, `counted_names_only_the_channels_that_have_a_count`, `a_catch_up_counts_a_new_post_once_and_none_from_before_the_start`, `a_counted_post_the_page_lacks_leaves_the_count_and_the_ones_outside_it_stay`, `the_persons_own_post_in_a_catch_up_page_reads_what_came_before_it`, `a_reply_counts_only_in_a_thread_the_person_posted_in`, `a_reply_that_mentions_the_person_makes_its_thread_theirs`, `an_own_reply_clears_its_thread_and_not_the_channel`, `a_threads_seen_clears_its_replies`, `the_threads_and_their_replies_stop_at_their_bounds`, `a_channel_is_asked_only_while_it_has_a_count_at_its_pace`, `slacks_marker_clears_top_level_posts_and_no_reply`, `a_channel_without_a_marker_is_asked_again_after_ten_minutes`; `rust/backend/src/server/chat_counts_tests.rs`: `a_member_post_in_a_paired_channel_that_neither_delivers_nor_is_watched_is_counted`, `the_counts_name_every_session_of_the_folder_and_no_channel_without_one`, `a_session_made_in_a_counted_folder_is_named_at_once`, `a_stopped_service_takes_its_counts_with_it`, `a_window_that_reads_counts_is_told_each_change_and_a_shell_client_nothing`, `a_seen_from_one_window_clears_the_count_in_every_window`, `a_reply_in_the_persons_thread_is_counted_until_the_thread_is_seen`, `the_persons_own_post_clears_what_came_before_it`, `a_sessions_posts_are_counted_and_its_reply_naming_the_person_is_a_mention`, `a_post_that_mentions_the_person_counts_as_a_mention`, `a_seen_for_a_stale_row_changes_nothing`, `reading_in_slack_clears_the_count_at_the_next_ask`, `a_login_without_the_read_scopes_keeps_posting_and_clears_by_the_window_alone`, `no_slack_call_is_made_for_a_channel_with_no_count`, `a_post_made_while_the_socket_was_down_is_counted_once`, `a_post_deleted_while_the_socket_was_down_leaves_the_count`, `the_catch_up_reads_one_channel_at_a_time_a_read_pace_apart`, `a_sessions_post_made_while_the_socket_was_down_is_counted_whether_or_not_the_channel_delivers`; `rust/backend/src/server/chat_mail_tests.rs`: `a_post_a_pass_recovers_is_counted_once` |
 
 ## Files
 - `Cargo.toml`: the manifest; the dependencies are listed at the head of this page.

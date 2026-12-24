@@ -49,8 +49,9 @@ fn posts(c: &Counter) -> usize {
 }
 
 #[test]
-fn only_another_members_top_level_post_counts() {
-    // Each row is one record arriving after an earlier read to ts 10: (origin, author, ts, thread, counts).
+fn every_top_level_post_but_the_persons_own_counts() {
+    // Each row is one record arriving after an earlier read to ts 10: (origin, author, ts, thread, counts). A session's post is
+    // a `Row`, or a `Bot` where Slack left its marks out.
     let cases = [
         (Origin::Member, OTHER, 20, 20, true),
         (Origin::Member, OTHER, 5, 5, false),
@@ -58,10 +59,14 @@ fn only_another_members_top_level_post_counts() {
         (Origin::Member, PERSON, 20, 20, false),
         (Origin::Member, OTHER, 20, 15, false),
         (Origin::Member, PERSON, 20, 15, false),
-        (Origin::Row, OTHER, 20, 20, false),
-        (Origin::Bot, OTHER, 20, 20, false),
-        (Origin::Drawer, OTHER, 20, 20, false),
-        (Origin::Other, OTHER, 20, 20, false),
+        (Origin::Row, OTHER, 20, 20, true),
+        (Origin::Row, OTHER, 20, 15, false),
+        (Origin::Bot, OTHER, 20, 20, true),
+        (Origin::Bot, OTHER, 20, 15, false),
+        (Origin::Drawer, OTHER, 20, 20, true),
+        (Origin::Drawer, OTHER, 20, 15, false),
+        (Origin::Other, OTHER, 20, 20, true),
+        (Origin::Other, OTHER, 20, 15, false),
     ];
     for (origin, author, ts, thread, counts) in cases {
         let mut c = counter();
@@ -447,8 +452,8 @@ fn replies(c: &Counter) -> usize {
     c.count(C).replies
 }
 
-/// Another member's reply counts only in a thread the person started or replied in, after what the person last posted there,
-/// and apart from the channel's posts; a session's, another app's and a reply in anyone else's thread do not.
+/// A reply that mentions nobody counts, a session's and an app's as a member's, only in a thread the person started or replied
+/// in, after what the person last posted there, and apart from the channel's posts.
 #[test]
 fn a_reply_counts_only_in_a_thread_the_person_posted_in() {
     let mut c = counter();
@@ -466,18 +471,51 @@ fn a_reply_counts_only_in_a_thread_the_person_posted_in() {
     c.record(&reply(Origin::Member, OTHER, 21, 20));
     c.record(&reply(Origin::Member, OTHER, 21, 20));
     assert_eq!((posts(&c), replies(&c)), (0, 2), "one more, once");
-    for origin in [Origin::Row, Origin::Bot, Origin::Drawer, Origin::Other] {
-        c.record(&reply(origin, OTHER, 22, 20));
+    for (n, origin) in [Origin::Row, Origin::Bot, Origin::Drawer, Origin::Other].into_iter().enumerate() {
+        c.record(&reply(origin, OTHER, 22, 9));
+        assert_eq!(replies(&c), 2 + n, "{origin:?}: a reply in another's thread counted");
+        c.record(&reply(origin, OTHER, 30 + n as u64, 20));
+        assert_eq!(replies(&c), 3 + n, "{origin:?}: a reply in the person's thread did not count");
     }
-    assert_eq!(replies(&c), 2, "a reply that is no member's counted");
     // A mention in a reply is told apart from the posts', and a channel with replies alone is among those that have a count.
     c.record(&ChatRecord { text: "<@U0PERS> see".into(), ..reply(Origin::Member, OTHER, 23, 20) });
-    let want = Count { replies: 3, reply_mentions: 1, ..Count::default() };
+    let want = Count { replies: 7, reply_mentions: 1, ..Count::default() };
     assert_eq!(c.counted(), [(C, want)]);
     // A deleted reply leaves, and does not come back.
     c.deleted(C, &at(23));
     c.record(&reply(Origin::Member, OTHER, 23, 20));
-    assert_eq!(c.count(C), Count { replies: 2, ..Count::default() });
+    assert_eq!(c.count(C), Count { replies: 6, ..Count::default() });
+}
+
+/// A reply that mentions the person counts in a thread they never posted in, as a mention, and the thread is theirs from that
+/// reply on: a later reply counts, an earlier one handed over late does not, and the thread's `seen` clears it. A post that
+/// mentions them at the channel's top level makes its thread nobody's, and neither does a reply deleted before its record.
+#[test]
+fn a_reply_that_mentions_the_person_makes_its_thread_theirs() {
+    let naming = |origin, ts, thread| ChatRecord { text: "<@U0PERS> see".into(), ..rec(origin, OTHER, ts, thread) };
+    for origin in [Origin::Member, Origin::Row] {
+        let mut c = counter();
+        c.record(&rec(origin, OTHER, 11, 1));
+        c.record(&naming(origin, 12, 1));
+        assert_eq!(c.count(C), Count { replies: 1, reply_mentions: 1, ..Count::default() }, "{origin:?}");
+        c.record(&naming(origin, 12, 1));
+        c.record(&rec(origin, OTHER, 11, 1));
+        c.record(&rec(origin, OTHER, 13, 1));
+        c.record(&rec(origin, OTHER, 14, 2));
+        assert_eq!(c.count(C), Count { replies: 2, reply_mentions: 1, ..Count::default() }, "{origin:?}: only the reply after it");
+        c.seen(C, Some(&at(1)), &at(12));
+        assert_eq!(c.count(C), Count { replies: 1, ..Count::default() }, "{origin:?}: the mention was shown");
+        c.seen(C, Some(&at(1)), &at(13));
+        c.record(&naming(origin, 12, 1));
+        assert_eq!(c.count(C), Count::default(), "{origin:?}: a mention read came back");
+    }
+    let mut c = counter();
+    c.record(&naming(Origin::Member, 20, 20));
+    c.record(&rec(Origin::Member, OTHER, 21, 20));
+    c.deleted(C, &at(23));
+    c.record(&naming(Origin::Member, 23, 22));
+    c.record(&rec(Origin::Member, OTHER, 24, 22));
+    assert_eq!(c.count(C), Count { posts: 1, mentions: 1, ..Count::default() });
 }
 
 /// The person's own reply reads its thread and nothing else, and their top-level post the channel and no thread.
@@ -539,6 +577,16 @@ fn the_threads_and_their_replies_stop_at_their_bounds() {
         c.record(&rec(Origin::Member, OTHER, 4_000 + k, 3_000));
     }
     assert_eq!(c.count(C), Count { replies: MAX_POSTS, more: true, ..Count::default() });
+    // A mention keeps a thread within the same bound: however old its first message, the one read longest ago leaves for it.
+    let mut c = counter();
+    for t in 1..=n + 1 {
+        c.record(&ChatRecord { text: "<@U0PERS>".into(), ..rec(Origin::Row, OTHER, 1_000 + t, n + 2 - t) });
+        assert_eq!(replies(&c), t.min(n) as usize, "after {t} threads");
+    }
+    c.record(&rec(Origin::Row, OTHER, 5_000, n + 1));
+    assert_eq!(replies(&c), MAX_THREADS, "the first thread mentioned was not the one that left");
+    c.record(&rec(Origin::Row, OTHER, 5_000, 1));
+    assert_eq!(replies(&c), MAX_THREADS + 1, "the last one was");
 }
 
 fn slack(code: &str) -> Result<Option<Ts>, ApiError> {

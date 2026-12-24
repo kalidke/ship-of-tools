@@ -1,5 +1,5 @@
 //! The counts of new posts through the daemon's own composition, against the exported fake Slack with a live socket: the
-//! hub counts what other members post in a paired channel, names the sessions that show it, and tells each window.
+//! hub counts what is posted in a paired channel by anyone but the person, names the sessions that show it, and tells each window.
 
 use super::chat_ops_tests::{code, connect, connect_counting, rig, rig_delivering, target, Conn, Rig};
 use super::chat_watch_tests::{after_hello, asks_as_person, live, message, stamp, until, Levers};
@@ -262,22 +262,46 @@ async fn a_post_that_mentions_the_person_counts_as_a_mention() {
     assert_eq!(rig.services.chat.hub().count_of("T0AAAA", "C0AAAA"), Some(Count { posts: 3, mentions: 1, ..Count::default() }));
 }
 
+/// What the hub's own app posts in C0AAAA, as Slack gives it: its bot's `user` and `bot_id`, and `more`.
+fn by_app(ts: &str, more: Value) -> Value {
+    let mut said = json!({"type": "message", "channel": "C0AAAA", "user": "U0BOT", "bot_id": "B0BOT", "ts": ts, "text": "a report"});
+    said.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+    said
+}
+
+/// The socket's event of a message.
+fn event(n: u32, said: Value) -> Value {
+    json!({"type": "events_api", "envelope_id": format!("env-{n}"), "payload": {"team_id": "T0AAAA", "event": said}})
+}
+
+/// Each post the hub's own app makes for a session is counted: a text post, with the session's name as its author or with
+/// none of its marks, and a file's share, as the `file_share` event and as the form with no `subtype`. A `file_shared` event is
+/// no message, so a share is never two. Another app's post counts too, and a session's reply that names the person is a mention
+/// in a thread they never posted in.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_sessions_post_and_another_apps_post_are_not_counted() {
+async fn a_sessions_posts_are_counted_and_its_reply_naming_the_person_is_a_mention() {
     let (fake, lv) = live().await;
     let rig = counting(&fake).await;
     let mut window = connect_counting(rig.services.clone()).await;
-    for (n, bot) in [(1, "B0BOT"), (2, "B0OTHER")] {
-        let mut app = message("C0AAAA", n);
-        app["payload"]["event"]["user"] = json!(null);
-        app["payload"]["event"]["bot_id"] = json!(bot);
-        app["payload"]["event"]["subtype"] = json!("bot_message");
-        lv.feed.send(app).unwrap();
+    let (author, file) = ("build-1 (row via Ship of Tools)", json!([{"id": "F0FILE", "name": "fig.png", "mimetype": "image/png", "size": 9}]));
+    for (n, more) in [
+        (1, json!({"subtype": "bot_message", "username": author})),
+        (2, json!({})),
+        (3, json!({"subtype": "file_share", "text": format!("{author}: a figure"), "files": file})),
+        (4, json!({"type": "file_shared", "file_id": "F0FILE", "channel_id": "C0AAAA"})),
+        (5, json!({"text": author, "files": file})),
+        (6, json!({"user": null, "bot_id": "B0OTHER", "subtype": "bot_message"})),
+    ] {
+        lv.feed.send(event(n, by_app(&stamp(n), more))).unwrap();
     }
-    post(&lv, "C0AAAA", 3);
-    // The member's post, sent after both, is counted and they are not: the count is one.
-    let counts = told(&mut window, |c| !c.channels.is_empty()).await;
-    assert_eq!(counts.channels[0].posts, 1);
+    let counts = told(&mut window, |c| c.channels.first().is_some_and(|c| c.posts == 5)).await;
+    assert_eq!((counts.channels[0].mentions, counts.channels[0].replies), (0, 0));
+    let reply = |n: u32, text: &str| lv.feed.send(event(n, by_app(&stamp(n), json!({"username": author, "thread_ts": stamp(1), "text": text})))).unwrap();
+    reply(7, "a step is done");
+    reply(8, "<@U0OWNER> the run is done");
+    let counts = told(&mut window, |c| c.channels.first().is_some_and(|c| c.replies > 0)).await;
+    let c = &counts.channels[0];
+    assert_eq!((c.posts, c.mentions, c.replies, c.reply_mentions), (5, 0, 1, 1), "the reply that names no one is in nobody's thread");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -358,18 +382,20 @@ async fn the_catch_up_reads_one_channel_at_a_time_a_read_pace_apart() {
     drop(rig);
 }
 
-/// A channel that delivers mail is not read by the catch-up, whose pass recovers what the socket missed: after the socket
-/// was down and is back, no channel's newest page was asked for.
+/// A session's text post and its file's share made while the socket was down are counted where the channel delivers mail as
+/// where it does not: a pass hands over mail alone, which a session's post never is, so the channel's newest page is read there too.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_delivering_channel_is_not_read_by_the_catch_up() {
-    let (fake, lv) = live().await;
-    let rig = counting_in(rig_delivering(&fake).await).await;
-    let before = fake.sockets().2;
-    drop_socket(&lv);
-    until("the socket is back", || fake.sockets().2 > before).await;
-    tokio::time::sleep(Duration::from_secs(3)).await;
-    assert_eq!(catch_up_reads(&fake), Vec::<String>::new(), "a delivering channel's page was read for the counts");
-    drop(rig);
+async fn a_sessions_post_made_while_the_socket_was_down_is_counted_whether_or_not_the_channel_delivers() {
+    for delivers in [false, true] {
+        let (fake, lv) = live().await;
+        let share = json!({"text": "build-1 (row via Ship of Tools)", "files": [{"id": "F0FILE"}]});
+        *lv.channel.lock().unwrap() = Some(Arc::new(History::new().raw(by_app(&clock(5), json!({}))).raw(by_app(&clock(6), share))));
+        let rig = counting_in(if delivers { rig_delivering(&fake).await } else { rig(&fake).await }).await;
+        lv.feed.send(event(1, by_app(&stamp(1), json!({})))).unwrap();
+        until("the session's live post is counted", || posts(&rig, "C0AAAA") == 1).await;
+        drop_socket(&lv);
+        until(&format!("its posts made while the socket was down are counted, delivering: {delivers}"), || posts(&rig, "C0AAAA") == 3).await;
+    }
 }
 
 /// A deleted post the socket never told leaves the count when a page that spans it lacks it.
@@ -450,16 +476,16 @@ async fn no_slack_call_is_made_for_a_channel_with_no_count() {
     *lv.marker.lock().unwrap() = Some(Ok(stamp(0)));
     let rig = asking(&fake).await;
     let mut window = connect_counting(rig.services.clone()).await;
-    // A session's post, and a reply in another's thread, count nothing.
-    let mut app = message("C0AAAA", 1);
-    app["payload"]["event"]["bot_id"] = json!("B0BOT");
-    lv.feed.send(app).unwrap();
+    // The person's own post, and a reply in another's thread, count nothing.
+    for (n, said) in [(1, json!({"user": "U0OWNER", "bot_id": null})), (2, json!({"thread_ts": stamp(0)}))] {
+        lv.feed.send(event(n, by_app(&stamp(n), said))).unwrap();
+    }
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert_eq!(markers(&fake), Vec::<String>::new(), "ten paces with no count");
     // A counted channel is asked for, alone, and no more once it is read.
-    post(&lv, "C0BBBB", 2);
+    post(&lv, "C0BBBB", 3);
     until("the counted channel is asked for", || markers(&fake).len() >= 2).await;
-    assert_eq!(code(&seen(&mut window, 7, &rig.beta, "C0BBBB", &stamp(2)).await), "none");
+    assert_eq!(code(&seen(&mut window, 7, &rig.beta, "C0BBBB", &stamp(3)).await), "none");
     tokio::time::sleep(Duration::from_millis(100)).await;
     let asked = markers(&fake);
     assert!(asked.iter().all(|c| c == "C0BBBB"), "{asked:?}");

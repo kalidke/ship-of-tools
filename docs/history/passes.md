@@ -4974,3 +4974,19 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     - Checks after both, none failing: the chat crate's tests, 332; the protocol's, 226; the daemon's chat tests, 272; the
       window's unit tests, 1,842; the State fixtures, 212; the three lints; the defects check.
     - Not run: real Slack (the plan's three hand checks P1a, P1b and P1c), Windows and macOS.
+- Every unread post counts, a session's included, on the branch `line/0.8`, 2026-12-24, not on `main`: the maintainer's decision of
+    that day, which replaces the one that a session's reply does not count. Every post and reply but the person's own counts,
+    whoever made it, and a reply that mentions the person counts in a thread they never posted in and makes the thread theirs
+    from there on, within the same bound of threads.
+    - The function that said whose posts count is gone, with nothing in its place.
+    - The ways in, checked through the daemon's chat with the fake Slack: the socket's events and the read after a reconnect give
+      the counter a session's text posts and file shares. A pass of a channel that delivers mail did not, since it hands over mail
+      alone, and such a channel was left out of the read after a reconnect. It is read now as every other is, which removes the
+      function that left it out and costs one read of Slack for each such channel at each reconnect. A session's reply made while
+      the socket was down is still counted nowhere.
+    - Product 32 lines in, 37 out, comments included; tests 116 in, 52 out. Each rule's test was red before the change, and so was
+      the one for a delivering channel with the two rules alone.
+    - Checks, none failing: the chat crate's tests, 333; the protocol's, 226; the daemon's chat tests, 271; the three lints; the
+      defects check.
+    - Not run: real Slack, so the form of its event for a session's file share, and whether a post made under the person's own
+      token carries the app's `bot_id` (it would then count as an app's), are not known; and no window, which is not changed.
