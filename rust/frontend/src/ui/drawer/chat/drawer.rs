@@ -1195,9 +1195,15 @@ impl ChatDrawer {
         self.owner.at_newest()
     }
 
-    /// What tells the hub the person has seen the channel's newest post (`ChatOwner::seen`), asked after each frame's layout.
-    pub(in crate::ui) fn seen(&mut self, counts: &super::PostCounts) -> Vec<Out> {
-        self.owner.seen(counts).into_iter().collect()
+    /// What tells the hub the person has seen the channel's newest post (`ChatOwner::seen`), or the open thread's newest reply
+    /// (`Thread::shown`), asked after each frame's layout.
+    pub(in crate::ui) fn seen(&mut self, counts: &super::PostCounts, now: Instant) -> Vec<Out> {
+        // As the channel's records, a thread with no height for its body, or under a modal screen, is not on the screen.
+        if self.thread.is_none() || self.modal.is_some() || self.view.body().is_none_or(|b| b.h <= 0.0) {
+            return self.owner.seen(counts).into_iter().collect();
+        }
+        let at_newest = self.view.anchor.is_none();
+        self.thread_outs(|t| t.shown(counts, at_newest, now))
     }
 
     /// The selection's view calls: a press, the drag and the copy (`view::ChatView`).

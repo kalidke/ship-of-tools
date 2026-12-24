@@ -41,17 +41,23 @@ impl PostCounts {
         self.hosts.get(host).and_then(|cs| cs.iter().find(|c| c.rows.iter().any(|r| r == row)))
     }
 
-    /// The new posts counted for session `row` of `host`, none when it has none or no channel.
+    /// The new top-level posts counted for session `row` of `host`, none when it has none or no channel.
     pub(in crate::ui) fn new_posts(&self, host: &HostKey, row: &str) -> NewPosts {
         self.count(host, row).map_or_else(NewPosts::default, |c| NewPosts { posts: c.posts, mentions: c.mentions })
     }
 
-    /// What a window draws of `count` on `host`: its posts and mentions, and none for the channel `at_newest` names, the one whose
-    /// newest post the Chat drawer shows. The hub counts a post before the drawer's `chat.seen` of it comes back, and a person
+    /// Whether the hub counts a new reply in a thread of the channel of session `row` of `host`.
+    pub(super) fn has_replies(&self, host: &HostKey, row: &str) -> bool {
+        self.count(host, row).is_some_and(|c| c.replies > 0)
+    }
+
+    /// What a window draws of `count` on `host`: its posts, its replies and the mentions among them, and the replies alone for
+    /// the channel `at_newest` names, the one whose newest post the Chat drawer shows (no thread is read there). The hub counts a post before the drawer's `chat.seen` of it comes back, and a person
     /// looking at a post is not told it is new. Every place that draws a count asks through here.
     fn drawn(host: &HostKey, count: &ChatCount, at_newest: Option<(&HostKey, &ChatTarget)>) -> NewPosts {
         let read = at_newest.is_some_and(|(h, t)| h == host && t.workspace == count.workspace && t.channel == count.channel);
-        if read { NewPosts::default() } else { NewPosts { posts: count.posts, mentions: count.mentions } }
+        let (posts, mentions) = if read { (0, 0) } else { (count.posts, count.mentions) };
+        NewPosts { posts: posts + count.replies, mentions: mentions + count.reply_mentions }
     }
 
     /// The new posts drawn for session `row` of `host` (`drawn`), none when it has none or no channel.
@@ -68,7 +74,7 @@ impl PostCounts {
     /// The new posts, and the mentions among them, drawn over every host's channels (`drawn`), each channel of each workspace
     /// once however many sessions show it and however many hosts tell it: two hubs that count the same Slack channel are
     /// counting the same posts, so the larger of their counts is the channel's (the posts and the mentions each). A state
-    /// holds at most 64 channels of at most 100 posts (decoding refuses more), so a handful of hosts never reach `u16::MAX`.
+    /// holds at most 64 channels of at most 100 posts and 100 replies (decoding refuses more), so a handful of hosts never reach `u16::MAX`.
     pub(in crate::ui) fn total(&self, at_newest: Option<(&HostKey, &ChatTarget)>) -> NewPosts {
         let mut channels: HashMap<(&str, &str), NewPosts> = HashMap::new();
         for (h, cs) in &self.hosts {

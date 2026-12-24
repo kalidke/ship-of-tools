@@ -1,7 +1,7 @@
 use super::*;
 
 fn count(posts: usize) -> sot_chat::count::Count {
-    sot_chat::count::Count { posts, mentions: 0, more: false }
+    sot_chat::count::Count { posts, ..Default::default() }
 }
 
 /// The event is bounded on the wire, and a window refuses one past a bound whole: past 16 sessions of a channel the rest are

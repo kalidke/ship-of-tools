@@ -90,9 +90,10 @@ impl State {
         }
     }
 
-    /// After a frame's layout: tells the hub the person has seen the channel's newest post, when the drawer shows it.
+    /// After a frame's layout: tells the hub the person has seen the channel's newest post, or the open thread's, when the drawer
+    /// shows it.
     pub(in crate::ui) fn tell_seen(&mut self) {
-        let outs = self.chat.seen(&self.post_counts);
+        let outs = self.chat.seen(&self.post_counts, Instant::now());
         if !outs.is_empty() {
             self.with_chat(|_, _| outs);
         }

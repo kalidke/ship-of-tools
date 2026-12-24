@@ -52,7 +52,7 @@ async fn a_member_post_in_a_paired_channel_that_neither_delivers_nor_is_watched_
     post(&lv, "C0AAAA", 2);
     post(&lv, "C0BBBB", 3);
     until("the posts are counted", || posts(&rig, "C0AAAA") == 2 && posts(&rig, "C0BBBB") == 1).await;
-    assert_eq!(rig.services.chat.hub().count_of("T0AAAA", "C0AAAA"), Some(Count { posts: 2, mentions: 0, more: false }));
+    assert_eq!(rig.services.chat.hub().count_of("T0AAAA", "C0AAAA"), Some(Count { posts: 2, ..Count::default() }));
     // A channel the plan does not map is nobody's, and no post of it is kept.
     post(&lv, "C0ZZZZ", 4);
     post(&lv, "C0AAAA", 5);
@@ -209,6 +209,36 @@ async fn the_persons_own_post_clears_what_came_before_it() {
     told(&mut window, empty).await;
 }
 
+/// Another member's reply in the thread of the person's own post is told apart from the channel's posts, is not read with the
+/// channel, and is cleared in every window by one window's seen of the thread, or by the person's own reply.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reply_in_the_persons_thread_is_counted_until_the_thread_is_seen() {
+    let (fake, lv) = live().await;
+    let rig = counting(&fake).await;
+    let (mut a, mut b) = (connect_counting(rig.services.clone()).await, connect_counting(rig.services.clone()).await);
+    let say = |n: u32, user: &str, thread: Option<u32>| {
+        let mut m = message("C0AAAA", n);
+        m["payload"]["event"]["user"] = json!(user);
+        if let Some(t) = thread {
+            m["payload"]["event"]["thread_ts"] = json!(stamp(t));
+        }
+        lv.feed.send(m).unwrap();
+    };
+    let replies = |c: &ChatCounts, n: u16| c.channels.first().is_some_and(|c| (c.posts, c.replies) == (0, n));
+    say(1, "U0OWNER", None);
+    say(2, "U0MEMBER", Some(1));
+    told(&mut a, |c| replies(c, 1)).await;
+    assert_eq!(code(&seen(&mut a, 7, &rig.alpha, "C0AAAA", &stamp(9)).await), "none");
+    assert_eq!(rig.services.chat.hub().count_of("T0AAAA", "C0AAAA").unwrap().replies, 1, "the channel's seen read the reply");
+    let thread = a.ask(8, op::CHAT_SEEN, json!({"target": target(&rig.alpha, "C0AAAA"), "thread": stamp(1), "ts": stamp(2)})).await;
+    assert_eq!(code(&thread), "none");
+    told(&mut a, empty).await;
+    say(3, "U0MEMBER", Some(1));
+    told(&mut b, |c| replies(c, 1)).await;
+    say(4, "U0OWNER", Some(1));
+    told(&mut b, empty).await;
+}
+
 /// A post naming the person is told to the window as a mention among the channel's posts, and a post that names no one, or
 /// names the whole channel, is not.
 #[tokio::test(flavor = "multi_thread")]
@@ -228,7 +258,7 @@ async fn a_post_that_mentions_the_person_counts_as_a_mention() {
     saying(3, "<@U0OWNER> could you look");
     let counts = told(&mut window, |c| c.channels.first().is_some_and(|c| c.posts == 3)).await;
     assert_eq!((counts.channels[0].posts, counts.channels[0].mentions), (3, 1), "one of the three names the person");
-    assert_eq!(rig.services.chat.hub().count_of("T0AAAA", "C0AAAA"), Some(Count { posts: 3, mentions: 1, more: false }));
+    assert_eq!(rig.services.chat.hub().count_of("T0AAAA", "C0AAAA"), Some(Count { posts: 3, mentions: 1, ..Count::default() }));
 }
 
 #[tokio::test(flavor = "multi_thread")]

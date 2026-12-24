@@ -13,6 +13,8 @@ use crate::normalize::{ts_key, Normalized};
 /// Counted posts kept per channel; the oldest leave first, and the count says there are more. The wire's bound, so a
 /// window never refuses what this holds.
 pub const MAX_POSTS: usize = sot_protocol::ops::MAX_COUNT_POSTS as usize;
+/// The person's threads kept per channel; past it the one read longest ago leaves, and its replies count no more.
+pub const MAX_THREADS: usize = 64;
 
 type Key = (u128, u32);
 
@@ -22,41 +24,71 @@ pub struct Count {
     pub posts: usize,
     /// How many of those posts mention the person (`mentions`).
     pub mentions: usize,
-    /// Older posts after the mark than the `posts` held were dropped at the bound.
+    /// The replies after their threads' marks, over all the person's threads of the channel, at most `MAX_POSTS`.
+    pub replies: usize,
+    /// How many of those replies mention the person.
+    pub reply_mentions: usize,
+    /// Older posts or replies after a mark than those counted were dropped at a bound.
     pub more: bool,
 }
 
+/// Whether a post of this origin counts when it is not the person's own: another member's does, a session's (`Row`), another
+/// app's and an old drawer's do not. The one place that says whose posts count.
+fn counts(origin: Origin) -> bool {
+    origin == Origin::Member
+}
+
+/// Posts read together, under one mark: a channel's top level, or one thread.
 #[derive(Default)]
-struct Chan {
-    /// A post at or before this is read: the later of the person's own newest top-level post and the newest `seen`.
+struct Place {
+    /// A post at or before this is read: the later of the person's own newest post here and the newest `seen`.
     mark: Key,
     /// The counted posts after the mark, at most `MAX_POSTS` of them, the oldest leaving first, each with whether it mentions
     /// the person.
     posts: BTreeMap<Key, bool>,
     /// The newest counted post dropped at the bound; it is still unread while it is after the mark.
     dropped: Key,
-    /// The posts deleted after the mark, at most `MAX_POSTS` of them, the oldest leaving first: a record of one that comes
+}
+
+#[derive(Default)]
+struct Chan {
+    top: Place,
+    /// The threads the person started or replied in, by the parent's time, at most `MAX_THREADS`.
+    threads: BTreeMap<Key, Place>,
+    /// The last posts deleted, at most `MAX_POSTS` of them, the oldest leaving first: a record of one that comes
     /// later (a pass's, a catch-up read's page that was asked before the delete) is refused, so a delete is never undone.
     gone: BTreeSet<Key>,
 }
 
-impl Chan {
+impl Place {
     /// The mark only moves forward, and takes what it covers with it.
     fn read_to(&mut self, to: Key) {
         if to > self.mark {
             self.mark = to;
             self.posts = self.posts.split_off(&(to.0, to.1.saturating_add(1)));
-            self.gone = self.gone.split_off(&(to.0, to.1.saturating_add(1)));
         }
     }
 
     fn put(&mut self, at: Key, mention: bool) {
-        if self.gone.contains(&at) {
-            return;
-        }
         self.posts.entry(at).or_insert(mention);
         if self.posts.len() > MAX_POSTS {
             self.dropped = self.dropped.max(self.posts.pop_first().map(|(at, _)| at).unwrap_or_default());
+        }
+    }
+
+    fn mentions(&self) -> usize {
+        self.posts.values().filter(|m| **m).count()
+    }
+}
+
+impl Chan {
+    /// The person posted `at` in the thread of `root` (its parent too, for a thread is the person's from their own top-level
+    /// post on): the thread is kept, and read up to there.
+    fn posted_in(&mut self, root: Key, at: Key) {
+        self.threads.entry(root).or_default().read_to(at);
+        if self.threads.len() > MAX_THREADS {
+            let oldest = self.threads.iter().min_by_key(|(_, t)| t.mark).map(|(root, _)| *root);
+            self.threads.remove(&oldest.unwrap_or_default());
         }
     }
 }
@@ -76,19 +108,22 @@ impl Counter {
     }
 
     /// One record received. Idempotent by `ts`: a record handed over twice (the socket's, then a pass's) counts once, and
-    /// one at or before the mark never counts. Only another member's top-level post counts. The person's own top-level
-    /// post reads what came before it; a row's, a bot's or the drawer's counts nothing and reads nothing.
+    /// one at or before its place's mark never counts. A post counts at the channel's top level, a reply only in a thread the
+    /// person posted in, and of either only those `counts` takes. The person's own post reads what came before it in its own
+    /// place: a top-level post the channel's, a reply its thread's alone.
     pub fn record(&mut self, r: &ChatRecord) {
         let Some(chan) = self.channels.get_mut(&r.channel) else { return };
         let Some(person) = self.person.as_deref() else { return };
-        let at = ts_key(&r.ts);
-        if ts_key(&r.thread_ts) != at {
-            return;
-        }
+        let (at, root) = (ts_key(&r.ts), ts_key(&r.thread_ts));
         if by_owner(r, Some(person)) {
-            chan.read_to(at);
-        } else if r.origin == Origin::Member && at > chan.mark {
-            chan.put(at, mentions(&r.text, person));
+            if at == root {
+                chan.top.read_to(at);
+            }
+            return chan.posted_in(root, at);
+        }
+        let place = if at == root { Some(&mut chan.top) } else { chan.threads.get_mut(&root) };
+        if let Some(place) = place.filter(|p| counts(r.origin) && at > p.mark && !chan.gone.contains(&at)) {
+            place.put(at, mentions(&r.text, person));
         }
     }
 
@@ -102,7 +137,7 @@ impl Counter {
         let Some(chan) = self.channels.get_mut(channel) else { return };
         let held: BTreeSet<Key> = page.iter().filter(|r| r.channel == channel).map(|r| ts_key(&r.ts)).collect();
         if let (Some(&oldest), Some(&newest)) = (held.first(), held.last()) {
-            chan.posts.retain(|at, _| *at < oldest || *at > newest || held.contains(at));
+            chan.top.posts.retain(|at, _| *at < oldest || *at > newest || held.contains(at));
         }
         let floor = ts_key(after);
         for r in page.iter().filter(|r| ts_key(&r.ts) > floor || by_owner(r, Some(&person))) {
@@ -112,16 +147,17 @@ impl Counter {
 
     /// A post deleted leaves the count, and no record of it counts afterward: a post deleted is deleted whatever order its
     /// record and its delete come in (a pass's or a catch-up page's record that was read before the delete included). The
-    /// last `MAX_POSTS` deletes after the mark are remembered; a post older than the oldest of them is not protected.
+    /// last `MAX_POSTS` deletes are remembered; a post older than the oldest of them is not protected.
     pub fn deleted(&mut self, channel: &str, ts: &Ts) {
         if let Some(chan) = self.channels.get_mut(channel) {
             let at = ts_key(ts);
-            chan.posts.remove(&at);
-            if at > chan.mark {
-                chan.gone.insert(at);
-                if chan.gone.len() > MAX_POSTS {
-                    chan.gone.pop_first();
-                }
+            // A delete names no thread.
+            for place in std::iter::once(&mut chan.top).chain(chan.threads.values_mut()) {
+                place.posts.remove(&at);
+            }
+            chan.gone.insert(at);
+            if chan.gone.len() > MAX_POSTS {
+                chan.gone.pop_first();
             }
         }
     }
@@ -136,24 +172,35 @@ impl Counter {
         }
     }
 
-    /// The newest post a drawer showed: the mark moves to `ts`, and never back. Every post at or before `ts` is one the
-    /// drawer showed or an older one.
-    pub fn seen(&mut self, channel: &str, ts: &Ts) {
-        if let Some(chan) = self.channels.get_mut(channel) {
-            chan.read_to(ts_key(ts));
+    /// The newest post a drawer showed at the channel's top level, or in `thread`: that place's mark moves to `ts`, and never
+    /// back. Every post at or before `ts` is one the drawer showed or an older one. A thread not kept has nothing to read.
+    pub fn seen(&mut self, channel: &str, thread: Option<&Ts>, ts: &Ts) {
+        let Some(chan) = self.channels.get_mut(channel) else { return };
+        let place = thread.map_or(Some(&mut chan.top), |root| chan.threads.get_mut(&ts_key(root)));
+        if let Some(place) = place {
+            place.read_to(ts_key(ts));
         }
     }
 
     /// Every channel that has a count now, with it, in channel order.
     pub fn counted(&self) -> Vec<(&str, Count)> {
-        let mut out: Vec<(&str, Count)> = self.channels.keys().map(|c| (c.as_str(), self.count(c))).filter(|(_, n)| n.posts > 0).collect();
+        let mut out: Vec<(&str, Count)> = self.channels.keys().map(|c| (c.as_str(), self.count(c))).filter(|(_, n)| n.posts + n.replies > 0).collect();
         out.sort_by_key(|(c, _)| *c);
         out
     }
 
     /// A channel's count; nothing for a channel not counted.
     pub fn count(&self, channel: &str) -> Count {
-        self.channels.get(channel).map_or_else(Count::default, |c| Count { posts: c.posts.len(), mentions: c.posts.values().filter(|m| **m).count(), more: c.dropped > c.mark })
+        let Some(c) = self.channels.get(channel) else { return Count::default() };
+        let replies: usize = c.threads.values().map(|t| t.posts.len()).sum();
+        let reply_mentions: usize = c.threads.values().map(Place::mentions).sum();
+        Count {
+            posts: c.top.posts.len(),
+            mentions: c.top.mentions(),
+            replies: replies.min(MAX_POSTS),
+            reply_mentions: reply_mentions.min(MAX_POSTS),
+            more: replies > MAX_POSTS || std::iter::once(&c.top).chain(c.threads.values()).any(|p| p.dropped > p.mark),
+        }
     }
 }
 

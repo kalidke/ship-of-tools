@@ -1,12 +1,13 @@
 //! The one open thread: its own copy of the parent, the channel's view parked, and the replies read whole by the thread's
-//! cursor, one read at a time. What it returns is sent through the drawer's reads-in-flight set.
+//! cursor, one read at a time; the replies made after are read when the hub counts one. What it returns is sent through the drawer's reads-in-flight set.
 
 use std::time::Instant;
 
 use sot_protocol::chat::{ChatRecord, Ts};
-use sot_protocol::ops::{ChatCode, ChatHistoryReq, ChatHistoryRes, ChatTarget, MAX_PAGE};
+use sot_protocol::ops::{ChatCode, ChatHistoryReq, ChatHistoryRes, ChatSeenReq, ChatTarget, MAX_PAGE};
 
-use super::owner::{ts_order, Out, LIMITED_PACE, PACE};
+use super::counts::PostCounts;
+use super::owner::{tells, ts_order, Out, LIMITED_PACE, PACE};
 use super::row_channel::Stand;
 use super::view::ChatView;
 use crate::net::dial::HostKey;
@@ -32,11 +33,15 @@ pub(super) struct Thread {
     unsupported: bool,
     /// Replies past `HELD` were left out.
     cut: bool,
+    /// The newest reply the hub was last told was seen, and the count of the hub's states then (`owner::tells`).
+    told: Option<(Ts, u64)>,
+    /// The hub's states when the thread was last read, and when: a later one that counts a reply asks for the new ones.
+    heard: Option<(u64, Instant)>,
 }
 
 impl Thread {
     pub fn new(host: HostKey, target: ChatTarget, parent: ChatRecord, deleted: bool, parked: ChatView) -> Self {
-        Thread { host, target, parent, deleted, parked, replies: Vec::new(), reading: None, refused: None, unsupported: false, cut: false }
+        Thread { host, target, parent, deleted, parked, replies: Vec::new(), reading: None, refused: None, unsupported: false, cut: false, told: None, heard: None }
     }
 
     pub fn host(&self) -> &HostKey {
@@ -55,12 +60,12 @@ impl Thread {
     /// The walk from its first page, with nothing held.
     pub fn start(&mut self) -> Vec<Out> {
         (self.replies, self.cut, self.refused, self.unsupported) = (Vec::new(), false, None, false);
-        self.ask(None)
+        self.ask(None, None)
     }
 
-    fn ask(&mut self, cursor: Option<String>) -> Vec<Out> {
+    fn ask(&mut self, after: Option<Ts>, cursor: Option<String>) -> Vec<Out> {
         let thread = Some(self.parent.ts.clone());
-        let req = ChatHistoryReq { target: self.target.clone(), thread, after: None, upper: None, limit: MAX_PAGE, cursor };
+        let req = ChatHistoryReq { target: self.target.clone(), thread, after, upper: None, limit: MAX_PAGE, cursor };
         self.reading = Some(req.clone());
         vec![(self.host.clone(), OutgoingReq::ChatHistory { req })]
     }
@@ -84,8 +89,28 @@ impl Thread {
         self.replies.truncate(HELD - 1);
         self.cut |= over || self.replies.len() == HELD - 1 && res.next.is_some();
         match res.next {
-            Some(c) if !self.cut => self.ask(Some(c)),
+            Some(c) if !self.cut => self.ask(req.after.clone(), Some(c)),
             _ => Vec::new(),
+        }
+    }
+
+    /// The thread is on the screen, read whole, `at_newest` when nothing below is hidden. A state of the hub's counts that has a
+    /// reply in this channel, come since the last read, may be of this thread: the replies after the newest held are read, at
+    /// most once in `PACE`. Else, at the newest, the hub is told the newest reply was seen (`tells`), so its count clears.
+    pub fn shown(&mut self, counts: &PostCounts, at_newest: bool, now: Instant) -> Vec<Out> {
+        if self.reading.is_some() || self.refused.is_some() || self.unsupported {
+            return Vec::new();
+        }
+        let (changes, counted) = (counts.changes(), counts.has_replies(&self.host, &self.target.row));
+        let newest = self.replies.last().map(|r| r.ts.clone());
+        let (heard, at) = *self.heard.get_or_insert((changes, now));
+        if counted && !self.cut && changes != heard && now.duration_since(at) >= PACE {
+            self.heard = Some((changes, now));
+            return self.ask(newest, None);
+        }
+        match newest.filter(|n| at_newest && tells(&mut self.told, n, changes, counted)) {
+            Some(ts) => vec![(self.host.clone(), OutgoingReq::ChatSeen { req: ChatSeenReq { target: self.target.clone(), thread: Some(self.parent.ts.clone()), ts } })],
+            None => Vec::new(),
         }
     }
 

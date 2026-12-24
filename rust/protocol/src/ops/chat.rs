@@ -1077,7 +1077,9 @@ pub enum ChatMarks {
 }
 
 /// One channel's count of new posts: other people's posts after the person's read mark. `posts` is at most
-/// `MAX_COUNT_POSTS`, `more` says older ones were dropped, `mentions` (at most `posts`) are those naming the person, and
+/// `MAX_COUNT_POSTS`, `more` says older ones were dropped, `mentions` (at most `posts`) are those naming the person,
+/// `replies` and `reply_mentions` are the same of the new replies in the threads the person posted in (apart from `posts`, for
+/// showing the channel's newest post reads no thread, and a reader of the last release, which can clear none, counts none), and
 /// `rows` are the hub's sessions whose project is this channel, at most `MAX_COUNT_ROWS` of 256 bytes. Decoding refuses a
 /// count past any of these.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1087,10 +1089,18 @@ pub struct ChatCount {
     pub channel: ChatChannel,
     pub posts: u16,
     pub mentions: u16,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub replies: u16,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub reply_mentions: u16,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub more: bool,
     pub rows: Vec<String>,
     pub marks: ChatMarks,
+}
+
+fn is_zero(n: &u16) -> bool {
+    *n == 0
 }
 
 #[derive(Deserialize)]
@@ -1102,6 +1112,10 @@ struct ChatCountWire {
     #[serde(default)]
     mentions: u16,
     #[serde(default)]
+    replies: u16,
+    #[serde(default)]
+    reply_mentions: u16,
+    #[serde(default)]
     more: bool,
     #[serde(default, deserialize_with = "count_rows")]
     rows: Vec<String>,
@@ -1112,10 +1126,10 @@ struct ChatCountWire {
 impl TryFrom<ChatCountWire> for ChatCount {
     type Error = String;
     fn try_from(w: ChatCountWire) -> Result<Self, String> {
-        if w.posts > MAX_COUNT_POSTS || w.mentions > w.posts {
+        if w.posts.max(w.replies) > MAX_COUNT_POSTS || w.mentions > w.posts || w.reply_mentions > w.replies {
             return Err(format!("a count of at most {MAX_COUNT_POSTS} posts, and no more mentions than posts"));
         }
-        Ok(ChatCount { workspace: w.workspace, channel: w.channel, posts: w.posts, mentions: w.mentions, more: w.more, rows: w.rows, marks: w.marks })
+        Ok(ChatCount { workspace: w.workspace, channel: w.channel, posts: w.posts, mentions: w.mentions, replies: w.replies, reply_mentions: w.reply_mentions, more: w.more, rows: w.rows, marks: w.marks })
     }
 }
 

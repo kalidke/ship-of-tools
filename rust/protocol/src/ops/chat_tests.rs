@@ -1104,7 +1104,7 @@ fn the_read_pair_keeps_its_shape_and_its_bounds() {
 }
 
 fn count(posts: u16, mentions: u16, more: bool, rows: &[&str], marks: ChatMarks) -> ChatCount {
-    ChatCount { workspace: "T1".into(), channel: target().channel, posts, mentions, more, rows: rows.iter().map(|r| r.to_string()).collect(), marks }
+    ChatCount { workspace: "T1".into(), channel: target().channel, posts, mentions, replies: 0, reply_mentions: 0, more, rows: rows.iter().map(|r| r.to_string()).collect(), marks }
 }
 
 #[test]
@@ -1122,6 +1122,9 @@ fn the_counts_stop_at_their_bounds() {
     assert!(!ok(one(json!({"posts": 101}))), "101 posts");
     assert!(!ok(one(json!({"posts": 2, "mentions": 3}))), "more mentions than posts");
     assert!(!ok(one(json!({"posts": -1}))), "a negative count");
+    assert!(ok(one(json!({"posts": 0, "replies": 100, "reply_mentions": 100}))), "a channel whose only news is replies");
+    assert!(!ok(one(json!({"replies": 101}))), "101 replies");
+    assert!(!ok(one(json!({"replies": 1, "reply_mentions": 2}))), "more mentions than replies");
     assert!(ok(one(json!({"rows": vec!["r"; MAX_COUNT_ROWS]}))));
     assert!(!ok(one(json!({"rows": vec!["r"; MAX_COUNT_ROWS + 1]}))), "17 sessions");
     assert!(ok(one(json!({"rows": ["r".repeat(256)]}))));
@@ -1135,7 +1138,7 @@ fn the_counts_stop_at_their_bounds() {
     // The worst event, every row at its bound and every byte a character JSON escapes twice, fits one frame.
     let row = "\"".repeat(256);
     let rows: Vec<&str> = vec![&row; MAX_COUNT_ROWS];
-    let full = ChatCounts { channels: vec![ChatCount { workspace: "T".repeat(64), ..count(100, 100, true, &rows, ChatMarks::NoScope) }; MAX_COUNTED] };
+    let full = ChatCounts { channels: vec![ChatCount { workspace: "T".repeat(64), replies: 100, reply_mentions: 100, ..count(100, 100, true, &rows, ChatMarks::NoScope) }; MAX_COUNTED] };
     let bytes = serde_json::to_vec(&full).unwrap().len();
     assert!(bytes < crate::codec::MAX_ENVELOPE_BYTES, "{bytes} bytes of a full counts event");
 }

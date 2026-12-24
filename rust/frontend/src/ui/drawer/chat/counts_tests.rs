@@ -109,6 +109,21 @@ fn mentions_are_counted_with_the_posts_of_their_channel() {
     assert_eq!(c.new_posts(&hub, "repo__none"), NewPosts::default());
 }
 
+/// Replies add to a channel's posts wherever a count is drawn, and stay where the drawer reads the channel at its newest post:
+/// no thread is read there.
+#[test]
+fn replies_are_drawn_with_the_posts_and_stay_where_only_the_channel_is_read() {
+    let hub = "hub".to_string();
+    let mut c = PostCounts::default();
+    let state = |channel: serde_json::Value| -> ChatCounts { serde_json::from_value(serde_json::json!({ "channels": [channel] })).unwrap() };
+    c.told(&hub, state(serde_json::json!({ "workspace": "T1", "channel": "C1", "posts": 7, "mentions": 2, "replies": 3, "reply_mentions": 1, "rows": ["ws-chat-0000"] })));
+    let reading = ChatTarget { row: "chat-session".into(), workspace: "T1".into(), channel: serde_json::from_value(serde_json::json!("C1")).unwrap() };
+    let at = Some((&hub, &reading));
+    assert_eq!((c.new_posts_drawn(&hub, "ws-chat-0000", None), c.total(None)), (NewPosts { posts: 10, mentions: 3 }, NewPosts { posts: 10, mentions: 3 }));
+    assert_eq!((c.new_posts_drawn(&hub, "ws-chat-0000", at), c.total(at)), (NewPosts { posts: 3, mentions: 1 }, NewPosts { posts: 3, mentions: 1 }));
+    assert_eq!((c.new_posts(&hub, "ws-chat-0000").posts, c.has_replies(&hub, "ws-chat-0000"), c.has_replies(&hub, "ws-none")), (7, true, false));
+}
+
 /// The strip draws no count for the channel the drawer reads at its newest, and the count of any other channel, or of the same
 /// channel's name on another computer, stays.
 #[test]

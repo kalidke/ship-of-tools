@@ -196,6 +196,16 @@ pub(super) fn ts_order(t: &Ts) -> (usize, &str, &str) {
     (secs.len(), secs, frac)
 }
 
+/// Whether the hub is told now that `newest` was seen: once for each newest, and again at each state of its counts (`changes`)
+/// that still counts something there. `told` keeps what was said last.
+pub(super) fn tells(told: &mut Option<(Ts, u64)>, newest: &Ts, changes: u64, counted: bool) -> bool {
+    let said = told.as_ref().is_some_and(|(ts, at)| ts == newest && (*at == changes || !counted));
+    if !said {
+        *told = Some((newest.clone(), changes));
+    }
+    !said
+}
+
 impl Watch {
     /// A recovery begins: its start, its admission and the last read's refusal are forgotten.
     fn begin(&mut self, now: Instant) {
@@ -391,11 +401,9 @@ impl ChatOwner {
         self.at_newest()?;
         let w = self.watch.as_mut()?;
         let newest = w.newest()?;
-        let (changes, counted) = (counts.changes(), counts.new_posts(&w.host, &w.target.row).posts > 0);
-        if w.told.as_ref().is_some_and(|(ts, at)| *ts == newest && (*at == changes || !counted)) {
+        if !tells(&mut w.told, &newest, counts.changes(), counts.new_posts(&w.host, &w.target.row).posts > 0) {
             return None;
         }
-        w.told = Some((newest.clone(), changes));
         Some((w.host.clone(), OutgoingReq::ChatSeen { req: ChatSeenReq { target: w.target.clone(), thread: None, ts: newest } }))
     }
 

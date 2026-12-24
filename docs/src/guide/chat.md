@@ -399,13 +399,14 @@ defend this against another program running under your own account, which can na
 ## New posts in the session strip
 
 A session whose project has a Slack channel shows, after its name in the strip at the bottom of the window and in the
-Sessions list, `#` and the number of posts other members have made in that channel since you last looked at it: `#3`, and
+Sessions list, `#` and the number of posts other people have made in that channel since you last looked at it: `#3`, and
 `#99+` past 99. A session with no channel, or on a computer other than the one that runs your sessions, shows no number,
 and sessions of one project show the same number. Where one of those posts names you (Slack's `@` mention of your own
 account; `@here`, `@channel` and a group you belong to do not count), the number is replaced by `@` and the count of the
 posts that name you, as `@2`, on a filled cream background, in the strip, in the Sessions list and in the total. The number is drawn in its own color, so it never changes the color that
 shows what the session's agent is doing. One total, the posts over all the channels, is on the window's bottom border after
-the version, as `#14`; a channel several sessions share is counted once in it, and so is one that two computers both tell.
+the version, as `#14`; in Projects mode, which hides the strip, that total is the only sign of new posts until you open a
+place that lists sessions. A channel several sessions share is counted once in it, and so is one that two computers both tell.
 
 `Ctrl+Shift+n` (`Cmd+Shift+n` on a Mac) goes to the next session in the strip, after the one shown and wrapping round to it
 last, whose channel has a number, and shows that session's Chat panel at the height it already has. With no number anywhere it
@@ -416,7 +417,15 @@ Opening the Chat panel on a session, with the panel showing the newest post (no 
 and no channel list open), clears the number for that channel in every window you have open, and keeps clearing it as
 new posts arrive while the panel stays there, in every window; a panel left open at the newest on another computer does
 this too. A post you make yourself
-clears what came before it. Only top-level posts are counted; a reply in a thread is not.
+clears what came before it.
+
+A reply in a thread counts too, but only in a thread you started or replied in since the count last
+started (below). Opening the thread in the Chat panel (Up to its first message, then Right) and showing its newest reply clears its
+replies, and so does a reply of your own there; looking at the channel does not. With the thread left open, a new reply shows
+in it within about 5 seconds and clears itself. In a thread of more than 155 replies the panel shows the oldest ones, so a
+newer reply stays counted until you reply there.
+
+What a session posts never counts, neither its posts nor its replies: the number is of what other people wrote.
 
 The count comes from the posts the computer that runs your sessions receives while it runs: it starts at zero when
 that computer's Ship of Tools daemon starts and again when any project's channel is paired or unpaired, and a post made

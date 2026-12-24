@@ -2,7 +2,7 @@
 
 use sot_protocol::chat::{ChatAuthor, ChatRecord, Origin, Ts};
 
-use crate::count::{Count, Counter, MAX_POSTS};
+use crate::count::{Count, Counter, MAX_POSTS, MAX_THREADS};
 use crate::normalize::Normalized;
 
 const C: &str = "C0AAAA";
@@ -62,7 +62,7 @@ fn only_another_members_top_level_post_counts() {
     for (origin, author, ts, thread, counts) in cases {
         let mut c = counter();
         c.record(&post(10));
-        c.seen(C, &at(10));
+        c.seen(C, None, &at(10));
         c.record(&rec(origin, author, ts, thread));
         assert_eq!(posts(&c), usize::from(counts), "{origin:?} by {author} at {ts} in thread {thread}");
     }
@@ -101,19 +101,19 @@ fn a_seen_moves_the_mark_forward_and_never_back() {
     c.record(&post(3));
     c.record(&post(7));
     // A seen between the posts reads the first only.
-    c.seen(C, &at(5));
+    c.seen(C, None, &at(5));
     assert_eq!(posts(&c), 1);
     // A lower seen leaves the mark: a post before it, handed over late, is still read.
-    c.seen(C, &at(1));
+    c.seen(C, None, &at(1));
     c.record(&post(4));
     assert_eq!(posts(&c), 1, "the mark moved back");
     // A seen reads everything at or before it, and the next post counts.
-    c.seen(C, &at(50));
+    c.seen(C, None, &at(50));
     assert_eq!(posts(&c), 0);
     c.record(&post(51));
     assert_eq!(posts(&c), 1);
     // A channel not counted is nothing.
-    c.seen("C0ZZZZ", &at(99));
+    c.seen("C0ZZZZ", None, &at(99));
     assert_eq!(posts(&c), 1);
 }
 
@@ -123,7 +123,7 @@ fn a_seen_moves_the_mark_forward_and_never_back() {
 fn a_seen_ahead_of_every_post_moves_the_mark_to_it() {
     let mut c = counter();
     c.record(&post(3));
-    c.seen(C, &at(1_000));
+    c.seen(C, None, &at(1_000));
     assert_eq!(posts(&c), 0);
     c.record(&post(500));
     assert_eq!(posts(&c), 0, "a post before the seen's time never counts");
@@ -159,7 +159,7 @@ fn a_post_handed_over_after_its_delete_never_counts() {
     c.deleted(C, &at(9));
     c.record(&post(9));
     assert_eq!(posts(&c), 1, "a delete before its post's record refuses the post");
-    c.seen(C, &at(5));
+    c.seen(C, None, &at(5));
     assert_eq!(posts(&c), 0);
     // Only the last MAX_POSTS deletes are remembered, and the mark takes what it passes: the memory is bounded.
     for n in 1000..1000 + MAX_POSTS as u64 + 1 {
@@ -201,7 +201,7 @@ fn deletes_never_take_the_place_of_an_unread_post() {
         c.record(&post(n));
         c.deleted(C, &at(n));
     }
-    assert_eq!(c.count(C), Count { posts: 5, mentions: 0, more: false });
+    assert_eq!(c.count(C), Count { posts: 5, ..Count::default() });
     let mut c = counter();
     for n in 1..=MAX_POSTS as u64 {
         c.record(&post(n));
@@ -212,7 +212,7 @@ fn deletes_never_take_the_place_of_an_unread_post() {
     for n in 201..201 + MAX_POSTS as u64 / 2 {
         c.record(&post(n));
     }
-    assert_eq!(c.count(C), Count { posts: MAX_POSTS, mentions: 0, more: false });
+    assert_eq!(c.count(C), Count { posts: MAX_POSTS, ..Count::default() });
 }
 
 /// Whatever order a post, its delete and a `seen` of it come in, the posts at or before the `seen` are read: all 120
@@ -242,7 +242,7 @@ fn a_seen_reads_what_it_covers_in_any_order() {
                 1 => c.record(&post(6)),
                 2 => c.record(&post(7)),
                 3 => c.deleted(C, &at(7)),
-                _ => c.seen(C, &at(7)),
+                _ => c.seen(C, None, &at(7)),
             }
         }
         assert_eq!(posts(&c), 0, "{order:?}");
@@ -269,19 +269,19 @@ fn past_a_hundred_the_oldest_leave_and_the_count_says_more() {
     for n in 1..=MAX_POSTS as u64 {
         c.record(&post(n));
     }
-    assert_eq!(c.count(C), Count { posts: MAX_POSTS, mentions: 0, more: false });
+    assert_eq!(c.count(C), Count { posts: MAX_POSTS, ..Count::default() });
     c.record(&post(MAX_POSTS as u64 + 1));
-    assert_eq!(c.count(C), Count { posts: MAX_POSTS, mentions: 0, more: true }, "the oldest did not leave");
+    assert_eq!(c.count(C), Count { posts: MAX_POSTS, more: true, ..Count::default() }, "the oldest did not leave");
     // Reading past the dropped post ends `more`; reading only some of the held ones does not.
-    c.seen(C, &at(50));
-    assert_eq!(c.count(C), Count { posts: 51, mentions: 0, more: false }, "the dropped post is before the mark");
+    c.seen(C, None, &at(50));
+    assert_eq!(c.count(C), Count { posts: 51, ..Count::default() }, "the dropped post is before the mark");
     let mut c = counter();
     for n in 1..=MAX_POSTS as u64 + 5 {
         c.record(&post(n * 10));
     }
-    c.seen(C, &at(30));
+    c.seen(C, None, &at(30));
     assert!(c.count(C).more, "a post dropped after the mark was forgotten");
-    c.seen(C, &at(60));
+    c.seen(C, None, &at(60));
     assert!(!c.count(C).more);
 }
 
@@ -293,7 +293,7 @@ fn a_workspace_with_no_person_counts_nothing() {
         c.record(&own(4));
         c.record(&rec(Origin::Member, "", 5, 5));
         assert_eq!(c.count(C), Count::default(), "{person:?} counted");
-        c.seen(C, &at(9));
+        c.seen(C, None, &at(9));
         assert_eq!(c.count(C), Count::default());
     }
 }
@@ -305,7 +305,7 @@ fn a_post_received_twice_is_counted_once() {
     c.record(&post(3));
     assert_eq!(posts(&c), 1, "the socket's post and a pass's counted twice");
     // Nor after it was read: a replay of a read post is before the mark.
-    c.seen(C, &at(3));
+    c.seen(C, None, &at(3));
     c.record(&post(3));
     assert_eq!(posts(&c), 0, "a read post came back");
     // Nor is a post dropped at the bound counted again when it is handed over again.
@@ -313,7 +313,7 @@ fn a_post_received_twice_is_counted_once() {
         c.record(&post(n));
     }
     c.record(&post(10));
-    assert_eq!(c.count(C), Count { posts: MAX_POSTS, mentions: 0, more: true });
+    assert_eq!(c.count(C), Count { posts: MAX_POSTS, more: true, ..Count::default() });
 }
 
 #[test]
@@ -325,9 +325,9 @@ fn counted_names_only_the_channels_that_have_a_count() {
     quiet.channel = "C0BBBB".into();
     c.record(&elsewhere);
     c.record(&quiet);
-    c.seen("C0BBBB", &at(6));
+    c.seen("C0BBBB", None, &at(6));
     c.record(&post(7));
-    assert_eq!(c.counted(), [(C, Count { posts: 1, mentions: 0, more: false }), ("C0CCCC", Count { posts: 1, mentions: 0, more: false })]);
+    assert_eq!(c.counted(), [(C, Count { posts: 1, ..Count::default() }), ("C0CCCC", Count { posts: 1, ..Count::default() })]);
 }
 
 /// A counted post mentions the person only by Slack's mention token of the person's own id, `<@id>` or `<@id|label>`: not
@@ -359,7 +359,7 @@ fn a_mention_is_the_persons_id_in_a_mention_token_alone() {
         c.record(&said(20 + n as u64, text));
     }
     let want = cases.iter().filter(|(_, mention)| *mention).count();
-    assert_eq!(c.count(C), Count { posts: cases.len(), mentions: want, more: false }, "every post counts, the mentions are counted among them");
+    assert_eq!(c.count(C), Count { posts: cases.len(), mentions: want, ..Count::default() }, "every post counts, the mentions are counted among them");
     // Each case alone, so a count that is right in sum for the wrong posts is red.
     for (n, (text, mention)) in cases.iter().enumerate() {
         let mut one = counter();
@@ -369,13 +369,13 @@ fn a_mention_is_the_persons_id_in_a_mention_token_alone() {
     // A mention leaves with its post, whether deleted or read.
     c.deleted(C, &at(20));
     assert_eq!(c.count(C).mentions, want - 1);
-    c.seen(C, &at(20 + cases.len() as u64));
+    c.seen(C, None, &at(20 + cases.len() as u64));
     assert_eq!(c.count(C), Count::default());
     // A post handed over twice, as the socket's and a pass's are, counts once and keeps what it was first.
     let mut twice = counter();
     twice.record(&said(30, "<@U0PERS>"));
     twice.record(&said(30, "no token"));
-    assert_eq!(twice.count(C), Count { posts: 1, mentions: 1, more: false });
+    assert_eq!(twice.count(C), Count { posts: 1, mentions: 1, ..Count::default() });
 }
 
 /// A read of a channel's newest page after a gap: a post of another member newer than the start and the mark that the page
@@ -396,7 +396,7 @@ fn a_catch_up_counts_a_new_post_once_and_none_from_before_the_start() {
     assert_eq!(posts(&c), 3, "a post the socket gave and a later page holds counts once");
     // A mark the person set holds against a page: what the mark covers is never counted.
     let mut marked = counter();
-    marked.seen(C, &at(130));
+    marked.seen(C, None, &at(130));
     marked.catch_up(C, &page, &start);
     assert_eq!(posts(&marked), 1, "only the post after the mark");
     // With no person known nothing counts.
@@ -437,4 +437,102 @@ fn the_persons_own_post_in_a_catch_up_page_reads_what_came_before_it() {
     assert_eq!(posts(&c), 3, "an own post before every counted post reads nothing of them");
     c.catch_up(C, &[post(160), own(150), post(140)], &at(100));
     assert_eq!(posts(&c), 1, "an own post at 150 reads the posts before it: only 160 is left");
+}
+
+fn replies(c: &Counter) -> usize {
+    c.count(C).replies
+}
+
+/// Another member's reply counts only in a thread the person started or replied in, after what the person last posted there,
+/// and apart from the channel's posts; a session's, another app's and a reply in anyone else's thread do not.
+#[test]
+fn a_reply_counts_only_in_a_thread_the_person_posted_in() {
+    let mut c = counter();
+    let reply = |origin, author, ts, thread| rec(origin, author, ts, thread);
+    // Another member's thread, until the person replies in it.
+    c.record(&post(10));
+    c.record(&reply(Origin::Member, OTHER, 11, 10));
+    assert_eq!((posts(&c), replies(&c)), (1, 0), "a reply in another's thread counted");
+    c.record(&reply(Origin::Member, PERSON, 12, 10));
+    c.record(&reply(Origin::Member, OTHER, 11, 10));
+    c.record(&reply(Origin::Member, OTHER, 13, 10));
+    assert_eq!((posts(&c), replies(&c)), (1, 1), "only the reply after the person's own");
+    // The person's own thread, from its first post on.
+    c.record(&own(20));
+    c.record(&reply(Origin::Member, OTHER, 21, 20));
+    c.record(&reply(Origin::Member, OTHER, 21, 20));
+    assert_eq!((posts(&c), replies(&c)), (0, 2), "one more, once");
+    for origin in [Origin::Row, Origin::Bot, Origin::Drawer, Origin::Other] {
+        c.record(&reply(origin, OTHER, 22, 20));
+    }
+    assert_eq!(replies(&c), 2, "a reply that is no member's counted");
+    // A mention in a reply is told apart from the posts', and a channel with replies alone is among those that have a count.
+    c.record(&ChatRecord { text: "<@U0PERS> see".into(), ..reply(Origin::Member, OTHER, 23, 20) });
+    let want = Count { replies: 3, reply_mentions: 1, ..Count::default() };
+    assert_eq!(c.counted(), [(C, want)]);
+    // A deleted reply leaves, and does not come back.
+    c.deleted(C, &at(23));
+    c.record(&reply(Origin::Member, OTHER, 23, 20));
+    assert_eq!(c.count(C), Count { replies: 2, ..Count::default() });
+}
+
+/// The person's own reply reads its thread and nothing else, and their top-level post the channel and no thread.
+#[test]
+fn an_own_reply_clears_its_thread_and_not_the_channel() {
+    let mut c = counter();
+    c.record(&own(1));
+    c.record(&own(2));
+    c.record(&rec(Origin::Member, OTHER, 11, 1));
+    c.record(&rec(Origin::Member, OTHER, 12, 2));
+    c.record(&post(13));
+    c.record(&rec(Origin::Member, PERSON, 14, 1));
+    assert_eq!((posts(&c), replies(&c)), (1, 1), "the reply read its own thread alone");
+    c.record(&own(15));
+    assert_eq!((posts(&c), replies(&c)), (0, 1), "the post read the channel alone");
+}
+
+/// A `seen` of a thread reads that thread up to its time, and one of the channel reads no reply; a thread nobody counts is nothing.
+#[test]
+fn a_threads_seen_clears_its_replies() {
+    let mut c = counter();
+    c.record(&own(1));
+    c.record(&own(2));
+    for (ts, thread) in [(11, 1), (12, 2), (13, 1)] {
+        c.record(&rec(Origin::Member, OTHER, ts, thread));
+    }
+    c.record(&post(14));
+    c.seen(C, None, &at(50));
+    assert_eq!((posts(&c), replies(&c)), (0, 3), "the channel's seen read a reply");
+    c.seen(C, Some(&at(1)), &at(11));
+    assert_eq!(replies(&c), 2, "the reply shown, and not the one after it");
+    c.seen(C, Some(&at(9)), &at(50));
+    assert_eq!(replies(&c), 2);
+    c.seen(C, Some(&at(1)), &at(13));
+    c.seen(C, Some(&at(2)), &at(13));
+    assert_eq!(c.count(C), Count::default());
+}
+
+/// At most `MAX_THREADS` threads are kept, the one read longest ago leaving with its replies, and a channel says at most
+/// `MAX_POSTS` replies, with `more` past them.
+#[test]
+fn the_threads_and_their_replies_stop_at_their_bounds() {
+    let mut c = counter();
+    let n = MAX_THREADS as u64;
+    for t in 1..=n {
+        c.record(&own(t));
+        c.record(&rec(Origin::Member, OTHER, 1_000 + t, t));
+    }
+    // The first thread is read again, so the second is the one read longest ago.
+    c.record(&rec(Origin::Member, PERSON, 2_000, 1));
+    assert_eq!(replies(&c), MAX_THREADS - 1);
+    c.record(&own(3_000));
+    assert_eq!(replies(&c), MAX_THREADS - 2);
+    c.record(&rec(Origin::Member, OTHER, 3_001, 2));
+    assert_eq!(replies(&c), MAX_THREADS - 2, "a thread that left still counts");
+    c.record(&rec(Origin::Member, OTHER, 3_001, 1));
+    assert_eq!(replies(&c), MAX_THREADS - 1, "the thread read again was dropped");
+    for k in 0..MAX_POSTS as u64 {
+        c.record(&rec(Origin::Member, OTHER, 4_000 + k, 3_000));
+    }
+    assert_eq!(c.count(C), Count { replies: MAX_POSTS, more: true, ..Count::default() });
 }

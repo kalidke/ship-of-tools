@@ -909,17 +909,17 @@ fn the_hub_is_told_the_newest_only_while_the_channels_records_are_the_body() {
         [] => None,
         other => panic!("{other:?}"),
     };
-    assert_eq!(told(d.seen(&counts)), Some(top(2).ts));
+    assert_eq!(told(d.seen(&counts, at)), Some(top(2).ts));
     assert!(!open(&mut d, &mut fonts, &[true]).is_empty(), "the thread is read");
     let put = serde_json::json!({ "workspace": "WS1", "channel": "CH1", "put": [top(3)], "deleted": [] });
     d.on_evt(&host(), ChatEvt::Changed(serde_json::from_value(put).unwrap()), at);
     d.layout(&mut fonts, body(), 1.0, body());
-    assert_eq!(told(d.seen(&counts)), None, "a thread holds the body");
+    assert_eq!(told(d.seen(&counts, at)), None, "a thread holds the body");
     d.close_thread();
     d.layout(&mut fonts, body(), 1.0, body());
-    assert_eq!(told(d.seen(&counts)), Some(top(3).ts), "the records are back at the newest");
+    assert_eq!(told(d.seen(&counts, at)), Some(top(3).ts), "the records are back at the newest");
     d.hide();
-    assert_eq!(told(d.seen(&counts)), None, "a hidden drawer shows nothing");
+    assert_eq!(told(d.seen(&counts, at)), None, "a hidden drawer shows nothing");
 }
 
 /// A drawer with no height for its body places no text, so the person has seen none of the channel: it tells the hub nothing
@@ -927,12 +927,55 @@ fn the_hub_is_told_the_newest_only_while_the_channels_records_are_the_body() {
 #[test]
 fn a_drawer_with_no_room_for_its_body_has_seen_nothing() {
     let mut fonts = FontSystem::new();
-    let (mut d, _) = channel(&[top(1), top(2)]);
+    let (mut d, at) = channel(&[top(1), top(2)]);
     let counts = super::PostCounts::default();
     d.layout(&mut fonts, ScreenRect { h: 0.0, ..body() }, 1.0, body());
-    assert!(d.seen(&counts).is_empty(), "a body with no height tells the hub nothing");
+    assert!(d.seen(&counts, at).is_empty(), "a body with no height tells the hub nothing");
     assert!(d.at_newest().is_none(), "and shows no channel");
     d.layout(&mut fonts, body(), 1.0, body());
-    assert_eq!(d.seen(&counts).len(), 1, "a body with height shows the newest");
+    assert_eq!(d.seen(&counts, at).len(), 1, "a body with height shows the newest");
     assert!(d.at_newest().is_some());
+}
+
+/// The open thread at its newest tells the hub its newest reply, once, naming the thread; a state of the hub's counts that has a
+/// reply in the channel has the replies after the newest held read, at most once in the pace, and the newer one told.
+#[test]
+fn the_thread_view_tells_the_hub_its_newest_reply() {
+    let mut fonts = FontSystem::new();
+    let (mut d, at) = channel(&[top(1), top(2)]);
+    let mut counts = super::PostCounts::default();
+    let outs = open(&mut d, &mut fonts, &[true]);
+    let parent = top(2).ts;
+    d.layout(&mut fonts, body(), 1.0, body());
+    assert!(d.seen(&counts, at).is_empty(), "the thread is still being read");
+    on(&mut d, &history(&outs), page(&[reply_to(&parent, 1), reply_to(&parent, 2)], None), at);
+    d.layout(&mut fonts, body(), 1.0, body());
+    let told = |outs: Vec<Out>| match outs.as_slice() {
+        [(_, OutgoingReq::ChatSeen { req })] => Some((req.thread.clone().unwrap(), req.ts.clone())),
+        [] => None,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(told(d.seen(&counts, at)), Some((parent.clone(), reply_to(&parent, 2).ts)));
+    assert_eq!(told(d.seen(&counts, at)), None, "told once");
+    let one_reply = |counts: &mut super::PostCounts| {
+        let state = serde_json::json!({ "channels": [{ "workspace": "WS1", "channel": "CH1", "posts": 0, "replies": 1, "rows": ["ROW1"] }] });
+        counts.told(&host(), serde_json::from_value(state).unwrap());
+    };
+    // A reply is counted: the ones after the newest held are read, no sooner than the pace after the last read.
+    one_reply(&mut counts);
+    assert_eq!(told(d.seen(&counts, at)), Some((parent.clone(), reply_to(&parent, 2).ts)), "within the pace the last seen is said again");
+    let later = at + super::owner::PACE;
+    let outs = d.seen(&counts, later);
+    let req = history(&outs);
+    assert_eq!((req.thread.as_ref(), req.after.as_ref()), (Some(&parent), Some(&reply_to(&parent, 2).ts)));
+    assert!(d.seen(&counts, later).is_empty(), "one read in flight");
+    on(&mut d, &req, page(&[reply_to(&parent, 3)], None), later);
+    d.layout(&mut fonts, body(), 1.0, body());
+    assert!(joined(&d).contains("reply 1") && joined(&d).contains("reply 3"), "the new reply joins the ones held: {}", joined(&d));
+    assert_eq!(told(d.seen(&counts, later)), Some((parent.clone(), reply_to(&parent, 3).ts)));
+    assert_eq!(told(d.seen(&counts, later)), None);
+    // Under a body with no height the thread is not on the screen.
+    d.layout(&mut fonts, ScreenRect { h: 0.0, ..body() }, 1.0, body());
+    one_reply(&mut counts);
+    assert!(d.seen(&counts, later + super::owner::PACE).is_empty(), "nothing is on the screen");
 }

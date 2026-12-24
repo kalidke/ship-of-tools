@@ -4951,3 +4951,12 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       3 of 3 rounds of each case were right, and the files on disk held what was saved. A window built from `main` said
       `clean` over two unsaved letters and Escape dropped them.
     - Found by reading and left open: EDIT-SECOND-SAVE-REFUSED-BY-THE-FIRST.
+- Replies in the person's threads count, on the branch `line/0.8`, 2026-12-23, not on `main`: step 12 of the counts' plan of
+    2026-12-16, built after the maintainer reported that day that he had never seen the count work. Another member's reply counts in a
+    thread the person started or replied in, against that thread's own mark; the thread's view in the Chat panel and the
+    person's own reply clear it. A session's posts and replies never count, as decided on 2026-12-15, and one function says so.
+    - Product 172 lines in, 64 out, against a plan of 45 to 60; tests 227 in, 38 out. The plan had missed two things. The
+      replies are a number of their own on the wire, since the window draws no posts for a channel whose newest post it shows and
+      no thread is read there, and since a window of the last release could never clear them. And an open thread reads the
+      replies made after it was opened, which nothing did, so that one left open goes on clearing.
+    - Found in the look and left open: COUNT-GRAY-WHILE-ITS-ROW-SPILLS.

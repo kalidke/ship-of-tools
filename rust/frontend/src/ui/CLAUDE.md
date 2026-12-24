@@ -3296,8 +3296,14 @@ methods are `pub(super)`, so no other ui code can drop the requests they return.
   connection's first `chat.counts` or one lost with its link is sent again (`owner_tests::the_drawer_tells_the_hub_once_when_the_newest_is_in_view`,
   `a_reader_scrolled_up_tells_nothing`, `a_channel_is_read_only_at_the_newest_of_a_whole_watch_with_its_records_shown`,
   `thread_tests::the_hub_is_told_the_newest_only_while_the_channels_records_are_the_body`,
-  `a_drawer_with_no_room_for_its_body_has_seen_nothing`). A seen of a thread is not sent, and a seen names only the time of a post
-  the window drew. The strip, the Sessions list and the border's total draw no count for the channel being read (`PostCounts::drawn`, the one rule,
+  `a_drawer_with_no_room_for_its_body_has_seen_nothing`). An open thread, read whole and at its newest with a body that has
+  height, tells the hub its own newest reply the same way, naming the thread (`Thread::shown`; `owner::tells` is the one rule of
+  when for both). A `chat.counts` state that still counts a reply in the channel, come since the thread was last read, has the
+  replies after the newest held read (`chat.history` with `after`), at most once in `PACE`, since the daemon's changes carry no reply: so a
+  thread left open goes on clearing (`thread_tests::the_thread_view_tells_the_hub_its_newest_reply`). A seen names only the time of a post
+  the window drew. The channel's replies are a number of their own on the wire: `PostCounts::drawn` adds them to the posts, and
+  leaves them where the drawer reads the channel at its newest, since no thread is read there
+  (`counts_tests::replies_are_drawn_with_the_posts_and_stay_where_only_the_channel_is_read`). The strip, the Sessions list and the border's total draw no count of posts for the channel being read (`PostCounts::drawn`, the one rule,
   given `at_newest` by `strip_labels`, `nav_tree_rows` and the border's frame; any session of that project on that computer, not only the
   shown one), since the hub counts a post before the drawer's seen of it comes
   back and a person looking at a post is not told it is new (`counts_tests::the_channel_a_drawer_reads_is_not_counted_in_the_strip`, `the_list_and_the_total_leave_out_the_channel_a_drawer_reads`).
@@ -3306,7 +3312,9 @@ methods are `pub(super)`, so no other ui code can drop the requests they return.
   a `Disconnected`, the drawer's one seen with the newest post's time, and no ink for the channel read before the hub answers.
   Limits: the strip draws a count only for the first 16 sessions of a channel (the wire's bound) and the first 64 channels; a count
   clears when the drawer lays out the channel at its newest post, whether or not the person read it, and a drawer left at the newest
-  anywhere keeps its channel at zero as posts arrive.
+  anywhere keeps its channel at zero as posts arrive; a reply in the open thread shows as a number for up to `PACE` before it is
+  read; the count does not say which thread it is of (the thread summary under a post says when its last reply came); and a
+  thread past `HELD` is told only up to the newest reply shown, so a later one stays counted until the person replies there.
 
 Limits: for admitted or never-answered watches, a link that drops more often than the gap's first instant (the Chat owner's rule on `Gap(reason)`) never shows a gap (a refused watch is a gap at once); records of the window's page below the daemon's own set (deletions between the daemon's read and the window's) are held and never updated; the `State` routing in `ui/events.rs` (`on_chat`, `on_chat_bus_lost`, `on_chat_connection`, `tick_chat`) and `with_chat` are run by the native fixture `a_chat_of_200_messages_scrolls_posts_and_recovers` (`drawer/chat/native_fixture_tests.rs`, in `run_state_fixtures`, so only under a display: it lists a row, shows Chat, answers each request the window sends by kind and value through the window's own event queue, pages to 200 records, scrolls (the wheel through `mouse_wheel`, the window's own adapter), opens and closes a thread, takes 256 records of 8 KiB and a canvas resize, types, pastes, posts once, and sends a `Disconnected`, a `Connected` and a `bus.lost`; it asserts that every frame presents, the requests the connection carried by kind (the link's return brings one watch and one read, `bus.lost` one watch), that the REPL's draft and scroll are unchanged (this guards the events and the frames and the wheel, not the key routing) and that each frame's prepared areas hold the anchored record, and prints `chat-witness frames=… max_ms=… p95_ms=… resize_ms=…`, asserting no time; it is red with `tick_chat`'s wanted row removed and with `Pane::of_drawer(Chat)` mapped to the REPL); its keys are resolved by the real bindings under the real help context and routed by `witness_key`, a copy of the Chat branch of `drawer_pane_key`, of `chat_key` and of `scroll_line_chords`' Alt+Up branch, which skips the layers that run before them in `route_key_layers`: a winit `KeyEvent` cannot be built outside the event loop, so those three functions are not run and breaking any of them leaves the fixture green (a key press carrying its data, as the reply bar's key does, would delete the copy; not built), and neither is the window's own `Resized` event (the resize is the canvas's, the X window is not changed); `tick_chat`'s own
 choice of the shown row is among them (swapping `chat_shown()` for "the drawer is Chat", or never watching, passes the

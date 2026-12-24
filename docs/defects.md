@@ -1119,6 +1119,12 @@ owned by `docs/CLAUDE.md`.
   is sent with the version from before that save, so the daemon refuses the second as a file changed on disk. The words stay
   in the edit, which says `STALE`; keeping it and saving once more goes through, and reloading, which the banner offers,
   drops what was typed since the first save. It needs two saves within one round trip.
+- **COUNT-GRAY-WHILE-ITS-ROW-SPILLS** [session] Seen on 2026-12-23 by a session operating the built window under a virtual
+  display on Linux: in the Sessions list, while a row wider than the pane is drawn whole over the preview, for the seconds
+  after the cursor moved, its number of new chat posts is in the row's gray and not in the number's own color, and a
+  mention's badge has no fill. The number itself is right, and at rest its color is too. The spilled row is one run of text in
+  the style of its widest part (`collect_nav_spill`, `rust/frontend/src/ui/chrome/nav_body.rs`; `NavSpillSeg`). Fix: a
+  segment for each span of the row, and a fill in the segment.
 - **WINDOWS-VIEW-ASKS-THE-OTHER-ORIGIN** [session] The Windows view's eleven desktop tests ran for the first time on
   2026-12-21, by hand, each alone by name, on a hosted Windows runner (build 10.0.26100, WebView2 runtime
   158.0.4370.61). `windows_view_sends_other_origins_outside` failed: a page's script set its address to another origin
@@ -1699,8 +1705,8 @@ owned by `docs/CLAUDE.md`.
   page, which stays counted; and a start after a pairing, which begins every count again at zero. Handled at the chat's
   pass.
 - **CHAT-COUNT-IGNORES-SLACK-READS-AND-REPLIES** [note] The count clears only when a Chat drawer shows the channel at its
-  newest post, or the person posts in it: reading the channel in Slack's own app, or opening a thread, clears nothing, and a
-  reply in a thread is never counted, so a channel whose only news is replies shows none. Handled at the chat's pass.
+  newest post, or the person posts in it: reading the channel in Slack's own app clears nothing. (Replies in the person's
+  threads are counted, and cleared by the thread's view, since 2026-12-23.) Handled at the chat's pass.
 - **SLACK-NEW-APP-PAGE-ERRORS-ON-FIRST-OPEN** [person] Seen on 2026-12-07 by the maintainer, taking the manual's
   pictures: the address `chat::slack_app_url` makes (here for the name `Ship of Tools (demo)`, opened by a session in
   his browser) brought up Slack's page that makes an app with errors at the first opening, and the same address opened
