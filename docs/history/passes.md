@@ -4913,3 +4913,12 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       for an agent. In a window 1,000 pixels wide, without a window manager only, the page stands below the Queue.
     - Limit: text selected in the shown page is not copied, since the keys stay on the card.
     - Not run: Windows, a real agent's question, and a window on another computer than the hub's.
+- The agent pane keeps its line through a change of size, on the branch `line/0.8`, 2026-12-23, not on `main`
+    (AGENT-PANE-RESIZE-LOST-THE-PLACE, Closed). A removal: the pane reset its view to the live tail at every new size, which
+    the emulator's own rule had made needless the same day. It and the Terminal drawer now go by that one rule.
+    - Product 5 lines in, 9 out; tests 33 in, 8 out: one new test, and three that stated the reset state the new rule. All
+      four are red without the change.
+    - In the built window under a virtual display on Linux with real key presses, over 60 lines of about 190 characters: a
+      view scrolled back kept its line through a larger text and back, the pane filling the window and undone, and a
+      narrower window and back, 3 of 3 rounds; a typed letter returned to the newest line. The window before the change
+      jumped at the first change of size.

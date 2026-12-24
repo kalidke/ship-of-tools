@@ -1204,8 +1204,8 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   at once, as before), and `spend_scroll`, run after the pump whether or not the drawer is shown, moves the ring the rows the
   curve has reached. Typing and a reshape (`fit`) stop it
   (`drawer::terminal::drawer::tests::a_page_scrolls_the_ring_a_row_at_a_time_and_typing_returns_at_once`,
-  `a_reshape_stops_a_roll_and_a_program_on_the_alternate_screen_is_moved_at_once`, on a real shell, Unix only; a reshape
-  does not snap the drawer to live, as the agent pane's does). The one thing the drawer writes on the status line of
+  `a_reshape_stops_a_roll_and_a_program_on_the_alternate_screen_is_moved_at_once`, on a real shell, Unix only; a view
+  scrolled back stays at its line, by the emulator's own rule, as the agent pane's does). The one thing the drawer writes on the status line of
   a shell it started is that the shell has ended, a word (`State::shell_ended`) that says to close and reopen the
   drawer, with its own key: `pump` asks for it once while the drawer shows, again after a key or a paste aimed at
   the ended shell, and again when a frame shows the drawer after one that did not (a return to its session, Help closed).
@@ -1997,9 +1997,11 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   has its ring paged) ask its `RingRoll` (`State::scroll_ask`),
   and `spend_scroll`, run after the pump in `pump_pane_attach_term`, moves the ring the rows the curve has reached and
   answers whether frames must keep coming. The client's own offset stays the one position; the edge and the tail's landing
-  are `RingRoll`'s. Typing and pasting (`reset_scroll`) and a reshape's snap to live stop it, a client's install ends what
-  an earlier client's roll owed, and a switch finishes it first, so the parked ring stands where the person asked
-  (`a_page_scrolls_the_ring_a_row_at_a_time_and_typing_returns_at_once`, `a_scroll_stops_at_the_tail_and_at_a_reshape_and_a_switch_finishes_it`,
+  are `RingRoll`'s. Typing and pasting (`reset_scroll`, back to the live tail) and a reshape stop it, a client's install ends what
+  an earlier client's roll owed, and a switch finishes it first, so the parked ring stands where the person asked. A reshape
+  moves no view: the emulator keeps a view scrolled back at the line it starts in (the capsule contract's guarantee 6), here as
+  in the Terminal drawer (`a_view_scrolled_back_stays_at_its_line_through_a_change_of_size`;
+  `a_page_scrolls_the_ring_a_row_at_a_time_and_typing_returns_at_once`, `a_scroll_stops_at_the_tail_and_at_a_reshape_and_a_switch_finishes_it`,
   `a_client_installed_after_a_kept_rows_invalidation_owes_nothing_of_the_old_ones_roll`).
   The State glue (the three call sites and `mark_dirty`) rests on reading.
 - Switch compares the whole host/attachment pair, captures/parks the departing client and sets Pending before sending;
@@ -2098,7 +2100,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   by the handle that set it; a handle whose write failed is made again at the next use.
   Pending resize tracks geometry without sending; page/wheel routing preserves local scrollback, alternate-screen
   fallthrough and mouse tracking. Selection survives release and switches, and a resize that moves no row; it is
-  cells, so fewer rows, and any resize of a view scrolled back (it snaps to the live tail), drop it
+  cells, so fewer rows, and another width of a view scrolled back (its history is wrapped again), drop it
   (`agent_pane::owner_tests::a_selection_never_copies_text_a_resize_moved_under_it`).
   With no selection the copy chord sends the program nothing and the status line says so (`input/CLAUDE.md`).
   A pane that gets fewer rows keeps its newest lines (the capsule contract's guarantee 6;

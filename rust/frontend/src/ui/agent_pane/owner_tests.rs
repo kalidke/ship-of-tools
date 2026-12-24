@@ -825,7 +825,7 @@ fn resize_tracks_pending_geometry_without_sending() {
     assert_eq!(wire.borrow().resets, 0);
     p.sync_size((120, 50));
     assert_eq!(wire.borrow().sizes, vec![(120, 50)]);
-    assert_eq!(wire.borrow().resets, 1);
+    assert_eq!(wire.borrow().resets, 0, "a change of size moves no view");
     select(&mut p, "h", "next", t, 2);
     p.sync_size((130, 60));
     assert_eq!(wire.borrow().sizes, vec![(120, 50)], "Pending cannot resize a parked client");
@@ -834,7 +834,6 @@ fn resize_tracks_pending_geometry_without_sending() {
     let w = ready(&mut first, "h", "row", b"", t);
     first.sync_size((90, 30));
     assert_eq!(w.borrow().sizes, vec![(90, 30)]);
-    assert_eq!(w.borrow().resets, 0, "first geometry is not a reshape of an earlier size");
 }
 
 #[test]
@@ -1540,13 +1539,15 @@ fn a_scroll_stops_at_the_tail_and_at_a_reshape_and_a_switch_finishes_it() {
     // The live tail ends a scroll toward it; nothing is owed past the edge.
     p.page(false, 24, t, LENGTH);
     assert!(!p.spend_scroll(after(t, 8)) && back(&p) == 0);
-    // A reshape's snap to live ends one on its way up.
+    // A reshape ends one on its way up, where it stands.
     p.page(true, 24, t, LENGTH);
     p.spend_scroll(after(t, 8));
-    assert!(back(&p) > 0);
+    let stands = back(&p);
+    assert!(stands > 0);
+    p.sync_size((80, 25));
+    assert!(!p.spend_scroll(after(t, 16)) && back(&p) == stands);
+    p.reset_scroll();
     p.sync_size((80, 20));
-    assert_eq!(back(&p), 0);
-    assert!(!p.spend_scroll(after(t, 16)) && back(&p) == 0);
     // A switch finishes it, so the parked ring stands where the person asked.
     a.borrow_mut().scrolls.clear();
     p.page(true, 20, t, LENGTH);
@@ -1659,8 +1660,31 @@ fn a_text_size_change_keeps_the_newest_lines_painted() {
     assert!(pixels(&mut p).1.starts_with("line 37\n"), "the oldest lines are in the scrollback");
 }
 
+/// A view scrolled back stays at the line being read through any change of size, as the Terminal drawer's does; one at the
+/// live tail stays there.
+#[test]
+fn a_view_scrolled_back_stays_at_its_line_through_a_change_of_size() {
+    let t = Instant::now();
+    let long: String = (0..60).map(|i| format!("line {i} {}\r\n", "x".repeat(70))).collect();
+    for (scrolled, top) in [(20, "line 17 "), (0, "line 37 ")] {
+        let mut p = Pane::new(None);
+        ready(&mut p, "h", "row", format!("{long}$ ").as_bytes(), t);
+        p.sync_size((80, 24));
+        p.wheel(scrolled, t, ZERO);
+        assert!(pixels(&mut p).1.starts_with(top));
+        for size in [(80, 20), (80, 40), (50, 40), (50, 18), (80, 24)] {
+            p.sync_size(size);
+            if scrolled > 0 {
+                assert!(pixels(&mut p).1.starts_with(top), "{size:?}: {:?}", pixels(&mut p).1.lines().next());
+            } else {
+                assert_eq!(back(&p), 0, "{size:?}: the live tail was left");
+            }
+        }
+    }
+}
+
 /// A selection is cells, so it is dropped where a new size puts other text under them: fewer rows, or a view scrolled back
-/// that snaps to the live tail. More rows and another width leave each row where it is, and the selection with it.
+/// whose history is wrapped again at another width. Any other change leaves each row where it is, and the selection with it.
 #[test]
 fn a_selection_never_copies_text_a_resize_moved_under_it() {
     let t = Instant::now();
@@ -1678,7 +1702,8 @@ fn a_selection_never_copies_text_a_resize_moved_under_it() {
     };
     assert_eq!(selected((80, 22), 0), (false, true), "fewer rows");
     assert_eq!(selected((74, 22), 0), (false, true), "a larger text size");
-    assert_eq!(selected((80, 30), 4), (false, true), "a view scrolled back");
+    assert_eq!(selected((74, 30), 4), (false, true), "a view scrolled back, at another width");
+    assert_eq!(selected((80, 30), 4), (true, true), "a view scrolled back, with more rows");
     assert_eq!(selected((80, 30), 0), (true, true), "more rows");
     assert_eq!(selected((74, 24), 0), (true, true), "another width");
 }

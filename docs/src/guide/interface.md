@@ -425,7 +425,8 @@ starts the new shell for both. A shell that is still running is the same one eac
 
 Plain `PgUp`/`PgDn` page the drawer's scrollback ring (a one-third-pane step,
 the same convention as the LLM pane) — so a `claude` session running here
-scrolls exactly like one in the LLM pane. Typing snaps back to the live tail.
+scrolls exactly like one in the LLM pane. Typing snaps back to the live tail; a change
+of the pane's size or of the text size does not, so the line you are reading stays, in both.
 The ring moves a row at a time over `[display] smooth_scroll_ms` (a one-row step
 at once, `0` for every move at once). Two escape hatches keep full-screen apps working:
 

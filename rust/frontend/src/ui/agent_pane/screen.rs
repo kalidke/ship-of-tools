@@ -318,7 +318,7 @@ impl<C: PaneClient> AgentPane<C> {
 
     pub(in crate::ui) fn sync_size(&mut self, pty_size_observed: (u16, u16)) {
         // Geometry alone never sends an open. Pending remembers the latest valid size;
-        // Capsule resizes only an installed selected client, resetting scroll on a reshape.
+        // Capsule resizes only an installed selected client, whose emulator keeps a view scrolled back at its line.
         let (cols, rows) = pty_size_observed;
         if cols >= 2 && rows >= 2 {
             let need_open = self.pty_size.is_none();
@@ -330,17 +330,13 @@ impl<C: PaneClient> AgentPane<C> {
                 PaneFeed::Capsule => {
                     if need_open || need_resize {
                         if let Some(t) = self.pane_attach_term.as_mut() {
-                            // A selection is cells: fewer rows, or the snap to live below, put other text under them.
-                            if self.pty_size.is_some_and(|(_, prev)| rows < prev) || (need_resize && t.screen().scrollback() > 0) {
+                            // A selection is cells: fewer rows, or a history wrapped again at another width, put other
+                            // text under them.
+                            if self.pty_size.is_some_and(|prev| rows < prev.1 || (cols != prev.0 && t.screen().scrollback() > 0)) {
                                 self.llm_selection = None;
                             }
                             t.resize(cols, rows);
-                            if need_resize {
-                                // A resize reshapes the row map, so the old
-                                // offset means nothing: snap to live.
-                                t.reset_scroll();
-                                self.roll.stop();
-                            }
+                            self.roll.stop();
                         }
                         self.pty_size = Some((cols, rows));
                     }
