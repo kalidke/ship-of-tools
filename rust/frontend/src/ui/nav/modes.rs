@@ -81,12 +81,7 @@ impl State {
             // r3). Content staleness is the accepted parked-slot residual.
             Mode::Files => {
                 if self.nav.tree().rows().is_empty() {
-                    if let Err(e) = self.send(OutgoingReq::TreeRoot {
-                        mode: "files".to_string(),
-                        workspace_id: self.selected.workspace_id().clone(),
-                    }) {
-                        tracing::warn!(target: "sot::ui::nav::tree_store", error = %e, "drop tree.root request — channel closed");
-                    }
+                    self.ask_files_root("mode entry (empty Files slot)");
                 } else {
                     self.refresh_restored_files_tree();
                 }

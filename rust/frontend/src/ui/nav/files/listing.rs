@@ -18,6 +18,24 @@ fn expanded_files_dirs(rows: &[TreeRow]) -> Vec<String> {
 }
 
 impl State {
+    /// Asks for the root of the shown session's Files tree, whose reply installs it or parks it; false when it could not be sent.
+    pub(in crate::ui) fn ask_files_root(&self, why: &str) -> bool {
+        tracing::info!("tree.root requested: {why}");
+        let asked = self.send(OutgoingReq::TreeRoot { mode: "files".to_string(), workspace_id: self.selected.workspace_id().clone() });
+        if let Err(e) = &asked {
+            tracing::warn!(error = %e, "drop tree.root ({why}): channel closed");
+        }
+        asked.is_ok()
+    }
+
+    /// Projects mode shows no Files tree, so a session that has previewed nothing yet has its own read here, beneath the mode: the
+    /// settled frame then previews the row it opens on, as in Files mode (`maybe_fire_preview`).
+    pub(in crate::ui) fn read_unpreviewed_files(&self) {
+        if self.nav.mode() == Mode::Projects && self.preview_requests.refetch_target().is_none() && self.nav.files_beneath_projects(&self.active_ws_key()).is_none() {
+            self.ask_files_root("a session with no preview, in Projects mode");
+        }
+    }
+
     /// Toggle the backend's Files-mode "show hidden files" flag for the active
     /// workspace (the `.` keybind → `nav.toggle_hidden`), then re-fetch the
     /// files tree root so the change is visible now. The two requests ride the
@@ -34,13 +52,7 @@ impl State {
             return;
         }
         if matches!(self.nav.mode(), Mode::Files) {
-            tracing::info!("tree.root requested: toggle_hidden refresh");
-            if let Err(e) = self.send(OutgoingReq::TreeRoot {
-                mode: "files".to_string(),
-                workspace_id: self.selected.workspace_id().clone(),
-            }) {
-                tracing::warn!(error = %e, "drop tree.root after nav.toggle_hidden — channel closed");
-            } else {
+            if self.ask_files_root("toggle_hidden refresh") {
                 // The visible rows now show the WRONG visibility — the
                 // backend flag already flipped. Clear the view so every
                 // in-flight path self-corrects (codex r4): stay in Files →

@@ -174,11 +174,7 @@ impl State {
                 }
                 Mode::Files => {
                     if self.selected.workspace_id().is_some() {
-                        tracing::info!("tree.root requested: hello/reconnect resume");
-                        let _ = self.send(crate::net::transport::OutgoingReq::TreeRoot {
-                            mode: "files".to_string(),
-                            workspace_id: self.selected.workspace_id().clone(),
-                        });
+                        self.ask_files_root("hello/reconnect resume");
                     }
                     // Arm the post-rebuild cursor restore for the
                     // incoming root (whether fired above or by the
@@ -197,7 +193,7 @@ impl State {
                     }
                 }
                 // The hub's read is asked below, for every computer's `Connected`: the hub need not be the active host.
-                Mode::Projects => {}
+                Mode::Projects => self.read_unpreviewed_files(),
                 Mode::Hosts => {
                     // ADR 0015: no backend round-trip — the
                     // hosts tree is built from `conns` (the

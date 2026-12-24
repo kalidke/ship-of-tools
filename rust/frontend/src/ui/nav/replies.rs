@@ -100,6 +100,13 @@ impl State {
                 self.reply_ws_key(workspace_id.as_deref()),
             )),
         );
+        // A session's first Files root opens on the project README, so the preview opens onto rendered docs instead of the
+        // root row; the one-shot is consumed by that root, shown or parked, so later refreshes never yank the cursor.
+        // `--capture-preview` runs skip it: it moves the cursor, and the cursor-driven readme fetch would clobber the
+        // captured preview.
+        let row = (event_host, self.reply_ws_key(workspace_id.as_deref()));
+        let first = !self.capture.preview_pending() && self.nav_cursor.first_root_for(row);
+        let readme = children.iter().find(|c| first && c.label.eq_ignore_ascii_case("readme.md")).map(|c| c.id.clone());
         if reply_key != self.active_tree_key() {
             // Park ONLY into an empty slot: a root-only rebuild
             // is STRICTLY POORER than a parked expanded tree
@@ -119,7 +126,7 @@ impl State {
                     ?reply_key,
                     "tree.root parked into its slot (not the active view)"
                 );
-                self.nav.park_root(reply_key, root, children);
+                self.nav.park_root(reply_key, root, children, readme.as_deref());
             } else {
                 tracing::info!(
                     ?reply_key,
@@ -177,30 +184,9 @@ impl State {
                 resume_landed = true;
             }
         }
-        // Fresh session (no resume landed): default the first
-        // Files-mode cursor to the project README so the preview
-        // opens onto rendered docs instead of the root row.
-        // The one-shot is consumed on the FIRST Files tree.root
-        // either way, so later refreshes never yank the cursor.
-        // `--start-selected` below still overrides.
-        // `--capture-preview` runs skip the README default: it
-        // moves the cursor, and the cursor-driven readme fetch
-        // then lands after (and clobbers) the captured preview —
-        // the first-row "pretend we already fired" suppression
-        // below only holds while the cursor stays on row 0.
-        let ws_key = self.active_ws_key();
-        let readme_default = matches!(self.nav.mode(), Mode::Files)
-            && !self.capture.preview_pending()
-            && self.nav_cursor.first_root_for(ws_key);
-        if !resume_landed && readme_default {
-            if let Some(idx) = self
-                .nav.tree()
-                .rows()
-                .iter()
-                .position(|r| r.node.label.eq_ignore_ascii_case("readme.md"))
-            {
-                self.nav.select(idx);
-            }
+        // The README default, where no resume landed; `--start-selected` below still overrides.
+        if let Some(idx) = self.nav.tree().rows().iter().position(|r| !resume_landed && Some(&r.node.id) == readme.as_ref()) {
+            self.nav.select(idx);
         }
         self.consume_files_root_one_shots(result_owned);
     }

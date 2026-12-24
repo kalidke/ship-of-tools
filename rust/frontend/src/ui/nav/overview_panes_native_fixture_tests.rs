@@ -6,7 +6,7 @@
 use super::native_fixture_tests::{answer, Wired, A, B};
 use super::overview_fixture_tests::{at, chord_of, navigations, unsized_calls, Views, OVERVIEW};
 use super::*;
-use crate::net::transport::{ProjectsPageReply, SharedProjectsReply};
+use crate::net::transport::{IncomingEvt, ProjectsPageReply, SharedProjectsReply};
 use crate::ui::home::Event as HomeEvent;
 use crate::ui::home_drive::recorder::{Call, Probe};
 use crate::ui::input::keybindings::Modifiers;
@@ -867,6 +867,51 @@ impl State {
                 s.toggle_key(event_loop, false)?;
                 let out = (s.nav.mode(), s.focus_prompts.focus());
                 ensure!(out == (mode, PaneFocus::Preview), "after {words:?} the key left to {out:?}, not to {mode:?} and the preview");
+            }
+            Ok(())
+        })
+    }
+
+    /// A session first shown from Projects mode has a preview, as one first shown elsewhere has: its Files tree is read beneath the
+    /// mode and the row it opens on, its README or else its folder, is previewed once; its Files mode then opens on that row and
+    /// asks for no other.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn a_session_first_shown_from_projects_mode_previews_its_folder(&mut self) -> anyhow::Result<()> {
+        fn asked(w: &mut Wired) -> (Vec<Option<String>>, Vec<String>) {
+            let (mut roots, mut previews) = (Vec::new(), Vec::new());
+            for request in State::projects_requests(&mut w.sent[0]) {
+                match request {
+                    OutgoingReq::TreeRoot { workspace_id, .. } => roots.push(workspace_id),
+                    OutgoingReq::PreviewGet { node_id, .. } => previews.push(node_id),
+                    _ => {}
+                }
+            }
+            (roots, previews)
+        }
+        let file = |id: &str, label: &str| sot_protocol::TreeNode { id: id.into(), label: label.into(), kind: "file".into(), has_children: false, badges: Vec::new(), payload: Default::default() };
+        self.overview_wide(|s, w, _made| {
+            for (slug, files, want) in [("with-readme", vec!["a.txt", "README.md"], "files:README.md"), ("without", vec!["a.txt"], "files:")] {
+                let listed = ["alpha", "bravo", slug].map(|slug| crate::ui::nav::ws_info(slug, &format!("{slug}-session"))).to_vec();
+                s.on_workspaces(A.to_string(), listed);
+                let _ = asked(w);
+                s.switch_to_workspace(A.to_string(), Some(slug.into()), None, false);
+                s.overview_settle()?;
+                let sent = asked(w);
+                ensure!(sent == (vec![Some(slug.to_string())], vec![]), "{slug}: its first show asked {sent:?}");
+                let children = files.iter().map(|name| file(&format!("files:{name}"), name)).collect();
+                w.tell(A, IncomingEvt::TreeRoot { workspace_id: Some(slug.into()), root: file("files:", slug), children })?;
+                s.drain_events();
+                s.overview_settle()?;
+                let sent = asked(w);
+                ensure!(s.nav.mode() == Mode::Projects && sent == (vec![], vec![want.to_string()]), "{slug}: its files' reply asked {sent:?}");
+                s.overview_cursor("projects:t/delta")?;
+                s.overview_settle()?;
+                s.enter_mode(Mode::Files);
+                s.overview_settle()?;
+                ensure!(s.projects_cursor() == want, "{slug}: Files mode opened on {}", s.projects_cursor());
+                let sent = asked(w);
+                ensure!(sent.1.is_empty(), "{slug}: a row of the mode or Files mode asked for {sent:?}");
+                s.enter_mode(Mode::Projects);
             }
             Ok(())
         })

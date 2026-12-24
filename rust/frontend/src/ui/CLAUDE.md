@@ -474,7 +474,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
 - `NavCursor` privately owns where the nav cursor lands and when its follow fires. Each frame asks it whether the
   cursor has sat still for `NAV_FIRE_DEBOUNCE`; a move restarts the wait, and a settled cursor lets the concept and
   preview follow fire. It hands out the one-shot startup selection, relaunch cursor and reconnect restore once each,
-  marks a row's first Files root once (the README default, the marker migrating with the default row's key), holds the
+  marks a row's first Files root once, shown or parked (the README default, the marker migrating with the default row's key), holds the
   C2 pin (pinned, taken by an unpin, restored with a row's view, cleared by a first visit) and issues and reports each
   row's `project.scan` generation, a stale scan reply being dropped at its own row's latest.
 - `TreeView` privately owns a tree's flat rows, its cursor and its content generation. Readers see the rows and cursor
@@ -2630,7 +2630,11 @@ with its test:
   never by its row id. A switch made in this mode stays in it, whatever mode the entered session was left in
   (`switch_to_workspace`; a switch made in another mode restores the entered session's own, as ever), since a switch that left it could
   show no row, except where the entered session has a result waiting to be shown: showing it reveals the file in the Files tree, as in
-  every mode. The session's own Files or Modules tree comes at `f` or `m`.
+  every mode. The session's own Files or Modules tree comes at `f` or `m`. No cursor follows the shown session's files here, so where it
+  has previewed nothing yet (its first show, or a window that starts in the mode) its Files tree is read beneath the mode
+  (`read_unpreviewed_files`, at the switch, the entry and the computer's hello), and the settled frame previews the row that tree
+  opens on, its README or else its folder, once (`Navigation::files_beneath_projects`, `maybe_fire_preview`); `f` then opens on that
+  row (`a_session_first_shown_from_projects_mode_previews_its_folder`).
   Projects is the window's mode and no session's: a session left while it shows is parked with the mode it had beneath it
   (`Navigation::session_mode`), so once the mode is left, by a key or by a result shown in the Files tree, no session visited in it brings it back,
   and no switch of session enters it.
@@ -2768,8 +2772,7 @@ with its test:
   the session lists, the read, a session's place, a project's chat's create and the open and listings of a project's places, and the page verbs are the page's (its contract,
   `rust/backend/pages/CLAUDE.md`, lists them); it starts no session and makes no file in this mode, places one session at a time, asks nothing about a project
   when a session is started elsewhere, and has one chat for a project on the hub; a hub on Windows refuses the chat (rows' contract), and
-  its words come to the status line as every create's do; the person's top level is read, never changed, here. A session first shown from this mode has nothing in
-  its preview until a file of it is shown (its Files tree is read at `f`), and a session with a result waiting for it (a
+  its words come to the status line as every create's do; the person's top level is read, never changed, here. A session with a result waiting for it (a
   preview another program asked for) still goes to Files mode to show it, so there the cursor of this tree does not follow. There is no overview on macOS or under Wayland, where no view can be made: the panes show on every row
   and the status line says so once for each entry. The page is told where the keys are by the `&keys` of its address, which is what a
   page's author is promised; under the Linux helper it hears `focus` and `blur` too as the window moves the keys, is clicked into or is

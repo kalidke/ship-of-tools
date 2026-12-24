@@ -21,6 +21,7 @@ impl State {
         }
         self.rebuild_projects_tree();
         self.read_projects();
+        self.read_unpreviewed_files();
     }
 
     /// The window key that goes into the mode and out of it (`projects.toggle`). In: as `p` does, the keys in the tree. Out: the

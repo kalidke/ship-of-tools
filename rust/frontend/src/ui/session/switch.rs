@@ -387,13 +387,7 @@ impl State {
         if self.nav.tree().rows().is_empty() {
             match self.nav.mode() {
                 Mode::Files => {
-                    tracing::info!("tree.root requested: workspace switch (empty Files slot)");
-                    if let Err(e) = self.send(crate::net::transport::OutgoingReq::TreeRoot {
-                        mode: "files".to_string(),
-                        workspace_id: self.selected.workspace_id().clone(),
-                    }) {
-                        tracing::warn!(error = %e, "drop tree.root after workspace switch");
-                    }
+                    self.ask_files_root("workspace switch (empty Files slot)");
                 }
                 Mode::Modules => {
                     tracing::info!("project.scan requested: workspace switch (empty Modules slot)");
@@ -430,6 +424,7 @@ impl State {
             // shape as the mode-return refresh in `enter_mode`.
             self.refresh_restored_files_tree();
         }
+        self.read_unpreviewed_files();
     }
 
     fn consume_pending_nav_badge(&mut self, restored: bool) {

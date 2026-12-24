@@ -150,6 +150,10 @@ impl State {
                 };
                 Some(format!("files:{rel}"))
             }
+        } else if self.preview_requests.refetch_target().is_none() {
+            // A session first shown from Projects mode has previewed nothing: its own Files tree waits beneath the mode.
+            let beneath = self.nav.files_beneath_projects(&self.active_ws_key()).map(|node| node.id.clone());
+            beneath.filter(|id| id.starts_with("files:"))
         } else {
             None
         };

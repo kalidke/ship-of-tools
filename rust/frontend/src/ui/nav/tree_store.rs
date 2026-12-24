@@ -334,9 +334,21 @@ impl Navigation {
     /// Whether a reply for a key not on screen parks (`TreeStore::parks_reply`).
     pub(in crate::ui) fn parks_reply(&self, key: &TreeKey) -> bool { self.store.parks_reply(key) }
 
-    /// A Files root for a key not on screen: parked unless the slot holds user state.
-    pub(in crate::ui) fn park_root(&mut self, key: TreeKey, root: TreeNode, children: Vec<TreeNode>) {
-        self.store.park_reply(key, |view| view.set_root(root, children));
+    /// A Files root for a key not on screen: parked unless the slot holds user state, with the cursor on `opens_on` where the row is there.
+    pub(in crate::ui) fn park_root(&mut self, key: TreeKey, root: TreeNode, children: Vec<TreeNode>, opens_on: Option<&str>) {
+        self.store.park_reply(key, |view| {
+            view.set_root(root, children);
+            if let Some(at) = view.rows().iter().position(|r| Some(r.node.id.as_str()) == opens_on) {
+                view.select(at);
+            }
+        });
+    }
+
+    /// In Projects mode, the row under the cursor of the Files tree of the session `ws_key` waiting beneath it; `None` in another mode or
+    /// before that tree was read.
+    pub(in crate::ui) fn files_beneath_projects(&self, ws_key: &WsKey) -> Option<&TreeNode> {
+        let files = self.parked(&(Mode::Files, mode_scope(Mode::Files, ws_key))).filter(|_| self.mode == Mode::Projects)?;
+        files.rows().get(files.selected()).map(|row| &row.node)
     }
 
     /// A children splice for a key not on screen goes into that key's slot.

@@ -151,12 +151,7 @@ impl State {
                 } else {
                     tracing::info!(%node_id,
                         "reveal: files tree not loaded — loading tree.root and arming switch-reveal");
-                    if let Err(e) = self.send(crate::net::transport::OutgoingReq::TreeRoot {
-                        mode: "files".to_string(),
-                        workspace_id: self.selected.workspace_id().clone(),
-                    }) {
-                        tracing::warn!(error = %e,
-                            "drive_same_ws_open: drop tree.root — channel closed");
+                    if !self.ask_files_root("drive_same_ws_open") {
                         self.reveal.cancel_root();
                     }
                 }
