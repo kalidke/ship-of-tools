@@ -595,6 +595,26 @@
         assert!(died.contains("sampler-last-words-red"), "the death names its last words: {died}");
     }
 
+    /// A sampler that ends before its script is written, as an ssh that is refused at once does, is logged with its own words
+    /// and not with the write that failed: the script is held until the stand-in has closed its stdin.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_sampler_that_ends_before_its_script_is_logged_with_its_last_words() {
+        let (name, dir) = ("stub-no-script", tempfile::tempdir().unwrap());
+        let closed = dir.path().join("closed");
+        let script = format!("#!/bin/sh\nexec 0<&-\necho 'sampler-no-script-red' >&2\n: > '{}'\nexit 1\n", closed.display());
+        let arm = sot_platform::test_hold::Holds::here().arm("monitor.script").key(name).hold(1);
+        let ends_first = async {
+            arm.reached_async(0).await;
+            while !closed.exists() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            arm.release(0);
+        };
+        let ((died, _), ()) = tokio::join!(the_death_logged_of(name, &script), ends_first);
+        assert!(died.contains("sampler-no-script-red"), "the death names its last words: {died}");
+    }
+
     /// The words are read to the end of stderr however long they take: a stand-in that says why 2 s after closing its
     /// stdout (past any fixed wait the read once had) has them logged, and its death is shown at the end of
     /// stderr, not at a bound.

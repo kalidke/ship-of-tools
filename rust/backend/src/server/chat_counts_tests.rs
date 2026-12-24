@@ -10,7 +10,6 @@ use sot_chat::delivery::Timing;
 use sot_chat::fake_slack::{FakeSlack, History};
 use serde_json::{json, Value};
 use sot_protocol::ops::{op, ChatChannel, ChatCounts, ChatMarks, ChatTarget};
-use sot_protocol::{codec, Kind};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -113,12 +112,13 @@ async fn a_stopped_service_takes_its_counts_with_it() {
     assert_eq!(rig.services.chat.hub().count_of("T0AAAA", "C0AAAA"), None, "the counter outlived its service");
 }
 
-/// The next counts a window is told that `want` accepts, within 5 s; states it passes over are earlier ones.
+/// The next counts a window is told that `want` accepts, within 60 s; states it passes over are earlier ones, and one told
+/// before the reply of a request already answered is among them (`Conn::event`).
 async fn told(c: &mut Conn, want: impl Fn(&ChatCounts) -> bool) -> ChatCounts {
     let read = async {
         loop {
-            let (frame, _) = codec::read_frame(&mut c.crx).await.unwrap();
-            if frame.kind == Kind::Evt && frame.op == op::CHAT_COUNTS {
+            let frame = c.event().await;
+            if frame.op == op::CHAT_COUNTS {
                 let counts: ChatCounts = serde_json::from_value(frame.payload).unwrap();
                 if want(&counts) {
                     return counts;
@@ -131,16 +131,8 @@ async fn told(c: &mut Conn, want: impl Fn(&ChatCounts) -> bool) -> ChatCounts {
 
 /// What `c` is told before its answer to a ping: the ops of its events.
 async fn events_before_a_ping(c: &mut Conn) -> Vec<String> {
-    c.send(900, op::PING, json!({})).await;
-    let mut seen = Vec::new();
-    loop {
-        let (frame, _) = codec::read_frame(&mut c.crx).await.unwrap();
-        match frame.kind {
-            Kind::Res if frame.id == 900 => return seen,
-            Kind::Evt => seen.push(frame.op),
-            _ => {}
-        }
-    }
+    c.ask(900, op::PING, json!({})).await;
+    c.passed.drain(..).map(|event| event.op).collect()
 }
 
 fn empty(c: &ChatCounts) -> bool {

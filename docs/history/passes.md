@@ -5005,6 +5005,10 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     - Left, each red in some of those eight shard runs and not changed: two of the chat counts' tests, whose wait is 5 s
       (CHAT-COUNTS-TEST-BOUND-UNDER-LOAD), in two runs; two of `pages/site/links_tests.rs`, one of `pages/site/verbs_tests.rs` and
       `the_registry_lock_is_held_through_the_append`, in one run each.
+    - Then, in the next gate, a chat counts' test still, with 60 s to wait, and mended: it threw away an event told before a reply,
+      an order that load only makes likelier (CHAT-COUNTS-TEST-BOUND-UNDER-LOAD, Closed).
+    - And one fault of the product: a sampler that ended before it took its script was logged without its reason
+      (MONITOR-DEATH-SAID-BROKEN-PIPE, Closed). Its test is red without the fix, which is one line.
 - The end of a message stays above the Chat panel's prompt, on the branch `line/0.8`, 2026-12-24, not on `main`
     (CHAT-MESSAGE-END-CUT-AT-THE-PROMPT, Closed), after the maintainer reported that day that a thread's message is cut off
     there. Up and Down read through a marked message taller than the panel, and the end of the marked message, once shown, is

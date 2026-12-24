@@ -442,7 +442,7 @@ async fn a_closed_connection_releases_its_watches() {
     }
     assert_eq!(hub.slots().len(), 3);
     // A clean close, with no unwatch.
-    let Conn { crx, ctx, task } = closed;
+    let Conn { crx, ctx, task, .. } = closed;
     drop((crx, ctx));
     let _ = task.await.unwrap();
     assert_eq!(hub.slots().len(), 2, "a closed connection kept its slot");
@@ -849,7 +849,7 @@ async fn a_closed_connections_channels_leave_the_model() {
         assert!(ok_watch(&a.ask(10 + i as u64, op::CHAT_WATCH, watch(row_id, &format!("C{i:04}"))).await));
     }
     complete(&hub, &names(n - 1)).await;
-    let Conn { crx, ctx, task } = a;
+    let Conn { crx, ctx, task, .. } = a;
     drop((crx, ctx));
     let _ = task.await.unwrap();
     assert!(hub.slots().is_empty());

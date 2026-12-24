@@ -750,7 +750,11 @@ async fn spawn_source(
 
     let mut contained = sig.spawn(&mut cmd)?;
     if let Some(mut stdin) = contained.stdin.take() {
-        stdin.write_all(SAMPLER_SH.as_bytes()).await?;
+        // A test's hold point, keyed by the host's name, between the sampler's start and its script.
+        sot_platform::hold_point_async!("monitor.script", host.name);
+        // A sampler that ended before it took the script fails this write, which is no reason of its own: `supervise` reads the
+        // end of its output, and what it said of it.
+        let _ = stdin.write_all(SAMPLER_SH.as_bytes()).await;
         // Close stdin so `bash -s` hits EOF and starts executing the loop.
         let _ = stdin.shutdown().await;
     }

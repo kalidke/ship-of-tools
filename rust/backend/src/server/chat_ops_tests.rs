@@ -207,6 +207,8 @@ pub(super) struct Conn {
     pub(super) crx: tokio::io::BufReader<tokio::io::ReadHalf<tokio::io::DuplexStream>>,
     pub(super) ctx: tokio::io::WriteHalf<tokio::io::DuplexStream>,
     pub(super) task: tokio::task::JoinHandle<Result<()>>,
+    /// The events a wait for a reply met, oldest first: the daemon may write an event before the reply of the request that made it.
+    pub(super) passed: std::collections::VecDeque<Frame>,
 }
 
 pub(super) async fn connect(services: Services) -> Conn {
@@ -240,7 +242,7 @@ async fn connect_with(services: Services, role: &str, name: Option<&str>, counts
     codec::write_frame(&mut ctx, &Frame::req(1, op::HELLO, hello), None).await.unwrap();
     let (reply, _) = codec::read_frame(&mut crx).await.unwrap();
     assert_eq!(reply.op, op::HELLO, "{reply:?}");
-    Conn { crx, ctx, task }
+    Conn { crx, ctx, task, passed: Default::default() }
 }
 
 impl Conn {
@@ -248,12 +250,27 @@ impl Conn {
         codec::write_frame(&mut self.ctx, &Frame::req(id, name, payload), None).await.unwrap();
     }
 
-    /// The payload of the reply to request `id`; other replies and events are passed over.
+    /// The payload of the reply to request `id`; other replies are passed over, and the events before it are kept for `event`.
     pub(super) async fn reply(&mut self, id: u64) -> Value {
         loop {
             let (frame, _) = codec::read_frame(&mut self.crx).await.unwrap();
-            if frame.kind == Kind::Res && frame.id == id {
-                return frame.payload;
+            match frame.kind {
+                Kind::Res if frame.id == id => return frame.payload,
+                Kind::Evt => self.passed.push_back(frame),
+                _ => {}
+            }
+        }
+    }
+
+    /// The next event, one met by an earlier wait for a reply first; replies are passed over.
+    pub(super) async fn event(&mut self) -> Frame {
+        loop {
+            if let Some(event) = self.passed.pop_front() {
+                return event;
+            }
+            let (frame, _) = codec::read_frame(&mut self.crx).await.unwrap();
+            if frame.kind == Kind::Evt {
+                return frame;
             }
         }
     }
@@ -515,7 +532,7 @@ async fn a_request_in_flight_when_its_connection_closes_ends_when_its_stall_is_r
     while calls(&fake) == 0 {
         tokio::task::yield_now().await;
     }
-    let Conn { crx, ctx, task } = conn;
+    let Conn { crx, ctx, task, .. } = conn;
     drop((crx, ctx));
     task.await.unwrap().unwrap();
     // The job holds a copy of the services until it ends; releasing the stall ends it, and its reply has nowhere to go.
