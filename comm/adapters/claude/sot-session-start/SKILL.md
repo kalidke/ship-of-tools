@@ -15,8 +15,12 @@ It declares this session's handle to the daemon.
 
 **Then read your handoff.** When the call prints a `HANDOFF:` line, read that
 file before other work: it is this session's recovery file. A row's agent starts
-a fresh conversation every time its leg starts; it resumes an earlier one only
-when asked (a reauth names the transcript by id, or a person resumes it).
+a fresh conversation when its leg starts, unless one is resumed: by a reauth, by
+a person, or because the agent was killed or crashed.
+
+**When the conversation above already holds work**, the agent was started again
+in it: its background jobs, subagents and waits are gone. Check what was running
+before you go on.
 
 **What a session is told at start.** `comm-context.sh` prints your handle. Send
 with `comm-send.sh @handle 'text'` and read its one result. The start's list of
