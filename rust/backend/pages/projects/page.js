@@ -88,7 +88,7 @@ function view() {
 const learn = () => { const D = V.digest(input()); if (D) T.notTaken = D.notTaken; };
 
 // ------------------------------------------------------------------------------------------------ the layout
-let skin = null, queue = null, START = null;
+let skin = null, queue = null, START = null;   // queue: the Queue's drawer, once it is there
 const back = () => $('cards-start');
 const me = () => String(((SH.shown && link.raw()) || { me: {} }).me.member || '');
 // A press of the pointer on something of the page is a click only if that element is still there at the release, and the first
@@ -113,7 +113,8 @@ function redraw() {
   const v = view(), top = v.projects.top || {};
   skin.draw(v);
   // what the fragment asks to show, and where the window says the keys are: each told to the layout when it changed
-  const keys = WIN.on ? !!WIN.frag.keys : null, turned = keys !== WIN.keys;
+  // the Queue keeps the keys the window gives back while the focus is in it; the layout is given them when they leave it
+  const keys = WIN.on ? !!WIN.frag.keys && (WIN.keys === true || !(queue && queue.holds)) : null, turned = keys !== WIN.keys;
   WIN.keys = keys;
   if (fresh || turned) skin.show({ ...(fresh ? { screen: want.screen, at: want.at, path: want.path, mark: want.mark, others: !!want.others } : keys && want && want.others ? { others: true } : {}), ...(turned || (fresh && keys !== null) ? { keys } : {}) });
   renderSandbox();
@@ -317,9 +318,14 @@ document.addEventListener('keydown', (e) => {
 function fragmentChanged() {
   if (PRESS.down) { PRESS.frag = true; return; }
   // told where the keys are and nothing else: what the page shows stays, a move of the person's not yet answered included
-  const row = (f) => JSON.stringify({ ...f, keys: false }), was = WIN.frag && row(WIN.frag);
-  WIN.frag = parseFragment(); WIN.on = !!WIN.frag; if (!WIN.frag || was !== row(WIN.frag)) WIN.sig = '';
+  const row = (f) => JSON.stringify({ ...f, keys: false }), was = WIN.frag && row(WIN.frag), had = !!WIN.frag && WIN.frag.keys;
+  WIN.frag = parseFragment(); WIN.on = !!WIN.frag; if (!WIN.frag || was !== row(WIN.frag)) {
+    WIN.sig = '';
+    // a decision page would lie over what the window asks for, and the keys that come with it or after it are for that
+    if (queue) { queue.shutPage(); if (WIN.on && !had) queue.letGo(); }
+  }
   if (WIN.mode !== WIN.on) { WIN.mode = WIN.on; skin.show({ column: !WIN.on, takeKeys: !WIN.on, ...(WIN.on ? {} : { mark: '' }) }); }
+  if (queue) queue.sayKeys();
   const sb = !!WIN.frag && WIN.frag.kind === 'sandbox';
   if (!sb && sandbox.contains(document.activeElement)) document.activeElement.blur();   // a row of a page no longer shown holds no keys
   stage.hidden = sb; sandbox.hidden = !sb;
@@ -344,10 +350,11 @@ skin = window.ProjectsSkins.cards.create(stage, host);
 fragmentChanged();
 window.ProjectsPage = { state: () => ({ at: T.at, mine: T.mine, here: T.here, top: clone(T.top), shown: SH.shown, connection: SH.state, why: SH.why, gone: SH.gone, drawn: SH.first, stored: !!store, screen: skin.screen, inWindow: WIN.on }), view, host, skin, poll };
 const LQ = window.ProjectsQueue;
-window.ProjectsPage.queue = !LQ ? Promise.resolve(null) : LQ.mount({ frame: document.body, root: stage, shown: () => (stage.hidden ? sandbox : stage), skin, host, redraw, onRows: (rows) => sessionsFrom(rows), projects: () => view().projects,
+window.ProjectsPage.queue = !LQ ? Promise.resolve(null) : LQ.mount({ frame: document.body, root: stage, shown: () => (stage.hidden ? sandbox : stage), skin, host, redraw, onRows: (rows) => sessionsFrom(rows), projects: () => view().projects, keys: () => !WIN.on || !!WIN.frag.keys, onLeft: () => { if (WIN.on && WIN.frag.keys && !WIN.keys) redraw(); },
   // the person's name as the record has it, for a question that begins with it; '' until the record is read
   person: () => String(((SH.shown && link.raw()) || { me: {} }).me.name || ''),
   title: 'Ship of Tools has not answered yet',
   source: (live, missed, gone) => (gone ? 'Ship of Tools does not answer at this address.' : !live ? 'Ship of Tools has not answered yet.' : missed > 1 ? 'Ship of Tools is slow to answer; retrying.' : '') });
+window.ProjectsPage.queue.then((q) => { queue = q; });
 poll();
 })();

@@ -50,8 +50,9 @@ unless it is one a page view cannot name (Enter, Tab, Space, Home and the like):
 
 The Projects overview (the page that fills the preview and the agent pane in Projects mode, [Modes](../guide/modes.md#The-overview)) takes the same
 keys the same way: it has them from the moment you give them until you take them back; `Ctrl+ArrowRight` from the navigation pane gives them to it, as does a click into it,
-and `Ctrl+ArrowLeft` or `Escape` gives them back to the tree. The overview's page can keep any of the four `Ctrl+Arrow` keys for itself while it
-has a use for them, as for moving along its Queue; `Escape` gives the keys back then too. The two covered panes are one stop for the arrow keys that move the focus, and
+and `Ctrl+ArrowLeft` or `Escape` gives them back to the tree. The overview's page keeps the `Ctrl+Arrow` keys it has a use for. While its Queue has
+the keys, `Ctrl+ArrowUp` and `Ctrl+ArrowDown` go along the cards, `Ctrl+ArrowRight` shows the card's decision page and `Ctrl+ArrowLeft` shuts it;
+with no page shown `Ctrl+ArrowLeft` gives the keys back to the tree, as `Escape` does with a page shown too. Text selected in the shown page is not copied. The two covered panes are one stop for the arrow keys that move the focus, and
 while the focus is on the agent pane the overview does not cover it.
 
 Limits, which a page loses to the window: Ctrl+Arrow (so it does not move the cursor by word in the page's text fields; the overview's page alone can keep it),

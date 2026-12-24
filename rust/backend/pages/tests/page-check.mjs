@@ -42,7 +42,10 @@
 // `unchanged` answer keeps the order, a busy hub's 503 keeps it and is asked again at the next read, an answer of not joined puts the view's own order back and the next revision asks again; over
 // a hub without the verb (HTTP 400) the line is in the view's own order, the verb is asked exactly once, and no error is shown.
 // An address flag the page does not know (F14), and members of the shared.projects answer it does not know (G), change nothing.
-// And, in the Queue (part Q): Ctrl+Right opens the current card's decision page in Ship of Tools, as its button says.
+// And, in the Queue (part Q), with real keys: Ctrl+Right, or the card's button, shows the current card's decision page in a frame
+// that fills the window beside the Queue (below it at 760 px), Ctrl+Left shuts it with the keys on the same card, Ctrl+Down and
+// Ctrl+Up take the page along the cards and shut it at a card with none; the frame has a close button, and a click into
+// it gives the keys back to the card; the page's title says at each step which arrows the page takes; it shuts with the Queue, with its card and when the keys go to the cards; a refusal is said on the card.
 // And, in a narrow window (part N, 710 px, on a project's own screen and on the line): every button of the bar stands whole inside
 // the page with its words on one line, and the Queue's drawer starts where the bar ends; in Ready to check a space stands between a
 // task's title and its person; a long address wraps in the task list, which has nothing to scroll sideways; and the count on the
@@ -501,20 +504,109 @@ try {
     } finally { await Q.close(); }
   }
 
-  // ------------------------------------------------------------------------------------------------ what a Queue card's button promises
-  {
-    const H = hub(), asks = [], row = (handle, more) => ({ handle, state: 'blocked', question: 'Which bed first?', summary: 'Which bed first?', status: '', status_at: '2030-03-04T08:00:00-07:00', last_seen: '2030-03-04T08:59:00-07:00', host: 'invented-host', row: handle, repo: 'Cobble survey', ...more });
-    H.rows = [row('a-page', { page: '/survey/beds.html' }), row('b-none')];
-    const P = await open({ dir: build, file: PAGE, size: [1280, 720], channel: (q) => { if (q && q.verb === 'open') { asks.push(q); return [202, { ok: true }]; } return H.channel(q); } });
-    const button = (h) => P.evaluate(`document.querySelector('#queue-drawer .q[data-handle="${h}"] .acts button:nth-child(2)').title`), current = () => P.evaluate(`(document.querySelector('#queue-drawer .q.current') || { dataset: {} }).dataset.handle || ''`);
+  // ------------------------------------------------------------------------------------------------ a card's decision page, beside the Queue
+  // The channel answers the verb open as Ship of Tools does: with embed, an address of the page's own origin, the only one that
+  // answers from then on (one page at a time), served in a sandbox. The framed page tells the frame it is in that it runs.
+  for (const [size, beside] of [[[1280, 720], true], [[1366, 768], true], [[760, 700], false]]) {
+    const how = ` at ${size.join('x')}`, H = hub(), asks = [], all = size[0] === 1280, row = (handle, more) => ({ handle, state: 'blocked', question: 'Which bed first?', summary: 'Which bed first?', status: '', status_at: '2030-03-04T08:00:00-07:00', last_seen: '2030-03-04T08:59:00-07:00', host: 'invented-host', row: handle, repo: 'Cobble survey', ...more });
+    const page = (name) => ({ page: `/survey/${name}.html`, question: `Is ${name} right? Options: (a) yes; (b) no. Recommend (a).` });
+    H.rows = [row('a-page', page('beds')), row('b-page', page('trays')), row('c-none'), row('d-page', page('sheets'))];
+    let at = '', refuse = null, lost = '';
+    const channel = (q) => {
+      if (q && q.verb === 'open') { asks.push(q); if (refuse) return refuse; if (!q.embed) return [202, { ok: true }]; at = `/embed-${asks.length}/${H.rows.find((x) => x.handle === q.handle).page.split('/').pop()}`; return [200, { ok: true, url: at }]; }
+      if (q && q.verb === 'reply') { H.replies = [...(H.replies || []), q]; H.rows = H.rows.filter((x) => x.handle !== q.handle); return [200, { ok: true, receipt: { request_id: q.request_id, handle: q.handle, outcome: 'sent' } }]; }
+      return H.channel(q);
+    };
+    const pages = (u) => (u === at && u !== lost ? `<!DOCTYPE html><title>x</title><style>body{height:3000px}</style><h1>${u}</h1><script>addEventListener('keydown', (e) => parent.postMessage('key ' + e.key, '*')); let own = 'no'; try { own = parent.document ? 'reads the page around it' : 'no'; } catch (_) {} addEventListener('scroll', () => parent.postMessage('scrolled ' + (scrollY > 0), '*')); document.addEventListener('selectionchange', () => parent.postMessage('selected ' + getSelection(), '*')); parent.postMessage('shown ' + ${JSON.stringify(u.split('/').pop())} + ' ' + own, '*');</script>` : null);
+    const P = await open({ dir: build, file: PAGE, size, channel, pages });
+    const S = () => P.evaluate(`(() => { const TITLE = window.__title, box = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); }, pane = document.getElementById('queue-page'), d = document.getElementById('queue-drawer'), f = pane && pane.querySelector('iframe'), c = d.querySelector('.q.current'), a = document.activeElement;
+      return { open: !!pane && !pane.hidden, src: f ? f.getAttribute('src') : '', frames: document.querySelectorAll('iframe').length, pane: pane ? box(pane) : null, drawer: box(d), queue: !d.hidden, current: c ? c.dataset.handle : '', keysIn: a === f && f ? 'frame' : c && c.contains(a) ? 'card' : d.contains(a) ? 'queue' : a === document.body ? 'nowhere' : 'page', said: c ? c.querySelector('.feedback').textContent : '', heard: window.__heard || [], opt: c && c.querySelector('.opt') ? document.elementFromPoint(...(([l, t, r, b]) => [(l + r) / 2, (t + b) / 2])(box(c.querySelector('.opt')))) === c.querySelector('.opt') : null, size: [innerWidth, innerHeight], title: document.title.replace(TITLE, '') }; })()`);
+    const ends = (words) => until(P, `document.title === window.__title + ${JSON.stringify(words)}`, 2000), QUEUE = ' (arrows: up down right)', SHOWN = ' (arrows: up down left right)';
+    const shown = (name) => until(P, `(window.__heard || []).filter((x) => x.startsWith('shown ')).at(-1) === 'shown ${name}.html no' && !document.getElementById('queue-page').hidden && document.querySelector('#queue-page iframe').getAttribute('src').endsWith('/${name}.html')`, 6000), shut = () => until(P, `document.getElementById('queue-page').hidden && !document.querySelector('iframe')`, 6000);
+    const ctrl = (k) => P.key(k, { ctrl: true }), at4 = async (h) => until(P, `(document.querySelector('#queue-drawer .q.current') || { dataset: {} }).dataset.handle === '${h}'`, 4000);
     try {
-      await started(P); await until(P, `document.querySelectorAll('#queue-drawer .q').length === 2`); await P.key('q'); await until(P, `(document.querySelector('#queue-drawer .q.current') || { dataset: {} }).dataset.handle === 'a-page'`);
-      ok((await button('a-page')) === 'Open decision page (Ctrl+\u2192)' && (await button('b-none')) === 'Make decision page', 'Q: the button of a card with a decision page names Ctrl+\u2192, and that of a card with none names no key', (await button('a-page')) + ' | ' + (await button('b-none')));
-      await P.key('ArrowRight', { ctrl: true }); await P.pause(400);
-      ok(JSON.stringify(asks) === '[{"verb":"open","handle":"a-page"}]', 'Q: Ctrl+\u2192 does what the button says: one ask to open that card\u2019s decision page in Ship of Tools', JSON.stringify(asks));
-      await P.click('#queue-drawer .q[data-handle="a-page"] .reply input'); await P.key('ArrowRight', { ctrl: true });
-      await P.key('Escape'); await P.key('ArrowDown', { ctrl: true }); await until(P, `document.querySelector('#queue-drawer .q.current').dataset.handle === 'b-none'`); await P.key('ArrowRight', { ctrl: true }); await P.pause(400);
-      ok(asks.length === 1 && (await current()) === 'b-none' && quiet(P), 'Q: Ctrl+\u2192 in the reply box, and on a card with no page, asks nothing', JSON.stringify(asks) + (await current()) + P.log.join(' | '));
+      await started(P); await P.evaluate(`window.__title = document.title; window.__heard = []; addEventListener('message', (e) => __heard.push(String(e.data))); true`);
+      await until(P, `document.querySelectorAll('#queue-drawer .q').length === 4`); const shutTitle = (await S()).title; await P.key('q'); await at4('a-page');
+      ok(shutTitle === '' && await ends(QUEUE), 'Q: the title ends with nothing while the Queue is shut, and with (arrows: up down right) once it has the keys' + how, JSON.stringify([shutTitle, (await S()).title]));
+      if (all) {
+        const title = (h) => P.evaluate(`document.querySelector('#queue-drawer .q[data-handle="${h}"] .acts button:nth-child(2)').title`);
+        ok((await title('a-page')) === 'Open decision page (Ctrl+\u2192)' && (await title('c-none')) === 'Make decision page', 'Q: the button of a card with a decision page names Ctrl+\u2192, and that of a card with none names no key', (await title('a-page')) + ' | ' + (await title('c-none')));
+        await ctrl('ArrowLeft'); await P.pause(200); let s = await S();
+        ok(!s.open && s.queue && s.current === 'a-page' && s.keysIn === 'card' && !asks.length, 'Q: with no page shown, Ctrl+\u2190 changes nothing and asks nothing', JSON.stringify(s));
+      }
+      await ctrl('ArrowRight'); const one = await shown('beds'); let s = await S();
+      const [pl, pt, pr, pb] = s.pane || [], [dl, dt, dr, db] = s.drawer;
+      ok(one && JSON.stringify(asks) === '[{"verb":"open","handle":"a-page","embed":true}]' && !P.opened.length, 'Q: Ctrl+\u2192 shows the card\u2019s decision page inside the page, by one ask, and it runs and cannot read the page around it' + how, JSON.stringify([asks, s, P.log]));
+      ok(pr === size[0] && pb === size[1] && (beside ? pl === dr && pt === dt && pr - pl > 480 : pl === 0 && dl === 0 && dr === size[0] && pt === db && pb - pt > 300 && db - dt > 200), `Q: the page fills the window ${beside ? 'beside' : 'below'} the Queue, and neither covers the other` + how, JSON.stringify(s));
+      ok(s.keysIn === 'card' && s.current === 'a-page' && s.opt === true, 'Q: the keys stay on the Queue\u2019s card, and its answer is in reach beside the page' + how, JSON.stringify(s));
+      ok(await ends(SHOWN), 'Q: while a page is shown the title ends with (arrows: up down left right)' + how, (await S()).title);
+      await ctrl('ArrowLeft'); const off = await shut(); s = await S(); ok(await ends(QUEUE), 'Q: once it is shut, with (arrows: up down right) again' + how, (await S()).title);
+      ok(off && s.queue && s.current === 'a-page' && s.keysIn === 'card' && s.frames === 0, 'Q: Ctrl+\u2190 shuts it, and the keys are on the same card' + how, JSON.stringify(s));
+      if (!all) continue;
+
+      // moving along the cards while a page is shown
+      await P.click('#queue-drawer .q[data-handle="a-page"] .acts button:nth-child(2)');
+      ok(await shown('beds') && asks.length === 2 && asks[1].embed === true, 'Q: the card\u2019s button does the same as Ctrl+\u2192', JSON.stringify(asks));
+      await ctrl('ArrowRight'); await P.pause(3300); ok(asks.length === 2 && (await S()).open, 'Q: Ctrl+\u2192 on the page already shown, and the Queue\u2019s own reads, load nothing again', JSON.stringify(asks));
+      await ctrl('ArrowDown'); ok(await shown('trays') && (s = await S()).current === 'b-page' && s.keysIn === 'card' && s.frames === 1, 'Q: Ctrl+\u2193 while a page is shown moves to the next card and shows that card\u2019s page', JSON.stringify(s));
+      await ctrl('ArrowUp'); ok(await shown('beds') && (await S()).current === 'a-page', 'Q: Ctrl+\u2191 shows the page of the card before', JSON.stringify(await S()));
+      await ctrl('ArrowDown'); await ctrl('ArrowDown'); ok(await shut() && (s = await S()).current === 'c-none' && s.keysIn === 'card' && s.queue, 'Q: a card with no page shuts the page shown, one still on its way included', JSON.stringify(s));
+      const n = asks.length; await ctrl('ArrowRight'); await ctrl('ArrowDown'); await P.pause(400); s = await S();
+      ok(asks.length === n && !s.open && s.current === 'd-page', 'Q: Ctrl+\u2192 on a card with no page asks nothing, and once shut, moving on shows no page by itself', JSON.stringify(s));
+
+      // a click into the framed page: the keys come back to the card, and the mouse still scrolls and selects there
+      await ctrl('ArrowRight'); await shown('sheets'); await P.click('#queue-drawer .q[data-handle="d-page"] .reply input'); await P.type('a dr'); await P.click('#queue-page iframe'); await until(P, `document.activeElement.matches('.reply input')`, 3000); await P.type('aft'); s = await S();
+      ok(s.open && s.keysIn === 'card' && await ends(SHOWN) && await P.evaluate(`document.activeElement.value`) === 'a draft', 'Q: after a click into the framed page the keys are back where they were on the card, a reply half typed included', JSON.stringify(s));
+      await P.evaluate(`document.activeElement.value = ''; true`); await P.key('Escape');
+      const [fl, ft] = await P.evaluate(`(({ left, top }) => [left, top])(document.querySelector('#queue-page iframe').getBoundingClientRect())`), mouse = (type, x, y, more = {}) => P.mouse({ type, x: fl + x, y: ft + y, ...more }), held = { button: 'left', buttons: 1, clickCount: 1 };
+      await mouse('mousePressed', 12, 40, held); await P.pause(300); for (const x of [60, 120, 200]) { await mouse('mouseMoved', x, 40, held); await P.pause(60); } await mouse('mouseReleased', 200, 40, held);
+      await mouse('mouseWheel', 100, 200, { deltaX: 0, deltaY: 300 }); await until(P, `__heard.includes('scrolled true')`, 3000); s = await S();
+      const picked = s.heard.filter((x) => x.startsWith('selected ')).at(-1) || '';
+      ok(picked.length > 'selected '.length + 3 && s.heard.includes('scrolled true') && s.keysIn === 'card' && s.open, 'Q: text in the framed page is selected by a drag and the page scrolls by the wheel, with the keys on the card', JSON.stringify(s));
+      await ctrl('ArrowUp'); ok(await shut() && (await S()).current === 'c-none', 'Q: Ctrl+\u2191 after a click into the framed page moves along the Queue', JSON.stringify(await S()));
+      await ctrl('ArrowDown'); await ctrl('ArrowRight'); await shown('sheets');
+      await P.click('#queue-page-close'); const back = await shut(); s = await S(); await ctrl('ArrowUp');
+      ok(back && s.keysIn === 'card' && s.current === 'd-page' && (await S()).current === 'c-none', 'Q: the close button shuts it, and the keys are back on the card and act there', JSON.stringify(s));
+      await ctrl('ArrowDown'); await P.click('#queue-drawer .q[data-handle="d-page"] .reply input'); await P.type('two words'); const m = asks.length; await ctrl('ArrowRight'); await P.pause(300);
+      ok(asks.length === m && !(await S()).open, 'Q: in the reply box Ctrl+\u2192 is the text\u2019s own');
+      await P.key('Escape'); await ctrl('ArrowRight'); await shown('sheets'); await P.click('#queue-drawer .q[data-handle="d-page"] .reply input'); await P.key('Enter'); const gone = await shut(); s = await S();
+      ok(gone && H.replies.length === 1 && H.replies[0].text === 'two words' && s.queue && s.current === 'c-none' && s.keysIn === 'card', 'Q: a reply typed beside the page is sent, and the answered card\u2019s page shuts', JSON.stringify([H.replies, s]));
+
+      // a card that vanishes, the ways the Queue shuts, the keys going to the cards
+      await ctrl('ArrowUp'); await ctrl('ArrowRight'); await shown('trays'); await P.click('#queue-page iframe'); const kept = H.rows; H.rows = H.rows.filter((x) => x.handle !== 'b-page'); const went = await shut(); s = await S();
+      ok(went && s.queue && s.current === 'c-none' && s.keysIn === 'card', 'Q: a card that vanishes shuts its page, and the keys are on the next card', JSON.stringify(s));
+      H.rows = kept; await until(P, `document.querySelectorAll('#queue-drawer .q').length === 3`); await ctrl('ArrowUp'); await ctrl('ArrowUp');
+      for (const [what, act] of [['Q', () => P.key('q')], ['Escape', () => P.key('Escape')], ['its close button', () => P.click('#queue-close')]]) {
+        await until(P, `document.getElementById('queue-drawer').hidden`, 300).then((h) => h && P.key('q')); await at4('a-page'); await ctrl('ArrowRight'); const was = await shown('beds'); await act(); s = await S();
+        ok(was && !s.open && !s.queue && s.frames === 0 && s.keysIn !== 'frame' && await ends(''), `Q: shutting the Queue with ${what} shuts the page too`, JSON.stringify(s));
+      }
+      await P.key('q'); await at4('a-page'); await ctrl('ArrowRight'); await shown('beds'); await P.key('t'); ok(await shut() && (s = await S()).keysIn === 'page' && await P.evaluate(`!!document.querySelector('.cd-drawer.open')`), 'Q: T from the Queue opens the task list, and the page that would cover it shuts', JSON.stringify(s)); ok(await ends(''), 'Q: with the Queue open and the keys in the task list, the title ends with nothing', (await S()).title);
+      await P.key('t'); await P.evaluate(`document.getElementById('queue-heading').focus(); true`); ok(await ends(QUEUE), 'Q: when the keys return to the Queue the title says so', (await S()).title);
+      const hash = (h) => P.evaluate(`location.hash = '${h}'; true`);
+      await hash('#projects&keys'); await P.evaluate(`document.getElementById('queue-heading').focus(); true`); await ctrl('ArrowRight'); await shown('beds'); const given = await ends(SHOWN); await hash('#projects'); const taken = await ends(''), stays = (await S()).open; await hash('#projects&keys');
+      ok(given && taken && stays && await ends(SHOWN), 'Q: in the window, the title ends with nothing while the flag keys is gone, the page shown stays, and with the flag back it says the keys again', JSON.stringify([given, taken, stays, (await S()).title]));
+      await hash('#projects'); await ends(''); await P.click('#queue-page iframe'); await hash('#projects&keys'); await P.pause(300); s = await S();
+      ok(s.open && s.keysIn === 'card' && s.title === SHOWN, 'Q: a first click from the window\u2019s tree into the framed page leaves it shown, with the keys on the card', JSON.stringify(s));
+      await ctrl('ArrowLeft'); await shut(); await P.key('Escape'); const line = await until(P, `document.querySelector('.cd').contains(document.activeElement) && !!document.querySelector('.cd-kb')`, 3000);
+      ok(line && await ends(''), 'Q: when the Queue then shuts, the keys go to the cards and their cursor shows', JSON.stringify(await S()));
+      await P.key('q'); await at4('a-page'); await ctrl('ArrowRight'); await shown('beds'); await hash('#projects'); await ends(''); await hash('#project=plot'); ok(await shut(), 'Q: when the window asks for another project, with the keys not in the page, the page that would cover it shuts', JSON.stringify(await S()));
+      await hash('#project=plot&open&keys'); ok(await until(P, `!!document.activeElement.closest('.cd') && document.querySelector('.cd').dataset.screen === 'project'`, 4000) && await ends(''), 'Q: and the keys the window gives with that project go to the project', JSON.stringify(await S()));
+      await hash('#projects'); await until(P, `document.querySelectorAll('#queue-drawer .q').length === 3`, 4000); await hash('');
+
+      // refusals, said on the card, with nothing opened elsewhere
+      await P.evaluate(`document.getElementById('queue-heading').focus(); true`);
+      for (const [what, set, words] of [['the window refuses the embed', () => { refuse = [409, { ok: false, code: 'embed_unsupported', error: 'only a page served under a prefix can embed' }]; }, /^The page is not shown: this window cannot show one page inside another\.$/],
+        ['the page is outside its project', () => { refuse = [403, { ok: false, code: 'page_outside', error: 'the page is outside' }]; }, /^The page is not shown: the page is outside$/],
+        ['the page\u2019s file is gone', () => { refuse = null; lost = `/embed-${asks.length + 1}/beds.html`; }, /^The page is not shown: its file could not be read \(404\)\.$/]]) {
+        set(); const k = asks.length; await ctrl('ArrowRight'); await until(P, `/not shown/.test((document.querySelector('#queue-drawer .q.current .feedback') || {}).textContent)`, 5000); s = await S();
+        ok(words.test(s.said) && !s.open && s.keysIn !== 'page' && asks.length === k + 1 && asks[k].embed === true && !P.opened.length, `Q: where ${what}, the card says so and nothing opens elsewhere`, JSON.stringify([s, asks.slice(k)]));
+      }
+      lost = ''; await ctrl('ArrowRight'); ok(await shown('beds') && (await S()).said === '', 'Q: the next try shows it, and the words go', JSON.stringify(await S()));
+      // in the window, the keys given back to the Queue from its tree, and then an answer: the control that had them is disabled as it is sent
+      await ctrl('ArrowLeft'); await shut(); await hash('#projects'); await until(P, `document.querySelectorAll('#queue-drawer .q').length === 3`, 4000); await P.evaluate(`document.getElementById('queue-heading').focus(); true`); await hash('#projects&keys'); await ctrl('ArrowDown'); await ctrl('ArrowUp'); await ends(QUEUE);
+      const first = (await S()).current; await P.key('Enter'); await until(P, `!document.querySelector('#queue-drawer .q[data-handle="${first}"]')`, 5000); await P.pause(300); s = await S(); const next = s.current; await ctrl('ArrowDown'); const moved = (await S()).current;
+      ok(H.replies.length === 2 && s.keysIn === 'card' && s.title === QUEUE && next !== first && moved !== next, 'Q: in the window, after an answer the keys are on the next card and move along the Queue', JSON.stringify([H.replies, first, s, moved]));
+      ok(quiet(P), 'Q: no script error', P.log.join(' | '));
     } finally { await P.close(); }
   }
 

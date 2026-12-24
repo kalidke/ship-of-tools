@@ -4857,7 +4857,7 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     from any page before the page saw them.
     - The rule: a title that ends with ` (arrows: <names>)` leaves the named arrows, with Ctrl alone, to the page while it
       stands. Only the overview's view reads its title so. A press stays until its release with the one that got it. The web
-      view contract's guarantee 21 has it whole. The shipped page does not name any yet: its files are another change.
+      view contract's guarantee 21 has it whole. The shipped page names them since the next change.
     - The window and its web view helper speak protocol 2, since the message that opens a page carries the permission.
     - Tests: the title's grammar, four with the helper under a virtual display, three assertions in the State fixtures, and
       one desktop test for Windows, compiled and not run. Five ways of breaking the helper's rule each turned one or more of
@@ -4890,3 +4890,26 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       daemon's unit tests, 2,083. Once: the daemon's sessions, 68, and the three lints.
     - Not run: macOS and Windows, whose code was linted from Linux; and a stopped session supervisor, whose waits are read on
       the same clock.
+    - Not run: Windows.
+- The Queue's keys and its decision pages, on the branch `line/0.8`, 2026-12-23, not on `main`: the overview page's half of the
+    change before it, delivered by the page's author. In the Queue, Ctrl+Up and Ctrl+Down go along the cards, Ctrl+Right shows the
+    card's decision page inside the overview, where it had opened outside it, and Ctrl+Left shuts it. The answer is
+    still given on the card.
+    - The page is framed. The overview's content policy goes from framing nothing to framing its own origin. What is framed is
+      what the verb `open` answers with `embed`, which the daemon serves in a sandbox, so it cannot read the overview or post as
+      it. The daemon's test of that now posts at the overview's address as well.
+    - One fault was found in the built window and is fixed in the page, by one condition. After the keys had gone to the tree and come back
+      to the Queue, an answer lost them to the project cards, so the next Ctrl+Down did nothing in the Queue. The answered
+      card's button is disabled as the answer is sent, and the page took its lost focus for a leaving. Its check has a case for
+      it, red before.
+    - The checks, none failing: the page's worked cases, 370, and its checks in a headless browser, 222; the daemon's page
+      tests, 136 and 44; the window's unit tests, 1,837; the State fixtures, 207, the two of the shipped page through the real
+      web view helper among them; the three lints; and the defects check.
+    - The built window, looked at by its builder under a virtual display on Linux with real key presses, with no window
+      manager and then under mutter, with five made-up questions, one of them with a real decision page: the four keys with
+      and without a page shown; Ctrl+Left twice from a shown page, to the cards and then to the tree; a first click from the tree
+      into the Queue and into a shown page, and the keys after it; the page scrolled by the wheel to its end; a card with
+      no page; the mode left and entered with a page shown; Escape; Ctrl+Right held; and an answer, which reached a stand-in
+      for an agent. In a window 1,000 pixels wide, without a window manager only, the page stands below the Queue.
+    - Limit: text selected in the shown page is not copied, since the keys stay on the card.
+    - Not run: Windows, a real agent's question, and a window on another computer than the hub's.

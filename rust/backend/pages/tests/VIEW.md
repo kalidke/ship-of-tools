@@ -406,7 +406,7 @@ switch to every project's); Q opens the Queue, as a drawer on the left. The Queu
 skin's letter keys, pressed while the keys are in the Queue), `layered` (whether the skin has something of its own open,
 which Escape closes before the Queue), `top` (where its screens start below its bar) and `focusKeys()` (the keys back
 where they were in the skin). The Queue's rows are the answer of the page's own channel (the verb `states`), asked every
-3 s. A decision page opens in Ship of Tools, not in a frame of the page. On the line the Queue holds every waiting
+3 s. A card's decision page is shown in a frame beside the drawer (the verb `open` with `embed`). On the line the Queue holds every waiting
 question; inside a project it holds the questions of that project and of its parts, says so in its first sentence, and
 its count follows. A question belongs to a project when its row's repository name is the project's name.
 

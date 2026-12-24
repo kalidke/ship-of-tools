@@ -4,11 +4,15 @@
 // tells the skin the room the drawer takes, so that the line of cards and a project use the room beside it.
 // Q opens and closes it, and Escape closes it, unless the keys are in the skin while the skin has something of its own open
 // (its task list, a form, its list of keys), which Escape closes first. The Queue's own keys act while the keys are in it:
-// Tab among a card's controls, Ctrl+ArrowUp and Ctrl+ArrowDown between cards, Ctrl+ArrowRight to open the card's decision
-// page as its button does (in Ship of Tools), D to dismiss. The skin's letter keys
+// Tab among a card's controls, Ctrl+ArrowUp and Ctrl+ArrowDown between cards, Ctrl+ArrowRight to show the card's decision
+// page as its button does and Ctrl+ArrowLeft to shut it, D to dismiss. The skin's letter keys
 // pressed in the Queue (T, N, ?) are passed to the skin.
-// Its rows are the answer of the page's own channel, asked every 3 s. A decision page opens in Ship of Tools and not in this
-// page, whose content policy frames nothing.
+// Its rows are the answer of the page's own channel, asked every 3 s.
+// A decision page is shown in a pane beside the drawer, over the rest of the window; where the window is too narrow for both,
+// the drawer is above and the page below (queue.css). Ship of Tools gives its address (the verb open, with
+// embed), one at a time, served in a sandbox: the framed page cannot read this page or answer for it. The keys stay in the
+// Queue, and a click into the framed page, whose own document would have them, gives them back at once. The pane follows the
+// current card, and shuts when that card goes or has no page, when the Queue shuts, and when the keys go to the skin.
 //   window.ProjectsQueue.mount({ frame, root, skin, host, redraw, source, title, person, onRows, shown, projects })
 //     frame     the element the skin's root stands in, positioned; the drawer is put in it, below the skin's bar
 //     root      the skin's root;  skin  the skin (its room, key, layered, top and focusKeys);  host  the skin's host
@@ -19,7 +23,12 @@
 //     onRows    (rows, live) => called each time the Queue has drawn its rows, for a page that shows the sessions too
 //     shown     () => the element that stands in the layout's place, where the page shows another there (its own by default)
 //     projects  () => the projects' answer the page drew, so that inside a project the Queue holds that project's rows
-//   -> a Promise of the Queue ({ open(on), isOpen, drawer, button }), or null when queue-common.js is not there
+//     keys      () => whether the page has the keys, where the page is told so by its window (true by default)
+//     onLeft    () => called when the keys leave the Queue
+// The page's title says which arrows held with Ctrl the Queue takes at the moment, for the window to leave to the page: it ends
+// with ' (arrows: up down right)' while the Queue has the keys, with ' (arrows: up down left right)' while a page is shown too,
+// and with neither otherwise.
+//   -> a Promise of the Queue ({ open(on), isOpen, holds (the focus is in it), letGo() (it lets that go), shutPage(), sayKeys(), drawer, button }), or null when queue-common.js is not there
 (() => {
 'use strict';
 const make = (tag, attrs = {}) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
@@ -36,16 +45,94 @@ async function mount(o) {
     + '<section id="queue-prompts" hidden><h3 id="queue-prompt-heading">Stuck on a prompt</h3><div id="queue-prompt-cards"></div></section></div>';
   frame.classList.add('lq-frame');
   frame.appendChild(drawer);
+  // the pane a card's decision page is shown in
+  const pane = make('section', { id: 'queue-page', 'aria-labelledby': 'queue-page-name' });
+  pane.hidden = true;
+  pane.innerHTML = '<header><h2 id="queue-page-name"></h2><button type="button" id="queue-page-close" aria-label="Close the page" title="Close the page (Ctrl+\u2190)">&#215;</button></header><p role="status">Opening the page\u2026</p>';
+  frame.appendChild(pane);
   const $ = (id) => drawer.querySelector('#' + id);
   // its button, for the skin's bar: the Queue, how many wait, and its key
   const button = make('button', { type: 'button', class: 'lq-b', 'aria-controls': 'queue-drawer', 'aria-expanded': 'false', title: 'The Queue: what waits on you (Q)' });
   // inside a project the count is that project's, and the button says so beside it
   button.innerHTML = 'Queue<span class="lq-n">0</span><span class="lq-s" hidden>in this project</span><kbd>Q</kbd>';
   const count = button.querySelector('.lq-n');
-  // the Queue's keys act while the keys are in it (or nowhere); the skin's act while they are in the skin
-  const active = () => !drawer.hidden && (drawer.contains(document.activeElement) || !document.activeElement || document.activeElement === document.body);
+  // the Queue's keys act while the keys are in it, its page's pane included (or nowhere); the skin's act while they are in the skin
+  const active = () => !drawer.hidden && (drawer.contains(document.activeElement) || pane.contains(document.activeElement) || !document.activeElement || document.activeElement === document.body);
   const list = WQ.createList({ blocked: $('queue-blocked'), prompts: $('queue-prompts'), promptCards: $('queue-prompt-cards'), empty: $('queue-empty'),
-    scrollRoot: $('queue-body'), reply: true, isActive: active, snapshotTitle: o.title || '', person: o.person, onCount: (n) => { count.textContent = String(n); } });
+    scrollRoot: $('queue-body'), reply: true, isActive: active, snapshotTitle: o.title || '', person: o.person, openPage: showPage, onCurrent: followCard, onCount: (n) => { count.textContent = String(n); } });
+  // card: the card whose page is shown or on its way, or null; key: which page; n: the last one asked for; turn: the asks, one
+  // after another, since each answer ends the page of the one before; said: the card that was told why its page is not shown
+  const PAGE = { card: null, key: '', n: 0, turn: Promise.resolve(), said: null };
+  // the question is part of it, since a session may have written the page again for a new one
+  const pageKey = (card) => JSON.stringify([card.handle, card.page, card.data.question || card.data.summary]);
+  function showPage(card) {
+    const key = pageKey(card), n = PAGE.n + 1;
+    if (PAGE.card && PAGE.key === key) return;
+    PAGE.n = n; PAGE.card = card; PAGE.key = key;
+    if (PAGE.said) { list.say(PAGE.said, ''); PAGE.said = null; }
+    const old = pane.querySelector('iframe'); if (old) old.remove();
+    pane.querySelector('h2').textContent = card.handle; pane.querySelector('p').hidden = false;
+    pane.hidden = false; frame.classList.add('lq-paged'); sayKeys();
+    place(); card.node.scrollIntoView({ block: 'nearest' });
+    PAGE.turn = PAGE.turn.then(async () => {
+      if (n !== PAGE.n) return;
+      try {
+        const { url } = await WQ.channel('open', card.handle, undefined, undefined, true);
+        if (n !== PAGE.n) return;
+        if (!url) throw new Error('this Ship of Tools cannot show a page here, and opened it in the browser.');
+        if (typeof url !== 'string' || !/^\/(?![/\\])/.test(url)) throw new Error('Ship of Tools gave an address outside this page\u2019s own.');
+        // a frame does not say that its page is missing or is a file the browser would save, so the address is asked first
+        const r = await fetch(url, { signal: AbortSignal.timeout(8000) }); if (r.body) r.body.cancel();
+        if (n !== PAGE.n) return;
+        if (!r.ok) throw new Error(`its file could not be read (${r.status}).`);
+        if (!/^(text\/(html|plain)|application\/xhtml\+xml|image\/)/.test(r.headers.get('content-type') || '')) throw new Error('only a web page, a picture or plain text can be shown here. Go to the session to read it.');
+        pane.querySelector('p').hidden = true;
+        pane.appendChild(make('iframe', { title: 'The decision page of ' + card.handle, sandbox: 'allow-scripts allow-forms allow-popups', referrerpolicy: 'no-referrer', src: url }));
+      } catch (err) {
+        if (n !== PAGE.n) return;
+        shutPage(true); PAGE.said = card;
+        list.say(card, 'The page is not shown: ' + (err.embedUnsupported ? 'this window cannot show one page inside another.' : err.name === 'TimeoutError' ? 'its file did not come in time.' : err.message), false, true);
+      }
+    });
+  }
+  // shuts the pane; keys: the keys, where they were in the pane or nowhere, go back to the current card
+  function shutPage(keys = false) {
+    if (!PAGE.card) return;
+    setTimeout(sayKeys, 0);
+    const at = document.activeElement, lost = !at || at === document.body || pane.contains(at);
+    PAGE.card = null; PAGE.key = ''; PAGE.n++;
+    if (keys && lost) list.focusCurrent();
+    pane.hidden = true; frame.classList.remove('lq-paged');
+    const f = pane.querySelector('iframe'); if (f) f.remove();
+  }
+  // told the Queue's current card each time it is set: the pane shows that card's page, or shuts
+  function followCard(card) {
+    if (!PAGE.card) return;
+    if (!card || !card.page || !PAGE.card.node.isConnected) shutPage(true); else showPage(card);
+  }
+  // the title, as the head of this file says it
+  const TITLE = document.title;
+  const holds = () => !drawer.hidden && (drawer.contains(document.activeElement) || pane.contains(document.activeElement));
+  let held = false;
+  function sayKeys() {
+    // a control disabled as its answer is sent loses the focus to nothing, which is no leaving: the next card has it
+    const was = held; held = holds(); if (was && !held && !active() && o.onLeft) o.onLeft();
+    const t = TITLE + (!active() || (o.keys && !o.keys()) ? '' : PAGE.card ? ' (arrows: up down left right)' : ' (arrows: up down right)');
+    if (document.title !== t) document.title = t;
+  }
+  let last = null;   // where the keys were last in the drawer
+  document.addEventListener('focusin', (e) => {
+    if (drawer.contains(e.target)) last = e.target; else if (!pane.contains(e.target)) shutPage();
+    sayKeys();
+  });
+  document.addEventListener('focusout', () => setTimeout(sayKeys, 0));
+  // a click into the framed page takes the keys to its document, where none reaches this one: they go back to where they were
+  // on the card. The mouse still scrolls the framed page and selects in it.
+  window.addEventListener('blur', () => setTimeout(() => {
+    const f = document.activeElement;
+    if (!PAGE.card || !f || f.tagName !== 'IFRAME' || !pane.contains(f)) return;
+    if (last && PAGE.card.node.contains(last) && !last.disabled) last.focus({ preventScroll: true }); else list.focusCurrent();
+  }, 0));
   const Q = { rows: null, state: {}, missed: 0, gone: false };
   // Inside a project the Queue holds that project's questions alone: those of the sessions of the project in front and of
   // its subprojects, a session being tied to a project by the repository's name. On the home page it holds everything.
@@ -70,6 +157,7 @@ async function mount(o) {
     const s = $('queue-source'); s.textContent = sc ? `${sc.name}: what waits on you in this project. On the home page the Queue holds everything that waits on you.${base ? ' ' + base : ''}`
       : `What waits on you: the questions sessions have asked and cannot go on without.${base ? ' ' + base : ''}`; s.hidden = !s.textContent;
     if (body.scrollTop && anchor) body.scrollTop += anchor.getBoundingClientRect().top - top;
+    sayKeys();
     if (o.onRows) o.onRows(rowsNow(), !!Q.rows);   // the page may show the same sessions elsewhere (on its cards)
   }
   const rowsNow = () => (Q.rows ? [...Q.rows.values()] : []);
@@ -87,19 +175,21 @@ async function mount(o) {
   }
   document.addEventListener('visibilitychange', () => { clearTimeout(timer); timer = 0; if (!document.hidden) ask(); });
   // below the skin's bar, beside its screens
-  const place = () => { const r = (o.shown ? o.shown() : root).getBoundingClientRect(), f = frame.getBoundingClientRect(); drawer.style.top = `${Math.max(0, r.top - f.top + skin.top)}px`; };
+  const place = () => { const r = (o.shown ? o.shown() : root).getBoundingClientRect(), f = frame.getBoundingClientRect(); drawer.style.top = pane.style.top = `${Math.max(0, r.top - f.top + skin.top)}px`; };
   // each time the skin has drawn: the drawer's place, and its rows again when the project in front changed
   new MutationObserver(() => { place(); const sc = scopeNow(); if ((sc ? sc.id : '') !== scopeId) render(); }).observe(root, { attributes: true, attributeFilter: ['data-drawn'] });
   window.addEventListener('resize', place);
   let before = null;   // where the keys were when the Queue opened, to give them back
   function open(on) {
     if (on === !drawer.hidden) return;
+    if (!on) shutPage(true);
     if (on) before = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
     drawer.hidden = !on;
     button.setAttribute('aria-expanded', String(on)); button.classList.toggle('on', on);
     place();
     skin.room({ left: on ? drawer.getBoundingClientRect().width : 0 });
-    if (on) { render(); $('queue-heading').focus({ preventScroll: true }); list.activate(); return; }
+    if (on) { render(); $('queue-heading').focus({ preventScroll: true }); list.activate(); sayKeys(); return; }
+    sayKeys();
     const lost = !document.activeElement || document.activeElement === document.body || drawer.contains(document.activeElement);
     const back = before && before.isConnected && before.getClientRects().length ? before : null, was = before;
     before = null;
@@ -110,11 +200,13 @@ async function mount(o) {
   }
   button.addEventListener('click', () => open(drawer.hidden));
   $('queue-close').addEventListener('click', () => open(false));
+  pane.querySelector('#queue-page-close').addEventListener('click', () => shutPage(true));
   // after the Queue's own keys (its listener came first), before the skin's
   window.addEventListener('keydown', (e) => {
     // Ctrl+ArrowRight, which the Queue has taken for itself (a card is current and no reply is typed): the button of the
-    // current card that names the key, where the card has a page
-    if (e.defaultPrevented && e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && !e.repeat && e.key === 'ArrowRight' && active()) {
+    // current card that names the key, where the card has a page; Ctrl+ArrowLeft shuts the page
+    if (e.defaultPrevented && e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && !e.repeat && ['ArrowRight', 'ArrowLeft'].includes(e.key) && active()) {
+      if (e.key === 'ArrowLeft') { shutPage(true); return; }
       const b = [...drawer.querySelectorAll('.q.current .acts button')].find((x) => x.title.endsWith('(Ctrl+\u2192)')); if (b) b.click(); return;
     }
     if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.altKey || e.metaKey) return;
@@ -129,7 +221,7 @@ async function mount(o) {
   ask();
   o.redraw();
   place();
-  return { open, get isOpen() { return !drawer.hidden; }, drawer, button, render, rows: rowsNow, get live() { return !!Q.rows; } };
+  return { open, get isOpen() { return !drawer.hidden; }, get holds() { return holds(); }, letGo() { if (holds()) document.activeElement.blur(); }, shutPage, sayKeys, drawer, button, render, rows: rowsNow, get live() { return !!Q.rows; } };
 }
 window.ProjectsQueue = { mount };
 })();

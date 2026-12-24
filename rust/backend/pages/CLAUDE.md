@@ -16,7 +16,8 @@ library. `projects/` is served; `tests/` is not.
 
 ## What it asks of its host
 
-Every request is a GET of a file beside it, or a POST of one JSON object to the page's own address. The verbs:
+Every request is a GET of a file beside it, a POST of one JSON object to the page's own address, or a GET of the address
+that `open` answered. The verbs:
 
 | verb | fields | when |
 |---|---|---|
@@ -26,7 +27,8 @@ Every request is a GET of a file beside it, or a POST of one JSON object to the 
 | `shared.dismiss` | `change_id` | a person puts away a refused change |
 | `select` | `node`, `open` | the person moved to a project, or back to the line (`node` empty), in the page |
 | `states` | none | every 3 s, for the sessions and their questions; every 30 s before the first answer |
-| `goto`, `open` | `handle` | a person goes to a session, or opens its decision page |
+| `goto` | `handle` | a person goes to a session |
+| `open` | `handle`, `embed` (true) | a person shows a card's decision page, or moves to the next card while one is shown |
 | `reply` | `handle`, `text`, `request_id` | a person answers a session's question, or asks it for a decision page |
 
 A hidden page asks nothing. Members of an answer that the page does not know are ignored.
@@ -37,6 +39,18 @@ project) and `#project=<id>/<id>` (node ids, percent-encoded, from a top-level p
 project's own screen; read only after `project=`) and `keys` (the keys are in the page, so its cursor shows). A flag the
 page does not know is ignored. The page reads the fragment at load and at each change, never sets it, and never takes it
 as an act. With no fragment the page stands alone, with its own column of projects.
+
+The page says in its title which arrows held with Ctrl it takes at the moment, for the window to leave to it; every other
+Ctrl with an arrow is the window's.
+
+| title | when |
+|---|---|
+| `Projects` | none: the Queue is shut, or does not have the keys |
+| `Projects (arrows: up down right)` | the Queue has the keys and no decision page is shown |
+| `Projects (arrows: up down left right)` | the Queue has the keys and a decision page is shown |
+
+The ending is ` (arrows: `, names from up, down, left, right in that order with one space between, and `)`. Any other title
+means none. While the address has a fragment, the Queue has the keys only while the flag `keys` is there.
 
 ## Its two rights
 
@@ -50,6 +64,8 @@ refused.
 ## What it may never do
 
 - Load or ask for anything at another address, or name a file that is not tracked beside it.
+- Show a decision page other than in the Queue's one frame, at the address `open` answered. It is served in a sandbox and
+  framed in one, so it cannot read this page or answer for the person.
 - Loosen the content policy in `index.html`. The policy also stops a script that somebody wrote into a name or an address
   from running in a page that can type into every session. A name, a title or a line is escaped before it is drawn.
 - Send a reply, a change or a `goto` that no person's act asked for, or send a change again whose answer it did not get.

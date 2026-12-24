@@ -321,10 +321,13 @@ async fn an_embedded_question_page_is_on_the_callers_origin_and_one_per_caller()
     // The frame has an opaque origin: it cannot read its parent, and its POSTs carry `Origin: null`, which is refused.
     assert_sandboxed(&framed_file.headers);
     assert_plain(&caller.raw("GET", None, "", "").await.headers);
-    let mut stream = framed.connect().await;
-    let head = format!("POST {} HTTP/1.1\r\nHost: {}\r\nOrigin: null\r\nContent-Length: 17\r\nConnection: close\r\n\r\n{{\"verb\":\"states\"}}",
-        framed.target, framed.host);
-    exchange(&mut stream, &head, false).await.code(403, "forbidden");
+    // At its own address and at the calling page's, which holds the rights.
+    for site in [&framed, &caller] {
+        let mut stream = site.connect().await;
+        let head = format!("POST {} HTTP/1.1\r\nHost: {}\r\nOrigin: null\r\nContent-Length: 17\r\nConnection: close\r\n\r\n{{\"verb\":\"states\"}}",
+            site.target, site.host);
+        exchange(&mut stream, &head, false).await.code(403, "forbidden");
+    }
     assert_eq!(reply_scope(&framed).await, json!({"scope": "none"}), "an embedded page cannot answer");
     let second = caller.post(json!({"verb": "open", "handle": HANDLE, "embed": true})).await;
     assert_eq!(second.status, 200, "{:?}", second.json());

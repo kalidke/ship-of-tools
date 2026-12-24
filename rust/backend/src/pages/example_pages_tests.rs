@@ -159,9 +159,12 @@ fn a_page_server_gives_a_browser_the_types_it_needs_for_a_page_s_style_script_an
 /// Where the Projects page lies, from the top of the repository; `pages::ops` serves the same folder.
 const SHIPPED: &str = "rust/backend/pages/projects/";
 
-/// The content policy the shipped page carries, letter for letter.
+/// The content policy the shipped page carries, letter for letter. It frames its own origin alone, for the decision page of a
+/// question: the frame shows what the verb `open` answers with `embed`, which the daemon serves in a sandbox, so what is framed
+/// has an opaque origin and can neither read the page around it nor post as it
+/// (`tests/page_channel.rs::an_embedded_question_page_is_on_the_callers_origin_and_one_per_caller`).
 const POLICY: &str = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'self'; script-src 'self'; style-src 'self'; \
-    img-src 'self' data:; connect-src 'self'; form-action 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'\">";
+    img-src 'self' data:; connect-src 'self'; form-action 'none'; frame-src 'self'; object-src 'none'; base-uri 'none'\">";
 
 /// The endings of a file a script could name to load.
 const LOADED: [&str; 7] = [".js", ".css", ".json", ".html", ".svg", ".png", ".woff2"];
@@ -263,6 +266,7 @@ fn the_rule_of_the_shipped_page_names_each_kind_of_breach() {
         ("a lookup by a made name", "page.js", "need(`${kind}.json`)".to_string(), "page.js names ${kind}.json, which is no file beside it"),
         ("no policy", "index.html", index("", ""), "does not carry the content policy"),
         ("a looser policy", "index.html", index(&looser, ""), "does not carry the content policy"),
+        ("a policy that frames any address", "index.html", index(&POLICY.replace("frame-src 'self'", "frame-src *"), ""), "does not carry the content policy"),
         ("a policy after the first load", "index.html", page("", &late), "does not carry the content policy"),
     ];
     for (what, file, text, want) in table {

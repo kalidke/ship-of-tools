@@ -323,7 +323,16 @@ cursor is. It needs no setting: the window asks the hub for the page of the hub'
 [Configuration](../ref/config.md)) has no part in it. The page shows your projects as cards; a project opens to its goals, its tasks and
 its sessions; and a drawer, the Queue, holds the questions of sessions that wait on you. In it you can change what the shared workspace lets you
 change, go to a session, which the window then shows, and answer a session's question. When you go to a project in the page, the cursor of the
-tree follows. The page has the right to read and change the shared workspace the hub has joined and to answer any session's
+tree follows.
+
+In the Queue, `q` in the page opens and shuts it, and the keys are on one question's card at a time. `Ctrl+ArrowDown` and `Ctrl+ArrowUp` go to
+the next card and the one before. `Ctrl+ArrowRight` shows the card's decision page beside the Queue (below it in a narrow window), and
+while one is shown the first two keys show the next card's instead; a card with none shuts it. `Ctrl+ArrowLeft` shuts the page, and with none
+shown it gives the keys back to the tree. The answer is given on the card, not in the page: `Enter` on an option, or a reply typed in its box.
+The mouse wheel scrolls the page. The keys stay on the card, after a click into the page too, so text you select in it is not copied.
+`Escape` gives the keys back to the tree and leaves the Queue and the page as they are.
+
+The page has the right to read and change the shared workspace the hub has joined and to answer any session's
 question, as your home page has. The terminal of the agent pane is not resized and goes on running under it. On the row of the session you are in,
 under its project's `Chats` or in the Sandbox, and on a place opened in that session and the files under it, the preview and the
 agent pane show as usual; on every other row the overview

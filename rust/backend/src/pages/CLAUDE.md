@@ -311,7 +311,9 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   verb, neither with its own grant nor with its parent's. Each calling page holds one embed, so a new one replaces its last
   (`site::embed_grant_path`, `EMBED_OF`) and embeds never evict the caller from its window's eight slots; a pool page
   (its own origin) is answered `409 embed_unsupported`. Nothing forbids framing; the header isolates the frame
-  (`tests/page_channel.rs::an_embedded_question_page_is_on_the_callers_origin_and_one_per_caller`). On Unix a decision site holds the row's `PinnedDir` from preparation through the grant's lifetime, after checking
+  (`tests/page_channel.rs::an_embedded_question_page_is_on_the_callers_origin_and_one_per_caller`, which posts with `Origin: null` at
+  the frame's address and at its caller's). The release's own Projects page shows a card's decision page so, in one frame that is
+  sandboxed too, and its content policy frames its own origin alone (`frame-src 'self'`, `example_pages_tests.rs`). On Unix a decision site holds the row's `PinnedDir` from preparation through the grant's lifetime, after checking
   that its identity matches the row's original folder. Every file request refuses a changed base identity and opens
   each component with `openat` from the borrowed pin descriptor (`AsFd`), never by reopening the base pathname.
   This works on Linux and macOS, even if the row or an ancestor is replaced between the check and the final open;

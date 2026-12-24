@@ -6,7 +6,9 @@
 //                                                        channel: a stand-in for Ship of Tools' page channel, (request
 //                                                        as parsed JSON, path) => [status, answer]; it answers a POST to
 //                                                        the page's own address, and P.posted keeps each request
-//   await P.evaluate(expression)   P.click(selector)   P.over(selector)   P.type(text)   P.key(name, { shift, ctrl, alt, meta, repeat })   P.shot(file)
+//                                                        pages: (path) => a web page's text or null, for pages outside the
+//                                                        folder, served in the sandbox Ship of Tools serves a framed page in
+//   await P.evaluate(expression)   P.click(selector)   P.over(selector)   P.mouse(event)   P.type(text)   P.key(name, { shift, ctrl, alt, meta, repeat })   P.shot(file)
 //   P.requests   P.opened   P.log   P.close()
 // Needs node 22 and chrome-headless-shell (the one under ~/.cache/puppeteer, or CHROME).
 import http from 'node:http'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { spawn } from 'node:child_process';
@@ -18,7 +20,7 @@ const stopAll = () => { for (const p of live) { try { p.kill('SIGKILL'); } catch
 process.once('exit', stopAll);
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(signal, () => { stopAll(); process.exit(1); });
 
-export async function open({ dir, file = 'index.html', sandbox = false, size = [1400, 1000], channel = null }) {
+export async function open({ dir, file = 'index.html', sandbox = false, size = [1400, 1000], channel = null, pages = () => null }) {
   const served = [], missing = [], posted = [], page = '/' + file.split('?')[0];
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://x'), f = path.join(dir, decodeURIComponent(url.pathname));
@@ -29,6 +31,8 @@ export async function open({ dir, file = 'index.html', sandbox = false, size = [
         res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(answer)); });
       return;
     }
+    const framed = req.method === 'GET' ? pages(url.pathname) : null;
+    if (framed !== null) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', 'content-security-policy': 'sandbox allow-scripts allow-downloads allow-popups allow-forms allow-modals', 'access-control-allow-origin': '*' }); res.end(framed); return; }
     if (req.method !== 'GET' || !f.startsWith(dir + path.sep) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { missing.push(req.method + ' ' + url.pathname); res.writeHead(404); res.end(); return; }
     res.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-store', ...(sandbox ? { 'content-security-policy': 'sandbox allow-scripts' } : {}) });
     fs.createReadStream(f).pipe(res);
@@ -80,6 +84,7 @@ export async function open({ dir, file = 'index.html', sandbox = false, size = [
     for (const type of steps) await raw('Input.dispatchMouseEvent', { type, x: at[0], y: at[1], ...(type === 'mouseMoved' ? {} : { button: 'left', clickCount: 1 }) });
     await pause(60);
   }
+  const mouse = async (event) => { await raw('Input.dispatchMouseEvent', event); };
   const type = async (text) => { await raw('Input.insertText', { text }); await pause(30); };
   const KEYS = { Enter: [13, '\r'], Escape: [27, ''], Tab: [9, ''], ' ': [32, ' '], ArrowLeft: [37, ''], ArrowUp: [38, ''], ArrowRight: [39, ''], ArrowDown: [40, ''] };
   // a key as a person presses it: with Shift, Ctrl, Alt or Cmd held, or as a key held down repeats
@@ -98,5 +103,5 @@ export async function open({ dir, file = 'index.html', sandbox = false, size = [
     fs.writeFileSync(file, Buffer.from(r.data, 'base64'));
   }
   async function close() { try { ws.close(); } catch (_) {} proc.kill('SIGKILL'); live.delete(proc); server.close(); await pause(100); fs.rmSync(profile, { recursive: true, force: true }); }
-  return { origin, evaluate, click, over, type, key, cookies, shot, close, requests, opened, storage, served, missing, posted, log, pause };
+  return { origin, evaluate, click, over, mouse, type, key, cookies, shot, close, requests, opened, storage, served, missing, posted, log, pause };
 }

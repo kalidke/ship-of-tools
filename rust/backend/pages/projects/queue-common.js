@@ -50,8 +50,9 @@ const refusal = (detail) => ({
   not_typeable: 'Ship of Tools cannot type into this session. Go to it and answer there.',
   typed_not_sent: 'typed but not entered. Go to the session and press Enter there.'
 }[String(detail || '').split(/[^a-z_]/)[0]] || String(detail || 'Ship of Tools refused this reply.'));
-const channel = async (verb, handle, text, id) => {
+const channel = async (verb, handle, text, id, embed = false) => {
   const request = handle === undefined ? { verb } : { verb, handle };
+  if (verb === 'open' && embed) request.embed = true;
   if (text !== undefined) request.text = text;
   if (verb === 'reply') request.request_id = id || requestId();
   const body = JSON.stringify(request);
@@ -78,10 +79,11 @@ const channel = async (verb, handle, text, id) => {
         answer && answer.code === 'not_a_row' ? 'The session is gone.' : 'Ship of Tools refused this page action.'));
       error.checkReply = response.status === 503 && answer && answer.code === 'handler_timeout';
       error.noReplyScope = verb === 'reply' && response.status === 403 && answer && answer.code === 'no_reply_scope';
+      error.embedUnsupported = verb === 'open' && embed && response.status === 409 && answer && answer.code === 'embed_unsupported';
       throw error;
     }
     if (verb === 'states' ? !Array.isArray(answer.rows) : verb === 'reply' ?
-      !(response.status === 200 && answer.receipt) : response.status !== 202) {
+      !(response.status === 200 && answer.receipt) : verb === 'open' && embed ? ![200, 202].includes(response.status) : response.status !== 202) {
       const error = new Error('Ship of Tools returned an unexpected page response.');
       error.checkReply = verb === 'reply';
       throw error;
@@ -118,8 +120,9 @@ const optionReply = (option) => {
 };
 const DISMISS = 'Dismissed: drop this question, take no action on it, and stamp idle.';
 const editable = (node) => !!node && (/^(INPUT|TEXTAREA|SELECT)$/.test(node.tagName) && node.type !== 'checkbox' || node.isContentEditable);
-// person: () => the name of the person the page belongs to, or ''
-const createList = ({ blocked: blockedGroup, prompts, promptCards, empty, scrollRoot = null, reply = false, onCount = () => {}, isActive = () => true,
+// person: () => the name of the person the page belongs to, or ''. openPage(card): asked to show the page of a card that has
+// one. onCurrent(card): told the current card (or null) each time it is set or drawn again.
+const createList = ({ openPage, onCurrent = () => {}, blocked: blockedGroup, prompts, promptCards, empty, scrollRoot = null, reply = false, onCount = () => {}, isActive = () => true,
   person = () => '', snapshotTitle = 'Ship of Tools has not answered yet' }) => {
   const cards = new Map(), answered = new Map(), pendingCards = new Set();
   let live = false, latestRows = [], latestState = {}, direct = false, scopeRefused = false, freshStates = 0;
@@ -135,6 +138,7 @@ const createList = ({ blocked: blockedGroup, prompts, promptCards, empty, scroll
   const selectCurrent = (card, focus = true) => {
     current = card || null;
     for (const item of cards.values()) item.node.classList.toggle('current', item === current);
+    onCurrent(current);
     if (focus && isActive()) focusCurrent();
   };
   const activate = () => selectCurrent(visible[0]);
@@ -157,7 +161,7 @@ const createList = ({ blocked: blockedGroup, prompts, promptCards, empty, scroll
     if (confineTab(event)) return;
     const target = event.target, inReply = current && target === current.input;
     if (editable(target) && !inReply) return;
-    // Ctrl with the left or right arrow on a card is the Queue's: its drawer (queue.js) says what the right one does
+    // Ctrl with the left or right arrow on a card is the Queue's: its drawer (queue.js) says what each does
     if (current && !inReply && event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && ['ArrowRight', 'ArrowLeft'].includes(event.key)) {
       event.preventDefault(); event.stopPropagation(); return;
     }
@@ -347,7 +351,7 @@ const createList = ({ blocked: blockedGroup, prompts, promptCards, empty, scroll
     card.open = element('button', 'ctx', 'Make decision page');
     card.goto.type = card.open.type = 'button';
     card.goto.addEventListener('click', () => act(card, 'goto'));
-    card.open.addEventListener('click', () => card.page ? act(card, 'open') : !card.making && answer(card, decisionRequest, false));
+    card.open.addEventListener('click', () => card.page ? openPage(card) : !card.making && answer(card, decisionRequest, false));
     const actions = element('div', 'acts');
     card.dismiss = element('button', 'ctx dismiss', 'Dismiss'); card.dismiss.type = 'button';
     card.dismiss.addEventListener('click', () => card.offered ? forgetPage(card) : answer(card, DISMISS, true, true));
@@ -502,7 +506,7 @@ const createList = ({ blocked: blockedGroup, prompts, promptCards, empty, scroll
     if (isActive() && (lostCurrent || (current && focused === current.node))) focusCurrent();
     return waiting.length;
   };
-  return { render, activate };
+  return { render, activate, say: showResult, focusCurrent };
 };
 window.WaitingQueue = { parseQuestion, offeredPage, localTime, age, channel, createList };
 })();
