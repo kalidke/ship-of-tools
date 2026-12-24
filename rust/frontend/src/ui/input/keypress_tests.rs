@@ -394,3 +394,25 @@ fn a_page_chord_resolves_to_the_action_it_came_from() {
         }
     }
 }
+
+/// A chord told by a page, its key still down when the keyboard comes to the window: the system's repeats of it are that press
+/// going on, whatever their own flag says, and end; let go, its next press is a new one. So is a press of any other key.
+#[test]
+fn a_key_that_was_down_when_the_keyboard_came_is_no_new_press_until_it_is_let_go() {
+    use winit::keyboard::KeyCode;
+    let (p, t) = (PhysicalKey::Code(KeyCode::KeyP), PhysicalKey::Code(KeyCode::KeyT));
+    let key = Key::Character("p".into());
+    let pressed = |repeat| Pressed { logical_key: key.clone(), base: key.clone(), repeat };
+    let act = Some(Action::ProjectsToggle);
+    let mut held = HeldPress::default();
+    held.press(&pressed(false), act);
+    assert!(!held.goes_on(p, ElementState::Pressed, true), "the system's word that it is down");
+    for _ in 0..3 {
+        let repeat = held.goes_on(p, ElementState::Pressed, false);
+        held.press(&pressed(repeat), act);
+        assert!(repeat && held.repeat_ends_here(&pressed(repeat), act), "a repeat of the page's chord acted again");
+    }
+    assert!(!held.goes_on(t, ElementState::Pressed, false), "another key");
+    held.goes_on(p, ElementState::Released, false);
+    assert!(!held.goes_on(p, ElementState::Pressed, false), "pressed again after its release");
+}

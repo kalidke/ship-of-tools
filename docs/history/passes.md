@@ -4930,3 +4930,14 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       and a row of Projects mode the keys switched, the unsaved words were there at each return, and in the editor the keys
       moved its selection. In the window before the change none of these switched.
     - Found by reading and left open: EDIT-SAVE-ANSWERED-AFTER-A-SWITCH.
+- A chord held from a page acts once, on the branch `line/0.8`, 2026-12-23, not on `main`
+    (CHORD-HELD-FROM-A-PAGE-ACTED-TWICE, Closed). The keyboard comes to the window with the chord's key still down, and winit on
+    X11 marks the next repeat as a new press. The window now keeps the keys the system names as down at that moment.
+    - No removal does it: the wrong mark is the windowing library's, and the keyboard has to leave a page that is hidden. One
+      owner across the helper and the window was weighed, the helper telling the window which key is still down: it needs a new
+      line between the two and an order between that line and the system's key events. The system already tells both sides.
+    - Product 18 lines in, 2 out, in the window alone; tests 22 in: one unit test, red with the rule left out.
+    - In the built window under a virtual display on Linux with real key presses, with no window manager and under mutter, three
+      chords, five places, three lengths of hold and two quick presses, 3 times each: 312 of 312 as they should be.
+    - The checks of the three landings together, none failing: the window's unit tests, 1,839; the State fixtures with the web
+      view helper, 205; the three lints; the defects check. The attach client and the web view are not touched.

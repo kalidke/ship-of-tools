@@ -3,7 +3,7 @@
 use super::*;
 use std::ops::ControlFlow::{self, Break, Continue};
 use winit::event::KeyEvent;
-use winit::keyboard::ModifiersState;
+use winit::keyboard::{ModifiersState, PhysicalKey};
 use crate::ui::keybindings::{chord_words, named_key_from_str};
 use crate::ui::input::global_keys::{confirm_quit_key, drawer_chords, help_key, layout_chords, navigation_chords, quit_chord, scroll_line_chords, table_scroll_key, window_chords};
 use crate::ui::nav::keys::nav_tree_key;
@@ -91,6 +91,9 @@ pub(in crate::ui) struct HeldPress {
     /// The key without its modifiers, since a held chord's Shift can be let go before its letter; and, for a press the window
     /// took, whether what it did repeats.
     last: Option<(Key, Option<bool>)>,
+    /// The keys that were down when the keyboard came to the window, from a page in it or from another program, until each is
+    /// let go: the system tells them as it comes, a synthetic press of each.
+    begun_elsewhere: Vec<PhysicalKey>,
     /// How many repeats ended here, which the fixtures read.
     #[cfg(test)]
     pub(in crate::ui) ended: u32,
@@ -103,6 +106,18 @@ pub(in crate::ui) struct HeldPress {
 }
 
 impl HeldPress {
+    /// Hears every key event of the system's, and says whether it is one of a key whose press the window did not get. winit on
+    /// X11 calls a key's first press here a new one, though it may be the repeat of a chord a page told: that chord acted twice.
+    fn goes_on(&mut self, key: PhysicalKey, state: ElementState, synthetic: bool) -> bool {
+        let known = self.begun_elsewhere.contains(&key);
+        if state == ElementState::Released {
+            self.begun_elsewhere.retain(|k| *k != key);
+        } else if synthetic && !known {
+            self.begun_elsewhere.push(key);
+        }
+        known
+    }
+
     fn press(&mut self, event: &Pressed, action: Option<Action>) {
         if !event.repeat { self.last = Some((event.base.clone(), action.map(Action::repeats))); }
     }
@@ -154,7 +169,8 @@ fn route_pressed(state: &mut State, event_loop: &ActiveEventLoop, pressed: Press
     let _ = route_key(state, event_loop, key, texts, context, was_destroy_pending);
 }
 
-pub(in crate::ui) fn keyboard_input(state: &mut State, event_loop: &ActiveEventLoop, modifiers: ModifiersState, event: KeyEvent, is_synthetic: bool) {
+pub(in crate::ui) fn keyboard_input(state: &mut State, event_loop: &ActiveEventLoop, modifiers: ModifiersState, mut event: KeyEvent, is_synthetic: bool) {
+    event.repeat |= state.held_press.goes_on(event.physical_key, event.state, is_synthetic);
     let mods = Modifiers { ctrl: modifiers.control_key(), alt: modifiers.alt_key(), shift: modifiers.shift_key(), super_: modifiers.super_key() };
     let pressed = Pressed::of_event(&event);
     // The home key is the one key the page does not keep: it brings the window back even when the page has lost the keys.

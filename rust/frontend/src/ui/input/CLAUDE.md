@@ -64,7 +64,19 @@ drawer; `held_repeating_actions_act_again` sends a repeat of every member of the
 it and sees the router not end it; `a_repeat_follows_its_press` (Escape after a restore, a drawer's own key across its scope
 change, a held letter); `a_held_key_that_is_no_window_chord_still_repeats`;
 `a_chord_held_while_its_modifiers_are_let_go_stays_the_windows` (every letter chord that acts once, in the three program scopes,
-its Shift or all its modifiers let go first). Limits: chords a web view cannot say (Enter, Tab, a
+its Shift or all its modifiers let go first).
+
+A key that was down when the keyboard came to the window is a press going on, not a new one, until it is let go. A chord a page
+tells moves the keyboard to the window with the key still down, and winit on X11 calls the first repeat it then sees a new press
+(its own comment says so), so a chord held from a page acted twice. The system says which keys are down as the keyboard comes, a
+synthetic press of each: `HeldPress::goes_on`, asked first of every key event in `keyboard_input`, keeps them (`begun_elsewhere`)
+and has a later press of one read as a repeat, for the home key and the questions too. It is the same rule as the Linux view's
+helper has for the keys that were down when they came to the page (`rust/webview/CLAUDE.md`, guarantee 15); each side reads the
+system, and neither tells the other. Test: `a_key_that_was_down_when_the_keyboard_came_is_no_new_press_until_it_is_let_go`.
+Limit: the reading is made when the window handles the change, so a chord let go in the page and pressed again before that is
+read as held and does nothing (about 25 ms from press to press; none of 120 lost at 60 ms and more).
+
+Limits of the two rules: chords a web view cannot say (Enter, Tab, a
 symbol key) are not in the first table; the fixtures start at `route_key_layers`, so `home_native_key`, `observe_reply_bar` and
 `input_continuation` are not driven; a press the quit question, the reply bar or the home key takes leaves the slot at the
 earlier press.
