@@ -213,8 +213,8 @@ impl State {
                     workspace_id,
                     frame,
                 } => self.on_repl_frame_streamed(event_host, eval_id, workspace_id, frame),
-                crate::net::transport::IncomingEvt::ConceptWriteDone { target, result } => {
-                    self.on_concept_write_done(target, result)
+                crate::net::transport::IncomingEvt::ConceptWriteDone { target, workspace_id, content, result } => {
+                    self.on_concept_write_done(event_host, workspace_id, target, content, result)
                 }
                 crate::net::transport::IncomingEvt::FileRead {
                     node_id,
@@ -222,8 +222,8 @@ impl State {
                     content,
                     version,
                 } => self.on_file_read(node_id, exists, content, version),
-                crate::net::transport::IncomingEvt::FileWriteDone { node_id, result } => {
-                    self.on_file_write_done(node_id, result)
+                crate::net::transport::IncomingEvt::FileWriteDone { node_id, workspace_id, content, result } => {
+                    self.on_file_write_done(event_host, workspace_id, node_id, content, result)
                 }
                 crate::net::transport::IncomingEvt::FileDeleteDone { node_id, result } => {
                     self.on_file_delete_done(node_id, result)

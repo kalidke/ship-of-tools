@@ -88,6 +88,8 @@ pub(in crate::ui) struct WorkspaceUiSnapshot {
 impl WorkspaceUiSnapshot {
     /// A kept default row's run ended: the parked view no longer names an attachment to restore.
     pub(in crate::ui) fn forget_attachment(&mut self) { self.bl_pane_target = None; }
+
+    pub(in crate::ui) fn edit(&mut self) -> Option<&mut EditState> { self.edit_state.as_mut() }
 }
 
 impl State {

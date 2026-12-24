@@ -19,6 +19,11 @@ impl ParkedViews {
         self.views.get(key)
     }
 
+    /// The edit a left row was parked with.
+    pub(in crate::ui) fn edit(&mut self, key: &WsKey) -> Option<&mut EditState> {
+        self.views.get_mut(key).and_then(WorkspaceUiSnapshot::edit)
+    }
+
     /// A kept default row's run ended: its parked view no longer names an attachment to restore.
     pub(in crate::ui) fn forget_attachment(&mut self, key: &WsKey) {
         if let Some(view) = self.views.get_mut(key) {

@@ -274,33 +274,27 @@ impl State {
 
     pub(crate) fn on_concept_write_done(
         &mut self,
+        host: HostKey,
+        workspace_id: Option<String>,
         target: String,
+        content: String,
         result: crate::net::transport::ConceptWriteResult,
     ) {
-        // Only reconcile when the reply targets the active
-        // edit — late replies for an abandoned edit are
-        // ignored. Stale-write banner UI lands in a later
-        // commit; for v1 we log loudly and trust the backend's
-        // refusal (no auto-clobber, no silent overwrite).
-        let matches_active = self.editor.edits_target(&target);
+        let asked = self.edit_that_asked(host, workspace_id.as_deref(), &target);
         match result {
             crate::net::transport::ConceptWriteResult::Ok { path, written } => {
                 tracing::info!(%target, %path, written, "concept.write ok");
-                if matches_active {
-                    // Snap `original` so dirty-check matches
-                    // the new on-disk state — the user can
-                    // keep editing without an instant dirty
-                    // flag after a save.
-                    self.editor.mark_saved();
+                if let Some((edit, _)) = asked {
+                    edit.saved(content, None);
                     // The footer says clean now.
                     self.reshape_edit_if_owed();
                 }
             }
             crate::net::transport::ConceptWriteResult::Stale => {
                 tracing::warn!(%target, "concept.write refused: stale");
-                if matches_active {
-                    self.editor.mark_stale();
-                    self.rebuild_edit_preview();
+                if let Some((edit, _)) = asked {
+                    edit.refused_as_stale();
+                    self.reshape_edit_if_owed();
                 }
             }
             crate::net::transport::ConceptWriteResult::Error { code, message } => {
