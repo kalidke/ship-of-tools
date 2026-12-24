@@ -138,7 +138,9 @@ Supervisor:
   then starts a new one; the turn that was running is not run again, and what the agent had started is gone; an
   agent that has had no prompt since the update that brought its hook names no conversation, and one killed between a
   `/clear` and the next prompt comes back in the conversation before the clear; a resume whose launch fails is not tried
-  again; and only the watchdog's restart resumes: the boot resume, and an attach to a row whose agent died while no daemon ran, start a new conversation
+  again; a conversation whose agent is cut short again and again, each time more than 60 s after its restart, is resumed each
+  time; and only the watchdog's restart resumes: the boot resume, an attach to a row whose agent died while no daemon ran, and
+  a dial that reaches an adopted row between its agent's end and its watchdog start a new conversation
   (docs/defects.md: BOOT-RESUME-STARTS-NEW-CONVERSATIONS). Tests: `run::watchdog::tests`
   (`only_a_run_cut_short_brings_its_conversation_back`, `a_conversation_is_never_resumed_twice_in_a_row`) and
   `capsule_workspaces::resume` (`a_killed_agent_comes_back_in_its_conversation_and_a_resume_that_fails_is_not_repeated`,

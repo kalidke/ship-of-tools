@@ -62,8 +62,8 @@ When the call prints a `HANDOFF:` line, read that file before other work: it is
 this session's recovery file (`ccx` puts the same line in a row's first prompt).
 A row's agent starts a fresh conversation when its leg starts, unless a person
 resumes one or the agent was killed or crashed. When the conversation above
-already holds work, the agent was started again in it: its background jobs,
-subagents and waits are gone, so check what was running before you go on.
+already holds work, the agent may have been started again in it: check which of
+its background jobs, subagents and waits still run before you go on.
 
 It declares this session's handle to the daemon. `identity=FAIL` with a
 `REFUSED:` line means the identity slot already names a different project —

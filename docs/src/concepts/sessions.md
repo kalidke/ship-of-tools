@@ -67,7 +67,7 @@ conversation. An agent that was killed from outside or that crashed is started a
 turn that was running is not run again, and what the agent had running is gone. When that conversation cannot be
 resumed, or the agent ends again within a minute, it starts a fresh one. A session
 you cleared (`/clear`) and gave no prompt since comes back in the conversation before the clear. After the computer
-restarts, every agent starts a fresh one.
+restarts, every agent starts a fresh one, and so does an agent that was killed while its computer's daemon was not running.
 Claude Code and Codex read the handoff file (`dev/output/handoff-<handle>.md` in the project, when present).
 On Windows, a resumed Codex conversation keeps the session's handle. A start event or the
 next prompt tells the daemon where to queue a mail request. [Codex on Windows](../guide/codex-windows.md)
