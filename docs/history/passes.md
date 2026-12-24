@@ -5009,6 +5009,9 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       an order that load only makes likelier (CHAT-COUNTS-TEST-BOUND-UNDER-LOAD, Closed).
     - And one fault of the product: a sampler that ended before it took its script was logged without its reason
       (MONITOR-DEATH-SAID-BROKEN-PIPE, Closed). Its test is red without the fix, which is one line.
+    - The third gate, at a load of up to 100, passed all but two of its 114 jobs, both red in tests alone. Three shell suites
+      piped a text into a `grep -q` under `pipefail`, which fails at random when the reader ends first; they read a here-string
+      now. And a capsule test gave a program 10 s to stop writing; it has 60.
 - The end of a message stays above the Chat panel's prompt, on the branch `line/0.8`, 2026-12-24, not on `main`
     (CHAT-MESSAGE-END-CUT-AT-THE-PROMPT, Closed), after the maintainer reported that day that a thread's message is cut off
     there. Up and Down read through a marked message taller than the panel, and the end of the marked message, once shown, is

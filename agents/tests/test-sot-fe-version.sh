@@ -372,7 +372,7 @@ case_comm_scripts_row_prints_unknown_when_the_stamp_is_missing() {
     stop_stub_daemon
 
     contains "$VER_OUT" "comm scripts" || { echo "  missing comm scripts row: $VER_OUT"; return 1; }
-    printf '%s\n' "$VER_OUT" | grep -qE '^comm scripts +unknown *$' \
+    grep -qE '^comm scripts +unknown *$' <<< "$VER_OUT" \
         || { echo "  expected 'unknown' (not 'not installed') with no VERSION file: $VER_OUT"; return 1; }
     return 0
 }
@@ -392,11 +392,11 @@ case_declared_sessions_print_indented_under_their_fe_row_and_columns_stay_intact
     stop_stub_daemon
 
     [ "$VER_RC" -eq 0 ] || { echo "  expected exit 0, got $VER_RC. Output:\n$VER_OUT"; return 1; }
-    printf '%s\n' "$VER_OUT" | grep -qE '^fe@host-a[[:space:]]+0\.6\.0-dev\+abc1234[[:space:]]+active$' \
+    grep -qE '^fe@host-a[[:space:]]+0\.6\.0-dev\+abc1234[[:space:]]+active$' <<< "$VER_OUT" \
         || { echo "  fe@host-a's own three columns must stay byte-identical: $VER_OUT"; return 1; }
-    printf '%s\n' "$VER_OUT" | grep -qF '  @agent-1@host-a [working] reading a brief' \
+    grep -qF '  @agent-1@host-a [working] reading a brief' <<< "$VER_OUT" \
         || { echo "  missing the first declared session's indented line: $VER_OUT"; return 1; }
-    printf '%s\n' "$VER_OUT" | grep -qF '  @agent-2@host-a [idle]' \
+    grep -qF '  @agent-2@host-a [idle]' <<< "$VER_OUT" \
         || { echo "  missing the second declared session's indented line: $VER_OUT"; return 1; }
     return 0
 }
@@ -504,7 +504,7 @@ case_the_update_line_prints_what_the_daemon_tells_and_nothing_for_an_older_daemo
     [ "$VER_RC" -eq 0 ] || { echo "  expected exit 0, got $VER_RC. Output:\n$VER_OUT"; return 1; }
     [ "$line" = "update               0.7.4 ready: applies when Ship of Tools is next started on that computer" ] \
         || { echo "  the update line is not the daemon's own words: '$line' in: $VER_OUT"; return 1; }
-    printf '%s\n' "$VER_OUT" | grep -A1 "^unix:$SOCK " | tail -n 1 | grep -q '^update ' \
+    grep -A1 "^unix:$SOCK " <<< "$VER_OUT" | tail -n 1 | grep '^update ' > /dev/null \
         || { echo "  the update line must sit under the daemon's row: $VER_OUT"; return 1; }
 
     # The words are the daemon's for every phase: an up-to-date computer reads so, with the check's age, and never
@@ -519,7 +519,7 @@ case_the_update_line_prints_what_the_daemon_tells_and_nothing_for_an_older_daemo
         || { echo "  a control byte or a second row reached the output: $(printf '%s' "$VER_OUT" | od -c | head -20)"; return 1; }
     [ "$(printf '%s' "$VER_OUT" | LC_ALL=C tr -d -c '\033\015' | wc -c | tr -d ' ')" = 0 ] \
         || { echo "  an escape or a carriage return reached the terminal: $(printf '%s' "$VER_OUT" | od -c | head -20)"; return 1; }
-    printf '%s\n' "$VER_OUT" | grep -q '^forged-row' && { echo "  a reason forged a row: $VER_OUT"; return 1; }
+    grep -q '^forged-row' <<< "$VER_OUT" && { echo "  a reason forged a row: $VER_OUT"; return 1; }
 
     # An older daemon sends no line, and a value that is no line is not printed as one: no update line, exit 0. The
     # state's fields alone are never worded here.
@@ -550,7 +550,7 @@ case_a_disconnected_box_prints_its_own_fe_line_with_no_sessions_beneath_it() {
     stop_stub_daemon
 
     [ "$VER_RC" -eq 0 ] || { echo "  expected exit 0, got $VER_RC. Output:\n$VER_OUT"; return 1; }
-    printf '%s\n' "$VER_OUT" | grep -qE '^fe@host-b +\(frontend not connected since 12m ago; its sessions cannot be listed\)$' \
+    grep -qE '^fe@host-b +\(frontend not connected since 12m ago; its sessions cannot be listed\)$' <<< "$VER_OUT" \
         || { echo "  missing the disconnected box's own line: $VER_OUT"; return 1; }
     return 0
 }

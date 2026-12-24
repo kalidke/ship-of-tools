@@ -838,7 +838,7 @@ fn a_parked_client_shown_again_asks_for_the_screen_at_once_on_a_quiet_row() {
         if workers.iter().map(Recorded::output).eq(before) {
             break;
         }
-        assert!(start.elapsed() < Duration::from_secs(10), "the agent did not stop writing");
+        assert!(start.elapsed() < Duration::from_secs(60), "the agent did not stop writing");
     }
     // Shown 40 ms apart, so their ticks, which the flood's end set together, are met at every phase; each with the number
     // of screens it had been sent before.

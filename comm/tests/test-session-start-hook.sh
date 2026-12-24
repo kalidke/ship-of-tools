@@ -56,8 +56,8 @@ case_the_hook_names_the_handle_and_the_handoff() {
     mkdir -p "$(dirname "$HANDOFF")"; : > "$HANDOFF"
     out="$(run_hook)"; rc=$?
     [ "$rc" -eq 0 ] || { echo "  exit $rc"; return 1; }
-    printf '%s\n' "$out" | grep -q "^BOOTSTRAP-ARM handle=$NAME identity=ok " || { echo "  no bootstrap line for $NAME: $out"; return 1; }
-    printf '%s\n' "$out" | grep -qF "HANDOFF: read $HANDOFF before other work" || { echo "  no HANDOFF line naming $HANDOFF: $out"; return 1; }
+    grep -q "^BOOTSTRAP-ARM handle=$NAME identity=ok " <<< "$out" || { echo "  no bootstrap line for $NAME: $out"; return 1; }
+    grep -qF "HANDOFF: read $HANDOFF before other work" <<< "$out" || { echo "  no HANDOFF line naming $HANDOFF: $out"; return 1; }
 }
 check "after a clear the hook prints the row's handle and the line naming its handoff, and exits 0" case_the_hook_names_the_handle_and_the_handoff
 
@@ -73,8 +73,8 @@ case_no_handoff_still_exits_zero() {
     rm -f "$HANDOFF"
     out="$(run_hook)"; rc=$?
     [ "$rc" -eq 0 ] || { echo "  exit $rc"; return 1; }
-    printf '%s\n' "$out" | grep -q "^BOOTSTRAP-ARM handle=$NAME " || { echo "  no bootstrap line: $out"; return 1; }
-    ! printf '%s\n' "$out" | grep -q "^HANDOFF:" || { echo "  a HANDOFF line with no file: $out"; return 1; }
+    grep -q "^BOOTSTRAP-ARM handle=$NAME " <<< "$out" || { echo "  no bootstrap line: $out"; return 1; }
+    ! grep -q "^HANDOFF:" <<< "$out" || { echo "  a HANDOFF line with no file: $out"; return 1; }
 }
 check "with no handoff file the hook still exits 0 and prints no HANDOFF line" case_no_handoff_still_exits_zero
 
@@ -94,7 +94,7 @@ case_a_refusal_reaches_stdout() {
     out="$(run_hook)"; rc=$?
     printf '%s' "$saved" > "$REGISTRY"
     [ "$rc" -eq 0 ] || { echo "  exit $rc"; return 1; }
-    printf '%s\n' "$out" | grep -q "identity=FAIL" && printf '%s\n' "$out" | grep -q "run /sot-session-start to join" || { echo "  no reason on stdout: $out"; return 1; }
+    grep -q "identity=FAIL" <<< "$out" && grep -q "run /sot-session-start to join" <<< "$out" || { echo "  no reason on stdout: $out"; return 1; }
 }
 check "a refusal's reason is on stdout and the hook exits 0" case_a_refusal_reaches_stdout
 

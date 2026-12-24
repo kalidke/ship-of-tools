@@ -88,7 +88,7 @@ case_no_sotd_found_fails_with_one_clear_error_line() {
     out="$(SOTD_BIN="" HOME="$EMPTY_HOME" PATH="$WORK/no-such-dir" "$BIN_DIR/ccb" 2>&1)"
     rc=$?
     [ "$rc" -ne 0 ] || { echo "  expected a non-zero exit with no sotd resolvable anywhere"; return 1; }
-    printf '%s' "$out" | grep -q "sotd not found" || { echo "  expected a clear error line, got: $out"; return 1; }
+    grep -q "sotd not found" <<< "$out" || { echo "  expected a clear error line, got: $out"; return 1; }
     return 0
 }
 
