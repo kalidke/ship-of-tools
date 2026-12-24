@@ -1355,12 +1355,43 @@ fn a_landed_save_changes_the_footer_and_owes_a_reshape() {
     h.press_key(None, Some("x"));
     assert!(h.footer().contains("modified"));
     assert!(!h.editor.needs_reshape());
-    // The reply snaps the baseline: no text, selection or banner changed, only the footer's words.
-    h.editor.mark_file_saved("v2".into());
+    // The reply makes the text sent the baseline: no text, selection or banner changed, only the footer's words.
+    let sent = h.body();
+    h.edit().saved(sent, Some("v2".into()));
     assert!(h.editor.needs_reshape(), "the footer says modified until it is shaped again");
     h.reshape();
     assert!(h.footer().contains("clean"), "{}", h.footer());
     assert!(!h.editor.needs_reshape());
+}
+
+/// Words typed between a save and its answer were not in it: the edit stays modified, Escape asks, and the next save sends them
+/// against the version the answer gave. A file's text whole, an annotation's under its frontmatter.
+#[test]
+fn words_typed_before_a_saves_answer_stay_unsaved() {
+    let head = "---\nsynced_against: h\n---\n";
+    for (mut h, head, version) in [
+        (Harness::new("---\na: b\n---\nalpha", 40), "", Some("v2")),
+        (Harness::concept(&format!("{head}alpha"), 40), head, None),
+    ] {
+        let mut save = |h: &mut Harness| match h.press_key(Some(Action::EditSave), None) {
+            Some(EditorKey::SaveFile { content, expected_version, .. }) => (content, expected_version),
+            Some(EditorKey::SaveConcept { content, .. }) => (content, None),
+            _ => panic!("the save key saved nothing"),
+        };
+        h.press_key(None, Some("x"));
+        let (sent, _) = save(&mut h);
+        assert_eq!(sent, format!("{head}{}", h.body()));
+        h.press_key(None, Some("y"));
+        h.edit().saved(sent, version.map(str::to_owned));
+        h.reshape();
+        assert!(h.footer().contains("modified"), "{}", h.footer());
+        assert!(matches!(h.press_key(Some(Action::Cancel), None), Some(EditorKey::ConfirmDiscard)), "Escape dropped the words");
+        h.press_key(Some(Action::EditRight), None);
+        let (sent, expected) = save(&mut h);
+        assert_eq!((sent.clone(), expected.as_deref()), (format!("{head}{}", h.body()), version));
+        h.edit().saved(sent, version.map(|_| "v3".to_owned()));
+        assert!(matches!(h.press_key(Some(Action::Cancel), None), Some(EditorKey::Closed)), "nothing is unsaved");
+    }
 }
 
 #[test]
@@ -1518,9 +1549,12 @@ fn walk_against_fresh_shapings(h: &mut Harness, seed: u64, steps: usize) {
             14 => {
                 // The footer's words: a landed save, the discard prompt raised and answered, the stale banner kept.
                 match below(3) {
-                    0 => h.editor.mark_file_saved("v".into()),
+                    0 => {
+                        let sent = h.edit().full_content();
+                        h.edit().saved(sent, Some("v".into()));
+                    }
                     1 if h.edit().is_dirty() => { h.press_key(Some(Action::Cancel), None); }
-                    _ => h.editor.mark_stale(),
+                    _ => h.edit().refused_as_stale(),
                 }
                 h.press_key(Some(Action::EditRight), None);
                 h.press_key(Some(Action::StaleKeep), None);
@@ -1660,9 +1694,9 @@ fn the_footers_words_change_with_one_line_shaped() {
     assert!(footer(&mut h).contains("DISCARD UNSAVED EDITS?"));
     assert_eq!(lines_shaped(&mut h, |h| { h.press_key(Some(Action::EditRight), None); }), 1);
     assert!(footer(&mut h).contains("modified"));
-    assert_eq!(lines_shaped(&mut h, |h| { h.editor.mark_file_saved("v2".into()); h.reshape() }), 1);
+    assert_eq!(lines_shaped(&mut h, |h| { let sent = h.body(); h.edit().saved(sent, Some("v2".into())); h.reshape() }), 1);
     assert!(footer(&mut h).contains("clean"));
-    assert_eq!(lines_shaped(&mut h, |h| { h.editor.mark_stale(); h.reshape() }), 1);
+    assert_eq!(lines_shaped(&mut h, |h| { h.edit().refused_as_stale(); h.reshape() }), 1);
     assert!(footer(&mut h).contains("STALE"));
     assert_eq!(lines_shaped(&mut h, |h| { h.press_key(Some(Action::StaleKeep), None); }), 1);
     assert!(footer(&mut h).contains("clean"));

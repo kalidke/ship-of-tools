@@ -4613,3 +4613,13 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       which failed 1 of 10 with and without the change; and a test of the wake that looked at the screen once, under load,
       which now waits (WAKE-AND-MAIL-TESTS-RACE-A-FIXED-TIME).
     - Not proven: a real Claude Code or Codex session, Windows, macOS, and a real desktop.
+- A save's answer settles the edit that asked, with the text it sent, on `main`, 2026-12-23
+    (EDIT-SAVE-ANSWERED-AFTER-A-SWITCH, Closed). The answer marked the edit on screen as saved with all it then held.
+    - The text and the session travel with the pending request, not with the edit, so an answer that never comes leaves nothing
+      behind and two saves on the way are each settled by their own text. The wire is unchanged; the golden of the transport's
+      events gains the two fields in two rows.
+    - Tests: one of the editor, one of the transport and one State fixture, each red with its rule left out.
+    - In the built window under a virtual display on Linux with real key presses, the daemon's answer held back by a stand-in,
+      3 of 3 rounds of each case were right, and the files on disk held what was saved. A window built from `main` said
+      `clean` over two unsaved letters and Escape dropped them.
+    - Found by reading and left open: EDIT-SECOND-SAVE-REFUSED-BY-THE-FIRST.

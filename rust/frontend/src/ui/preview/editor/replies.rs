@@ -30,22 +30,39 @@ impl State {
         }
     }
 
+    /// The edit a save's answer settles: the one of `target` in the session that asked, on screen or parked with its row,
+    /// and that session's name where it is no longer the one shown. None where the edit was left.
+    pub(in crate::ui) fn edit_that_asked(&mut self, host: HostKey, workspace_id: Option<&str>, target: &str) -> Option<(&mut EditState, Option<String>)> {
+        let row = self.row_directory.resolve(&host, workspace_id.unwrap_or("")).ok();
+        let key = row.as_ref().map_or_else(|| (host, self.reply_ws_key(workspace_id)), |row| row.view_key().clone());
+        let (edit, left) = if key == self.active_ws_key() {
+            (self.editor.edit(), None)
+        } else {
+            let left = row.map_or_else(|| key.1.clone(), |row| row.row_key().1.clone());
+            (self.parked_views.edit(&key), Some(left))
+        };
+        edit.filter(|edit| edit.target() == target).map(|edit| (edit, left))
+    }
+
     pub(crate) fn on_file_write_done(
         &mut self,
+        host: HostKey,
+        workspace_id: Option<String>,
         node_id: String,
+        content: String,
         result: crate::net::transport::FileWriteResult,
     ) {
-        // Reconcile only when the reply targets the active file edit
-        // (late replies for an abandoned edit are ignored).
-        let matches_active = self.editor.file_node_id() == Some(node_id.as_str());
+        let asked = self.edit_that_asked(host, workspace_id.as_deref(), &node_id);
+        // The status line's words name the session where the person has left it.
+        let left = |left: Option<String>| left.map_or(String::new(), |name| format!(" · in session {name}"));
         match result {
             crate::net::transport::FileWriteResult::Ok { path, version } => {
                 tracing::info!(%node_id, %path, %version, "file.write ok");
-                if matches_active {
-                    // Snap the dirty baseline + adopt the new
-                    // version so further edits start clean and
-                    // the next save's conflict check is current.
-                    self.editor.mark_file_saved(version);
+                if let Some((edit, from)) = asked {
+                    // The text that was sent is the baseline, and
+                    // the new version makes the next save's
+                    // conflict check current.
+                    edit.saved(content, Some(version));
                     // The footer says clean now.
                     self.reshape_edit_if_owed();
                     // Surface the save (peer report 2026-08-19):
@@ -58,7 +75,7 @@ impl State {
                         .rsplit(['/', ':'])
                         .next()
                         .unwrap_or(node_id.as_str());
-                    self.status.set(format!("saved · {name}"));
+                    self.status.set(format!("saved · {name}{}", left(from)));
                     self.window.request_redraw();
                 }
                 // Ctrl+N new-file round-trip: does nothing unless
@@ -69,14 +86,14 @@ impl State {
                 current_version, ..
             } => {
                 tracing::warn!(%node_id, %current_version, "file.write refused: conflict");
-                if matches_active {
-                    self.editor.mark_stale();
-                    self.rebuild_edit_preview();
+                if let Some((edit, from)) = asked {
+                    edit.refused_as_stale();
+                    self.reshape_edit_if_owed();
                     // The banner lives in the rebuilt preview, but
                     // nothing here scheduled a paint for it — pair
                     // it with a status line and an explicit redraw
                     // so the refusal is visible immediately.
-                    self.status.set("save refused · file changed on disk (reload to update)");
+                    self.status.set(format!("save refused · file changed on disk (reload to update){}", left(from)));
                     self.window.request_redraw();
                 }
                 // A conflicting write means the name collided on
@@ -86,14 +103,14 @@ impl State {
             }
             crate::net::transport::FileWriteResult::Error { code, message } => {
                 tracing::error!(%node_id, %code, %message, "file.write failed");
-                if matches_active {
+                if let Some((_, from)) = asked {
                     // A FAILED save of the user's live edit was
                     // completely silent outside the log — the
                     // most dangerous of the three outcomes (the
                     // user walks away believing it saved). The
                     // edit buffer stays as-is so nothing is lost;
                     // say so.
-                    self.status.set(format!("SAVE FAILED · {message} (edit kept in buffer)"));
+                    self.status.set(format!("SAVE FAILED · {message} (edit kept in buffer){}", left(from)));
                     self.window.request_redraw();
                 }
                 self.finish_pending_create(&node_id, CreateOutcome::Error(&message));

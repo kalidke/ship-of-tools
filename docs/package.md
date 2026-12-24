@@ -613,6 +613,13 @@ install smokes passed. It carries everything this page says is on `main` up to t
 above, which leaves a terminal's size with the window through a wake. That afternoon the hub moved, on his word, to a
 development build of the next line, 0.8, which holds the same code and more; its sessions kept their processes. One window
 computer moved to that build by its own session, and he used it there that day and reported that it seemed to work.
+Another window computer, on Windows, ran the candidate that evening by its own session's install; he used it there and
+reported that all seemed to work, without saying which things he had tried, and it then moved to 0.8 too.
+On `main` since 2026-12-23, used by no person: a save's answer marks as saved the text that was sent, and the edit that asked,
+where it had marked whatever the editor on screen then held. Words typed between the save key and the answer had counted as
+saved, and Escape dropped them with no question (EDIT-SAVE-ANSWERED-AFTER-A-SWITCH, Closed). It was found by reading, and a
+session operating a window built from `main` then saw it, with the daemon's answer held back by a stand-in; by their code
+the releases from 0.6.6 to 0.7.6 have it too.
 A session that uses the shared workspace reported on 2026-12-17 a fault of it that the second candidate
 carries: between the server's answer to a person's change and the next read, the hub's answers held the change
 nowhere (SHARED-ANSWERED-CHANGE-ABSENT-UNTIL-THE-NEXT-READ, Closed). On `main` since 2026-12-20, used by no person

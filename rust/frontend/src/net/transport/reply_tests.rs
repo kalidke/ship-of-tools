@@ -318,6 +318,23 @@ fn concept_read_reply_echoes_the_workspace_and_generation_it_was_fired_with() {
     }
 }
 
+/// A save's answer goes back with the session that asked and the text it sent, landed or refused.
+#[test]
+fn a_write_reply_echoes_the_workspace_and_the_text_it_was_sent_with() {
+    let (evt_tx, evt_rx) = std::sync::mpsc::channel();
+    let mut pending: HashMap<u64, PendingKind> = HashMap::new();
+    let (ws, text) = (Some("one".to_string()), "sent".to_string());
+    pending.insert(1, PendingKind::FileWrite { node_id: "files:a".into(), workspace_id: ws.clone(), content: text.clone() });
+    pending.insert(2, PendingKind::ConceptWrite { target: "files/a".into(), workspace_id: ws.clone(), content: text.clone() });
+    for (id, op, code) in [(1, op::FILE_WRITE, "conflict"), (2, op::CONCEPT_WRITE, "stale_write")] {
+        let frame = Frame::res(id, op, serde_json::json!({"error": "refused", "code": code}));
+        handle_response_frame(frame, None, &mut pending, &evt_tx, &"h".to_string());
+    }
+    let events: Vec<IncomingEvt> = evt_rx.try_iter().map(|(_, e)| e).collect();
+    assert!(matches!(&events[0], IncomingEvt::FileWriteDone { workspace_id, content, result: FileWriteResult::Conflict { .. }, .. } if (workspace_id, content) == (&ws, &text)), "{events:?}");
+    assert!(matches!(&events[1], IncomingEvt::ConceptWriteDone { workspace_id, content, result: ConceptWriteResult::Stale, .. } if (workspace_id, content) == (&ws, &text)), "{events:?}");
+}
+
 #[test]
 fn preview_get_reply_echoes_the_generation_it_was_fired_with() {
     let (evt_tx, evt_rx) = std::sync::mpsc::channel();

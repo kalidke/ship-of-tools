@@ -105,7 +105,8 @@ impl State {
         ensure!(footer(self).contains("DISCARD UNSAVED EDITS?"), "Escape drew no prompt: {}", footer(self));
         press(self, Some(Action::EditRight), None)?;
         ensure!(footer(self).contains("modified") && !footer(self).contains("DISCARD"), "the prompt stayed up: {}", footer(self));
-        self.on_file_write_done("files:foot.txt".into(), crate::net::transport::FileWriteResult::Ok { path: "foot.txt".into(), version: "v2".into() });
+        let (host, ws) = (self.selected.host().clone(), self.selected.workspace_id().clone());
+        self.on_file_write_done(host, ws, "files:foot.txt".into(), "xalpha\nbeta".into(), crate::net::transport::FileWriteResult::Ok { path: "foot.txt".into(), version: "v2".into() });
         self.redraw()?;
         ensure!(footer(self).contains("clean"), "a landed save did not say clean: {}", footer(self));
         // A pane with no width: the text is not shaped to a pixel, and is shaped when the width returns.
@@ -135,6 +136,95 @@ impl State {
         ensure!(self.editor.is_editing() && self.editor.shaped().is_none(), "the restored edit was shaped to a pane with no width");
         let shows = self.frame_shows(rect);
         ensure!(shows.edit && !shows.md, "the first frame at the pane's width shows the read-only file: {shows:?}");
+        self.editor.close();
+        self.redraw()
+    }
+
+    /// A save's answer that comes after a switch settles the edit that asked, parked with its row, and leaves the shown row's
+    /// edit of the same path alone: landed, refused, a file's and an annotation's. The next save of each then goes through:
+    /// it sends the version its own file has.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn a_saves_answer_after_a_switch_settles_the_edit_that_asked(&mut self, _event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        use crate::net::transport::{ConceptWriteResult, FileWriteResult};
+        use crate::ui::input::keybindings::Action;
+        const HOST: &str = "<host-saves>";
+        let (tx, mut sent) = tokio::sync::mpsc::unbounded_channel();
+        self.conns = vec![(HOST.to_string(), tx)];
+        // The first is the computer's default row, whose view is parked under a name of its own.
+        let rows = ["one", "two"].map(|slug| {
+            let mut row = crate::ui::nav::ws_info(slug, &format!("{slug}-session"));
+            row.workspace_id = format!("id-{slug}");
+            row.is_default = slug == "one";
+            row
+        });
+        self.on_workspaces(HOST.to_string(), rows.to_vec());
+        let go = |s: &mut State, slug: &str| s.switch_to_workspace(HOST.to_string(), Some(slug.into()), None, true);
+        let footer = |s: &mut State| {
+            s.rebuild_edit_preview();
+            s.editor.shaped().and_then(|sh| sh.buffer.lines.last().map(|l| l.text().to_string())).unwrap_or_default()
+        };
+        let mut press = |s: &mut State, action: Option<Action>, typed: Option<&str>| -> anyhow::Result<()> {
+            let outcome = s.editor.press_for_test(action, typed, 3).ok_or_else(|| anyhow::anyhow!("the editor took no key"))?;
+            super::apply_editor_outcome(s, outcome);
+            Ok(())
+        };
+        let mut save = |s: &mut State| -> anyhow::Result<OutgoingReq> {
+            while sent.try_recv().is_ok() {}
+            let outcome = s.editor.press_for_test(Some(Action::EditSave), None, 3).ok_or_else(|| anyhow::anyhow!("the editor took no key"))?;
+            super::apply_editor_outcome(s, outcome);
+            std::iter::from_fn(|| sent.try_recv().ok()).find(|r| matches!(r, OutgoingReq::FileWrite { .. } | OutgoingReq::ConceptWrite { .. }))
+                .ok_or_else(|| anyhow::anyhow!("the save key sent nothing"))
+        };
+        // The daemon's answer to a request, as the transport hands it on.
+        let answer = |s: &mut State, asked: OutgoingReq, landed: bool| match asked {
+            OutgoingReq::FileWrite { node_id, content, workspace_id, .. } => {
+                let result = if landed { FileWriteResult::Ok { path: "a".into(), version: "landed".into() } }
+                    else { FileWriteResult::Conflict { current_content: String::new(), current_version: "other".into() } };
+                s.on_file_write_done(HOST.to_string(), workspace_id, node_id, content, result);
+            }
+            OutgoingReq::ConceptWrite { target, content, workspace_id, .. } => {
+                let result = if landed { ConceptWriteResult::Ok { path: "a".into(), written: 1 } } else { ConceptWriteResult::Stale };
+                s.on_concept_write_done(HOST.to_string(), workspace_id, target, content, result);
+            }
+            _ => {}
+        };
+        let open = |s: &mut State, file: bool| if file {
+            s.editor.arm_file("files:a.md".into());
+            s.editor.open_file("files:a.md", true, "alpha".into(), "read".into());
+        } else {
+            s.editor.enter_concept("files/a".into(), None, "---\nk: v\n---\nalpha");
+        };
+        for (from, to) in [("two", "one"), ("one", "two")] {
+            for (file, landed) in [(true, true), (true, false), (false, true), (false, false)] {
+                let case = format!("{from} asked, {}, {}", if file { "a file" } else { "an annotation" }, if landed { "landed" } else { "refused" });
+                for slug in [to, from] {
+                    go(self, slug);
+                    open(self, file);
+                    press(self, None, Some("x"))?;
+                }
+                let asked = save(self)?;
+                go(self, to);
+                let before = footer(self);
+                ensure!(before.contains("modified"), "{case}: the shown row's edit: {before}");
+                answer(self, asked, landed);
+                ensure!(footer(self) == before, "{case}: the shown row's edit was settled: {}", footer(self));
+                if file {
+                    ensure!(self.status.text().ends_with(&format!("in session {from}")), "{case}: the status says {:?}", self.status.text());
+                    let asked = save(self)?;
+                    ensure!(matches!(&asked, OutgoingReq::FileWrite { expected_version, .. } if expected_version.as_deref() == Some("read")), "{case}: {asked:?}");
+                }
+                go(self, from);
+                let words = footer(self);
+                ensure!(words.contains(if landed { "clean" } else { "STALE" }), "{case}: the edit that asked: {words}");
+                if !landed { press(self, Some(Action::StaleKeep), None)?; }
+                let asked = save(self)?;
+                if let OutgoingReq::FileWrite { expected_version, .. } = &asked {
+                    ensure!(expected_version.as_deref() == Some(if landed { "landed" } else { "read" }), "{case}: the next save sent {expected_version:?}");
+                }
+                answer(self, asked, true);
+                ensure!(footer(self).contains("clean"), "{case}: the next save: {}", footer(self));
+            }
+        }
         self.editor.close();
         self.redraw()
     }

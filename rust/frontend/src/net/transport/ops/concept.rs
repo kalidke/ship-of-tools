@@ -84,15 +84,15 @@ pub(crate) async fn send_concept_write<W: AsyncWrite + Unpin>(
             op::CONCEPT_WRITE,
             serde_json::to_value(ConceptWriteReq {
                 target: target.clone(),
-                content,
+                content: content.clone(),
                 expected_ast_hash,
-                workspace_id,
+                workspace_id: workspace_id.clone(),
             })?,
         ),
         None,
     )
     .await?;
-    pending.insert(id, PendingKind::ConceptWrite { target });
+    pending.insert(id, PendingKind::ConceptWrite { target, workspace_id, content });
     Ok(())
 }
 
@@ -123,6 +123,8 @@ pub(crate) fn on_concept_write(
     frame: Frame,
     emit: &impl Fn(IncomingEvt),
     target: String,
+    workspace_id: Option<String>,
+    content: String,
 ) {
     // Three shapes: the happy-path `ConceptWriteRes`, a
     // `stale_write` envelope (`{error, code: "stale_write",
@@ -161,5 +163,5 @@ pub(crate) fn on_concept_write(
             }
         }
     };
-    emit(IncomingEvt::ConceptWriteDone { target, result });
+    emit(IncomingEvt::ConceptWriteDone { target, workspace_id, content, result });
 }

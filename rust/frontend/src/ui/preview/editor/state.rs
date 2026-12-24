@@ -18,8 +18,8 @@ use std::time::{Duration, Instant};
 #[derive(Clone)]
 pub(in crate::ui) struct EditState {
     /// Concept target being edited (`files/path/to.rs`,
-    /// `modules/Foo`, ...). Matched against `ConceptWriteDone.target`
-    /// when the write reply lands.
+    /// `modules/Foo`, ...), or the file's node id. Matched against the
+    /// save's own when its answer lands.
     target: String,
     /// `synced_against` AST hash captured at edit-enter time. Sent as
     /// `expected_ast_hash` on every save so the backend gates the
@@ -33,8 +33,8 @@ pub(in crate::ui) struct EditState {
     header: Option<String>,
     /// Body captured when entering edit mode — used to detect whether
     /// the buffer is dirty (the discard-confirm modal cares; save
-    /// snaps this to the current body so post-save edits start
-    /// clean again).
+    /// makes this the text that was sent, so what was typed
+    /// since stays unsaved).
     original: String,
     /// Live editable text + cursor. Holds *body only* — frontmatter
     /// is in `header`.
@@ -83,6 +83,19 @@ impl EditState {
         Drawn { rev: self.buf.rev(), selecting: self.buf.selection_range().is_some(), dirty: self.is_dirty(),
             stale: self.stale_banner, confirm: self.confirm_discard }
     }
+
+    /// The concept target or the file's node id it edits.
+    pub(in crate::ui) fn target(&self) -> &str { &self.target }
+
+    /// A save of `content` landed: that text, and not the buffer, which may have been typed in since, is the baseline;
+    /// a file's `version` is of it and gates the next save.
+    pub(in crate::ui) fn saved(&mut self, content: String, version: Option<String>) {
+        self.original = if self.file_node_id.is_some() { content } else { split_frontmatter(&content).1 };
+        if version.is_some() { self.file_version = version; }
+    }
+
+    /// A save was refused as stale: the banner goes up.
+    pub(in crate::ui) fn refused_as_stale(&mut self) { self.stale_banner = true; }
 
     fn is_dirty(&self) -> bool {
         self.buf.body() != self.original
@@ -233,10 +246,6 @@ impl Editor {
         self.edit.as_ref().filter(|edit| edit.stale_banner).map(|edit| edit.target.as_str())
     }
 
-    pub(in crate::ui) fn edits_target(&self, target: &str) -> bool {
-        self.edit.as_ref().map(|e| e.target == target).unwrap_or(false)
-    }
-
     pub(in crate::ui) fn file_node_id(&self) -> Option<&str> {
         self.edit.as_ref().and_then(|e| e.file_node_id.as_deref())
     }
@@ -309,27 +318,8 @@ impl Editor {
         }
     }
 
-    /// A save landed: the dirty baseline snaps to the buffer, so further edits start clean.
-    pub(in crate::ui) fn mark_saved(&mut self) {
-        if let Some(edit) = self.edit.as_mut() {
-            edit.original = edit.buf.body().to_string();
-        }
-    }
-
-    /// A file save landed: the baseline snaps and the new version gates the next save.
-    pub(in crate::ui) fn mark_file_saved(&mut self, version: String) {
-        if let Some(edit) = self.edit.as_mut() {
-            edit.original = edit.buf.body().to_string();
-            edit.file_version = Some(version);
-        }
-    }
-
-    /// A save was refused as stale: the banner goes up.
-    pub(in crate::ui) fn mark_stale(&mut self) {
-        if let Some(edit) = self.edit.as_mut() {
-            edit.stale_banner = true;
-        }
-    }
+    /// The edit on screen, for a save's answer to settle.
+    pub(in crate::ui) fn edit(&mut self) -> Option<&mut EditState> { self.edit.as_mut() }
 
     /// Leave edit mode; the pane falls back to the read-only preview.
     pub(in crate::ui) fn close(&mut self) {

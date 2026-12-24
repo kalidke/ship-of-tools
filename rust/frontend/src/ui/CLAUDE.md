@@ -510,7 +510,9 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   armed, and the shaped buffer with the index of its rows and what it was shaped from, rebuilt from the edit and absent
   without one. Editing starts with `preview.edit` (`Primary+e`, in the preview pane only; a bare `e` does nothing there) and ends with Escape or `edit.exit`, the same chord, which is bound in the editor's scope alone and which the editor treats as `input.cancel`, so no prompt takes it, and at the discard question it is `edit.confirm_discard`'s chord too; from a page in the preview it is the page's (a page's chords are the window's `Global`, `Quit`, `Restore` and `Reading` actions only). A key in edit mode returns one `EditorKey`; the discard prompt and the stale banner take only their
   answers, and a stale file reload arms its `file.read` before it is sent. A `file.read` opens an edit only for the
-  armed node. A landed save snaps the baseline; a stale refusal raises the banner. A row parks the edit, never the
+  armed node. A save's answer settles the edit that asked, on screen or parked with its row (`State::edit_that_asked`, by the
+  session and the target the request named), and no other: landed, the text that was sent is the baseline, so words typed since
+  stay unsaved, and a file's new version gates the next save; refused as stale, the banner goes up. A row parks the edit, never the
   shaped buffer or the armed read; a first visit closes it. State sends, re-shapes (`rebuild_edit_preview`) and
   repaints.
   - The bar. The cursor is not a character of the shaped text (`EditState::spans` is the header, the body and the

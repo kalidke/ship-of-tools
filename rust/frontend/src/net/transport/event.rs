@@ -237,9 +237,12 @@ pub enum IncomingEvt {
     /// happy path from the stale-write optimistic-concurrency refusal
     /// (Linux's `4ebca35`) and from any other backend error so the chrome
     /// can offer the right next-step UX. Consumer is the concept-write
-    /// editor in ui/events.rs.
+    /// editor in ui/events.rs. `workspace_id` is the session that asked and
+    /// `content` the text it sent: the edit on screen may be neither by now.
     ConceptWriteDone {
         target: String,
+        workspace_id: Option<String>,
+        content: String,
         result: ConceptWriteResult,
     },
     /// `file.read` reply — a source file's full text + content `version` for
@@ -251,9 +254,12 @@ pub enum IncomingEvt {
         version: String,
     },
     /// `file.write` reply: happy path, optimistic-concurrency conflict, or
-    /// error — see `FileWriteResult`.
+    /// error — see `FileWriteResult`. The session and the text as in
+    /// `ConceptWriteDone`.
     FileWriteDone {
         node_id: String,
+        workspace_id: Option<String>,
+        content: String,
         result: FileWriteResult,
     },
     /// `file.delete` reply (FE Ctrl+D): happy path or an `{error, code}`

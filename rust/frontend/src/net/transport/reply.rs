@@ -34,14 +34,20 @@ pub(super) enum PendingKind {
         workspace_id: Option<String>,
         generation: u64,
     },
+    /// Its answer goes back with the session that asked and the text it sent (`ConceptWriteDone`).
     ConceptWrite {
         target: String,
+        workspace_id: Option<String>,
+        content: String,
     },
     FileRead {
         node_id: String,
     },
+    /// As `ConceptWrite`.
     FileWrite {
         node_id: String,
+        workspace_id: Option<String>,
+        content: String,
     },
     FileDelete {
         node_id: String,
@@ -382,9 +388,9 @@ pub(super) fn handle_response_frame(
             PendingKind::ConceptRead { target, workspace_id, generation } => on_concept_read(frame, &emit, target, workspace_id, generation),
             PendingKind::MathRender { latex, display } => on_math_render(frame, blob, &emit, latex, display),
             PendingKind::ImageCrop { node_id, for_ } => on_image_crop(frame, &emit, node_id, for_),
-            PendingKind::ConceptWrite { target } => on_concept_write(frame, &emit, target),
+            PendingKind::ConceptWrite { target, workspace_id, content } => on_concept_write(frame, &emit, target, workspace_id, content),
             PendingKind::FileRead { node_id } => on_file_read(frame, &emit, node_id),
-            PendingKind::FileWrite { node_id } => on_file_write(frame, &emit, node_id),
+            PendingKind::FileWrite { node_id, workspace_id, content } => on_file_write(frame, &emit, node_id, workspace_id, content),
             PendingKind::FileDelete { node_id } => on_file_delete(frame, &emit, node_id),
             PendingKind::DirCreate { node_id } => on_dir_create(frame, &emit, node_id),
             PendingKind::FileParse { path, workspace_id } => on_file_parse(frame, &emit, path, workspace_id),

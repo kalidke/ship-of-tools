@@ -104,15 +104,15 @@ pub(crate) async fn send_file_write<W: AsyncWrite + Unpin>(
             op::FILE_WRITE,
             serde_json::to_value(FileWriteReq {
                 node_id: node_id.clone(),
-                content,
+                content: content.clone(),
                 expected_version,
-                workspace_id,
+                workspace_id: workspace_id.clone(),
             })?,
         ),
         None,
     )
     .await?;
-    pending.insert(id, PendingKind::FileWrite { node_id });
+    pending.insert(id, PendingKind::FileWrite { node_id, workspace_id, content });
     Ok(())
 }
 
@@ -259,6 +259,8 @@ pub(crate) fn on_file_write(
     frame: Frame,
     emit: &impl Fn(IncomingEvt),
     node_id: String,
+    workspace_id: Option<String>,
+    content: String,
 ) {
     // Mirror the backend's three shapes: happy-path FileWriteRes, a
     // `{code: "conflict", current_content, current_version}`
@@ -309,7 +311,7 @@ pub(crate) fn on_file_write(
             }
         }
     };
-    emit(IncomingEvt::FileWriteDone { node_id, result });
+    emit(IncomingEvt::FileWriteDone { node_id, workspace_id, content, result });
 }
 
 pub(crate) fn on_file_delete(

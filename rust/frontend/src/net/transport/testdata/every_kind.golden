@@ -66,8 +66,8 @@
 < golden MarkdownTokens { lang: "mt.lang", source_hash: 102, spans: [] }
 < golden MathRenderFailed { latex: "mr.latex", display: true, message: "err-math.render [code-math.render]" }
 < golden ImageCropFailed { node_id: "ic.node", message: "err-image.crop" }
-< golden ConceptWriteDone { target: "cw.target", result: Error { code: "code-concept.write", message: "err-concept.write" } }
-< golden FileWriteDone { node_id: "fw.node", result: Error { code: "code-file.write", message: "err-file.write" } }
+< golden ConceptWriteDone { target: "cw.target", workspace_id: Some("cw.ws"), content: "cw.content", result: Error { code: "code-concept.write", message: "err-concept.write" } }
+< golden FileWriteDone { node_id: "fw.node", workspace_id: Some("fw.ws"), content: "fw.content", result: Error { code: "code-file.write", message: "err-file.write" } }
 < golden FileDeleteDone { node_id: "fd.node", result: Error { code: "code-file.delete", message: "err-file.delete" } }
 < golden DirCreateDone { node_id: "dc.node", result: Error { code: "code-dir.create", message: "err-dir.create" } }
 < golden FileParseFailed { workspace_id: Some("fp.ws"), path: "fp.path" }
