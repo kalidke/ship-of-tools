@@ -345,6 +345,9 @@ Where the window cannot show a web view (macOS, and Linux under Wayland), where 
 the mode. After the view has ended, as it does when you enter the mode while the hub is down, the overview is back when the hub's
 daemon answers again or when you next enter the mode.
 
+What you have typed in the page and not sent is still there when you leave the mode and come back. It is lost when the page has to be
+loaded again: when the hub's daemon was started again, when the view has ended, and when you close the window.
+
 ## Switching, focus, and layout keys
 
 Mode switches share the keymap with pane focus and layout. The relevant chords:

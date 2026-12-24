@@ -367,11 +367,12 @@ impl State {
         Ok(())
     }
 
-    /// The view is made at the first need and never at the window's start; leaving the mode hides it and empties it; the next
-    /// entry sends it to the page with the cursor's own fragment; a new grant's address reaches a hidden view at once, and the
-    /// next show tells it its row; after the view's end it is made again at the next entry.
+    /// The view is made at the first need and never at the window's start; leaving the mode hides it and leaves its page as it is,
+    /// with what is typed in it, and the next entry shows that page; a new grant's address reaches a hidden view at once, and the
+    /// next show tells it its row; after the view's end it is made again at the next entry, and an end while another mode shows is
+    /// not told there.
     #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
-    pub(in crate::ui) fn the_overview_is_built_at_first_need_emptied_on_leaving_the_mode_and_built_again_after_its_end(&mut self) -> anyhow::Result<()> {
+    pub(in crate::ui) fn the_overview_is_built_at_first_need_keeps_its_page_when_the_mode_is_left_and_is_built_again_after_its_end(&mut self) -> anyhow::Result<()> {
         self.overview_wired(|s, w, made| {
             s.enter_mode(Mode::Files);
             s.redraw()?;
@@ -384,17 +385,16 @@ impl State {
             s.overview_settle()?;
             ensure!(navigations(&probe) == [at("others")], "the address of Others: {:?}", navigations(&probe));
 
-            // leaving the mode: hidden, then emptied
+            // the mode left and entered: the view is hidden and shown, and its page is sent nowhere
+            let before = probe.calls().len();
             s.enter_mode(Mode::Files);
             s.redraw()?;
-            let calls = probe.calls();
-            ensure!(unsized_calls(&calls).ends_with(&[Call::Hide, Call::Navigate(sot_webview::BLANK.to_string())]), "leaving the mode: {calls:?}");
             s.redraw()?;
-            ensure!(probe.calls() == calls, "the empty view was driven again outside the mode");
-            // the next entry: the page, with the fragment of the cursor's row
             s.enter_mode(Mode::Projects);
             s.redraw()?;
-            ensure!(made.borrow().len() == 1 && navigations(&probe).last() == Some(&at("others")) && s.overview_shown(), "the next entry: {:?}", probe.calls());
+            s.overview_settle()?;
+            let calls = unsized_calls(&probe.calls()[before..]);
+            ensure!(made.borrow().len() == 1 && calls == [Call::Hide, Call::Show] && s.overview_shown(), "the mode left and entered: {calls:?}");
 
             // a new grant while it is hidden on the shown session's row: the page is loaded there, and the next show tells its row
             s.projects_follow_shown_session();
@@ -416,6 +416,16 @@ impl State {
             s.enter_mode(Mode::Projects);
             s.redraw()?;
             ensure!(made.borrow().len() == 2 && made.borrow()[1].url.starts_with(moved), "the next entry after the end: {:?}", made.borrow().iter().map(|m| m.url.clone()).collect::<Vec<_>>());
+
+            // an end outside the mode
+            s.enter_mode(Mode::Files);
+            s.redraw()?;
+            made.borrow()[1].events.push(sot_webview::Event::Gone("the engine ended again".into()));
+            s.redraw()?;
+            ensure!(!s.status.text().contains("ended again"), "an end while another mode shows was told: {:?}", s.status.text());
+            s.enter_mode(Mode::Projects);
+            s.redraw()?;
+            ensure!(made.borrow().len() == 3 && s.overview_shown(), "the entry after an end outside the mode made {} views", made.borrow().len());
             Ok(())
         })
     }
@@ -815,7 +825,18 @@ impl State {
                 s.redraw()?;
                 s.overview_settle()?;
                 wait("the keys", &["%23projects", "%23project%3Ddelta", "%23project%3Ddelta%26open", "%23project%3Ddelta%26open%26keys"], s)?;
-                ensure!(loads(&log) == 1, "the page was loaded {} times across the moves", loads(&log));
+                // the mode left and entered: the same page, told that the keys left it and then the row of now
+                s.enter_mode(Mode::Files);
+                s.set_focus(PaneFocus::NavTree);
+                s.redraw()?;
+                let left = ["%23projects", "%23project%3Ddelta", "%23project%3Ddelta%26open", "%23project%3Ddelta%26open%26keys", "%23project%3Ddelta%26open"];
+                wait("the mode left", &left, s)?;
+                s.enter_mode(Mode::Projects);
+                s.overview_cursor("projects:others")?;
+                s.redraw()?;
+                s.overview_settle()?;
+                wait("the mode entered on Others", &[&left[..], &["%23others"]].concat(), s)?;
+                ensure!(loads(&log) == 1, "the page was loaded {} times across the moves and the mode's end", loads(&log));
                 Ok(())
             })
         })

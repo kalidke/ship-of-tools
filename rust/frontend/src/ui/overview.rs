@@ -36,12 +36,11 @@ pub(in crate::ui) enum Page {
 pub(in crate::ui) struct Overview {
     /// What the hub last answered for the page.
     page: Page,
-    /// The page's address (no fragment) the view holds, `None` while it stands empty or no view stands.
+    /// The page's address (no fragment) the view holds, `None` while no view stands. A view stands until it ends, the mode left or not:
+    /// the page may hold words the person has not sent.
     loaded: Option<String>,
     /// The fragment last given the view, without the leading `#`.
     fragment: String,
-    /// A view stands (it may be hidden, or empty).
-    built: bool,
     /// Why no overview shows, as last said since the mode was entered.
     said: Option<String>,
     /// The overview had the keys at the last look.
@@ -87,7 +86,7 @@ impl Overview {
 
     /// The view ended or could not be made. Where the hub has given no page meanwhile, that stays the cause.
     pub(in crate::ui) fn gone(&mut self, words: String) {
-        (self.built, self.loaded) = (false, None);
+        self.loaded = None;
         if let Page::Granted(base) = &mut self.page {
             self.page = Page::Ended(std::mem::take(base), words);
         }
@@ -129,16 +128,15 @@ impl Overview {
     }
 
     /// The overview is wanted with the fragment `now`, the cursor's row and the keys' place as they are: the first need makes the
-    /// view on the page's address, and a view that stands empty is sent to it. Nothing where the hub granted no page.
+    /// view on the page's address. Nothing where a view stands, or where the hub granted no page.
     #[must_use]
     pub(in crate::ui) fn wanted(&mut self, now: &str) -> Option<Effect> {
         let Page::Granted(base) = &self.page else { return None };
-        if self.built && self.loaded.is_some() {
+        if self.loaded.is_some() {
             return None;
         }
-        let to = address(base, now);
         (self.loaded, self.fragment) = (Some(base.clone()), now.to_string());
-        Some(if std::mem::replace(&mut self.built, true) { Effect::Navigate(to) } else { Effect::Build(to) })
+        Some(Effect::Build(address(base, now)))
     }
 
     /// The cursor has settled, or the keys have moved, while the overview shows: the view is given the new fragment, once.
@@ -156,11 +154,6 @@ impl Overview {
     pub(in crate::ui) fn keys_are(&mut self, keys: bool) -> Option<Effect> {
         let row = self.fragment.strip_suffix(KEYS).unwrap_or(&self.fragment).to_string();
         self.settled(&if keys { row + KEYS } else { row })
-    }
-
-    /// The mode was left: true when a view stands holding a page, which the glue empties.
-    pub(in crate::ui) fn left(&mut self) -> bool {
-        self.loaded.take().is_some()
     }
 }
 

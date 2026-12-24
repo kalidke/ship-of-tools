@@ -395,7 +395,7 @@ impl State {
                 s.enter_mode(Mode::Files);
                 s.redraw()?;
                 let left = unsized_calls(&probe.calls()[before..]);
-                ensure!(left == [Call::FocusParent, Call::Hide, Call::Navigate(sot_webview::BLANK.to_string())], "{by}, then the mode left: {left:?}");
+                ensure!(left == [Call::FocusParent, Call::Hide, Call::Navigate(at("projects"))], "{by}, then the mode left: {left:?}");
                 s.set_focus(PaneFocus::NavTree);
                 let before = probe.calls().len();
                 s.enter_mode(Mode::Projects);
@@ -593,10 +593,10 @@ impl State {
         })
     }
 
-    /// A return to the mode loads the page on the address of the cursor's row and the keys' own place: left with the keys in the
+    /// A return to the mode tells the page the cursor's row and the keys' own place: left with the keys in the
     /// page and entered with the keys in the tree, it is not told that it has them; entered on another row, it is told that row.
     #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
-    pub(in crate::ui) fn a_return_to_the_mode_loads_the_page_on_the_address_that_is_true(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+    pub(in crate::ui) fn a_return_to_the_mode_tells_the_page_the_address_that_is_true(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
         self.overview_wired(|s, _w, made| {
             s.redraw()?;
             s.overview_settle()?;
@@ -612,9 +612,9 @@ impl State {
             s.enter_mode(Mode::Projects);
             s.overview_cursor("projects:t/delta")?;
             s.redraw()?;
-            ensure!(navigations(&probe)[sent..] == [at("project=delta")], "the return loaded {:?}", &navigations(&probe)[sent..]);
             s.overview_settle()?;
-            ensure!(navigations(&probe).len() == sent + 1, "the return's address was corrected: {:?}", &navigations(&probe)[sent..]);
+            s.overview_settle()?;
+            ensure!(navigations(&probe)[sent..] == [at("project=delta")], "the return told {:?}", &navigations(&probe)[sent..]);
             Ok(())
         })
     }

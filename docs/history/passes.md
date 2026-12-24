@@ -4835,3 +4835,19 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       through two text sizes and two window widths.
     - Not run: a real agent program at a change of width, and Windows and macOS. First use: a Claude Code session, started
       after the update, opened on a narrower computer.
+- Four faults of Projects mode, on the branch `line/0.8`, 2026-12-23, not on `main`, in four commits, one for each. A session
+    operating the built window that day had seen three of them, and the fourth had been known since 2026-12-21.
+    - A sentence typed in the tree changed the way out of the mode (SENTENCE-IN-THE-TREE-CHANGED-THE-WAY-OUT-OF-PROJECTS-MODE,
+      Closed): what the first letters changed is put back whole.
+    - A session first shown from the mode had a blank preview (SESSION-FIRST-SHOWN-FROM-PROJECTS-MODE-HAD-A-BLANK-PREVIEW,
+      Closed): its Files tree is read beneath the mode and the row it opens on is previewed once.
+    - The overview stayed away after the hub's return (OVERVIEW-STAYED-AWAY-AFTER-THE-HUBS-RETURN, Closed): the field that held
+      the view's end is removed, and the end is a value of what is known of the hub's page.
+    - Words typed in the overview's page and not sent were lost when the mode was left
+      (OVERVIEW-UNSENT-TEXT-LOST-AT-THE-MODES-END, Closed): the emptying of the view is removed.
+    - Tests: three new State fixtures and one rewritten, each red with its change taken out, and the walk through the real web
+      view helper, which now leaves the mode and enters it again.
+    - The built window, looked at by its builder under a virtual display on Linux with no window manager and real key presses,
+      with a stand-in for the workspace's server: each report's steps three times or more, and the key in and out from the
+      tree, a page, an unsaved edit and a filled window.
+    - Not run: Windows and macOS, a window manager, and the real workspace server.

@@ -153,31 +153,24 @@ impl State {
         overview::fragment(project_row(rows, at).or_else(|| rows.get(at)), self.overview_page.keys())
     }
 
-    /// Run in the frame's upkeep: the overview's view follows the mode. Leaving the mode hides and empties it; in the mode
-    /// a cause that keeps it from showing is said once at each entry; where it is wanted its view is made at the first
-    /// need, or sent to the page's address where it stands empty.
+    /// Run in the frame's upkeep, in the mode alone: where the overview is wanted its view is made at the first need, and a cause
+    /// that keeps it from showing is said once at each entry. Leaving the mode hides the view (`place_views`) and leaves its page
+    /// as it is, with what the person has typed into it.
     pub(in crate::ui) fn sync_overview(&mut self) {
         let up = self.overview_wanted();
         self.overview.looked(up);
         if self.nav.mode() != Mode::Projects {
-            if self.overview.left() {
-                self.overview_page.blank();
-            }
             return;
         }
         self.projects_waiting();
         if self.overview_wanted() {
-            match self.overview.wanted(&self.overview_fragment()) {
-                Some(Effect::Build(url)) => {
-                    let context = crate::ui::input::help::Context::web_chords();
-                    let chords = self.bindings.view_chords_where(|a| context.allows(a));
-                    self.overview_page.set_chords(chords);
-                    if let Err(words) = self.overview_page.build(url) {
-                        self.overview_gone(words);
-                    }
+            if let Some(Effect::Build(url)) = self.overview.wanted(&self.overview_fragment()) {
+                let context = crate::ui::input::help::Context::web_chords();
+                let chords = self.bindings.view_chords_where(|a| context.allows(a));
+                self.overview_page.set_chords(chords);
+                if let Err(words) = self.overview_page.build(url) {
+                    self.overview_gone(words);
                 }
-                Some(Effect::Navigate(url)) => self.overview_page.navigate(&url),
-                None => {}
             }
         }
         match self.overview_lack() {

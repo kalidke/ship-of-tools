@@ -2580,8 +2580,10 @@ with its test:
   Rule 2, one view at a time: the home base's page, the preview's page and the overview never show together, and each show hides
   the other two first (`State::place_views` is the one place any of them is placed; the home key hides the other two before the
   owner decides). Rule 3, the view's life: it is made at the first frame that needs it, at the page's granted address and the
-  cursor row's fragment, never at the window's start; leaving the mode hides it and sends it `about:blank`; the next entry sends it
-  the address with the fragment of the cursor's row and the keys as they are then, since every address is a full statement of the state, and to the address of the last grant; after the view's end (`Gone`) the panes show, and
+  cursor row's fragment, never at the window's start; leaving the mode hides it and leaves its page as it is, as a hidden
+  pane's is, since the page may hold words the person has typed and not sent, which no other program keeps; the next entry shows that page and tells it the
+  cursor's row and the keys' place where they differ from the last told. The hidden page asks its hub for nothing (its own contract: it reads while it is seen). Its
+  words are lost where the page is loaded anew: at a new grant's address, which the hub's daemon gives after it was started again, after the view's end and with the window; after the view's end (`Gone`) the panes show, and
   the next entry or the hub's next answer, whichever is first, makes another: the end is one of the values of `Page`, so it cannot outlive what the hub says next
   (`the_overview_is_back_when_the_hub_answers_after_the_views_end`). Rule 4, the address: the page is told the cursor's row in the address's fragment, by the one
   function `overview::fragment`, in four forms: `#projects` on the root row or none, `#others` on `Others`, `#sandbox` on the
@@ -2650,8 +2652,8 @@ with its test:
   `the_overviews_page_is_asked_of_the_hub_alone_at_its_hello`, `the_overview_shows_the_releases_page_whatever_the_home_page_is`,
   `where_no_overview_can_be_shown_the_panes_show_on_every_row_and_the_status_says_why`,
   `a_window_that_starts_in_the_mode_says_nothing_until_the_hub_answers`,
-  `the_overview_is_built_at_first_need_emptied_on_leaving_the_mode_and_built_again_after_its_end`,
-  `a_return_to_the_mode_loads_the_page_on_the_address_that_is_true`,
+  `the_overview_is_built_at_first_need_keeps_its_page_when_the_mode_is_left_and_is_built_again_after_its_end`,
+  `a_return_to_the_mode_tells_the_page_the_address_that_is_true`,
   `the_overview_is_hidden_where_the_previews_page_would_be`, `the_owner_gives_each_address_once_and_says_each_cause_once_at_an_entry`,
   `over_the_overview_the_previews_message_goes_to_the_status_line_and_no_row_spills`,
   `until_the_page_draws_the_overviews_pane_is_blank` (the pixels of a frame),
