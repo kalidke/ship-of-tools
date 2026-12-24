@@ -342,7 +342,8 @@ page is told the same address without it at once, even where the page is hidden.
 browser.
 
 Where the window cannot show a web view (macOS, and Linux under Wayland), where the hub's daemon is older than the page or gives none, or after the view has ended, the preview and the agent pane show on every row, and the status line says why, once each time you enter
-the mode.
+the mode. After the view has ended, as it does when you enter the mode while the hub is down, the overview is back when the hub's
+daemon answers again or when you next enter the mode.
 
 ## Switching, focus, and layout keys
 

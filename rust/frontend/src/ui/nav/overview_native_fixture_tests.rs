@@ -420,6 +420,32 @@ impl State {
         })
     }
 
+    /// The mode entered while the hub is down: the view ends because its page does not load, and the panes show. The hub's return,
+    /// with the page's address of before or another, brings the overview back with no key pressed, and an end after that says why
+    /// again.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn the_overview_is_back_when_the_hub_answers_after_the_views_end(&mut self) -> anyhow::Result<()> {
+        self.overview_wired(|s, w, made| {
+            for (n, address) in [OVERVIEW, "http://127.0.0.1:1241/started-again/index.html"].into_iter().enumerate() {
+                s.status.set(String::new());
+                s.redraw()?;
+                ensure!(s.overview_shown() && made.borrow().len() == n + 1, "{address}: no overview before the end");
+                made.borrow()[n].events.push(sot_webview::Event::Gone("the page did not load".into()));
+                s.redraw()?;
+                ensure!(!s.overview_shown() && s.status.text().contains("the page did not load"), "{address}: the end says {:?}", s.status.text());
+                s.redraw()?;
+                ensure!(made.borrow().len() == n + 1, "{address}: a view was made before the hub answered");
+                s.ask_overview_page(&A.to_string());
+                s.overview_told(w, A, ProjectsPageReply::Granted(address.to_string()))?;
+                s.redraw()?;
+                let url = made.borrow().last().map(|m| m.url.clone());
+                ensure!(s.overview_shown() && url == Some(format!("{address}#projects")), "after the hub's return the overview shows: {}, on {url:?}", s.overview_shown());
+                ensure!(!s.status.text().contains("the page did not load"), "the status still says {:?}", s.status.text());
+            }
+            Ok(())
+        })
+    }
+
     /// An address the overview's page asks to leave for is passed on while the overview shows and dropped while it does not, through
     /// the frame's own drain; one a page of the preview asks for is dropped though that page shows.
     #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
@@ -832,7 +858,7 @@ impl State {
                 let wait = |what: &str, done: &dyn Fn() -> bool, s: &mut State| -> anyhow::Result<()> {
                     let end = std::time::Instant::now() + std::time::Duration::from_secs(30);
                     while !done() {
-                        ensure!(std::time::Instant::now() < end, "{what} did not come: {:?}, the view's end {:?}", log.lock().unwrap(), s.overview.ended());
+                        ensure!(std::time::Instant::now() < end, "{what} did not come: {:?}, the hub's answer {:?}", log.lock().unwrap(), s.overview.page());
                         std::thread::sleep(std::time::Duration::from_millis(5));
                         s.redraw()?;
                     }
@@ -886,7 +912,7 @@ impl State {
                 let wait = |what: &str, done: &dyn Fn() -> bool, s: &mut State| -> anyhow::Result<()> {
                     let end = std::time::Instant::now() + std::time::Duration::from_secs(30);
                     while !done() {
-                        ensure!(std::time::Instant::now() < end, "{what} did not come: {:?}, the view's end {:?}", log.lock().unwrap(), s.overview.ended());
+                        ensure!(std::time::Instant::now() < end, "{what} did not come: {:?}, the hub's answer {:?}", log.lock().unwrap(), s.overview.page());
                         std::thread::sleep(std::time::Duration::from_millis(50));
                         s.redraw()?;
                     }

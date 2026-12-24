@@ -28,6 +28,8 @@ pub(in crate::ui) enum Page {
     Older,
     /// The hub gave none, or the window cannot reach it, in plain words.
     Refused(String),
+    /// The view on this address ended or could not be made, in the engine's words: until the mode is entered or the hub answers again.
+    Ended(String, String),
 }
 
 #[derive(Default)]
@@ -40,8 +42,6 @@ pub(in crate::ui) struct Overview {
     fragment: String,
     /// A view stands (it may be hidden, or empty).
     built: bool,
-    /// The view's end, with the engine's words, until the mode is entered again.
-    ended: Option<String>,
     /// Why no overview shows, as last said since the mode was entered.
     said: Option<String>,
     /// The overview had the keys at the last look.
@@ -79,18 +79,18 @@ impl Overview {
 
     /// The mode was entered: a view that ended is made again at the next need, and a cause is said again.
     pub(in crate::ui) fn entered(&mut self) {
-        self.ended = None;
+        if let Page::Ended(base, _) = &mut self.page {
+            self.page = Page::Granted(std::mem::take(base));
+        }
         self.said = None;
     }
 
-    /// The view ended or could not be made.
+    /// The view ended or could not be made. Where the hub has given no page meanwhile, that stays the cause.
     pub(in crate::ui) fn gone(&mut self, words: String) {
-        (self.built, self.loaded, self.ended) = (false, None, Some(words));
-    }
-
-    /// Why the view ended or could not be made, until the mode is entered again.
-    pub(in crate::ui) fn ended(&self) -> Option<&str> {
-        self.ended.as_deref()
+        (self.built, self.loaded) = (false, None);
+        if let Page::Granted(base) = &mut self.page {
+            self.page = Page::Ended(std::mem::take(base), words);
+        }
     }
 
     /// Whether the right side is the overview's, on a row that asks for it: it comes up only while the focus is in neither pane
@@ -122,9 +122,10 @@ impl Overview {
         Some(self.said.insert(cause).clone())
     }
 
-    /// Why no overview shows, as last said since the mode was entered: no longer true once one can.
-    pub(in crate::ui) fn said(&self) -> Option<&str> {
-        self.said.as_deref()
+    /// An overview can show: why none did, as last said since the mode was entered, is no longer true, and is said again if it
+    /// comes back.
+    pub(in crate::ui) fn unsaid(&mut self) -> Option<String> {
+        self.said.take()
     }
 
     /// The overview is wanted with the fragment `now`, the cursor's row and the keys' place as they are: the first need makes the

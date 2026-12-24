@@ -50,9 +50,6 @@ impl State {
     /// hub's daemon is older than the page, gave none or cannot be reached for it. Until the hub answers it is not known.
     fn overview_lack(&self) -> Option<Lack> {
         let none = |why: &str| Some(Lack::Says(format!("overview \u{b7} none, the panes show on every row: {why}")));
-        if let Some(words) = self.overview.ended() {
-            return Some(Lack::Says(format!("overview \u{b7} its view ended: {words}")));
-        }
         if let Some(why) = self.overview_page.unavailable() {
             return none(why);
         }
@@ -61,6 +58,7 @@ impl State {
             Page::Awaited => Some(Lack::Unanswered),
             Page::Older => none("the hub's daemon is older than this window and has no overview page"),
             Page::Refused(words) => none(words),
+            Page::Ended(_, words) => Some(Lack::Says(format!("overview \u{b7} its view ended: {words}"))),
         }
     }
 
@@ -168,6 +166,20 @@ impl State {
             return;
         }
         self.projects_waiting();
+        if self.overview_wanted() {
+            match self.overview.wanted(&self.overview_fragment()) {
+                Some(Effect::Build(url)) => {
+                    let context = crate::ui::input::help::Context::web_chords();
+                    let chords = self.bindings.view_chords_where(|a| context.allows(a));
+                    self.overview_page.set_chords(chords);
+                    if let Err(words) = self.overview_page.build(url) {
+                        self.overview_gone(words);
+                    }
+                }
+                Some(Effect::Navigate(url)) => self.overview_page.navigate(&url),
+                None => {}
+            }
+        }
         match self.overview_lack() {
             Some(Lack::Says(cause)) => {
                 if let Some(words) = self.overview.say_once(cause) {
@@ -176,33 +188,18 @@ impl State {
             }
             Some(Lack::Unanswered) => {}
             // an overview can show: the words that said why not are no longer true, so they leave the line
-            None if self.overview.said() == Some(self.status.text()) => {
+            None if self.overview.unsaid().as_deref() == Some(self.status.text()) => {
                 self.status.clear();
                 self.rebuild_connection_status();
             }
             None => {}
         }
-        if !self.overview_wanted() {
-            return;
-        }
-        match self.overview.wanted(&self.overview_fragment()) {
-            Some(Effect::Build(url)) => {
-                let context = crate::ui::input::help::Context::web_chords();
-                let chords = self.bindings.view_chords_where(|a| context.allows(a));
-                self.overview_page.set_chords(chords);
-                if let Err(words) = self.overview_page.build(url) {
-                    self.overview_gone(words);
-                }
-            }
-            Some(Effect::Navigate(url)) => self.overview_page.navigate(&url),
-            None => {}
-        }
     }
 
-    /// The view could not be made or ended: the panes show on every row until the mode is entered again.
+    /// The view could not be made or ended: the panes show on every row until the mode is entered or the hub answers again, and
+    /// the frame says why where the mode shows.
     fn overview_gone(&mut self, words: String) {
         self.overview_page.ended();
-        self.status.set(format!("overview \u{b7} its view ended: {words}"));
         self.overview.gone(words);
     }
 

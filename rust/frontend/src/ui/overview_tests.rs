@@ -127,17 +127,25 @@ fn the_owner_gives_each_address_once_and_says_each_cause_once_at_an_entry() {
     assert_eq!(o.told(granted("http://h/a")), None, "the same address again");
     assert_eq!(o.told(granted("http://h/b")), Some(Effect::Navigate("http://h/b#sandbox".into())), "a new grant's address, with the fragment last given");
     assert_eq!(o.wanted("projects"), None, "which the next frame finds loaded");
-    o.gone("the engine ended".into());
-    assert_eq!(o.ended(), Some("the engine ended"));
-    assert_eq!(o.wanted("projects"), Some(Effect::Build("http://h/b#projects".into())), "a view made again");
-    o.entered();
-    assert_eq!(o.ended(), None);
+    let ended = Page::Ended("http://h/b".into(), "the engine ended".into());
+    for again in ["the mode entered", "the hub's answer"] {
+        o.gone("the engine ended".into());
+        assert!(*o.page() == ended && o.wanted("projects").is_none(), "no view is made again at once");
+        if again == "the mode entered" {
+            o.entered();
+        } else {
+            o.asked();
+            assert_eq!(*o.page(), Page::Awaited, "a hub asked again may give the page again");
+            assert_eq!(o.told(granted("http://h/b")), None);
+        }
+        assert_eq!(o.wanted("projects"), Some(Effect::Build("http://h/b#projects".into())), "a view made again after {again}");
+    }
     assert_eq!(o.say_once("why".into()), Some("why".into()));
     assert_eq!(o.say_once("why".into()), None, "once");
     assert_eq!(o.say_once("another why".into()), Some("another why".into()), "another cause in the same entry is said");
-    assert_eq!(o.said(), Some("another why"));
+    assert_eq!(o.unsaid(), Some("another why".into()), "an overview can show");
+    assert_eq!(o.say_once("another why".into()), Some("another why".into()), "and then cannot, for the same cause");
     o.entered();
-    assert_eq!(o.said(), None);
     assert_eq!(o.say_once("another why".into()), Some("another why".into()), "again at the next entry");
     assert!(o.left());
     assert_eq!(o.told(granted("http://h/c")), None, "a view that stands empty is sent nothing at the grant");

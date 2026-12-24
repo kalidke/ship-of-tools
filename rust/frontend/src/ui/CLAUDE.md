@@ -2559,7 +2559,7 @@ with its test:
   sends the hub `projects.page` (`ask_overview_page`), another computer nothing, and only where a view can be made (`PaneView::available`);
   it depends on no setting. The answer (`IncomingEvt::ProjectsPage`, `on_projects_page`) is read from the hub alone, goes through the page
   proxy as any served page does, and is held by `Overview` in a private field (`overview::Page`): `Awaited` (not asked, or not answered),
-  `Granted` with the address, `Older` or `Refused` with words. An ask keeps a page already granted until the answer, so a reconnect touches
+  `Granted` with the address, `Older`, `Refused` with words, or `Ended` with the address and the engine's words where the view on it ended or could not be made. An ask keeps a page already granted until the answer, so a reconnect touches
   nothing, and makes any other answer `Awaited` again. The same address again changes nothing; another one (the hub's daemon was started
   again, which ends every grant) sends the view that holds a page there at once, shown or hidden, with the fragment last given. Nothing of the
   home base has a part in it: with `[home] page` unset, naming another page, refused, or on a hub that keeps no place for it, the
@@ -2575,14 +2575,15 @@ with its test:
   platform's words), the hub's daemon is older than the page (`overview · none, the panes show on every row: the hub's daemon is older than this window and has no
   overview page`), it gave none (in its words), the page's proxy is not open, the view could not be made, or the view ended (`overview_lack`). Before the hub's
   hello, and between the ask and its answer, nothing is said of the page (`Lack::Unanswered`; the root row says that the hub is not connected); a second cause in one entry is
-  said too, and the words leave the status line when an overview can show.
+  said too, and the words leave the status line when an overview can show, after which the same cause is said again if it comes back.
   The shown session's row is its row under its project's `Chats` as in the Sandbox, at each place its project is listed.
   Rule 2, one view at a time: the home base's page, the preview's page and the overview never show together, and each show hides
   the other two first (`State::place_views` is the one place any of them is placed; the home key hides the other two before the
   owner decides). Rule 3, the view's life: it is made at the first frame that needs it, at the page's granted address and the
   cursor row's fragment, never at the window's start; leaving the mode hides it and sends it `about:blank`; the next entry sends it
-  the address with the fragment of the cursor's row and the keys as they are then, since every address is a full statement of the state, and to the address of the last grant; after the view's end (`Gone`) the panes show and
-  the next entry makes another. Rule 4, the address: the page is told the cursor's row in the address's fragment, by the one
+  the address with the fragment of the cursor's row and the keys as they are then, since every address is a full statement of the state, and to the address of the last grant; after the view's end (`Gone`) the panes show, and
+  the next entry or the hub's next answer, whichever is first, makes another: the end is one of the values of `Page`, so it cannot outlive what the hub says next
+  (`the_overview_is_back_when_the_hub_answers_after_the_views_end`). Rule 4, the address: the page is told the cursor's row in the address's fragment, by the one
   function `overview::fragment`, in four forms: `#projects` on the root row or none, `#others` on `Others`, `#sandbox` on the
   Sandbox, a computer's row under it and a session's row there, and `#project=<path>` on a node's row, its group rows, a session's
   row beneath one, a place, a row beneath a place (`projects::project_row`) or a part (the path, ids escaped as a row's identity is, from the top joined by `/`),
