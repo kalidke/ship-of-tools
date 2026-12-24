@@ -3307,6 +3307,10 @@ methods are `pub(super)`, so no other ui code can drop the requests they return.
   given `at_newest` by `strip_labels`, `nav_tree_rows` and the border's frame; any session of that project on that computer, not only the
   shown one), since the hub counts a post before the drawer's seen of it comes
   back and a person looking at a post is not told it is new (`counts_tests::the_channel_a_drawer_reads_is_not_counted_in_the_strip`, `the_list_and_the_total_leave_out_the_channel_a_drawer_reads`).
+  Where Slack's read marker cannot clear a count (`marks` `no_scope` or `no_marker`), the foot of an empty draft says so and what
+  to do (`PostCounts::why_kept`, read by `ChatDrawer::seen` each frame). A state names a channel only while it has a count, and
+  the drawer clears it as it shows it, so what a host last said of each channel is kept until its link goes
+  (`thread_tests::the_foot_says_why_reading_in_slack_does_not_clear_the_count`).
   The State's wiring of all this is held by the native fixture `a_count_is_drawn_apart_from_the_name_and_not_for_the_channel_a_drawer_reads`:
   the count's ink after the name in a frame read back (so a name drawn with the count in its work-state color fails it), no ink after
   a `Disconnected`, the drawer's one seen with the newest post's time, and no ink for the channel read before the hub answers.

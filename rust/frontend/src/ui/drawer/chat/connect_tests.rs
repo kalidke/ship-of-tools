@@ -659,7 +659,7 @@ fn the_connect_step_says_each_reason_and_its_next_action() {
     assert!(two.head.contains("the \"User OAuth Token\", which starts with xoxp- and lets Ship of Tools post your messages as you, and the \"Bot User OAuth Token\", which starts with xoxb- and lets your Slack app (the bot that reads the channel and posts for your agents) read your channels and post in them"));
     assert!(two.head.contains("User OAuth Token       not pasted yet\nBot User OAuth Token   not pasted yet"));
     assert!(two.head.contains("No \"User OAuth Token\" on the page? Your Slack app was made before Ship of Tools posted as you."));
-    assert!(two.head.contains("under User Token Scopes, click Add an OAuth Scope and choose chat:write (post as you), then again for files:write (post a file as you), channels:read and groups:read (for a later release)"));
+    assert!(two.head.contains("under User Token Scopes, click Add an OAuth Scope and choose chat:write (post as you), then again for files:write (post a file as you), channels:read and groups:read (so that reading a channel in Slack clears its count of new posts here)"));
     c.key(RIGHT, None, false);
     assert_eq!(c.title(), " chat · set up Slack · step 3 of 3: the last Slack code ");
     assert!(c.body().head.contains("  4. Click Add Scope and choose connections:write (receive new messages as they arrive) from the list."));

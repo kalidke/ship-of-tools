@@ -1,12 +1,15 @@
 //! The count of new posts in each counted channel of one workspace: the posts other people made that the person has not
 //! yet read. A pure model with no task, no clock and no call: its caller feeds it each record and delete the socket and
-//! a delivering channel's pass hand over, and the window's record of what a drawer showed (`seen`), and reads the counts
-//! back. Nothing here is kept past the workspace's service.
+//! a delivering channel's pass hand over, the window's record of what a drawer showed (`seen`) and Slack's answers of the
+//! person's read markers (`next_ask`, `answered`, the clock passed in), and reads the counts back. Nothing here is kept past the workspace's service.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::time::{Duration, Instant};
 
 use sot_protocol::chat::{text_segments, ChatRecord, Origin, TextSegment, Ts};
+use sot_protocol::ops::ChatMarks;
 
+use crate::api::ApiError;
 use crate::mail::by_owner;
 use crate::normalize::{ts_key, Normalized};
 
@@ -15,6 +18,22 @@ use crate::normalize::{ts_key, Normalized};
 pub const MAX_POSTS: usize = sot_protocol::ops::MAX_COUNT_POSTS as usize;
 /// The person's threads kept per channel; past it the one read longest ago leaves, and its replies count no more.
 pub const MAX_THREADS: usize = 64;
+
+/// How often Slack is asked for the person's read marker of a channel that has a count.
+#[derive(Clone, Copy, Debug)]
+pub struct AskPace {
+    /// The least time between two asks of one channel.
+    pub every: Duration,
+    /// The least time between two asks of one workspace: 20 a minute, under the 50 or so Slack allows.
+    pub apart: Duration,
+    /// The time between two asks of a channel Slack gave no marker for. It is asked again, since a person who adds the two
+    /// permissions may keep the same token, and a connect with the same tokens restarts nothing.
+    pub refused: Duration,
+}
+
+impl AskPace {
+    pub const PRODUCT: AskPace = AskPace { every: Duration::from_secs(30), apart: Duration::from_secs(3), refused: Duration::from_secs(600) };
+}
 
 type Key = (u128, u32);
 
@@ -30,6 +49,8 @@ pub struct Count {
     pub reply_mentions: usize,
     /// Older posts or replies after a mark than those counted were dropped at a bound.
     pub more: bool,
+    /// Whether Slack gives the person's read marker of the channel.
+    pub marks: ChatMarks,
 }
 
 /// Whether a post of this origin counts when it is not the person's own: another member's does, a session's (`Row`), another
@@ -58,6 +79,10 @@ struct Chan {
     /// The last posts deleted, at most `MAX_POSTS` of them, the oldest leaving first: a record of one that comes
     /// later (a pass's, a catch-up read's page that was asked before the delete) is refused, so a delete is never undone.
     gone: BTreeSet<Key>,
+    /// What Slack's last answer of the read marker was, the fixed code of it, and when it came.
+    marks: ChatMarks,
+    code: String,
+    asked: Option<Instant>,
 }
 
 impl Place {
@@ -99,12 +124,14 @@ pub struct Counter {
     /// own posts cannot be told from another's.
     person: Option<String>,
     channels: HashMap<String, Chan>,
+    /// When Slack last answered a read marker of the workspace.
+    asked: Option<Instant>,
 }
 
 impl Counter {
     /// Counts `channels` from here on.
     pub fn new<'a>(person: Option<&str>, channels: impl IntoIterator<Item = &'a str>) -> Counter {
-        Counter { person: person.filter(|p| !p.is_empty()).map(String::from), channels: channels.into_iter().map(|c| (c.into(), Chan::default())).collect() }
+        Counter { person: person.filter(|p| !p.is_empty()).map(String::from), channels: channels.into_iter().map(|c| (c.into(), Chan::default())).collect(), asked: None }
     }
 
     /// One record received. Idempotent by `ts`: a record handed over twice (the socket's, then a pass's) counts once, and
@@ -182,6 +209,39 @@ impl Counter {
         }
     }
 
+    /// The channel whose read marker Slack is asked for next, and when (`None`: at once): only a channel with counted posts, since
+    /// the marker reads no reply, the one asked longest ago first.
+    pub fn next_ask(&self, pace: &AskPace) -> Option<(Option<Instant>, &str)> {
+        let due = |c: &Chan| c.asked.map(|at| at + if matches!(c.marks, ChatMarks::NoScope | ChatMarks::NoMarker) { pace.refused } else { pace.every });
+        let next = self.channels.iter().filter(|(_, c)| !c.top.posts.is_empty()).map(|(name, c)| (due(c), name.as_str())).min()?;
+        Some((next.0.max(self.asked.map(|at| at + pace.apart)), next.1))
+    }
+
+    /// Slack's answer of the person's read marker of `channel`, come at `now`: a marker reads the channel's top level up to
+    /// it, and no reply (Slack documents no marker of a thread); it never moves a mark back. `missing_scope` is the login's,
+    /// so every channel's. The answer's fixed code, when it is not the channel's last one, for the caller to log.
+    pub fn answered(&mut self, channel: &str, answer: &Result<Option<Ts>, ApiError>, now: Instant) -> Option<String> {
+        let (marks, code) = match answer {
+            Ok(Some(_)) => (ChatMarks::Slack, "slack"),
+            Ok(None) => (ChatMarks::NoMarker, "no_marker"),
+            Err(ApiError::Slack(code)) => match code.as_str() {
+                "channel_not_found" => (ChatMarks::NoMarker, code.as_str()),
+                "missing_scope" => (ChatMarks::NoScope, code.as_str()),
+                _ => (ChatMarks::Unknown, code.as_str()),
+            },
+            Err(e) => (ChatMarks::Unknown, e.code()),
+        };
+        self.asked = Some(now);
+        let changed = self.channels.get(channel)?.code != code;
+        for (_, chan) in self.channels.iter_mut().filter(|(name, _)| *name == channel || marks == ChatMarks::NoScope) {
+            (chan.marks, chan.code, chan.asked) = (marks, code.into(), Some(now));
+        }
+        if let Ok(Some(ts)) = answer {
+            self.seen(channel, None, ts);
+        }
+        changed.then(|| code.into())
+    }
+
     /// Every channel that has a count now, with it, in channel order.
     pub fn counted(&self) -> Vec<(&str, Count)> {
         let mut out: Vec<(&str, Count)> = self.channels.keys().map(|c| (c.as_str(), self.count(c))).filter(|(_, n)| n.posts + n.replies > 0).collect();
@@ -200,6 +260,7 @@ impl Counter {
             replies: replies.min(MAX_POSTS),
             reply_mentions: reply_mentions.min(MAX_POSTS),
             more: replies > MAX_POSTS || std::iter::once(&c.top).chain(c.threads.values()).any(|p| p.dropped > p.mark),
+            marks: c.marks,
         }
     }
 }

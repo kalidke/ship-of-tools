@@ -7,7 +7,7 @@
 use std::sync::{Arc, Weak};
 
 use sot_chat::config::Resolution;
-use sot_protocol::ops::{ChatChannel, ChatCount, ChatCounts, ChatMarks, MAX_COUNTED, MAX_COUNT_ROWS};
+use sot_protocol::ops::{ChatChannel, ChatCount, ChatCounts, MAX_COUNTED, MAX_COUNT_ROWS};
 use tokio::sync::broadcast;
 
 use super::watch::Hub;
@@ -85,7 +85,7 @@ fn counts_of(counted: &[(String, String, sot_chat::count::Count)], sessions: &[(
             let n = |n: usize| u16::try_from(n).ok();
             (!rows.is_empty()).then_some(ChatCount {
                 workspace: workspace.clone(), channel, posts: n(count.posts)?, mentions: n(count.mentions)?,
-                replies: n(count.replies)?, reply_mentions: n(count.reply_mentions)?, more: count.more, rows, marks: ChatMarks::Unknown,
+                replies: n(count.replies)?, reply_mentions: n(count.reply_mentions)?, more: count.more, rows, marks: count.marks,
             })
         })
         .take(MAX_COUNTED)

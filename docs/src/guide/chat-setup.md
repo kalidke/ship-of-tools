@@ -179,7 +179,7 @@ shows step 3 once both are pasted. A paste that is not a Slack code is dropped, 
 If the page shows no User OAuth Token, your Slack app was made before Ship of Tools posted as you. Click
 **OAuth & Permissions** in the menu on the left, and under **User Token Scopes** click **Add an OAuth Scope** and
 choose `chat:write` (post as you), then again for `files:write` (post a file as you), `channels:read` and `groups:read`
-(asked for now so that an app made today serves a later release that clears a count of new posts you have read in Slack; nothing in Ship of Tools uses them yet). Then click the reinstall button
+(see how far you have read in a channel, so that reading it in Slack clears its count of new posts in Ship of Tools). Then click the reinstall button
 (**Reinstall to** and your workspace's name) and **Allow**; the User OAuth Token then shows on the **Install App**
 page.
 

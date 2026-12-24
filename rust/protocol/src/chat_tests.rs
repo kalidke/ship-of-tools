@@ -211,8 +211,8 @@ fn unescaped(s: &str) -> String {
     String::from_utf8(out).unwrap()
 }
 
-/// The user scopes are exactly the four the person's own token needs (two to post and share files, two asked for a later
-/// release that reads the person's read marker); the bot scopes, events and settings are the ones the test below pins.
+/// The user scopes are exactly the four the person's own token needs (two to post and share files, two to read
+/// the person's read marker); the bot scopes, events and settings are the ones the test below pins.
 #[test]
 fn the_manifest_asks_to_post_and_share_files_as_the_installer() {
     let m: serde_json::Value = serde_json::from_str(&slack_app_manifest("Ship of Tools (lab-user)")).unwrap();

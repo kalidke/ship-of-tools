@@ -90,6 +90,8 @@ pub(in crate::ui) struct ChatDrawer {
     compose: Compose,
     /// How many compose rows the last frame drew at the drawer's foot: the records' body is that much shorter.
     foot: u16,
+    /// Why reading the shown channel in Slack does not clear its count, for the foot (`PostCounts::why_kept`).
+    kept: Option<&'static str>,
     /// The tile a left press landed on, and where: its release there opens the picture.
     tile_pressed: Option<((f32, f32), super::view::Tile)>,
     /// The words of the last post's or picture's outcome, until the status line takes them.
@@ -1198,6 +1200,7 @@ impl ChatDrawer {
     /// What tells the hub the person has seen the channel's newest post (`ChatOwner::seen`), or the open thread's newest reply
     /// (`Thread::shown`), asked after each frame's layout.
     pub(in crate::ui) fn seen(&mut self, counts: &super::PostCounts, now: Instant) -> Vec<Out> {
+        self.kept = self.owner.target().and_then(|t| counts.why_kept(self.rows.host(), t));
         // As the channel's records, a thread with no height for its body, or under a modal screen, is not on the screen.
         if self.thread.is_none() || self.modal.is_some() || self.view.body().is_none_or(|b| b.h <= 0.0) {
             return self.owner.seen(counts).into_iter().collect();
@@ -1314,7 +1317,11 @@ impl ChatDrawer {
             None => Some(format!("to {}", self.rows.label(dest.channel.as_str()))),
         };
         let as_person = self.rows.row().and_then(|r| self.posts_as_person.get(&r.host).copied());
-        Some(ComposeText::of(draft.map(|d| d.text.as_str()), to, focused, as_person, self.rows.host(), !self.posted_before))
+        let mut text = ComposeText::of(draft.map(|d| d.text.as_str()), to, focused, as_person, self.rows.host(), !self.posted_before);
+        if let ComposeText::Hint { kept, .. } = &mut text {
+            *kept = self.kept;
+        }
+        Some(text)
     }
 
     pub(in crate::ui) fn set_foot(&mut self, rows: u16) {

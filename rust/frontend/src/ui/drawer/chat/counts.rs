@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use crate::ui::State;
 
 use crate::net::dial::HostKey;
-use sot_protocol::ops::{ChatCount, ChatCounts, ChatTarget};
+use sot_protocol::ops::{ChatCount, ChatCounts, ChatMarks, ChatTarget};
 
 /// The hub's count of a session's channel, or the window's total: the new posts, and how many of them mention the person.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -22,11 +22,17 @@ pub(in crate::ui) struct PostCounts {
     hosts: HashMap<HostKey, Vec<ChatCount>>,
     /// The `chat.counts` taken so far, so a reader can tell that a state it has not seen has come.
     told: u64,
+    /// What each host last said of Slack's read marker of a channel, by host, workspace and channel: a state names a channel
+    /// only while it has a count, and the drawer's words outlast it.
+    marks: HashMap<(HostKey, String, String), ChatMarks>,
 }
 
 impl PostCounts {
     /// The latest state of `host`: it replaces what the host's last held.
     pub(in crate::ui) fn told(&mut self, host: &HostKey, counts: ChatCounts) {
+        for c in counts.channels.iter().filter(|c| c.marks != ChatMarks::Unknown) {
+            self.marks.insert((host.clone(), c.workspace.clone(), c.channel.as_str().into()), c.marks);
+        }
         self.hosts.insert(host.clone(), counts.channels);
         self.told += 1;
     }
@@ -34,6 +40,17 @@ impl PostCounts {
     /// `host`'s link is down: what it said is no longer the state of anything.
     pub(in crate::ui) fn gone(&mut self, host: &HostKey) {
         self.hosts.remove(host);
+        self.marks.retain(|(h, ..), _| h != host);
+    }
+
+    /// Why reading `target`'s channel in Slack's own app does not clear its count here, as `host` said it; none while it does, or
+    /// while the host has not said.
+    pub(super) fn why_kept(&self, host: &str, target: &ChatTarget) -> Option<&'static str> {
+        match self.marks.get(&(host.into(), target.workspace.clone(), target.channel.as_str().into()))? {
+            ChatMarks::NoScope => Some("Reading this channel in Slack does not clear its count of new posts here: your Slack app lacks two permissions, channels:read and groups:read. The manual's page Setting up Slack says how to add them."),
+            ChatMarks::NoMarker => Some("Reading this channel in Slack does not clear its count of new posts here: Slack does not say what you have read in it."),
+            _ => None,
+        }
     }
 
     /// The count the hub states for session `row` of `host`: none when it has no channel.

@@ -4960,3 +4960,17 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       no thread is read there, and since a window of the last release could never clear them. And an open thread reads the
       replies made after it was opened, which nothing did, so that one left open goes on clearing.
     - Found in the look and left open: COUNT-GRAY-WHILE-ITS-ROW-SPILLS.
+- Reading a channel in Slack clears its count, on the branch `line/0.8`, 2026-12-23, not on `main`: step 9 of the same plan
+    (CHAT-COUNT-IGNORES-SLACK-READS-AND-REPLIES, Closed). While a channel shows new posts the hub asks Slack for the person's read
+    marker of it; a login without the two read permissions keeps its token and goes on posting, and the Chat panel's foot
+    says what is missing.
+    - The call had been written on 2026-12-16 and taken out on 2026-12-17 because nothing used it; it is back with its two tests.
+    - Product 171 lines in, 22 out, against a plan of 90 to 115; tests about 277 in, the plan's done-test cases 5 to 7 among them.
+    - In the built window under a virtual display on Linux with real key presses, a stand-in for the workspace's server and the
+      tests' fake Slack behind a daemon built for that: the person posted, another member answered in the thread, and the
+      number showed in the strip, the Sessions list and the total; the next-posts key went there and showed the panel; the open
+      thread cleared it and went on clearing a second answer; the marker moved at the fake Slack cleared a post; the same in
+      Projects mode; and the foot's words for a login refused the permissions.
+    - Checks after both, none failing: the chat crate's tests, 332; the protocol's, 226; the daemon's chat tests, 272; the
+      window's unit tests, 1,842; the State fixtures, 212; the three lints; the defects check.
+    - Not run: real Slack (the plan's three hand checks P1a, P1b and P1c), Windows and macOS.

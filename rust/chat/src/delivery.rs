@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use sot_protocol::chat::{ChatRecord, Ts};
 
+use crate::count::AskPace;
 use crate::mail::{is_mail, Filed};
 use crate::normalize::{ts_key, Normalized};
 use crate::state::{State, MAX_FILED};
@@ -30,11 +31,13 @@ pub struct Timing {
     /// The wait after a failed pass, doubled by each next failure up to `backoff_max`.
     pub backoff_first: Duration,
     pub backoff_max: Duration,
+    /// The asks for the person's read markers, which clear the counts of new posts (`count`).
+    pub marks: AskPace,
 }
 
 impl Timing {
     pub const PRODUCT: Timing =
-        Timing { read_pace: Duration::from_millis(1500), sweep: Duration::from_secs(6 * 3600), backoff_first: Duration::from_secs(30), backoff_max: Duration::from_secs(600) };
+        Timing { read_pace: Duration::from_millis(1500), sweep: Duration::from_secs(6 * 3600), backoff_first: Duration::from_secs(30), backoff_max: Duration::from_secs(600), marks: AskPace::PRODUCT };
 }
 
 /// One message to file: the caller resolves the recipient and files `mail::body(&record, owner, channel_name)`.

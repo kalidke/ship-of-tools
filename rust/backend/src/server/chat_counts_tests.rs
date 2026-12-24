@@ -2,13 +2,14 @@
 //! hub counts what other members post in a paired channel, names the sessions that show it, and tells each window.
 
 use super::chat_ops_tests::{code, connect, connect_counting, rig, rig_delivering, target, Conn, Rig};
-use super::chat_watch_tests::{after_hello, live, message, stamp, until, Levers};
+use super::chat_watch_tests::{after_hello, asks_as_person, live, message, stamp, until, Levers};
 use crate::chat::tests::row;
 use crate::rows::WorkspaceChanged;
-use sot_chat::count::Count;
+use sot_chat::count::{AskPace, Count};
+use sot_chat::delivery::Timing;
 use sot_chat::fake_slack::{FakeSlack, History};
 use serde_json::{json, Value};
-use sot_protocol::ops::{op, ChatChannel, ChatCounts, ChatTarget};
+use sot_protocol::ops::{op, ChatChannel, ChatCounts, ChatMarks, ChatTarget};
 use sot_protocol::{codec, Kind};
 use std::sync::Arc;
 use std::time::Duration;
@@ -383,4 +384,85 @@ async fn a_post_deleted_while_the_socket_was_down_leaves_the_count() {
     *lv.channel.lock().unwrap() = Some(Arc::new(History::new().post(&stamp(1)).post(&stamp(3))));
     drop_socket(&lv);
     until("the deleted post leaves", || posts(&rig, "C0AAAA") == 2).await;
+}
+
+/// The rig with the read markers asked for every 50 ms, and those Slack gave none for no later than that.
+async fn asking(fake: &FakeSlack) -> Rig {
+    let rig = counting(fake).await;
+    let marks = AskPace { every: Duration::from_millis(50), apart: Duration::from_millis(10), refused: Duration::from_millis(50) };
+    rig.services.chat.hub().set_timing(Timing { marks, ..Timing::PRODUCT });
+    rig
+}
+
+/// The channels whose read marker was asked for under the person's token.
+fn markers(fake: &FakeSlack) -> Vec<String> {
+    fake.seen().iter().filter(|s| s.path().ends_with("/conversations.info") && asks_as_person(s)).filter_map(|s| s.param("channel")).collect()
+}
+
+fn marks(c: &ChatCounts) -> Option<ChatMarks> {
+    c.channels.first().map(|c| c.marks)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn reading_in_slack_clears_the_count_at_the_next_ask() {
+    let (fake, lv) = live().await;
+    *lv.marker.lock().unwrap() = Some(Ok(stamp(0)));
+    let rig = asking(&fake).await;
+    let mut window = connect_counting(rig.services.clone()).await;
+    post(&lv, "C0AAAA", 1);
+    post(&lv, "C0AAAA", 2);
+    told(&mut window, |c| marks(c) == Some(ChatMarks::Slack) && c.channels[0].posts == 2).await;
+    // The person reads the first in Slack's own app, then the second.
+    *lv.marker.lock().unwrap() = Some(Ok(stamp(1)));
+    told(&mut window, |c| c.channels.first().is_some_and(|c| c.posts == 1)).await;
+    *lv.marker.lock().unwrap() = Some(Ok(stamp(2)));
+    told(&mut window, empty).await;
+}
+
+/// A login made before the two read permissions: the channel says so, the person's token is kept and still posts, a window's
+/// seen still clears, and the log says the answer once however often it comes (its capture is one thread's, so the test runs on one).
+#[tokio::test]
+async fn a_login_without_the_read_scopes_keeps_posting_and_clears_by_the_window_alone() {
+    let log = sot_platform::test_log::capture();
+    let (fake, lv) = live().await;
+    *lv.marker.lock().unwrap() = Some(Err("missing_scope"));
+    let rig = asking(&fake).await;
+    let mut window = connect_counting(rig.services.clone()).await;
+    post(&lv, "C0AAAA", 1);
+    told(&mut window, |c| marks(c) == Some(ChatMarks::NoScope)).await;
+    until("the marker is asked for again", || markers(&fake).len() >= 3).await;
+    let body = json!({"target": target(&rig.alpha, "C0AAAA"), "kind": "person", "name": "Ada", "text": "still here"});
+    let posted = window.ask(7, op::CHAT_POST, body).await;
+    assert_eq!(posted["outcome"], "posted", "{posted}");
+    let sent = fake.seen();
+    let sent = sent.iter().find(|s| s.path().ends_with("/chat.postMessage")).expect("a post reached Slack");
+    assert!(asks_as_person(sent), "the post went out under another token");
+    assert_eq!(code(&seen(&mut window, 8, &rig.alpha, "C0AAAA", &stamp(1)).await), "none");
+    told(&mut window, empty).await;
+    let said = log.text().matches("the person's read marker").count();
+    assert_eq!(said, 1, "{}", log.text());
+    assert!(log.text().contains("missing_scope"), "{}", log.text());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn no_slack_call_is_made_for_a_channel_with_no_count() {
+    let (fake, lv) = live().await;
+    *lv.marker.lock().unwrap() = Some(Ok(stamp(0)));
+    let rig = asking(&fake).await;
+    let mut window = connect_counting(rig.services.clone()).await;
+    // A session's post, and a reply in another's thread, count nothing.
+    let mut app = message("C0AAAA", 1);
+    app["payload"]["event"]["bot_id"] = json!("B0BOT");
+    lv.feed.send(app).unwrap();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(markers(&fake), Vec::<String>::new(), "ten paces with no count");
+    // A counted channel is asked for, alone, and no more once it is read.
+    post(&lv, "C0BBBB", 2);
+    until("the counted channel is asked for", || markers(&fake).len() >= 2).await;
+    assert_eq!(code(&seen(&mut window, 7, &rig.beta, "C0BBBB", &stamp(2)).await), "none");
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let asked = markers(&fake);
+    assert!(asked.iter().all(|c| c == "C0BBBB"), "{asked:?}");
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(markers(&fake).len(), asked.len(), "asked for with nothing counted");
 }

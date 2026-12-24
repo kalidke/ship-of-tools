@@ -68,6 +68,9 @@ pub(super) struct Levers {
     /// `files.delete`, `chat.delete`) are answered by this world of messages and files (`fake_slack::Posts`), in place of the
     /// empty page and a delete that is always `ok`.
     pub(super) posts: Arc<Mutex<Option<Arc<Posts>>>>,
+    /// What Slack answers the person's ask of a channel's read marker (`conversations.info` under the user token): the marker, or
+    /// a refusal's code; unset, the call is unknown.
+    pub(super) marker: Arc<Mutex<Option<Result<String, &'static str>>>>,
 }
 
 /// A fake Slack with a live socket: `auth.test` names the workspace, history answers an empty page, a file's upload is
@@ -91,16 +94,25 @@ pub(super) async fn live() -> (FakeSlack, Levers) {
         channel_name: Arc::new(Mutex::new(None)),
         no_share_ts: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         posts: Arc::new(Mutex::new(None)),
+        marker: Arc::new(Mutex::new(None)),
     };
     let (mode, gate, acked, histories, hello, channel) = (lv.mode.clone(), lv.gate.clone(), lv.acked.clone(), lv.histories.clone(), lv.hello.clone(), lv.channel.clone());
     let (replies_fail, replies_failed, names_hang) = (lv.replies_fail.clone(), lv.replies_failed.clone(), lv.names_hang.clone());
     let (bot_app, hello_app, channel_name, no_share_ts) = (lv.bot_app.clone(), lv.hello_app.clone(), lv.channel_name.clone(), lv.no_share_ts.clone());
+    let marker = lv.marker.clone();
     let (upload, upload_no_ts, posts) = (Upload::new(), Upload::new().no_ts(), lv.posts.clone());
     let fake = FakeSlack::start(Identity::Trusted, move |seen, port| {
         let path = seen.path();
+        let person = asks_as_person(seen);
+        if person && path.ends_with("/conversations.info") {
+            return Reply::json(&match marker.lock().unwrap().clone().unwrap_or(Err("unknown_method")) {
+                Ok(ts) => json!({"ok": true, "channel": {"id": seen.param("channel"), "last_read": ts}}),
+                Err(code) => json!({"ok": false, "error": code}),
+            });
+        }
         if path.ends_with("/auth.test") {
             // Under the user token the account is the person's, who has no bot.
-            if seen.authorization.as_deref() == Some(format!("Bearer {}", crate::chat::tests::USER).as_str()) {
+            if person {
                 return Reply::json(&json!({"ok": true, "team_id": "T0AAAA", "user_id": "U0OWNER"}));
             }
             return Reply::json(&json!({"ok": true, "team_id": "T0AAAA", "user_id": "U0BOT", "bot_id": "B0BOT"}));
@@ -191,6 +203,11 @@ pub(super) async fn live() -> (FakeSlack, Levers) {
     })
     .await;
     (fake, lv)
+}
+
+/// Whether a call was made under the person's user token.
+pub(super) fn asks_as_person(seen: &sot_chat::fake_slack::Seen) -> bool {
+    seen.authorization.as_deref() == Some(format!("Bearer {}", crate::chat::tests::USER).as_str())
 }
 
 pub(super) fn stamp(n: u32) -> String {

@@ -435,7 +435,15 @@ other counted channel are read, one channel at a time and a second and a half ap
 made since the count last started at zero and that the computer had not received are counted; a post deleted while the
 connection was down leaves the count when it is among those 20, and one older than them stays counted. A post made in
 the seconds between the count's start and the first connection is not counted, and a read that fails or that Slack's rate
-limit refuses is made again only at the next reconnection. Reading a channel in Slack's own app does not clear the count here.
+limit refuses is made again only at the next reconnection.
+
+Reading a channel in Slack's own app clears the number here within about a minute: while a channel shows new posts, Ship of
+Tools asks Slack every 30 seconds how far you have read in it (less often when more than ten channels show a number). It clears
+the channel's posts and no reply in a thread. It needs two permissions of your Slack app, `channels:read` and `groups:read`,
+which an app made before they were asked for does not have. Without them everything else works as before, posting included, and
+the foot of the Chat panel says what is missing; [Setting up Slack](chat-setup.md) says how to add them (step 2, under the User
+OAuth Token). After you have added them it can take 10 minutes until Slack is asked again. For a channel Slack does not answer
+for, such as one you are not in, the foot says that too.
 
 ## Mail to the session
 

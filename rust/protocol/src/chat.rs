@@ -72,8 +72,7 @@ pub fn slack_app_name(login: &str) -> String {
 /// ([`slack_app_name`]), the bot scopes the chat reads and posts with (`channels:join` so the app joins a public channel
 /// itself; `files:read` and `files:write` for the figures to come, so one install serves the app's life), the user
 /// scopes the installer's own token posts with (`chat:write`, and `files:write` for a person's file) plus
-/// `channels:read` and `groups:read` (asked for now so an app made today serves a later release that reads the person's
-/// read marker; nothing uses them yet), the two message
+/// `channels:read` and `groups:read` (the person's read marker of a channel, which clears its count of new posts), the two message
 /// events, Socket Mode on, and token rotation off (a rotating bot token expires).
 pub fn slack_app_manifest(name: &str) -> String {
     serde_json::json!({

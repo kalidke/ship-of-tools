@@ -3466,6 +3466,63 @@ async fn the_user_tokens_account_is_kept_with_the_token_and_only_then() {
     .await;
 }
 
+/// The person's read marker is one `conversations.info` under the person's user token and never the bot's: it answers
+/// `last_read` as a time, none when the channel has none or Slack's is no time, and an id that is no channel's, or a
+/// client with no person token, sends nothing.
+#[tokio::test]
+async fn the_read_marker_is_asked_under_the_persons_token() {
+    bounded(async {
+        let fake = FakeSlack::start(Identity::Trusted, |seen, _| {
+            if seen.authorization.as_deref() != Some(&*format!("Bearer {PERSON}")) {
+                return Reply::json(&json!({"ok": false, "error": "not_allowed_token_type"}));
+            }
+            match seen.param("channel").as_deref() {
+                Some("C0READ") => Reply::json(&json!({"ok": true, "channel": {"id": "C0READ", "last_read": "1700000123.000400"}})),
+                Some("C0NONE") => Reply::json(&json!({"ok": true, "channel": {"id": "C0NONE"}})),
+                _ => Reply::json(&json!({"ok": true, "channel": {"id": "C0ODD", "last_read": "yesterday"}})),
+            }
+        })
+        .await;
+        let api = new_api(&fake);
+        assert_eq!(api.last_read("C0READ").await, Ok(Some(ts("1700000123.000400"))));
+        assert_eq!(api.last_read("C0NONE").await, Ok(None), "a channel with no marker");
+        assert_eq!(api.last_read("C0ODD").await, Ok(None), "a marker that is no time");
+        assert_eq!(calls(&fake, "conversations.info"), 3);
+        for bad in ["U0PERSON", "bad id", ""] {
+            assert_eq!(api.last_read(bad).await, Err(ApiError::BadRequest), "{bad:?}");
+        }
+        assert_eq!(new_api_with(&fake, None).last_read("C0READ").await, Err(ApiError::NoPersonToken));
+        assert_eq!(calls(&fake, "conversations.info"), 3, "a refusal before the call sends nothing");
+        fake.shutdown().await;
+    })
+    .await;
+}
+
+/// A read marker refused `missing_scope` (a login made before the two read scopes) keeps the person's token, so the posts
+/// it makes still go out; a code that names the token drops it, as a refused post does; any other refusal leaves it.
+#[tokio::test]
+async fn a_read_marker_refused_for_its_scope_keeps_the_persons_token() {
+    bounded(async {
+        let fake = FakeSlack::start(Identity::Trusted, |seen, _| match seen.param("channel").as_deref() {
+            Some("C0SCOPE") => Reply::json(&json!({"ok": false, "error": "missing_scope"})),
+            Some("C0TOKEN") => Reply::json(&json!({"ok": false, "error": "invalid_auth"})),
+            _ => Reply::json(&json!({"ok": false, "error": "channel_not_found"})),
+        })
+        .await;
+        for (channel, code, kept) in [("C0SCOPE", "missing_scope", true), ("C0TOKEN", "invalid_auth", false), ("C0GONE", "channel_not_found", true)] {
+            let api = new_api(&fake);
+            assert_eq!(api.last_read(channel).await, Err(ApiError::Slack(code.into())), "{channel}");
+            assert_eq!(api.holds_person_token(), kept, "{channel}: the token after {code}");
+        }
+        // The kept token still posts: the person's post under it is asked of Slack, not refused unsent.
+        let api = new_api(&fake);
+        let _ = api.last_read("C0SCOPE").await;
+        assert_ne!(api.post("C0CHAN", None, PostKind::Person, "tester", "hi").await, Err(ApiError::NoPersonToken));
+        fake.shutdown().await;
+    })
+    .await;
+}
+
 use crate::api::DeleteOutcome;
 
 /// A delete goes out once under the bot's token, never the person's, whatever Slack answers, and each answer is the

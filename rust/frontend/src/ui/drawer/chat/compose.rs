@@ -98,8 +98,8 @@ pub(in crate::ui) enum ComposeText {
     /// The foot asks for the posting name: the name typed, with the cursor block while focused.
     Name(String),
     /// Nothing typed and nothing to say of the destination: what to do and, until this computer's first post, how the post
-    /// appears and the chord that changes the project's channel (`explain`).
-    Hint { focused: bool, as_person: Option<bool>, host: String, explain: bool },
+    /// appears and the chord that changes the project's channel (`explain`); then why a count is not cleared from Slack (`kept`).
+    Hint { focused: bool, as_person: Option<bool>, host: String, explain: bool, kept: Option<&'static str> },
 }
 
 /// What an empty draft shows after `> `; under it, until this computer's first post, how the post appears and how the channel
@@ -126,7 +126,7 @@ impl ComposeText {
     pub(super) fn of(draft: Option<&str>, to: Option<String>, focused: bool, as_person: Option<bool>, host: &str, explain: bool) -> Self {
         let text = draft.unwrap_or("");
         if text.is_empty() && to.is_none() {
-            return ComposeText::Hint { focused, as_person, host: host.to_string(), explain };
+            return ComposeText::Hint { focused, as_person, host: host.to_string(), explain, kept: None };
         }
         let mut lines = cell_lines(text);
         if lines.is_empty() || text.ends_with('\n') {
@@ -151,11 +151,12 @@ impl ComposeText {
 pub(in crate::ui) fn compose_rows(text: &ComposeText, width: usize, height: usize) -> Vec<String> {
     let (lines, to) = match text {
         ComposeText::Draft { lines, to } => (lines, to),
-        ComposeText::Hint { focused, as_person, host, explain } => {
+        ComposeText::Hint { focused, as_person, host, explain, kept } => {
             let inner = width.saturating_sub(2).max(1);
             let first = format!("{}{PLACEHOLDER}", if *focused { "█" } else { "" });
             let rows = wrap_status(&first, inner, inner).into_iter().enumerate().map(|(i, l)| format!("{}{l}", if i == 0 { "> " } else { "  " }));
-            return rows.chain(hint(*as_person, host, *explain).iter().flat_map(|h| wrap_status(h, width, width))).take(height).collect();
+            let notes: Vec<String> = hint(*as_person, host, *explain).into_iter().chain(kept.map(str::to_string)).collect();
+            return rows.chain(notes.iter().flat_map(|h| wrap_status(h, width, width))).take(height).collect();
         }
         ComposeText::Name(name) => {
             // The prompt and the end of the name, so the cursor stays in view.

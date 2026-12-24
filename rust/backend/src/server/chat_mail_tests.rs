@@ -2,7 +2,7 @@
 //! becomes marked mail in the mapped row's inbox, and the inboxes are the record of what was filed.
 
 use super::chat_ops_tests::{running, starter};
-use super::chat_watch_tests::{live, message, stamp, until, Levers, FAIL};
+use super::chat_watch_tests::{asks_as_person, live, message, stamp, until, Levers, FAIL};
 use super::Services;
 use crate::chat::tests::{Home, SELF};
 use crate::chat::{Chat, Status, HUB_CHECK};
@@ -23,7 +23,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 /// Short enough that a failed start read is tried again within a test.
-const TIMING: Timing = Timing { read_pace: Duration::from_millis(10), sweep: Duration::from_secs(3600), backoff_first: Duration::from_millis(50), backoff_max: Duration::from_millis(200) };
+const TIMING: Timing = Timing { read_pace: Duration::from_millis(10), sweep: Duration::from_secs(3600), backoff_first: Duration::from_millis(50), backoff_max: Duration::from_millis(200), marks: sot_chat::count::AskPace::PRODUCT };
 const LONG: Duration = Duration::from_secs(30);
 
 /// A hub with row alpha (handle `alpha-h`, a live session) mapped to `C0AAAA`, a comm folder this daemon appends to
@@ -976,7 +976,7 @@ async fn a_filed_mail_names_its_channel_when_the_name_cache_holds_it() {
     let service = w.service(&chat);
     let api = service.api().unwrap();
     until("the start's lookup of the mapped channel's name", || api.cached_name("C0AAAA").is_some()).await;
-    let asked = || w.fake.seen().iter().filter(|s| s.path().ends_with("/conversations.info")).count();
+    let asked = || w.fake.seen().iter().filter(|s| s.path().ends_with("/conversations.info") && !asks_as_person(s)).count();
     let before = asked();
     send(&w.lv, 1, "e1");
     w.filed_count(1).await;

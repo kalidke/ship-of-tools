@@ -2,7 +2,7 @@
 //! pair), one owner task per workspace (its desk) that holds that workspace's service's one `Watches` and turns its
 //! changes into `chat.changed` and `chat.status` events, the daemon's one filing slot, and the connection's side
 //! (`Watcher`, whose drop releases its slots). A slot is a connection's watch of one channel and the target it was
-//! admitted against. The owner calls Slack for one thing only, a channel's snapshot, and admits it again
+//! admitted against. For a watch the owner calls Slack for one thing only, a channel's snapshot, and admits it again
 //! at every attempt against the oldest watch whose row is still current; a watch whose row went away is released and
 //! told to resync, so its refusal reaches it as the answer to its next `chat.watch`.
 
@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use sot_chat::api::{Bounds, HistoryQuery};
+use sot_chat::api::{ApiError, Bounds, HistoryQuery};
 use sot_chat::count::Counter;
 use sot_chat::delivery::{Action, Delivery, Filing, Timing, Verdict};
 use sot_chat::mail::Filed;
@@ -204,8 +204,8 @@ impl Hub {
         }
     }
 
-    /// The delivery's timings, read when the owner starts.
-    pub(super) fn set_timing(&self, timing: Timing) {
+    /// The delivery's timings, read when the owner starts, and the counts' paces, read at each use.
+    pub(crate) fn set_timing(&self, timing: Timing) {
         *lock(&self.timing) = timing;
     }
 
@@ -337,7 +337,7 @@ impl Hub {
         desk.ending = Some(ask);
         let kick = desk.kick.clone();
         drop(desks);
-        let own = Own { hub: self.clone(), workspace, kick, service: service.clone(), chat: chat.clone(), rows: rows.clone(), known: BTreeSet::new(), told: BTreeSet::new(), mail: None, catch: None };
+        let own = Own { hub: self.clone(), workspace, kick, service: service.clone(), chat: chat.clone(), rows: rows.clone(), known: BTreeSet::new(), told: BTreeSet::new(), mail: None, catch: None, asking: None, ask_at: None };
         tokio::spawn(own.run(watches, ending));
         Ok(())
     }
@@ -480,7 +480,13 @@ struct Own {
     mail: Option<Mail>,
     /// The reads that catch the counts up after each socket hello but the first.
     catch: Option<Catch>,
+    /// The ask for a read marker in flight, at most one, and the instant of the next while there is none.
+    asking: Option<AbortOnDrop>,
+    ask_at: Option<tokio::time::Instant>,
 }
+
+/// Slack's answer of the person's read marker of one channel.
+type Marker = (String, Result<Option<Ts>, ApiError>);
 
 /// What an owner keeps to catch its counts up: the channels it reads (the mapped ones that do not deliver mail, whose pass
 /// recovers theirs), the highest gap number it has seen, the instant it started, and the read in flight.
@@ -682,15 +688,17 @@ impl Own {
         let (done_tx, mut done_rx) = mpsc::channel::<Fetched>(MAX_CHANNELS);
         let (mail_tx, mut mail_rx) = mpsc::channel::<Done>(8);
         let (caught_tx, mut caught_rx) = mpsc::channel::<Caught>(MAX_CHANNELS);
+        let (marker_tx, mut marker_rx) = mpsc::channel::<Marker>(1);
         self.open_counts(caught_tx);
         self.mail = self.open_mail(mail_tx);
         loop {
-            let at = self.mail.as_ref().and_then(|m| m.wake);
+            let at = self.mail.as_ref().and_then(|m| m.wake).into_iter().chain(self.ask_at).min();
             tokio::select! {
                 _ = self.kick.notified() => self.sync(&mut watches, &done_tx),
                 Some(f) = done_rx.recv() => self.finish(&mut watches, f),
                 Some(d) = mail_rx.recv() => self.returned(d),
                 Some(c) = caught_rx.recv() => self.caught(c),
+                Some(m) = marker_rx.recv() => self.marker(m),
                 Some(done) = ending.recv() => self.end_mail(done).await,
                 _ = async { match at { Some(t) => tokio::time::sleep_until(t).await, None => std::future::pending().await } } => {}
                 wake = watches.wait(&self.service, LOOK) => match wake {
@@ -705,6 +713,7 @@ impl Own {
             }
             self.publish(&mut watches);
             self.drive();
+            self.ask_marker(&marker_tx);
         }
         // A test's hold point, keyed by the hub's address, between the service's stop and the owner's end.
         sot_platform::hold_point_async!("chat.owner.end", Arc::as_ptr(&self.hub) as usize);
@@ -782,6 +791,36 @@ impl Own {
     fn caught(&mut self, c: Caught) {
         let Some(started) = self.catch.as_ref().map(|c| c.started.clone()) else { return };
         self.hub.count_with(&self.workspace, |counter| counter.catch_up(&c.channel, &c.page, &started));
+    }
+
+    /// Asks Slack for the person's read marker of the channel due now (`Counter::next_ask`), on a task of its own, one in flight;
+    /// else keeps the instant of the next. A channel with no count is never asked for, and neither is any while no ask is due.
+    fn ask_marker(&mut self, tx: &mpsc::Sender<Marker>) {
+        if self.asking.is_some() {
+            return;
+        }
+        let pace = lock(&self.hub.timing).marks;
+        let next = lock(&self.hub.counters).get(&self.workspace).and_then(|c| c.next_ask(&pace).map(|(at, channel)| (at, channel.to_string())));
+        let later = next.as_ref().and_then(|(at, _)| *at).filter(|at| *at > std::time::Instant::now());
+        self.ask_at = later.map(tokio::time::Instant::from_std);
+        if let (None, Some((_, channel)), Ok(api)) = (later, next, self.service.api()) {
+            let tx = tx.clone();
+            let ask = tokio::spawn(async move {
+                let answer = api.last_read(&channel).await;
+                drop(tx.send((channel, answer)).await)
+            });
+            self.asking = Some(AbortOnDrop(ask.abort_handle()));
+        }
+    }
+
+    /// Slack's answer to the counter, and one line when it is another than the channel's last: a fixed code, no time.
+    fn marker(&mut self, (channel, answer): Marker) {
+        self.asking = None;
+        let mut code = None;
+        self.hub.count_with(&self.workspace, |c| code = c.answered(&channel, &answer, std::time::Instant::now()));
+        if let Some(code) = code {
+            tracing::info!(workspace = %self.workspace, channel, code, "project chat: the person's read marker");
+        }
     }
 
     /// One take of the socket: the counts see it before the delivery consumes it.

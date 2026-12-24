@@ -1,8 +1,12 @@
 //! Tests of `count`: the model of new posts alone. No clock, no network.
 
-use sot_protocol::chat::{ChatAuthor, ChatRecord, Origin, Ts};
+use std::time::Instant;
 
-use crate::count::{Count, Counter, MAX_POSTS, MAX_THREADS};
+use sot_protocol::chat::{ChatAuthor, ChatRecord, Origin, Ts};
+use sot_protocol::ops::ChatMarks;
+
+use crate::api::ApiError;
+use crate::count::{AskPace, Count, Counter, MAX_POSTS, MAX_THREADS};
 use crate::normalize::Normalized;
 
 const C: &str = "C0AAAA";
@@ -535,4 +539,84 @@ fn the_threads_and_their_replies_stop_at_their_bounds() {
         c.record(&rec(Origin::Member, OTHER, 4_000 + k, 3_000));
     }
     assert_eq!(c.count(C), Count { replies: MAX_POSTS, more: true, ..Count::default() });
+}
+
+fn slack(code: &str) -> Result<Option<Ts>, ApiError> {
+    Err(ApiError::Slack(code.into()))
+}
+
+/// Slack's read marker of a channel is asked for only while the channel has counted posts: at once for one never asked for, then
+/// a channel's pace after its last answer, and never two asks of one workspace closer than the workspace's pace.
+#[test]
+fn a_channel_is_asked_only_while_it_has_a_count_at_its_pace() {
+    let (pace, t0) = (AskPace::PRODUCT, Instant::now());
+    let mut c = Counter::new(Some(PERSON), [C, "C0BBBB"]);
+    assert_eq!(c.next_ask(&pace), None, "no count");
+    // Replies alone ask nothing: the marker reads none.
+    c.record(&own(1));
+    c.record(&rec(Origin::Member, OTHER, 2, 1));
+    assert_eq!(c.next_ask(&pace), None, "a count of replies alone");
+    c.record(&post(10));
+    assert_eq!(c.next_ask(&pace), Some((None, C)), "never asked: at once");
+    c.answered(C, &Ok(Some(at(5))), t0);
+    assert_eq!(c.next_ask(&pace), Some((Some(t0 + pace.every), C)));
+    // Another channel's first ask waits for the workspace's pace alone.
+    c.record(&ChatRecord { channel: "C0BBBB".into(), ..post(11) });
+    assert_eq!(c.next_ask(&pace), Some((Some(t0 + pace.apart), "C0BBBB")));
+    c.answered("C0BBBB", &Ok(Some(at(11))), t0 + pace.apart);
+    assert_eq!(c.next_ask(&pace), Some((Some(t0 + pace.every), C)), "a channel the marker cleared is asked no more");
+    c.seen(C, None, &at(10));
+    assert_eq!(c.next_ask(&pace), None);
+}
+
+/// Slack's marker reads the channel's posts up to it and no reply, and never moves a mark back.
+#[test]
+fn slacks_marker_clears_top_level_posts_and_no_reply() {
+    let (mut c, now) = (counter(), Instant::now());
+    c.record(&own(1));
+    c.record(&rec(Origin::Member, OTHER, 12, 1));
+    c.record(&post(10));
+    c.record(&post(20));
+    assert_eq!(c.answered(C, &Ok(Some(at(15))), now).as_deref(), Some("slack"));
+    assert_eq!(c.count(C), Count { posts: 1, replies: 1, marks: ChatMarks::Slack, ..Count::default() });
+    // The person marks the channel unread in Slack: what was read here stays read.
+    assert_eq!(c.answered(C, &Ok(Some(at(3))), now), None, "the same answer was said twice");
+    c.record(&post(10));
+    assert_eq!((posts(&c), replies(&c)), (1, 1));
+}
+
+/// `missing_scope` is the login's, so every channel says it; a channel Slack gives no marker for, by its absence or by
+/// `channel_not_found`, says so for itself; each is asked again after ten minutes, in one ask. A call that failed another way
+/// changes no mark and is asked again at the usual pace. Each answer's code is told once.
+#[test]
+fn a_channel_without_a_marker_is_asked_again_after_ten_minutes() {
+    let (pace, t0) = (AskPace::PRODUCT, Instant::now());
+    let two = || {
+        let mut c = Counter::new(Some(PERSON), [C, "C0BBBB"]);
+        c.record(&post(10));
+        c.record(&ChatRecord { channel: "C0BBBB".into(), ..post(11) });
+        c
+    };
+    let mut c = two();
+    assert_eq!(c.answered(C, &slack("missing_scope"), t0).as_deref(), Some("missing_scope"));
+    assert_eq!((c.count(C).marks, c.count("C0BBBB").marks), (ChatMarks::NoScope, ChatMarks::NoScope));
+    assert_eq!(c.next_ask(&pace).unwrap().0, Some(t0 + pace.refused), "either channel waits the ten minutes");
+    assert_eq!(c.answered("C0BBBB", &slack("missing_scope"), t0 + pace.refused), None, "one login, one line");
+    assert_eq!(c.next_ask(&pace).unwrap().0, Some(t0 + pace.refused * 2));
+    assert_eq!(c.answered(C, &Ok(Some(at(5))), t0 + pace.refused * 2).as_deref(), Some("slack"), "the permissions were added");
+    for (answer, code) in [(Ok(None), "no_marker"), (slack("channel_not_found"), "channel_not_found")] {
+        let mut c = two();
+        assert_eq!(c.answered(C, &answer, t0).as_deref(), Some(code));
+        assert_eq!((c.count(C).marks, c.count("C0BBBB").marks), (ChatMarks::NoMarker, ChatMarks::Unknown), "{code}");
+        assert_eq!(c.next_ask(&pace), Some((Some(t0 + pace.apart), "C0BBBB")), "{code}: the other channel is asked");
+        c.seen("C0BBBB", None, &at(11));
+        assert_eq!(c.next_ask(&pace), Some((Some(t0 + pace.refused), C)), "{code}");
+    }
+    for (answer, code) in [(slack("invalid_auth"), "invalid_auth"), (Err(ApiError::NoPersonToken), "no_person_token")] {
+        let mut c = two();
+        c.seen("C0BBBB", None, &at(11));
+        assert_eq!(c.answered(C, &answer, t0).as_deref(), Some(code));
+        assert_eq!(c.count(C), Count { posts: 1, ..Count::default() });
+        assert_eq!(c.next_ask(&pace), Some((Some(t0 + pace.every), C)), "{code}");
+    }
 }
