@@ -19,6 +19,8 @@ pub(in crate::ui) struct ViewHolder {
     view: Option<Box<dyn View>>,
     bounds: Bounds,
     scale: f64,
+    /// The page may leave the arrows to itself by its title (`Spec::title_arrows`): the overview's alone.
+    pub(in crate::ui) title_arrows: bool,
     /// Why no view can be made on this window at all (the platform's answer, asked once): the window then asks for no grant.
     unavailable: Option<String>,
 }
@@ -35,7 +37,7 @@ pub(in crate::ui) struct Ran {
 
 impl ViewHolder {
     fn new(open: Opener, wake: sot_webview::Wake, bounds: Bounds, scale: f64, unavailable: Option<String>) -> Self {
-        Self { open, events: Events::new(wake.clone()), wake, view: None, bounds, scale, unavailable }
+        Self { open, events: Events::new(wake.clone()), wake, view: None, bounds, scale, title_arrows: false, unavailable }
     }
 
     /// Why no view can be made here, when none can.
@@ -102,7 +104,7 @@ impl ViewHolder {
     /// once, as it loads, measures this one.
     pub(in crate::ui) fn build_at(&mut self, url: String, chords: &[Chord], at: Option<Bounds>) -> Result<(), String> {
         self.events = Events::new(self.wake.clone());
-        let spec = Spec { url, bounds: at.unwrap_or(self.bounds), chords: chords.to_vec(), events: self.events.clone() };
+        let spec = Spec { url, bounds: at.unwrap_or(self.bounds), chords: chords.to_vec(), title_arrows: self.title_arrows, events: self.events.clone() };
         let mut view = (self.open)(spec).map_err(|Unavailable(words)| words)?;
         view.set_zoom(self.scale);
         self.view = Some(view);
@@ -236,6 +238,7 @@ pub(in crate::ui) struct Made {
     pub(in crate::ui) probe: recorder::Probe,
     pub(in crate::ui) bounds: Bounds,
     pub(in crate::ui) chords: Vec<Chord>,
+    pub(in crate::ui) title_arrows: bool,
     pub(in crate::ui) events: Events,
 }
 
@@ -260,7 +263,7 @@ impl ViewHolder {
                 return Err(Unavailable(words.into()));
             }
             let probe = recorder::Probe::default();
-            record.borrow_mut().push(Made { url: spec.url, probe: probe.clone(), bounds: spec.bounds, chords: spec.chords, events: spec.events });
+            record.borrow_mut().push(Made { url: spec.url, probe: probe.clone(), bounds: spec.bounds, chords: spec.chords, title_arrows: spec.title_arrows, events: spec.events });
             Ok(Box::new(recorder::Recorder(probe)))
         });
         let area = winit::dpi::PhysicalSize::new(1000, 600);

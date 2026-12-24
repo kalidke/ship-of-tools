@@ -230,6 +230,13 @@ fn page_for(path: &str, lan: Option<&str>) -> String {
             ""
         };
         ("text/html", "", format!("{PAGE_HTML}{select}{busy}"))
+    } else if path.starts_with("/titled") {
+        // PAGE_HTML under the title its query gives (`t`), and then under the one its fragment names, reported as `titled`; with
+        // `drop` in its query the page takes the arrows out of its title at the Left it is given, and does not take the key
+        let titled = "<script>var q=new URLSearchParams(location.search);function T(t){document.title=t;rep('titled',t)}T(q.get('t'));\
+             addEventListener('hashchange',function(){T(decodeURIComponent(location.hash.slice(1)))});\
+             addEventListener('keydown',function(e){if(q.has('drop')&&e.key=='ArrowLeft')T('Projects')})</script>";
+        ("text/html", "", format!("{PAGE_HTML}{titled}"))
     } else if path.starts_with("/page") {
         ("text/html", "", PAGE_HTML.to_string())
     } else if path.starts_with("/other") {

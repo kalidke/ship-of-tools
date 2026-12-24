@@ -2,6 +2,8 @@
 
 use url::Url;
 
+use crate::{Arrow, Chord, ChordKey};
+
 /// The scheme, host and port a page was granted. A view loads this origin and no other.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Origin(url::Origin);
@@ -37,6 +39,22 @@ pub(crate) fn keep_fragment(current: &str, new: &str) -> String {
         target.set_fragment(current.fragment());
     }
     target.into()
+}
+
+/// The arrows a page's title leaves to the page: a title that ends with ` (arrows: <names>)`, the names `up`, `down`, `left` and
+/// `right` in any order with one space between. Any other title names none.
+#[cfg_attr(not(any(windows, feature = "helper")), allow(dead_code))]
+pub(crate) fn title_arrows(title: &str) -> Vec<Arrow> {
+    let names = title.strip_suffix(')').and_then(|t| t.rsplit_once(" (arrows: ")).map_or("", |(_, names)| names);
+    let arrows = [("up", Arrow::Up), ("down", Arrow::Down), ("left", Arrow::Left), ("right", Arrow::Right)];
+    let arrow = |name| arrows.iter().find(|(n, _)| *n == name).map(|(_, arrow)| *arrow);
+    names.split(' ').map(arrow).collect::<Option<_>>().unwrap_or_default()
+}
+
+/// Whether `chord` is one of `arrows` with Ctrl and nothing else held, which is what a title can leave to its page.
+#[cfg_attr(not(any(windows, feature = "helper")), allow(dead_code))]
+pub(crate) fn left_to_page(arrows: &[Arrow], chord: &Chord) -> bool {
+    arrows.iter().any(|a| *chord == Chord { ctrl: true, alt: false, shift: false, super_: false, key: ChordKey::Arrow(*a) })
 }
 
 /// A proxy that refuses every connection (nothing listens on port 9 of this computer). A view sets it with the names of

@@ -338,7 +338,9 @@ session, a place or a part under them, where
 the path is the project's identifiers from the top level joined by `/`, each escaped as in a web address; `&open` follows
 it when the project's row is open. `&keys` follows last while the overview has the keys, and only then: when they go, the
 page is told the same address without it at once, even where the page is hidden. `Ctrl+ArrowRight` from the tree, or a click into the page, gives the overview the keys, and
-`Ctrl+ArrowLeft`, `Escape` or a click on the window gives them back; the window's own keys still act from inside the page, as they do for a page in the preview. A link in the page to another address opens in your
+`Ctrl+ArrowLeft`, `Escape` or a click on the window gives them back; the window's own keys still act from inside the page, as they do for a page in the preview.
+The page can keep the plain `Ctrl+Arrow` keys it has a use for: while its title ends with ` (arrows: up down left right)`, or with fewer of
+the four names, those keys are the page's and not the window's. `Escape` stays the window's. A link in the page to another address opens in your
 browser.
 
 Where the window cannot show a web view (macOS, and Linux under Wayland), where the hub's daemon is older than the page or gives none, or after the view has ended, the preview and the agent pane show on every row, and the status line says why, once each time you enter

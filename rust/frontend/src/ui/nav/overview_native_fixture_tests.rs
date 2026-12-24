@@ -563,6 +563,7 @@ impl State {
             let preview_page = s.bindings.view_chords_where(|a| context.allows(a));
             let given = made.borrow()[0].chords.clone();
             ensure!(given == preview_page && !given.is_empty(), "the overview was built with {} chords, the preview's page with {}", given.len(), preview_page.len());
+            ensure!(made.borrow()[0].title_arrows, "the overview's page may not keep the arrows its title names");
             ensure!(
                 !given.iter().any(|c| c.shift && !c.ctrl && !c.alt && !c.super_ && matches!(c.key, sot_webview::ChordKey::Arrow(_))),
                 "a Shift+Arrow chord is the window's"

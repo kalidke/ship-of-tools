@@ -92,7 +92,7 @@ impl Desk {
     fn spec(&self, url: &str, events: &Events, chords: Vec<Chord>) -> Spec {
         let size = self.window().inner_size();
         let bounds = Bounds { x: 0, y: 0, width: size.width, height: size.height };
-        Spec { url: url.into(), bounds, chords, events: events.clone() }
+        Spec { url: url.into(), bounds, chords, title_arrows: false, events: events.clone() }
     }
 
     /// A hidden view of `url`, built and loaded.
@@ -106,6 +106,23 @@ impl Desk {
         let view = open(self.window(), self.spec(url, &events, chords)).expect("a view");
         self.eval_until(&view, "document.readyState", "\"complete\"");
         (view, events)
+    }
+
+    /// The keys go to the foreground window: the person clicks the test window's title bar once, within 60 s.
+    fn wait_in_front(&mut self) {
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+        let Ok(RawWindowHandle::Win32(handle)) = self.window().window_handle().map(|h| h.as_raw()) else { panic!("not Win32") };
+        let hwnd = HWND(handle.hwnd.get() as *mut std::ffi::c_void);
+        // SAFETY: reads which window is in front.
+        let in_front = || unsafe { GetForegroundWindow() } == hwnd;
+        for _ in 0..6000 {
+            if in_front() {
+                break;
+            }
+            self.pump(10);
+        }
+        assert!(in_front(), "the test window was not in front after 60 s, so the keys would go to another window");
     }
 
     /// The first queued event `is` accepts, within 10 s.
@@ -339,26 +356,12 @@ fn press(keys: &[u16]) {
 #[test]
 #[ignore = "needs a logged-in Windows desktop with the WebView2 runtime, and a click on the test window"]
 fn windows_view_takes_its_chord_before_the_page() {
-    use windows::Win32::Foundation::HWND;
-    use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
-
     let mut desk = Desk::new();
     let server = Server::start();
     let home = Chord { ctrl: true, alt: false, shift: true, super_: false, key: ChordKey::Char('h') };
     let (mut view, events) = desk.view_taking(&url(&server, "/page"), vec![home]);
     view.show();
-    // The keys go to the foreground window: the person clicks the test window's title bar once.
-    let Ok(RawWindowHandle::Win32(handle)) = desk.window().window_handle().map(|h| h.as_raw()) else { panic!("not Win32") };
-    let hwnd = HWND(handle.hwnd.get() as *mut std::ffi::c_void);
-    // SAFETY: reads which window is in front.
-    let in_front = || unsafe { GetForegroundWindow() } == hwnd;
-    for _ in 0..6000 {
-        if in_front() {
-            break;
-        }
-        desk.pump(10);
-    }
-    assert!(in_front(), "the test window was not in front after 60 s, so the keys would go to another window");
+    desk.wait_in_front();
     view.focus_view();
     desk.pump(300);
     press(&[0x11, 0x10, 0x48]);
@@ -418,9 +421,6 @@ fn windows_view_tells_that_it_took_the_keys() {
 #[test]
 #[ignore = "needs a logged-in Windows desktop with the WebView2 runtime, and a click on the test window"]
 fn windows_view_passes_every_window_chord() {
-    use windows::Win32::Foundation::HWND;
-    use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
-
     let mut desk = Desk::new();
     let server = Server::start();
     let chord = |key, ctrl, alt, shift| Chord { ctrl, alt, shift, super_: false, key };
@@ -447,17 +447,7 @@ fn windows_view_passes_every_window_chord() {
     ];
     let (mut view, events) = desk.view_taking(&url(&server, "/page"), table.iter().map(|(chord, _)| *chord).collect());
     view.show();
-    let Ok(RawWindowHandle::Win32(handle)) = desk.window().window_handle().map(|h| h.as_raw()) else { panic!("not Win32") };
-    let hwnd = HWND(handle.hwnd.get() as *mut std::ffi::c_void);
-    // SAFETY: reads which window is in front.
-    let in_front = || unsafe { GetForegroundWindow() } == hwnd;
-    for _ in 0..6000 {
-        if in_front() {
-            break;
-        }
-        desk.pump(10);
-    }
-    assert!(in_front(), "the test window was not in front after 60 s, so the keys would go to another window");
+    desk.wait_in_front();
     view.focus_view();
     desk.pump(300);
     for (index, (_, keys)) in table.iter().enumerate() {
@@ -465,6 +455,47 @@ fn windows_view_passes_every_window_chord() {
         assert_eq!(desk.wait_event(&events, |e| matches!(e, Event::Chord(_))), Event::Chord(index), "{keys:x?}");
     }
     assert!(server.reports("key").is_empty(), "the page saw a window chord's key: {:?}", server.reports("key"));
+}
+
+/// The arrows a page's title names are the page's with Ctrl alone while the title stands: the others are told, and all four are
+/// again when the title goes back, at the next page and in a view that is not allowed it.
+#[test]
+#[ignore = "needs a logged-in Windows desktop with the WebView2 runtime, and a click on the test window"]
+fn windows_view_leaves_the_arrows_a_title_names_to_the_page() {
+    let mut desk = Desk::new();
+    let server = Server::start();
+    let arrows = [(0x26u16, Arrow::Up, "CArrowUp"), (0x28, Arrow::Down, "CArrowDown"), (0x25, Arrow::Left, "CArrowLeft"), (0x27, Arrow::Right, "CArrowRight")];
+    let chords: Vec<Chord> = arrows.iter().map(|(_, a, _)| Chord { ctrl: true, alt: false, shift: false, super_: false, key: ChordKey::Arrow(*a) }).collect();
+    desk.wait_in_front();
+    for allowed in [true, false] {
+        let events = Events::new(Arc::new(|| {}));
+        let spec = Spec { title_arrows: allowed, ..desk.spec(&url(&server, "/page"), &events, chords.clone()) };
+        let mut view = open(desk.window(), spec).expect("a view");
+        desk.eval_until(&view, "document.readyState", "\"complete\"");
+        view.show();
+        view.focus_view();
+        desk.pump(300);
+        let check = |desk: &mut Desk, pages: &[Arrow], case: &str| {
+            desk.pump(300);
+            for (index, (vk, arrow, name)) in arrows.iter().enumerate() {
+                let got = |server: &Server| server.reports("key").iter().filter(|k| k == name).count();
+                let (before, _) = (got(&server), events.take());
+                press(&[0x11, *vk]);
+                desk.pump(500);
+                let told: Vec<Event> = events.take().into_iter().filter(|e| matches!(e, Event::Chord(_))).collect();
+                let want = if allowed && pages.contains(arrow) { (vec![], before + 1) } else { (vec![Event::Chord(index)], before) };
+                assert_eq!((told, got(&server)), want, "{case}, allowed: {allowed}: {name}, told and got by the page");
+            }
+        };
+        let all = [Arrow::Up, Arrow::Down, Arrow::Left, Arrow::Right];
+        for (title, pages) in [("Projects (arrows: up down right)", &[Arrow::Up, Arrow::Down, Arrow::Right][..]), ("Projects (arrows: up down left right)", &all), ("Projects", &[]), ("Projects (arrows: up down left right)", &all)] {
+            desk.eval(&view, &format!("document.title = '{title}'"));
+            check(&mut desk, pages, title);
+        }
+        view.navigate(&url(&server, "/page?next"));
+        desk.eval_until(&view, "location.search", "\"?next\"");
+        check(&mut desk, &[], "the next page");
+    }
 }
 
 #[test]

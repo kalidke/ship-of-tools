@@ -87,6 +87,9 @@ pub struct Spec {
     pub bounds: Bounds,
     /// The chords the view takes from the page, in the order `Event::Chord` indexes them.
     pub chords: Vec<Chord>,
+    /// The page may leave Ctrl with an arrow out of `chords` by its title, while the title stands (`rules::title_arrows`). The
+    /// window allows it to its own overview alone, so no page a person opens can keep the window's keys.
+    pub title_arrows: bool,
     pub events: Events,
 }
 

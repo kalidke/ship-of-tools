@@ -4851,3 +4851,21 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       with a stand-in for the workspace's server: each report's steps three times or more, and the key in and out from the
       tree, a page, an unsaved edit and a filled window.
     - Not run: Windows and macOS, a window manager, and the real workspace server.
+- The overview's page may keep the Ctrl+Arrow keys, on the branch `line/0.8`, 2026-12-23, not on `main`. The
+    maintainer asked that day to move along the Queue with Ctrl+Up and Ctrl+Down, to open a card's decision page with
+    Ctrl+Right and to shut it with Ctrl+Left. The Queue is a drawer of the overview's page, and the window took all four keys
+    from any page before the page saw them.
+    - The rule: a title that ends with ` (arrows: <names>)` leaves the named arrows, with Ctrl alone, to the page while it
+      stands. Only the overview's view reads its title so. A press stays until its release with the one that got it. The web
+      view contract's guarantee 21 has it whole. The shipped page does not name any yet: its files are another change.
+    - The window and its web view helper speak protocol 2, since the message that opens a page carries the permission.
+    - Tests: the title's grammar, four with the helper under a virtual display, three assertions in the State fixtures, and
+      one desktop test for Windows, compiled and not run. Five ways of breaking the helper's rule each turned one or more of
+      the four red. The helper's tests passed whole, 63, 11 and 1, with the crate's 28; the window's unit tests, 1,837; the
+      State fixtures, none failing; the three lints; and the defects check.
+    - The built window, looked at by its builder under a virtual display on Linux with real key presses and a stand-in page
+      that sets the title and prints its keys: with none named the window took all four, with three named the page got those
+      three and Ctrl+Left went to the tree, and with four named the page got all four and Escape went to the tree. Ctrl+Right
+      held from the tree gave the page the keys and none of its repeats. The same page in the preview got none of the four
+      under any of the three titles.
+    - Not run: Windows, and the shipped page with its Queue.

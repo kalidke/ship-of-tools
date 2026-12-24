@@ -343,6 +343,23 @@ URL (a URL carries a grant).
    itself, builds no accessibility tree and depends on no accessibility library. The tests give the helper no such setting of
    their own, so they run it as the window does. Test:
    `a_page_comes_up_where_another_sessions_bus_answers_at_the_accessibility_address`.
+21. **A page may keep Ctrl with an arrow by its title, where the window allows it.** A title that ends with
+   ` (arrows: <names>)`, the names from `up`, `down`, `left` and `right` in any order with one space between, leaves those of
+   `Spec::chords` to the page while it stands; any other title leaves none (`rules::title_arrows`). It is Ctrl and nothing else
+   held: with Shift, Alt or Super too the chord stays the window's (`rules::left_to_page`). Only a view built with
+   `Spec::title_arrows` reads its title, and the window sets that for its overview alone, so no page a person opens keeps the
+   window's keys. The title is read where the engine tells of its change: WebKit's `title` property, which it empties when the next
+   page or the empty one is committed, and WebView2's `DocumentTitleChanged`. So the arrows end with the page that named them, and
+   a next page has those its own title names. A press goes on as it began, whatever the title says before its release: the repeats
+   of one the page got are the page's, and those of one the window took, or that was down when the view was given the keys, never
+   reach the page (`Page::chord` in the helper, the accelerator handler on Windows). `Open` carries the permission, and the
+   protocol is 2 since. Tests: `a_title_names_the_arrows_it_leaves_to_its_page`; with the helper,
+   `a_page_gets_the_arrows_its_title_names_while_the_title_stands` (five titles, the form with Shift, the next page with the
+   title and without, the empty page), `a_title_leaves_nothing_to_a_page_that_is_not_allowed_it`,
+   `a_held_arrow_stays_with_the_one_that_got_its_press`, `an_arrow_that_ends_its_own_name_is_the_pages_once`; desktop,
+   `#[ignore]`d and run by no one, `windows_view_leaves_the_arrows_a_title_names_to_the_page`. Limits: a title reaches the view a
+   moment after the page sets it, so a key pressed in that moment goes by the old one; on Windows nothing of this has run, and that
+   WebView2 tells of the title's end at a navigation is read from its documentation.
 
 
 The neutral chord (`Chord`) is a lowercase letter or another character, F1 to F24, an arrow or Escape, with Ctrl, Alt, Shift and
@@ -395,8 +412,8 @@ The Windows view's desktop tests (`src/windows_tests.rs`) need a logged-in Windo
 desktop, and open a window; each is `#[ignore]`d and run by name, one process each, by hand on a Windows computer: the
 gate only compiles them. They were run
 once, by hand, on 2026-12-21, on a hosted Windows runner (build 10.0.26100, WebView2 runtime 158.0.4370.61, an
-interactive console session), and on no person's desktop. Eight of the eleven passed. Three more were written after that run
-and are in the fourteen: `windows_view_tells_that_it_took_the_keys` (guarantee 9), which no one has run, `windows_view_moves_inside_the_page_on_a_new_fragment` (a navigate to the held address with a new
+interactive console session), and on no person's desktop. Eight of the eleven passed. Four more were written after that run
+and are in the fifteen: `windows_view_leaves_the_arrows_a_title_names_to_the_page` (guarantee 21), which no one has run, `windows_view_tells_that_it_took_the_keys` (guarantee 9), which no one has run, `windows_view_moves_inside_the_page_on_a_new_fragment` (a navigate to the held address with a new
 fragment, shown and hidden: one `hashchange` for each, the page's variable kept, the same document, no second request),
 which passed on a hosted runner of the same kind in a throwaway run, and `windows_page_hears_focus_and_blur_when_the_window_moves_the_keys`
 (the page's `focus` and `blur` at `focus_view` and `focus_parent`), whose facts held there while its assertion compared

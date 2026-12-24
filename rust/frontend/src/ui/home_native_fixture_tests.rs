@@ -73,6 +73,7 @@ impl State {
         // The home page's view takes the home key alone: any other chord told from it would cut back, and its Escape is the page's.
         let built = made.borrow()[0].chords.clone();
         anyhow::ensure!(built == self.bindings.view_chords(Action::HomeToggle), "the home view was built with {built:?}, not the home key's chords alone");
+        anyhow::ensure!(!made.borrow()[0].title_arrows, "the home page's title may keep the window's arrows");
         self.home_event(home::Event::Toggle);
         anyhow::ensure!(self.home.shown() && probe.calls()[1..] == [Call::Show, Call::FocusView], "the press: {:?}", probe.calls());
 

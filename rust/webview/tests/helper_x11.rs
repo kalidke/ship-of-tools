@@ -1440,6 +1440,138 @@ fn a_chord_let_go_while_the_keys_pass_through_the_window_is_told_at_its_next_pre
     }
 }
 
+/// The four arrows, by the names of their keys, and Ctrl with each as the window's chords, in this order; Ctrl+Shift+Up after them.
+const ARROWS: [(&str, Arrow); 4] = [("Up", Arrow::Up), ("Down", Arrow::Down), ("Left", Arrow::Left), ("Right", Arrow::Right)];
+
+/// A page titled `title` whose view has the keys and takes those chords, and may leave some to its page by its title where `allowed`.
+fn titled_page(title: &str, extra: &str, allowed: bool) -> Rig {
+    let mut rig = Rig::start(None);
+    let url = titled_url(&rig, title, extra);
+    let chord = |shift, a| Chord { ctrl: true, alt: false, shift, super_: false, key: ChordKey::Arrow(a) };
+    let chords = ARROWS.iter().map(|(_, a)| chord(false, *a)).chain([chord(true, Arrow::Up)]).collect();
+    rig.open_helper_allowing(&[], RECT, &url, chords, allowed);
+    rig.tell(Tell::Show);
+    loaded(&mut rig);
+    rig.wait_page(RECT);
+    rig.screen.motion(1500, 900);
+    rig.tell(Tell::FocusView);
+    std::thread::sleep(Duration::from_millis(300));
+    rig
+}
+
+fn titled_url(rig: &Rig, title: &str, extra: &str) -> String {
+    rig.page_url(&format!("/titled?t={}{extra}", title.replace(' ', "%20")))
+}
+
+/// The held page takes another title.
+fn retitle(rig: &mut Rig, title: &str) {
+    let n = rig.server.reports("titled").len();
+    let page = titled_url(rig, "Projects", "");
+    rig.tell(Tell::Navigate(format!("{page}#{}", title.replace(' ', "%20"))));
+    wait_until("the page did not take its title", || rig.server.reports("titled").len() > n);
+    std::thread::sleep(Duration::from_millis(300)); // the engine tells of it on another road than the page's report
+}
+
+/// How often the page has got Ctrl with `arrow`.
+fn page_got(rig: &Rig, arrow: &str) -> usize {
+    rig.server.reports("key").iter().filter(|k| **k == format!("CArrow{arrow}")).count()
+}
+
+/// Presses Ctrl with each arrow, once: those in `pages` reach the page and are not told, the others are told and do not reach it.
+fn arrows_go(rig: &mut Rig, pages: &[&str], case: &str) {
+    for (index, (name, _)) in ARROWS.iter().enumerate() {
+        let (told, got) = (chords_told(rig).len(), page_got(rig, name));
+        rig.screen.key(name, &["Control_L"]);
+        if pages.contains(name) {
+            wait_until(&format!("{case}: the page did not get {name}"), || page_got(rig, name) > got);
+        }
+        let new = chords_told(rig)[told..].to_vec();
+        let want = if pages.contains(name) { (vec![], got + 1) } else { (vec![index], got) };
+        assert_eq!((new, page_got(rig, name)), want, "{case}: Ctrl with {name}, told and got by the page");
+    }
+}
+
+/// The arrows a title names are the page's with Ctrl alone while the title stands, and all four are the window's again when it goes
+/// back, when it names them in no form of the grammar, and when the page goes, for another or for none.
+#[test]
+fn a_page_gets_the_arrows_its_title_names_while_the_title_stands() {
+    let mut rig = titled_page("Projects", "", true);
+    let all = ["Up", "Down", "Left", "Right"];
+    arrows_go(&mut rig, &[], "a title that names none");
+    for (title, pages) in [("Projects (arrows: up down right)", &["Up", "Down", "Right"][..]), ("Projects (arrows: up down left right)", &all), ("Projects (arrows: up, down)", &[]), ("Projects (arrows: right)", &["Right"]), ("Projects", &[])] {
+        retitle(&mut rig, title);
+        arrows_go(&mut rig, pages, title);
+    }
+    retitle(&mut rig, "Projects (arrows: up down left right)");
+    let told = chords_told(&mut rig).len();
+    rig.screen.key("Up", &["Control_L", "Shift_L"]);
+    assert_eq!(chords_told(&mut rig)[told..], [4], "the form with Shift is the window's");
+
+    // another page of the same title, one with none, and the empty page
+    let named = titled_url(&rig, "Projects (arrows: up down left right)", "&again");
+    for (url, pages) in [(named.clone(), &all[..]), (rig.page_url("/page"), &[]), (named, &all), ("about:blank".to_string(), &[])] {
+        rig.tell(Tell::Navigate(url.clone()));
+        std::thread::sleep(Duration::from_millis(1000));
+        arrows_go(&mut rig, pages, &url);
+    }
+}
+
+/// A view that is not allowed it keeps all four from its page, whatever the title says.
+#[test]
+fn a_title_leaves_nothing_to_a_page_that_is_not_allowed_it() {
+    let mut rig = titled_page("Projects (arrows: up down left right)", "", false);
+    arrows_go(&mut rig, &[], "a page not allowed it");
+    retitle(&mut rig, "Projects (arrows: up)");
+    arrows_go(&mut rig, &[], "a page not allowed it, titled again");
+}
+
+/// A held arrow stays with the one that got its press, whatever the title says meanwhile, and the next press goes by the title.
+#[test]
+fn a_held_arrow_stays_with_the_one_that_got_its_press() {
+    let hold = |rig: &Rig, down: bool| {
+        let keys = if down { ["Control_L", "Up"] } else { ["Up", "Control_L"] };
+        keys.iter().for_each(|k| rig.screen.key_event(k, down));
+    };
+    let mut rig = titled_page("Projects (arrows: up)", "", true);
+    // the page's: its repeats go on after the title went back, and nothing is told
+    hold(&rig, true);
+    wait_until("the page did not get the press", || page_got(&rig, "Up") > 0);
+    retitle(&mut rig, "Projects");
+    let got = page_got(&rig, "Up");
+    std::thread::sleep(Duration::from_millis(1500));
+    hold(&rig, false);
+    assert!(chords_told(&mut rig).is_empty(), "the repeats of the page's press were told");
+    assert!(page_got(&rig, "Up") > got + 5, "the page lost the repeats of its press");
+    // the window's: told once, and its repeats do not reach the page the title then names it for
+    let got = page_got(&rig, "Up");
+    hold(&rig, true);
+    assert_eq!(chords_told(&mut rig), [0], "the press after the title went back is the window's");
+    retitle(&mut rig, "Projects (arrows: up)");
+    std::thread::sleep(Duration::from_millis(1500));
+    hold(&rig, false);
+    assert_eq!((chords_told(&mut rig), page_got(&rig, "Up")), (vec![0], got), "the repeats of the window's press");
+    // pressed at the window and held as the page is given the keys: not the page's either
+    rig.tell(Tell::FocusParent);
+    std::thread::sleep(Duration::from_millis(150));
+    hold(&rig, true);
+    rig.tell(Tell::FocusView);
+    std::thread::sleep(Duration::from_millis(1500));
+    hold(&rig, false);
+    assert_eq!((chords_told(&mut rig), page_got(&rig, "Up")), (vec![0], got), "the repeats of a press the window got");
+    rig.screen.key("Up", &["Control_L"]);
+    wait_until("the page did not get the next press", || page_got(&rig, "Up") == got + 1);
+}
+
+/// A page that answers an arrow by naming it no more gets that press alone: the window is not told of it, and has the next.
+#[test]
+fn an_arrow_that_ends_its_own_name_is_the_pages_once() {
+    let mut rig = titled_page("Projects (arrows: left right)", "&drop", true);
+    rig.screen.key("Left", &["Control_L"]);
+    rig.server.wait_report("titled", |t| t == "Projects", 10.0);
+    assert_eq!((chords_told(&mut rig), page_got(&rig, "Left")), (vec![], 1), "the press that closed the page's own");
+    arrows_go(&mut rig, &[], "after it");
+}
+
 /// The two things a page or a person opens that hold the keyboard until they close.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Opened {

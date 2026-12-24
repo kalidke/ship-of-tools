@@ -1,7 +1,7 @@
 //! The Windows view: wry's WebView2 as a child window of the window's own, in this process. WebView2 runs the page in
 //! processes of its own, so a page that hangs does not hang the window.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use raw_window_handle::HasWindowHandle;
@@ -23,7 +23,7 @@ use wry::dpi::{PhysicalPosition, PhysicalSize};
 use wry::{NewWindowResponse, Rect, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows};
 
 use crate::chord::from_virtual_key;
-use crate::rules::{browser_args, data_folder, keep_fragment, BLANK};
+use crate::rules::{browser_args, data_folder, keep_fragment, left_to_page, title_arrows, BLANK};
 use crate::{failed, Bounds, Event, Origin, Spec, Unavailable, View};
 
 pub(crate) struct WindowsView {
@@ -61,6 +61,8 @@ pub(crate) fn open(window: &dyn HasWindowHandle, spec: Spec) -> Result<WindowsVi
     let origin = Origin::of(&spec.url).ok_or_else(|| failed(&"the page's address names no origin"))?;
     let origin = Rc::new(RefCell::new(origin));
     let events = spec.events;
+    // The arrows the page's title names now, and the virtual key of the one whose press the page got last (0 for none).
+    let (arrows, page_arrow) = (Rc::new(RefCell::new(Vec::new())), Rc::new(Cell::new(0u32)));
     let view = WebViewBuilder::new_with_web_context(&mut context)
         .with_url(spec.url)
         .with_bounds(rect(spec.bounds))
@@ -99,13 +101,17 @@ pub(crate) fn open(window: &dyn HasWindowHandle, spec: Spec) -> Result<WindowsVi
                 false
             }
         })
+        .with_document_title_changed_handler({
+            let arrows = arrows.clone();
+            move |title| *arrows.borrow_mut() = if spec.title_arrows { title_arrows(&title) } else { Vec::new() }
+        })
         .build_as_child(&window)
         .map_err(|e| build_failed(&e))?;
     // The chords of the window's own key table are taken before the page sees them (the controller's accelerator key
     // event comes ahead of the page's own key handling, and Handled keeps the key from it).
     let chords = spec.chords;
     let on_key = AcceleratorKeyPressedEventHandler::create(Box::new({
-        let events = events.clone();
+        let (events, page_arrow) = (events.clone(), page_arrow.clone());
         move |_, args| {
         let Some(args) = args else { return Ok(()) };
         let mut kind = COREWEBVIEW2_KEY_EVENT_KIND(0);
@@ -119,9 +125,17 @@ pub(crate) fn open(window: &dyn HasWindowHandle, spec: Spec) -> Result<WindowsVi
             let is_down = kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN || kind == COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN;
             let chord = from_virtual_key(vk, held(VK_CONTROL), held(VK_MENU), held(VK_SHIFT), held(VK_LWIN) || held(VK_RWIN));
             if let Some(index) = chord.filter(|_| is_down).and_then(|c| chords.iter().position(|taken| *taken == c)) {
+                // a press goes on as it began, whatever the title says since: the first one decides whose its repeats are
+                let first = !status.WasKeyDown.as_bool();
+                if first {
+                    page_arrow.set(if left_to_page(&arrows.borrow(), &chords[index]) { vk } else { 0 });
+                }
+                if page_arrow.get() == vk {
+                    return Ok(());
+                }
                 // every repeat of a held key is Handled, and only its first press is told
                 args.SetHandled(true)?;
-                if !status.WasKeyDown.as_bool() {
+                if first {
                     events.push(Event::Chord(index));
                 }
             }
@@ -167,6 +181,8 @@ pub(crate) fn open(window: &dyn HasWindowHandle, spec: Spec) -> Result<WindowsVi
     let on_focus = FocusChangedEventHandler::create(Box::new({
         let events = events.clone();
         move |_, _| {
+            // a key down now was begun elsewhere
+            page_arrow.set(0);
             events.push(Event::TookKeys);
             Ok(())
         }

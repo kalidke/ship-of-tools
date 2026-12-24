@@ -26,6 +26,7 @@ fn spec() -> Spec {
         url: "http://127.0.0.1:1/".into(),
         bounds: Bounds { x: 0, y: 0, width: 10, height: 10 },
         chords: Vec::new(),
+        title_arrows: false,
         events: Events::new(Arc::new(|| {})),
     }
 }

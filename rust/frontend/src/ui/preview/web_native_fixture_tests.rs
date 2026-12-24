@@ -702,6 +702,7 @@ impl State {
         self.focus_prompts.set_focus(PaneFocus::NavTree);
         let (up, home) = (index_of(self, Action::FontScaleUp), index_of(self, Action::HomeToggle));
         anyhow::ensure!(up.is_some() && home.is_some(), "the view was not given the window's chords: {:?}", made.borrow()[0].chords.len());
+        anyhow::ensure!(!made.borrow()[0].title_arrows, "the title of a page in the preview may keep the window's arrows");
         let before = self.canvas.text_scale_mult();
         made.borrow()[0].events.push(sot_webview::Event::Chord(up.unwrap_or(0)));
         self.drain_pane_view();

@@ -1,6 +1,7 @@
 //! The rules every view keeps: the granted origin, the page's place and WebView2's arguments.
 
-use super::{browser_args, keep_fragment, Origin};
+use super::{browser_args, keep_fragment, left_to_page, title_arrows, Origin};
+use crate::{Arrow, Chord, ChordKey};
 
 #[test]
 fn admits_only_the_granted_origin() {
@@ -50,4 +51,37 @@ fn browser_args_keep_wry_default_and_keep_the_page_on_this_computer() {
     // the dead proxy; link-local addresses no longer bypass it; WebRTC is held to proxied UDP
     assert!(args.contains(" --proxy-server=http://127.0.0.1:9 --proxy-bypass-list=<-loopback>;127.0.0.1 "), "{args}");
     assert!(args.ends_with(" --webrtc-ip-handling-policy=disable_non_proxied_udp"), "{args}");
+}
+
+#[test]
+fn a_title_names_the_arrows_it_leaves_to_its_page() {
+    use Arrow::{Down, Left, Right, Up};
+    for (title, names) in [
+        ("Projects (arrows: up down right)", vec![Up, Down, Right]),
+        ("Projects (arrows: up down left right)", vec![Up, Down, Left, Right]),
+        ("Projects (arrows: right left)", vec![Right, Left]),
+        ("A (b) (arrows: left) (arrows: up)", vec![Up]),
+        // anything else names none
+        ("", vec![]),
+        ("Projects", vec![]),
+        ("Projects (arrows: )", vec![]),
+        ("Projects (arrows:)", vec![]),
+        ("Projects (arrows: up, down)", vec![]),
+        ("Projects (arrows: up  down)", vec![]),
+        ("Projects (arrows: up down )", vec![]),
+        ("Projects (arrows: up sideways)", vec![]),
+        ("Projects (arrows: Up)", vec![]),
+        ("Projects (arrows: up) ", vec![]),
+        ("Projects (arrows: up) and more", vec![]),
+        ("Projects (arrows: up", vec![]),
+        ("Projects(arrows: up)", vec![]),
+    ] {
+        assert_eq!(title_arrows(title), names, "{title:?}");
+    }
+    // Ctrl alone, with an arrow that is named
+    let plain = Chord { ctrl: true, alt: false, shift: false, super_: false, key: ChordKey::Arrow(Up) };
+    assert!(left_to_page(&[Down, Up], &plain) && !left_to_page(&[Down], &plain) && !left_to_page(&[], &plain));
+    for other in [Chord { ctrl: false, ..plain }, Chord { alt: true, ..plain }, Chord { shift: true, ..plain }, Chord { super_: true, ..plain }, Chord { key: ChordKey::Char('h'), ..plain }] {
+        assert!(!left_to_page(&[Up, Down, Left, Right], &other), "{other:?}");
+    }
 }

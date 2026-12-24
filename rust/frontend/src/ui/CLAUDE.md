@@ -2606,7 +2606,7 @@ with its test:
   a help box over it, no area). A message of the preview it hides raises no box over it and goes to the status line, and no row of the
   tree is drawn out over it: the cursor's long row ends at the pane's edge with the cut mark (`prepare_overlays`). Rule 7, the keys: `Primary+ArrowRight` from the tree gives the overview the keys and
   `Primary+ArrowLeft` or Escape, as typed in the preview pane (a layer of the layout is undone first), gives them back; the panes
-  the overview covers are one column of the focus (`overview_columns`), the preview's; the overview's view passes the preview page's chords (`Context::web_chords`) and no other key, and the help context says a page has
+  the overview covers are one column of the focus (`overview_columns`), the preview's; the overview's view passes the preview page's chords (`Context::web_chords`) and no other key, but for the plain Ctrl+Arrow keys its page's title names, which stay the page's while it does (`PaneView::set_chords`, for this view alone; the web view contract's guarantee 21), and the help context says a page has
   the keys and that it is the overview, so the help box and the Help drawer over it are titled `Overview` (over a web page in the preview,
   `Preview · web page`; `help_names_the_overview_and_a_web_page_as_what_they_are`). A click into the overview's page gives it the keys, as one into the
   preview's page does (`PaneView::clicked`, which both views share): the view tells the window (`TookKeys`), the focus goes to the preview's place, the

@@ -59,8 +59,9 @@ impl PaneView {
         self.keys
     }
 
-    /// The chords the view is built to take from its page, for the next `build`.
-    pub(in crate::ui) fn set_chords(&mut self, chords: Vec<sot_webview::Chord>) {
+    /// The chords the view is built to take from its page, for the next `build`; and whether the page may keep the arrows its title names.
+    pub(in crate::ui) fn set_chords(&mut self, chords: Vec<sot_webview::Chord>, title_arrows: bool) {
+        self.holder.title_arrows = title_arrows;
         self.chords = chords;
     }
 
@@ -288,7 +289,7 @@ impl State {
                     // the window's own keys, as the one decider lets them run in the page's pane
                     let context = crate::ui::input::help::Context::web_chords();
                     let chords = self.bindings.view_chords_where(|a| context.allows(a));
-                    self.pane_page.set_chords(chords);
+                    self.pane_page.set_chords(chords, false);
                     if let Err(words) = self.pane_page.build(url) {
                         self.pane_web_event(Event::Gone(words));
                     }

@@ -476,13 +476,18 @@ impl Rig {
 
     /// Start the helper with `env` added to its clean environment, read its hello and send `Open` for the window.
     pub fn open_helper_with(&mut self, env: &[(&str, &str)], bounds: Bounds, url: &str, chords: Vec<Chord>) -> Hello {
+        self.open_helper_allowing(env, bounds, url, chords, false)
+    }
+
+    /// The same, whose page may leave the arrows to itself by its title where `title_arrows` says so.
+    pub fn open_helper_allowing(&mut self, env: &[(&str, &str)], bounds: Bounds, url: &str, chords: Vec<Chord>, title_arrows: bool) -> Hello {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_sot-webview"));
         self.xvfb.apply_env(&mut cmd);
         cmd.envs(env.iter().copied());
         let mut helper = Proc::spawn(cmd);
         let hello = helper.hello();
         assert_eq!(hello.protocol, wire::PROTOCOL);
-        let open = wire::Command::Open { parent: self.xid, url: url.into(), bounds, chords };
+        let open = wire::Command::Open { parent: self.xid, url: url.into(), bounds, chords, title_arrows };
         helper.send(&serde_json::to_string(&open).unwrap());
         self.helper = Some(helper);
         hello

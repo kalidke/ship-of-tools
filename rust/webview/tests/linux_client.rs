@@ -150,7 +150,7 @@ fn the_window_shows_hides_and_ends_a_page_through_the_client() {
         counter.fetch_add(1, Ordering::SeqCst);
     }));
     let size = window.inner_size();
-    let spec = Spec { url: format!("http://127.0.0.1:{}/page", server.port), bounds: Bounds { x: 0, y: 0, width: size.width, height: size.height }, chords: Vec::new(), events: events.clone() };
+    let spec = Spec { url: format!("http://127.0.0.1:{}/page", server.port), bounds: Bounds { x: 0, y: 0, width: size.width, height: size.height }, chords: Vec::new(), title_arrows: false, events: events.clone() };
     let mut view = open(&window, spec).expect("a view");
     assert_eq!(helper_children().len(), 1, "one helper for one view");
     server.wait_report("chan", |_| true, 30.0);

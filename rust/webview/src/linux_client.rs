@@ -104,7 +104,7 @@ pub(crate) fn open_with(parent: u64, spec: Spec, helper: &Path, hello_bound: Dur
             return refused(&mut view, format!("the web view helper said nothing in {} s", hello_bound.as_secs_f64()));
         }
     }
-    view.send(&wire::Command::Open { parent, url: spec.url, bounds: spec.bounds, chords: spec.chords });
+    view.send(&wire::Command::Open { parent, url: spec.url, bounds: spec.bounds, chords: spec.chords, title_arrows: spec.title_arrows });
     Ok(view)
 }
 
