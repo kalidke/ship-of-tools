@@ -12,9 +12,14 @@ pub(in crate::ui) const BURST_KEYS: usize = 4;
 pub(in crate::ui) const BURST_WINDOW: Duration = Duration::from_secs(1);
 
 /// One counted key: when it was processed, its bytes as the agent pane's terminal gets them, whether it ran no action
-/// in its context, and the nav pane's mode before its binding ran (the one thing a burst puts back: each mode keeps its
+/// in its context, and how the nav pane stood before its binding ran (the one thing a burst puts back: each mode keeps its
 /// own cursor row, and no bare key moves it).
-struct Counted { at: Instant, bytes: Vec<u8>, unbound: bool, mode: Mode }
+struct Counted { at: Instant, bytes: Vec<u8>, unbound: bool, stood: Stood }
+
+/// How the nav pane stands, which the tree's own letters change: its mode, the shown session's mode beneath Projects mode, and the
+/// pane that gets the keys when that mode is left.
+#[derive(Clone, Copy)]
+struct Stood { mode: Mode, session_mode: Mode, entry: Option<(PaneFocus, DrawerContent)> }
 
 /// The last keys typed in a pane that takes no text, for the session shown when they were typed.
 #[derive(Default)]
@@ -26,11 +31,11 @@ impl TypingBurst {
 
     /// Counts one key. At the fourth key of a burst (the last four within `BURST_WINDOW`, not all alike, at least one of
     /// them bound to nothing: prose has letters that do nothing there, `fmsh` or `nnnp` do not) returns the four keys'
-    /// bytes in order and the view before the first. Otherwise the oldest key leaves once four are held.
-    fn push(&mut self, target: Option<WsKey>, now: Instant, bytes: Vec<u8>, unbound: bool, mode: Mode) -> Option<(Vec<Vec<u8>>, Mode)> {
+    /// bytes in order and how the nav pane stood before the first. Otherwise the oldest key leaves once four are held.
+    fn push(&mut self, target: Option<WsKey>, now: Instant, bytes: Vec<u8>, unbound: bool, stood: Stood) -> Option<(Vec<Vec<u8>>, Stood)> {
         if self.target != target { self.keys.clear(); }
         self.target = target;
-        self.keys.push(Counted { at: now, bytes, unbound, mode });
+        self.keys.push(Counted { at: now, bytes, unbound, stood });
         if self.keys.len() < BURST_KEYS { return None; }
         let keys = &self.keys;
         let burst = now.duration_since(keys[0].at) <= BURST_WINDOW
@@ -38,8 +43,8 @@ impl TypingBurst {
             && keys.iter().any(|k| k.unbound);
         let sentence = std::mem::take(&mut self.keys);
         if burst {
-            let mode = sentence[0].mode;
-            return Some((sentence.into_iter().map(|k| k.bytes).collect(), mode));
+            let stood = sentence[0].stood;
+            return Some((sentence.into_iter().map(|k| k.bytes).collect(), stood));
         }
         // The oldest key leaves the window; the rest may still be the start of a burst.
         self.keys = sentence.into_iter().skip(1).collect();
@@ -57,8 +62,8 @@ pub(in crate::ui) fn burst_key_of(context: &help::Context, logical: &Key, repeat
 }
 
 impl State {
-    /// Called for every key before its binding runs. `Break` at a burst's fourth key: the nav pane's mode is put back to before
-    /// the first key, the focus and the four characters are in the agent pane, and the fourth key runs no binding. While the
+    /// Called for every key before its binding runs. `Break` at a burst's fourth key: the nav pane's mode, and the way
+    /// back out of Projects mode, are put back to before the first key, the focus and the four characters are in the agent pane, and the fourth key runs no binding. While the
     /// start of a project's chat is out, every such key is `Break`: the words are for a session no pane shows yet, so they go
     /// neither to the session shown now nor to the tree's own letters. A question that stands meanwhile takes its answer.
     pub(in crate::ui) fn burst_key(&mut self, key: KeyPress<'_>, context: &help::Context) -> ControlFlow<()> {
@@ -73,8 +78,11 @@ impl State {
             self.typing_burst.reset();
             return Continue(());
         };
-        let Some((keys, mode)) = self.typing_burst.push(target, Instant::now(), bytes, action.is_none(), self.nav.mode()) else { return Continue(()) };
-        self.enter_mode(mode);
+        let stood = Stood { mode: self.nav.mode(), session_mode: self.nav.session_mode(), entry: self.projects.entry() };
+        let Some((keys, stood)) = self.typing_burst.push(target, Instant::now(), bytes, action.is_none(), stood) else { return Continue(()) };
+        self.enter_mode(stood.mode);
+        self.nav.set_session_mode(stood.session_mode);
+        self.projects.set_entry(stood.entry);
         self.projects_follow_shown_session();
         if let Some(focus) = self.layout_help.reveal_agent().focus { self.set_focus(focus); }
         self.agent_pane.reset_scroll();

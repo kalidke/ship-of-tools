@@ -848,6 +848,30 @@ impl State {
         })
     }
 
+    /// A sentence typed in the tree reaches the agent, and its first letters, which are the tree's mode keys, change nothing of the
+    /// way out of the mode: `Primary+p` then leaves to the mode the shown session was in and to the pane that had the keys.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn a_sentence_typed_in_the_tree_leaves_the_way_out_of_the_mode_as_it_was(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.overview_wide(|s, _w, _made| {
+            for (words, mode) in [("more", Mode::Files), ("hello", Mode::Files), ("some", Mode::Modules), ("mpxy", Mode::Files)] {
+                s.enter_mode(mode);
+                s.set_focus(PaneFocus::Preview);
+                s.toggle_key(event_loop, false)?;
+                s.agent_pane.restore_snapshot_target(A.to_string(), Some("alpha".into()));
+                s.typing_burst.reset();
+                for c in words.chars() {
+                    send_key(s, event_loop, Key::Character(c.to_string().into()), Modifiers::default(), false);
+                }
+                ensure!((s.nav.mode(), s.focus_prompts.focus()) == (Mode::Projects, PaneFocus::Llm), "{words:?} did not reach the agent from Projects mode");
+                s.set_focus(PaneFocus::NavTree);
+                s.toggle_key(event_loop, false)?;
+                let out = (s.nav.mode(), s.focus_prompts.focus());
+                ensure!(out == (mode, PaneFocus::Preview), "after {words:?} the key left to {out:?}, not to {mode:?} and the preview");
+            }
+            Ok(())
+        })
+    }
+
     /// The session strip's text lines: those the chrome draws beneath its grid.
     fn strip_words(&mut self) -> anyhow::Result<Vec<String>> {
         let (lines, ..) = self.project_chrome()?;

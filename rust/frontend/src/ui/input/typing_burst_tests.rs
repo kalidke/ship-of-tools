@@ -2,12 +2,14 @@ use super::*;
 use crate::ui::input::help::{Context, Pane};
 use crate::ui::nav::Mode;
 
+fn stood(mode: Mode) -> Stood { Stood { mode, session_mode: mode, entry: None } }
+
 fn ms(t0: Instant, n: u64) -> Instant { t0 + Duration::from_millis(n) }
 
 /// Counts the keys `(char, ms, unbound)` for one session and returns what the last one made.
-fn run(keys: &[(u8, u64, bool)]) -> Option<(Vec<Vec<u8>>, Mode)> {
+fn run(keys: &[(u8, u64, bool)]) -> Option<(Vec<Vec<u8>>, Stood)> {
     let (t0, mut burst, mut out) = (Instant::now(), TypingBurst::default(), None);
-    for &(c, at, unbound) in keys { out = burst.push(None, ms(t0, at), vec![c], unbound, Mode::Files); }
+    for &(c, at, unbound) in keys { out = burst.push(None, ms(t0, at), vec![c], unbound, stood(Mode::Files)); }
     out
 }
 
@@ -39,12 +41,12 @@ fn four_keys_over_more_than_a_second_are_not_a_burst_and_the_window_slides() {
 #[test]
 fn a_reset_or_another_session_starts_the_count_over() {
     let (t0, mut burst) = (Instant::now(), TypingBurst::default());
-    for (i, c) in b"abc".iter().enumerate() { assert!(burst.push(None, ms(t0, i as u64), vec![*c], true, Mode::Files).is_none()); }
+    for (i, c) in b"abc".iter().enumerate() { assert!(burst.push(None, ms(t0, i as u64), vec![*c], true, stood(Mode::Files)).is_none()); }
     burst.reset();
-    assert!(burst.push(None, ms(t0, 10), b"d".to_vec(), true, Mode::Files).is_none(), "one key after a reset");
-    for (i, c) in b"abc".iter().enumerate() { burst.push(None, ms(t0, 20 + i as u64), vec![*c], true, Mode::Files); }
+    assert!(burst.push(None, ms(t0, 10), b"d".to_vec(), true, stood(Mode::Files)).is_none(), "one key after a reset");
+    for (i, c) in b"abc".iter().enumerate() { burst.push(None, ms(t0, 20 + i as u64), vec![*c], true, stood(Mode::Files)); }
     let other = Some(("h".into(), "s".into()));
-    assert!(burst.push(other, ms(t0, 30), b"d".to_vec(), true, Mode::Files).is_none(), "a row switch");
+    assert!(burst.push(other, ms(t0, 30), b"d".to_vec(), true, stood(Mode::Files)).is_none(), "a row switch");
 }
 
 #[test]
@@ -52,8 +54,8 @@ fn the_mode_put_back_is_the_one_before_the_first_key() {
     let (t0, mut burst) = (Instant::now(), TypingBurst::default());
     let modes = [Mode::Files, Mode::Sessions, Mode::Sessions, Mode::Sessions];
     let mut out = None;
-    for (i, (c, m)) in b"star".iter().zip(modes).enumerate() { out = burst.push(None, ms(t0, i as u64), vec![*c], true, m); }
-    assert!(out.expect("a burst").1 == Mode::Files);
+    for (i, (c, m)) in b"star".iter().zip(modes).enumerate() { out = burst.push(None, ms(t0, i as u64), vec![*c], true, stood(m)); }
+    assert!(out.expect("a burst").1.mode == Mode::Files);
 }
 
 /// The count reads a key through the window's one decider of where text is typed, so a pane that takes text never

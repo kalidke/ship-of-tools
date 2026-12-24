@@ -24,8 +24,9 @@ false, the key is a character or Space with no Ctrl, Alt or Super (Shift counts)
 the shown session clear the count. With a session shown the window keeps the last four counted keys with the time each was
 processed, whether it ran no action in its context (`KeyPress::action` is none) and the nav pane's mode before its binding
 ran. At the fourth, if it is within `BURST_WINDOW` (1 s) of the first, the four are not all alike, and at least one ran no
-action (so fast use of real bindings, `fmsh` or `nnnp`, is not a sentence), the first key's mode is put back
-(`enter_mode`, which keeps each mode's own cursor row; no bare key moves a row), `reveal_agent` ends the wide preview and
+action (so fast use of real bindings, `fmsh` or `nnnp`, is not a sentence), the nav pane stands again as it did before the first
+key (`Stood`: its mode, through `enter_mode`, which keeps each mode's own cursor row, since no bare key moves a row; and the way out
+of Projects mode, which is the shown session's mode beneath it and the pane that had the keys at the entry), `reveal_agent` ends the wide preview and
 `set_focus` moves the focus to the agent pane (in Projects mode the cursor then goes to the shown session's first row, under its project or in the Sandbox, as at a switch: `projects_follow_shown_session`, whose tests are `a_switch_or_a_typing_burst_in_projects_mode_puts_the_cursor_on_the_shown_sessions_row` and, with the tree's root closed, `with_the_projects_row_closed_a_switch_and_a_sentence_reach_the_shown_session`; the overview is never over the agent pane while it has the focus), each key's bytes go through `send_pane_input` in its own call (so a session
 still attaching holds one entry per key, as typed keys are held), and the fourth key is `Break`: no binding. Otherwise the
 oldest key leaves and the count slides. The numbers are constants; there is no setting and no new word on screen. With no
@@ -34,7 +35,7 @@ session shown nothing counts. While the start of a project's chat is out (`Proje
 both the wrong place (`words_typed_while_a_chat_is_started_reach_no_other_session`); a standing question still takes its answer. Limits: slower typing than four keys in a second keeps today's behavior (at 400 ms a key,
 `star wars` ran the `s` and typed the rest into the agent pane); keys are timed when the window processes them, so a stalled
 UI thread can clump slow keys into a burst; a workspace picker or the Monitor drawer open before the burst stays open; the
-burst ends the wide preview; only the nav pane's mode is put back, and what a bare key did elsewhere stays (a pin, hidden
+burst ends the wide preview; only how the nav pane stood is put back, and what a bare key did elsewhere stays (a pin, hidden
 files, a preview's zoom, page, drawing, canvas or table position), which is all a bare key can do: every action that
 leaves the window's view (a run, a download, an upload, a browser page, a copy, a capture, an execute, ending a session, placing a
 session in a project, starting a project's chat, opening a place of a project)

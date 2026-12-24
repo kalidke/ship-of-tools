@@ -218,6 +218,8 @@ impl Navigation {
     pub(in crate::ui) fn mode(&self) -> Mode { self.mode }
     /// The mode the shown session is parked with: never Projects, so no session can bring that mode back once it is left.
     pub(in crate::ui) fn session_mode(&self) -> Mode { self.session_mode }
+    /// The shown session's mode beneath Projects as it was before letters typed in the tree changed it.
+    pub(in crate::ui) fn set_session_mode(&mut self, mode: Mode) { self.session_mode = mode; }
     pub(in crate::ui) fn scroll(&self) -> u16 { self.scroll }
     pub(in crate::ui) fn scan_project_root(&self) -> Option<&str> { self.scan_project_root.as_deref() }
 

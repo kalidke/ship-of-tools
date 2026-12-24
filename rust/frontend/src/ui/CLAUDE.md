@@ -2473,7 +2473,9 @@ with its test:
   back and the mode stays). In, it is `p` with the keys moved to the tree. Out, `enter_mode` takes the mode the shown session has
   beneath this one (`Navigation::session_mode`), and the focus goes to the pane that had it at the entry
   (`ProjectsView::entry`, set by `start_projects` at every entry, with the drawer's tenant then), where the layout still has that
-  pane and the drawer still shows that tenant, else to the tree. It is last in the catalog, so an action a person binds to the
+  pane and the drawer still shows that tenant, else to the tree. Both are put back when letters typed in the tree, some of them its
+  own mode keys, turn out to be a sentence for the agent (`Stood`, input's contract), so the sentence changes nothing of the way out
+  (`a_sentence_typed_in_the_tree_leaves_the_way_out_of_the_mode_as_it_was`). It is last in the catalog, so an action a person binds to the
   chord wins it in its own pane. While the home page fills the window the key is the page's, as every key but the home key is
   (`home_native_key`). Limit: a drawer at full height comes back at its own height, since the focus in the tree ends the full
   height. Tests: `primary_p_is_the_key_into_the_projects_mode_and_out_of_it_but_in_help_and_at_a_question` and the State fixture

@@ -412,6 +412,10 @@ impl ProjectsView {
         self.entry = Some((focus, drawer));
     }
 
+    /// The way back out of the mode, for letters typed in the tree that turn out to be a sentence: read before, put back after.
+    pub(in crate::ui) fn entry(&self) -> Option<(PaneFocus, DrawerContent)> { self.entry }
+    pub(in crate::ui) fn set_entry(&mut self, entry: Option<(PaneFocus, DrawerContent)>) { self.entry = entry; }
+
     /// The pane that had the keys at the entry; the tree's where that was the drawer and it shows something else now, or
     /// where the window started in the mode.
     pub(in crate::ui) fn entry_pane(&self, drawer: DrawerContent) -> PaneFocus {
