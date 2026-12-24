@@ -200,7 +200,7 @@ fn started_in(path: &Path) -> Option<PathBuf> {
 /// 8-4-4-4-12 hex digits. Only that shape is joined into a path or handed to
 /// `claude --resume`: it holds no separator, so it names one transcript under
 /// `projects`, and no leading `-`, so claude never reads it as a flag.
-fn is_session_id(id: &str) -> bool {
+pub(crate) fn is_session_id(id: &str) -> bool {
     id.len() == 36
         && id.bytes().enumerate().all(|(i, b)| match i {
             8 | 13 | 18 | 23 => b == b'-',

@@ -29,8 +29,9 @@ impl AgentEnv {
 /// `"claude"` and `"codex"` each get their own launcher
 /// recipe. Both start fresh. Windows Codex runs the bootstrap
 /// in its first turn, with the same handoff-before-mail order.
-/// A conversation is resumed only when asked (a reauth's `--resume <id>`,
-/// [`claude_resume_argv`], or a person). `"none"` is the bare platform
+/// A conversation is resumed when asked (a reauth's `--resume <id>`,
+/// [`claude_resume_argv`], or a person) and after a kill or a crash
+/// ([`agent_resume_argv`]). `"none"` is the bare platform
 /// shell; every other kind is refused, never substituted.
 pub fn agent_argv(agent_kind: &str, memory_cwd: Option<&Path>) -> Result<Vec<String>, String> {
     agent_argv_in(&AgentEnv::of_process(), agent_kind, memory_cwd)
@@ -53,6 +54,27 @@ fn agent_argv_in(env: &AgentEnv, agent_kind: &str, memory_cwd: Option<&Path>) ->
         other => Err(format!(
             "agent {other:?} has no capsule launcher yet (only \"claude\", \"codex\", and \"none\" are supported on this host)"
         )),
+    }
+}
+
+/// [`agent_argv`]'s recipe with conversation `id` resumed: the restart of an agent that was killed or that crashed
+/// (rows' watchdog). `ccx` takes `--resume <id>`; the native Codex on Windows takes `resume <id>`.
+pub fn agent_resume_argv(agent_kind: &str, id: &str, memory_cwd: Option<&Path>) -> Result<Vec<String>, String> {
+    agent_resume_argv_in(&AgentEnv::of_process(), agent_kind, id, memory_cwd)
+}
+
+fn agent_resume_argv_in(env: &AgentEnv, agent_kind: &str, id: &str, memory_cwd: Option<&Path>) -> Result<Vec<String>, String> {
+    match agent_kind {
+        "claude" => claude_resume_argv_in(env, id, memory_cwd),
+        #[cfg(unix)]
+        "codex" => {
+            let mut argv = codex_argv(env)?;
+            argv.extend(["--resume".to_string(), id.to_string()]);
+            Ok(argv)
+        }
+        #[cfg(windows)]
+        "codex" => Ok(super::codex::resumed(agent_argv_in(env, agent_kind, memory_cwd)?, id)),
+        other => Err(format!("agent {other:?} has no conversation to resume")),
     }
 }
 
@@ -192,7 +214,7 @@ fn claude_argv(env: &AgentEnv, memory_cwd: Option<&Path>) -> Result<Vec<String>,
 
 /// The reauth leg's producer argv (ADR 0046 decision 6): the SAME
 /// [`claude_recipe`] every other claude leg is built from, with an
-/// explicit `--resume <id>`: the one resume a row's launch ever makes.
+/// explicit `--resume <id>`.
 /// `--continue` could not serve here: it resolves "the most recent
 /// conversation" from `.claude.json`, which is per-account and never
 /// shared (`accounts.rs`'s `SHARED_ENTRIES`), so the account being
@@ -200,7 +222,9 @@ fn claude_argv(env: &AgentEnv, memory_cwd: Option<&Path>) -> Result<Vec<String>,
 /// conversation. The transcript itself is one file both accounts read
 /// (`projects` IS shared), which is why an id is enough and nothing is
 /// copied. The id is never persisted on the row: a later ordinary
-/// [`claude_argv`] leg starts a fresh conversation, as every restart does.
+/// [`claude_argv`] leg starts a fresh conversation. A restart after a kill or
+/// a crash builds this same leg from the id the session's own hook named
+/// ([`agent_resume_argv`]).
 pub fn claude_resume_argv(
     session_id: &str,
     memory_cwd: Option<&Path>,

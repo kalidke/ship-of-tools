@@ -456,7 +456,7 @@ async fn capsule_stale_attach_during_backoff_spawns_no_second_authority() {
 
     let state_root = env.state_root.clone();
     let log_path = env.state_root.join("sot").join("sotd.log");
-    let backoff_needle = "capsule supervisor watchdog: crashed, restarting with --resume";
+    let backoff_needle = "capsule supervisor watchdog: the supervisor ended; restarting it";
 
     // Continuous background sampler — the claim under test is about
     // EVERY instant across the whole run below, not a handful of
@@ -713,4 +713,91 @@ async fn a_replacement_that_exits_69_before_it_answers_latches_the_row_terminal(
         tokio::time::sleep(Duration::from_millis(200)).await;
     }
     env.kill_daemon_bounded().await;
+}
+
+/// The conversation the stand-in agent of the two tests below names.
+#[cfg(target_os = "linux")]
+const CONVERSATION: &str = "0f0e0d0c-aaaa-4bbb-8ccc-000000000002";
+
+/// A stand-in `claude` that appends each start's arguments to `.starts` in the row's folder. Its first start names a
+/// conversation in the row's binding file, as the row's hook does, waits for `.go` and then runs `end`. A later start with
+/// `--resume` ends at once with code 1, as Claude Code does for a conversation whose record is missing; any other waits.
+#[cfg(target_os = "linux")]
+fn write_ending_claude(dir: &Path, end: &str) -> PathBuf {
+    std::fs::create_dir_all(dir).expect("mkdir stub bin");
+    let script = format!(
+        "#!/bin/sh\n\
+         echo \"$*\" >> .starts\n\
+         if [ \"$(wc -l < .starts)\" -eq 1 ]; then\n\
+           echo {CONVERSATION} > \"${{SOT_SELECTION_FILE%/*}}/claude-session\"\n\
+           while [ ! -f .go ]; do sleep 0.1; done\n\
+           {end}\n\
+         fi\n\
+         case \" $* \" in *' --resume '*) exit 1 ;; esac\n\
+         while :; do sleep 1; done\n"
+    );
+    sot_platform::test_exec::write_executable(&dir.join("claude"), script);
+    dir.to_path_buf()
+}
+
+/// A Claude row over [`write_ending_claude`] whose first agent ends by `end` once the row is `ready`: the arguments of
+/// every start, read 3 s after the `want`-th (or after 60 s), and whether the row still names a conversation.
+#[cfg(target_os = "linux")]
+async fn starts_after(tag: &str, end: &str, want: usize) -> (Vec<String>, bool) {
+    let env = Env::new(tag);
+    let stub = write_ending_claude(&env._tmp.path().join("stubbin"), end);
+    env.spawn_sotd_with_path_and_env(&stub, &[SHORT_BACKOFF]);
+    let (mut conn, mut next_id) = connect_and_hello(&env.socket_path).await;
+    let root = env.workspace_project_root.clone();
+    let create = serde_json::json!({
+        "label": format!("{tag}-row"),
+        "project_root": root.to_string_lossy(),
+        "runtime": "capsule",
+        "agent": "claude",
+    });
+    let res = call(&mut conn, next_id, op::WORKSPACE_CREATE, create).await;
+    next_id += 1;
+    assert!(res.payload.get("error").is_none(), "workspace.create failed: {:?}", res.payload);
+    let ws = res.payload["workspace_id"].as_str().expect("workspace_id").to_string();
+    poll_for_phase(&mut conn, &mut next_id, &ws, "ready", BOUND.max(Duration::from_secs(60))).await;
+    let state_dir = state_dir_from_list(&mut conn, &mut next_id, &ws).await;
+    std::fs::write(root.join(".go"), b"").expect("let the first agent end");
+    let starts = || -> Vec<String> {
+        std::fs::read_to_string(root.join(".starts")).unwrap_or_default().lines().map(str::to_string).collect()
+    };
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while starts().len() < want && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let seen = (starts(), state_dir.join("claude-session").exists());
+    env.kill_daemon_bounded().await;
+    seen
+}
+
+/// An agent killed by a signal is restarted in the conversation its hook named, and a resume that ends at once is followed
+/// by a new conversation, never by the same resume. Red without the rule: two starts, neither with `--resume`.
+#[tokio::test]
+#[cfg(target_os = "linux")]
+async fn a_killed_agent_comes_back_in_its_conversation_and_a_resume_that_fails_is_not_repeated() {
+    let _serial = SERIAL.lock().await;
+    assert!(sot_capsule_exe().is_file(), "{CAPSULE_EXE_NAME} not found next to sotd: build it first");
+    let (starts, named) = starts_after("rkl", "kill -BUS $$", 3).await;
+    assert_eq!(starts.len(), 3, "the first start, its resume, and a new conversation: {starts:?}");
+    assert!(!starts[0].contains("--resume"), "{starts:?}");
+    assert!(starts[1].contains(&format!("--resume {CONVERSATION}")), "the killed agent's conversation is resumed: {starts:?}");
+    assert!(!starts[2].contains("--resume"), "a resume that failed is not repeated: {starts:?}");
+    assert!(!named, "the new conversation does not carry the lost one's name");
+}
+
+/// An agent that ends with code 0, as its own exit command does, is restarted in a new conversation.
+#[tokio::test]
+#[cfg(target_os = "linux")]
+async fn an_agent_that_exits_starts_a_new_conversation() {
+    let _serial = SERIAL.lock().await;
+    assert!(sot_capsule_exe().is_file(), "{CAPSULE_EXE_NAME} not found next to sotd: build it first");
+    let (starts, named) = starts_after("rex", "exit 0", 2).await;
+    assert_eq!(starts.len(), 2, "{starts:?}");
+    assert!(starts.iter().all(|s| !s.contains("--resume")), "{starts:?}");
+    assert!(!named, "the ended conversation is forgotten");
 }

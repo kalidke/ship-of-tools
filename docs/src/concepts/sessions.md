@@ -62,13 +62,18 @@ daemon starts capsules and lists them, but does not hold them up.
 | a window on another computer | nothing — the next window reattaches |
 | the daemon (restart, upgrade) | the capsule keeps running and the restarted daemon re-adopts it |
 
-When a session's agent restarts, or you reopen a session that ended, the agent starts a fresh conversation.
+When you end a session's agent (its own exit command) or reopen a session that ended, the agent starts a fresh
+conversation. An agent that was killed from outside or that crashed is started again in the conversation it was in; the
+turn that was running is not run again, and what the agent had running is gone. When that conversation cannot be
+resumed, or the agent ends again within a minute, it starts a fresh one. A session
+you cleared (`/clear`) and gave no prompt since comes back in the conversation before the clear. After the computer
+restarts, every agent starts a fresh one.
 Claude Code and Codex read the handoff file (`dev/output/handoff-<handle>.md` in the project, when present).
 On Windows, a resumed Codex conversation keeps the session's handle. A start event or the
 next prompt tells the daemon where to queue a mail request. [Codex on Windows](../guide/codex-windows.md)
 explains the marks for a missing conversation ID and for an interrupted turn.
 
-An earlier
+Otherwise an earlier
 conversation comes back only when asked: `/resume` inside Claude Code, `ccb --continue` / `ccx --continue` from a
 terminal, or a reauth (`/reauth`), which continues the same conversation on the new account.
 

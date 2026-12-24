@@ -6,6 +6,50 @@ fn a_restart_spawns_the_rows_recipe_never_a_reauths_resume() {
     let recipe: Vec<String> = ["claude", "/sot-session-start"].map(String::from).to_vec();
     assert_eq!(restart_argv(Ok(recipe.clone()), &reauth), recipe);
     assert_eq!(restart_argv(Err("no claude".into()), &reauth), recipe);
+    let native_codex: Vec<String> = ["codex.exe", "resume", "abc", "--no-daemon"].map(String::from).to_vec();
+    assert_eq!(restart_argv(Err("no codex".into()), &native_codex), ["codex.exe", "--no-daemon"]);
+}
+
+#[test]
+fn only_a_run_cut_short_brings_its_conversation_back() {
+    let ended = |exit_code, signal, requested| {
+        Ok(Some(Ended { finished: true, requested, exit_code, signal, ..Ended::default() }))
+    };
+    // A signal, a code a program or a shell gives one, a crash's code, a Windows status, and no record at all.
+    for cut in [
+        ended(None, Some(7), false),
+        ended(None, Some(9), false),
+        ended(Some(143), None, false),
+        ended(Some(1), None, false),
+        ended(Some(0xC000_0005), None, false),
+        Ok(None),
+    ] {
+        assert!(cut_short(&cut), "{cut:?}");
+    }
+    for own in [ended(Some(0), None, false), ended(None, Some(9), true), Err(sot_capsule::Error::State("unreadable".into()))] {
+        assert!(!cut_short(&own), "{own:?}");
+    }
+}
+
+#[test]
+fn a_conversation_is_never_resumed_twice_in_a_row() {
+    let t0 = Instant::now();
+    let at = |secs| t0 + std::time::Duration::from_secs(secs);
+    let mut budget = Budget::default();
+    assert!(budget.on_exit(true, at(0)).is_some());
+    assert!(budget.may_resume(), "the first end of an agent that had been ready");
+    budget.restarted(at(1));
+    // The resumed agent ends at once: the conversation's record is gone.
+    assert!(budget.on_exit(false, at(2)).is_some());
+    assert!(!budget.may_resume());
+    budget.restarted(at(3));
+    // The new one is ready and ends within the window of the first restart.
+    assert!(budget.on_exit(true, at(30)).is_some());
+    assert!(!budget.may_resume());
+    budget.restarted(at(31));
+    // A later end is a first one again.
+    assert!(budget.on_exit(true, at(31) + RESTART_WINDOW).is_some());
+    assert!(budget.may_resume());
 }
 
 #[test]

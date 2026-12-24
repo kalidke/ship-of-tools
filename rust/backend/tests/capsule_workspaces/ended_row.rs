@@ -295,7 +295,7 @@ async fn a_watchdog_that_reaches_the_guard_first_still_lets_the_selection_retire
     let (mut conn, mut next_id, workspace_id, target, state_dir_path, original_run) =
         setup_ended_row(&env, "wsf-workspace").await;
 
-    let backoff_needle = "capsule supervisor watchdog: crashed, restarting with --resume";
+    let backoff_needle = "capsule supervisor watchdog: the supervisor ended; restarting it";
     let log_path = env.state_root.join("sot").join("sotd.log");
     let backoff_seen_before = count_log_occurrences(&log_path, backoff_needle);
 

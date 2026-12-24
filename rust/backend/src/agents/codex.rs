@@ -18,6 +18,15 @@ pub(super) fn argv(path: Option<&OsStr>) -> Result<Vec<String>, String> {
     Ok(command)
 }
 
+/// `argv` with conversation `id` resumed: Codex's `resume <id>` stands between the program (npm's script included) and
+/// the flags.
+pub(super) fn resumed(mut argv: Vec<String>, id: &str) -> Vec<String> {
+    let flags = argv.iter().position(|a| a.starts_with("--")).unwrap_or(argv.len());
+    argv.insert(flags, id.to_string());
+    argv.insert(flags, "resume".to_string());
+    argv
+}
+
 /// The system shell used to exercise the installed hook commands.
 #[cfg(windows)]
 pub(super) fn powershell() -> Result<PathBuf, String> {

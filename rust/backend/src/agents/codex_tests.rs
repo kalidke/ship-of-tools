@@ -41,6 +41,15 @@ fn codex_uses_only_absolute_path_entries_even_in_the_project() {
 }
 
 #[test]
+fn a_resumed_conversation_stands_between_the_program_and_its_flags() {
+    for program in [&["C:/codex.exe"][..], &["C:/node.exe", "C:/codex.js"][..]] {
+        let argv: Vec<String> = program.iter().chain(FLAGS).map(|a| a.to_string()).collect();
+        let want: Vec<&str> = program.iter().copied().chain(["resume", "an-id"]).chain(FLAGS.iter().copied()).collect();
+        assert_eq!(super::resumed(argv, "an-id"), want);
+    }
+}
+
+#[test]
 fn npm_requires_the_package_and_node_and_runs_neither_shim() {
     let tmp = tempfile::tempdir().unwrap();
     let bin = tmp.path().join("Codex & Co.'s %bin% é");

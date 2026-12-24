@@ -7,6 +7,32 @@ fn only_a_resume_by_id_is_first_run_only() {
     let reauth: Vec<String> =
         ["claude", "--permission-mode", "auto", "--resume", "abc", "/sot-session-start"].map(String::from).to_vec();
     assert_eq!(first_run_only(&reauth), ["--first-run-only", "--resume", "--first-run-only", "abc"]);
+    let native_codex: Vec<String> = ["C:/codex.exe", "resume", "abc", "--no-daemon"].map(String::from).to_vec();
+    assert_eq!(first_run_only(&native_codex), ["--first-run-only", "resume", "--first-run-only", "abc"]);
+}
+
+/// The shell before a leg's agent, run as the supervisor runs it: the agent gets its own argv, and the name of the last
+/// conversation is gone when it starts unless it resumes one.
+#[cfg(unix)]
+#[test]
+fn a_leg_that_starts_a_new_conversation_forgets_the_last_one_and_a_resumed_one_keeps_it() {
+    let dir = tempfile::tempdir().unwrap();
+    for (kind, name) in [("claude", "claude-session"), ("codex", "codex-thread")] {
+        let (file, marker) = (dir.path().join(name), dir.path().join("selection-hook"));
+        for (resume, kept) in [("", false), ("--resume an-id", true)] {
+            std::fs::write(&file, "an-id").unwrap();
+            std::fs::write(&marker, "").unwrap();
+            let head = clear_and_exec(dir.path(), kind);
+            let mut leg = std::process::Command::new(&head[0]);
+            leg.args(&head[1..]).args(["/bin/echo", "a b"]).args(resume.split_whitespace());
+            let ran = sot_platform::test_wait::run_within(&mut leg, std::time::Duration::from_secs(60));
+            let marked = if kind == "codex" { format!(" --selection-marker {}", marker.display()) } else { String::new() };
+            assert_eq!(ran.stdout.trim_end(), format!("a b {resume}").trim_end().to_string() + &marked, "{kind}: {ran}");
+            assert_eq!(file.exists(), kept, "{kind} {resume:?}");
+            assert_eq!(marker.exists(), kind != "codex", "{kind} {resume:?}");
+        }
+    }
+    assert!(clear_and_exec(dir.path(), "none").is_empty(), "a bare shell runs as it is");
 }
 
 #[test]

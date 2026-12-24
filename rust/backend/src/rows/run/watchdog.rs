@@ -4,8 +4,9 @@ use super::observer::observe;
 use super::probe::phase_of;
 use super::start::settle_after_spawn;
 use super::{NEVER_STARTED_PHASE, UNREACHABLE_PHASE};
-use crate::rows::spawn::detach::{spawn_detached_supervisor, Spawn, SupervisorChild};
+use crate::rows::spawn::detach::{is_resume, spawn_detached_supervisor, Spawn, SupervisorChild};
 use crate::rows::Workspaces;
+use sot_capsule::capsule::Ended;
 use sot_capsule::supervisor::{StartMode, EXIT_AGENT_ENDED, EXIT_CLEAN, EXIT_CONTENDED, EXIT_TERMINAL};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -70,6 +71,13 @@ impl Budget {
         (restarts < MAX_RESTARTS_PER_WINDOW).then(|| backoff_for(restarts))
     }
 
+    /// Whether the restart the last exit was judged for may resume a conversation: the supervisor that exited had been
+    /// ready, and none that had was restarted within the window. So a resume whose agent ends at once (its conversation's
+    /// record is gone) or again within the window is followed by a new conversation, never by the same resume.
+    fn may_resume(&self) -> bool {
+        self.last_exit_was_ready && self.ready_restarts.is_empty()
+    }
+
     /// The restart judged by the last exit began.
     fn restarted(&mut self, now: Instant) {
         if self.last_exit_was_ready {
@@ -109,8 +117,9 @@ enum LegOutcome {
     /// [`resume_if_absent`]/[`ensure_started`] to find and resume
     /// under the row's guard, same as any other quiet lane.
     Contended,
-    /// Exit 76 (`EXIT_AGENT_ENDED`): the agent started and ended by itself, with no end asked for. Restarted like a
-    /// crash, within the same budget; kept apart so the log names it.
+    /// Exit 76 (`EXIT_AGENT_ENDED`): the agent started and ended with no end asked for. The code does not say whether it
+    /// chose to, was killed or crashed: the run's `ended` record does ([`cut_short`]). Restarted like a crash, within the
+    /// same budget; kept apart so the log names it.
     AgentEnded,
     /// Anything else, 75 (`EXIT_AGENT_NOT_STARTED`: the agent could not be spawned) and a killed supervisor included:
     /// a genuine crash needing the restart sequence, with the same argv.
@@ -139,6 +148,27 @@ fn classify_exit_code(code: Option<i32>) -> LegOutcome {
 pub(super) enum First {
     Child(SupervisorChild, u64),
     Exited(Option<i32>, u64),
+}
+
+/// Whether the run that left `ended` was cut short: its agent was killed or crashed, so the restart brings its
+/// conversation back. An agent that exited with code 0 ended by its own choice (its exit command, an end of input), and
+/// one that was asked to end is not brought back. A signal is a kill or a crash, and so is any other code: a program that
+/// caught the signal, a shell that reports one, a kill on Windows, which has no signals. No record is a run that never
+/// finished: its supervisor was killed and its agent with it. A record that cannot be read proves nothing.
+fn cut_short(ended: &sot_capsule::Result<Option<Ended>>) -> bool {
+    match ended {
+        Ok(Some(ended)) => !ended.requested && ended.exit_code != Some(0),
+        Ok(None) => true,
+        Err(_) => false,
+    }
+}
+
+/// How the last run ended, for the log, and the conversation its restart resumes, if one. Read under the row's guard once
+/// nothing answers, so both files are the ended run's own. BLOCKING.
+fn last_run(state_dir: &Path, agent_kind: &str, may_resume: bool) -> (Option<Ended>, Option<String>) {
+    let ended = sot_capsule::capsule::read_ended(state_dir);
+    let resume = if may_resume && cut_short(&ended) { crate::agents::conversation::named(state_dir, agent_kind) } else { None };
+    (ended.ok().flatten(), resume)
 }
 
 /// Waits for `child` to end and classifies the result. A parent lost before it could report is a crash here: the
@@ -261,7 +291,8 @@ impl Drop for WatchdogOwnerGuard {
 }
 
 /// The watchdog itself: waits for the supervisor to exit (or takes the exit the observer's watch carried), classifies it,
-/// and on a crash restarts with `--resume` under ADR 0041's own launcher restart sequence (`RESTART_BACKOFFS`, at most
+/// and on a crash restarts it (in the supervisor's own `--resume` mode, which starts an agent unless an end was asked for;
+/// the agent's conversation is [`last_run`]'s) under ADR 0041's own launcher restart sequence (`RESTART_BACKOFFS`, at most
 /// `MAX_RESTARTS_PER_WINDOW` within `RESTART_WINDOW`), then marks the workspace `Terminal` (latched, `workspace.list` reads
 /// it from memory). A `Contended` leg logs and returns outright.
 ///
@@ -376,10 +407,18 @@ pub(super) fn install_watchdog(
                     if !may_act {
                         return;
                     }
+                    let agent_kind = workspaces.resolve(Some(&workspace_id)).map(|ws| ws.agent()).unwrap_or_default();
+                    let (ended, resume) = {
+                        let (dir, may_resume) = (state_dir.clone(), budget.may_resume());
+                        tokio::task::spawn_blocking(move || last_run(&dir, &agent_kind, may_resume)).await.unwrap_or_default()
+                    };
                     tracing::warn!(
                         workspace_id = %workspace_id, backoff = ?backoff, attempt = budget.attempt(),
                         agent_ended,
-                        "capsule supervisor watchdog: crashed, restarting with --resume"
+                        exit_code = ?ended.as_ref().and_then(|e| e.exit_code),
+                        signal = ?ended.as_ref().and_then(|e| e.signal),
+                        conversation = resume.as_deref().unwrap_or("new"),
+                        "capsule supervisor watchdog: the supervisor ended; restarting it"
                     );
                     tokio::time::sleep(backoff).await;
                     budget.restarted(Instant::now());
@@ -418,11 +457,13 @@ pub(super) fn install_watchdog(
                         .map(|ws| (ws.agent(), ws.account()))
                         .unwrap_or_default();
                     // The row's own recipe, built now like the agent and account above, never the captured argv
-                    // whole: a reauth's `--resume <id>` belongs to its own leg only.
-                    let argv_for_spawn = restart_argv(
-                        crate::agents::argv::agent_argv(&agent_kind_for_spawn, Some(cwd_for_spawn.as_path())),
-                        &argv,
-                    );
+                    // whole: a reauth's `--resume <id>` belongs to its own leg only, and a conversation resumed here is
+                    // the one the ended agent named last.
+                    let recipe = match &resume {
+                        Some(id) => crate::agents::argv::agent_resume_argv(&agent_kind_for_spawn, id, Some(cwd_for_spawn.as_path())),
+                        None => crate::agents::argv::agent_argv(&agent_kind_for_spawn, Some(cwd_for_spawn.as_path())),
+                    };
+                    let argv_for_spawn = restart_argv(recipe, &argv);
                     let leg_kind = agent_kind_for_spawn.clone();
                     let leg_argv = argv_for_spawn.clone();
                     // A new generation begins: the supervisor about to start has been watched by no one.
@@ -498,15 +539,15 @@ pub(super) fn install_watchdog(
     });
 }
 
-/// The argv a watchdog restart spawns: the row's recipe as built now (`recipe`), else the spawn's argv without a
-/// reauth's `--resume <id>` pair, which belongs to the reauth's own leg only. For an ordinary row the two are the same.
+/// The argv a watchdog restart spawns: the row's recipe as built now (`recipe`), else the spawn's argv without the
+/// conversation it resumed, which belongs to that leg only. For an ordinary row the two are the same.
 fn restart_argv(recipe: Result<Vec<String>, String>, spawned: &[String]) -> Vec<String> {
     recipe.unwrap_or_else(|error| {
         tracing::warn!(%error, "capsule supervisor watchdog: the row's recipe could not be built; restarting with the spawn's argv, its resume removed");
         let mut argv = Vec::with_capacity(spawned.len());
         let mut rest = spawned.iter();
         while let Some(arg) = rest.next() {
-            if arg == "--resume" {
+            if is_resume(arg) {
                 rest.next();
             } else {
                 argv.push(arg.clone());

@@ -122,11 +122,27 @@ Supervisor:
   next exit marks the row `terminal`, however long the starts and settles take, and the count resets when one reaches
   `ready`; restarts of supervisors that did reach `ready` keep five within 60 s (`RESTART_BACKOFFS` 1, 3, 7, 15, 30 s
   either way). The watchdog reads the supervisor's exit: 0 ends it, 69 marks the row `terminal`, 70 leaves the row to
-  the next attach, and every other end restarts it with `--resume` within the budget: 75 (the agent could not be
-  spawned), 76 (it started and ended by itself) and a killed supervisor (no code). The agent dies with a killed
-  supervisor within capsule guarantee 2's limits: on macOS an agent that ignores SIGHUP can outlive it. 75 and 76
-  are one path for the restart and differ only in the log; the watchdog's restart spawns the row's own recipe, never a
-  reauth's `--resume`, and a trust restart (below) reruns its leg's own argv. The watch record (`Workspace::watched`:
+  the next attach, and every other end restarts it in the supervisor's `--resume` mode within the budget: 75 (the agent
+  could not be spawned), 76 (it started and ended with no end asked for) and a killed supervisor (no code). The agent dies
+  with a killed supervisor within capsule guarantee 2's limits: on macOS an agent that ignores SIGHUP can outlive it. The
+  restart spawns the row's own recipe, never a reauth's `--resume`, and a trust restart (below) reruns its leg's own argv.
+  A run that was cut short comes back in its conversation (`cut_short`, `last_run`, read under the guard once nothing
+  answers): the run's `ended` record (capsule) holds a signal or a code other than 0 with no end asked for, or there is no
+  record because the supervisor was killed and its agent with it, and the session's hook had named a conversation (agents'
+  guarantees 2 and 7). Code 0 is the agent's own end (its exit command, an end of input), so it starts a new conversation,
+  as a run that was asked to end and a record that cannot be read do. A resume is not repeated: the supervisor that ended
+  must have been told `ready`, and no other that had may have been restarted within the 60 s (`Budget::may_resume`), so a
+  conversation whose record is missing, or whose resume crashes the agent, is followed by a new one. The restart's log line
+  names the exit code, the signal and the conversation. Limits: a second kill within 60 s of a restart starts a new
+  conversation; an agent that ends with another code at a person's own exit comes back in it, and the same exit within 60 s
+  then starts a new one; the turn that was running is not run again, and what the agent had started is gone; an
+  agent that has had no prompt since the update that brought its hook names no conversation, and one killed between a
+  `/clear` and the next prompt comes back in the conversation before the clear; a resume whose launch fails is not tried
+  again; and only the watchdog's restart resumes: the boot resume, and an attach to a row whose agent died while no daemon ran, start a new conversation
+  (docs/defects.md: BOOT-RESUME-STARTS-NEW-CONVERSATIONS). Tests: `run::watchdog::tests`
+  (`only_a_run_cut_short_brings_its_conversation_back`, `a_conversation_is_never_resumed_twice_in_a_row`) and
+  `capsule_workspaces::resume` (`a_killed_agent_comes_back_in_its_conversation_and_a_resume_that_fails_is_not_repeated`,
+  `an_agent_that_exits_starts_a_new_conversation`). The watch record (`Workspace::watched`:
   the supervisor the row's watch last named and whether it told
   `ready`) is written by the observer, kept when a watch reconnects to the same supervisor, and read by the watchdog at
   an exit. Every outcome is bound to the spawn it came from: the row counts the spawns this daemon makes
@@ -144,7 +160,7 @@ Supervisor:
   reads: the argv of the Claude supervisor spawned at the current generation whose agent has not yet shown its main box
   (a resume over an ended run starts no agent and leaves it open until the next spawn), and whether such a restart ran
   with no main box since; an episode ends when a main box shows. `open_trust_leg` is called after `Spawn::Started` by
-  the start path and by the watchdog's restart, never for a Codex row or a failed spawn; a reauth's `--resume <id>` is
+  the start path and by the watchdog's restart, never for a Codex row or a failed spawn; a leg's own `--resume <id>` is
   in it. The next `begin_spawn` closes the leg. `take_trust_leg` answers `NotOpen` (no leg at that generation), `Spent`
   (a leg was open after a restart already ran: at most one per row per episode, whatever the agent does) or `Outside`
   (the root is not under the trust scope), closing the leg for the last two, or hands the leg out and spends the

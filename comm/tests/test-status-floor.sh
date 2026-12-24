@@ -255,6 +255,7 @@ check "a tool call on a floor-less row writes nothing" case_tool_call_on_floorle
 check "a tool call refreshes a stale stamp only, not a fresh one" case_tool_call_refreshes_old_stamp_only
 check "a fresh stamp holds under a BSD date, which has no -d (macOS)" case_a_fresh_stamp_holds_under_a_bsd_date
 check "headless child hooks stand down on SOT_COMM_HOOKS=off" case_headless_child_hooks_stand_down
+check "a Claude row's prompt names its conversation in the row's folder, and an event that cannot changes nothing" case_a_claude_prompt_names_its_conversation
 check "a pre-amendment working row floors gray and drops its legacy keys" case_pre_field_working_row_floors_gray
 check "a short exchange on a waiting row is never nudged" case_short_exchange_on_waiting_row_never_nudged
 check "SITREP: stamps blue with the headline as summary" case_marker_done_stamps_blue_with_headline

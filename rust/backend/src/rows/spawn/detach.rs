@@ -47,13 +47,19 @@ pub(crate) enum Spawn {
     Contended,
 }
 
-/// `sot-capsule supervise`'s `--first-run-only` pairs for `agent_argv`: a reauth's `--resume <id>` (the one resume a
-/// row's launch makes, `claude_resume_argv`) is first-run-only, so the reauth's own leg resumes by id and every leg
-/// after it starts fresh. Any other argv gets none.
+/// The argument that stands before a conversation's id: `--resume` for Claude Code and `ccx`, `resume` for the native
+/// Codex a Windows row runs.
+pub(crate) fn is_resume(arg: &str) -> bool {
+    matches!(arg, "--resume" | "resume")
+}
+
+/// `sot-capsule supervise`'s `--first-run-only` pairs for `agent_argv`: the conversation a launch resumes by id (a
+/// reauth's, or the one a killed agent was in, `agents::argv`) is first-run-only, so that leg alone resumes it and every
+/// leg after it starts fresh. Any other argv gets none.
 pub fn first_run_only(agent_argv: &[String]) -> Vec<String> {
     agent_argv
         .windows(2)
-        .find(|pair| pair[0] == "--resume")
+        .find(|pair| is_resume(&pair[0]))
         .map(|pair| vec!["--first-run-only".into(), pair[0].clone(), "--first-run-only".into(), pair[1].clone()])
         .unwrap_or_default()
 }
@@ -275,12 +281,7 @@ pub(crate) fn spawn_detached_supervisor(
         args.extend(first_run_only(agent_argv).into_iter().map(std::ffi::OsString::from));
         args.push("--".into());
         #[cfg(unix)]
-        if agent_kind == "codex" {
-            // The winning supervisor runs this before each leg, including a reset with an older ccx.
-            let clear_and_exec = r#"rm -f -- "$0" "$SOT_CODEX_THREAD_FILE" && exec "$@" --selection-marker "$0""#;
-            args.extend(["/bin/sh", "-c", clear_and_exec].map(Into::into));
-            args.push(state_dir.join(crate::agents::selection::MARKER_NAME).into());
-        }
+        args.extend(clear_and_exec(state_dir, agent_kind));
         args.extend(agent_argv.iter().map(std::ffi::OsString::from));
         Line {
             program,
@@ -299,6 +300,29 @@ pub(crate) fn spawn_detached_supervisor(
         }
     }
     Ok(spawn)
+}
+
+/// What stands before the agent's argv on Unix: a shell the winning supervisor runs before each leg, a reset's included,
+/// that execs the agent. A leg that starts a new conversation first removes the file that names the last one, so an agent
+/// killed before it names its own never comes back in a conversation that ended; a resumed one keeps it. A Codex leg also
+/// loses its selection marker, which only the ccx it hands the path to writes again (an older one does not). A bare shell
+/// has no conversation and gets nothing.
+#[cfg(unix)]
+fn clear_and_exec(state_dir: &Path, agent_kind: &str) -> Vec<std::ffi::OsString> {
+    let Some(name) = crate::agents::conversation::file(agent_kind) else {
+        return Vec::new();
+    };
+    let codex = agent_kind == "codex";
+    // `$0` is the file; the supervisor strips a `--resume` from every leg after the one it was given for.
+    let script = format!(
+        r#"case " $* " in *" --resume "*) ;; *) rm -f -- "$0" || exit ;; esac; {}"#,
+        if codex { r#"m="$1"; shift; rm -f -- "$m" && exec "$@" --selection-marker "$m""# } else { r#"exec "$@""# }
+    );
+    let mut head = vec!["/bin/sh".into(), "-c".into(), script.into(), state_dir.join(name).into()];
+    if codex {
+        head.push(state_dir.join(crate::agents::selection::MARKER_NAME).into());
+    }
+    head
 }
 
 /// A leg's environment: the daemon's own with the nesting variables removed first, then the row's pairs, then the

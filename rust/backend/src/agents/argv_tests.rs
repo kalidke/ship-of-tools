@@ -362,6 +362,27 @@ fn a_reauth_leg_resumes_by_id_and_never_continues() {
     assert!(argv.windows(2).any(|w| w[0] == "--permission-mode" && w[1] == "auto"), "{argv:?}");
 }
 
+/// The recipe of a restart after a kill or a crash: the row's ordinary one with the conversation named, for each agent
+/// that has conversations.
+#[test]
+#[cfg(unix)]
+fn a_resumed_leg_is_the_rows_recipe_with_its_conversation() {
+    let _guard = self_file_env_guarded();
+    let bin = tempfile::tempdir().expect("tempdir");
+    for program in ["claude", "ccx"] {
+        sot_platform::test_exec::write_executable(&bin.path().join(program), b"#!/bin/sh\n");
+    }
+    let env = AgentEnv { path: Some(bin.path().into()), home: None, shell: None, comm_home: None };
+    let id = "12345678-1234-4567-8123-123456789abc";
+    for kind in ["claude", "codex"] {
+        let mut resumed = agent_resume_argv_in(&env, kind, id, None).unwrap();
+        let at = resumed.iter().position(|a| a == "--resume").unwrap_or_else(|| panic!("{kind}: {resumed:?}"));
+        assert_eq!(resumed.drain(at..at + 2).collect::<Vec<_>>(), ["--resume", id], "{kind}");
+        assert_eq!(resumed, agent_argv_in(&env, kind, None).unwrap(), "{kind}");
+    }
+    assert!(agent_resume_argv_in(&env, "none", id, None).is_err(), "a shell has no conversation");
+}
+
 /// A comm home whose layer holds a skills folder, and the layer's path.
 fn comm_home_with_layer() -> (tempfile::TempDir, PathBuf) {
     let comm = tempfile::tempdir().expect("tempdir");

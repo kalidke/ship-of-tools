@@ -6,6 +6,7 @@ pub(crate) mod argv;
 #[cfg(any(windows, test))]
 pub(crate) mod codex;
 pub(crate) mod awareness;
+pub(crate) mod conversation;
 pub(crate) mod env;
 pub(crate) mod folder_trust;
 mod layer;

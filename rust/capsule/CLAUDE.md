@@ -306,7 +306,8 @@ A test of a Windows or macOS arm runs on the hosted runner for its OS;
     was terminal when stopped, or nobody stopped it within the 2 s grace; 70 (`EXIT_CONTENDED`) the fence was already
     held; 75 (`EXIT_AGENT_NOT_STARTED`) the agent could not be spawned, or the row socket could not be bound, before any
     agent started, or the listener was lost; 76 (`EXIT_AGENT_ENDED`) the agent started and ended by itself, with no stop
-    or end asked for. A supervisor that is killed has no code. The supervisor never starts the agent a second time on
+    or end asked for; whether it exited or a signal ended it is in the run's `ended` record (`exit_code`, `signal`), which
+    stands until the next run starts, not in the code. A supervisor that is killed has no code. The supervisor never starts the agent a second time on
     its own: it rests only after a requested end, so rows' watchdog owns the one restart budget and decides when a row
     that exits 75 or 76 ends terminal. A row listener that dies (a permanent accept failure) does not leave an agent
     nobody can reach: the supervisor's watch, blocked on an event the acceptor sends as it dies (no clock), binds it once
@@ -320,7 +321,7 @@ A test of a Windows or macOS arm runs on the hosted runner for its OS;
     [--claim-fd <n> --takeover-fd <n>] -- <agent argv>`; messaging's ancestry walk binds a session to its row by a
     `sot-capsule` ancestor with an argument before `--` that ends in `/workspaces/<row>` (the state folder). A flag the
     usage does not name, the retired spellings included, is a usage error (exit 2) before the fence is taken. Tokens
-    named by `--first-run-only` (the daemon passes a reauth's `--resume <id>`) stay in the agent's argv until an agent has
+    named by `--first-run-only` (the daemon passes the conversation a leg resumes, `--resume <id>`) stay in the agent's argv until an agent has
     started in this process and are stripped from every run after, so a first run that failed before running anything is
     retried with them; the supervisor knows nothing of the agent or of `--resume`. Limit: the daemon and `sot-capsule`
     ship in one pack and the daemon starts the binary of its own install, so no release pairs a daemon with a

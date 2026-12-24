@@ -10,6 +10,9 @@ line-ending CR from identifiers and registry fields. The bootstrap starts with `
 `comm-status-working.sh` treats it as a machine prompt. The held Stop keeps the owner and floor.
 Polling moves the cursor, then the next Stop releases the row. Messaging queues the idle wake separately.
 
+On a Claude row's leg `comm-status-working.sh` also writes the event's conversation id to the row's binding file, before
+the work-state event and whatever becomes of it (agents' contract, guarantee 7).
+
 `comm-status-idle.sh` checks unread mail before markers. A Codex Stop whose stop-mark write identifies a provably older
 root turn exits before either check.
 

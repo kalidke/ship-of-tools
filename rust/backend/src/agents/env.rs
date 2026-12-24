@@ -36,7 +36,7 @@ pub const NESTING_ENV_VARS_TO_SCRUB: &[&str] = &[
 ];
 
 /// A Codex row's binding file in its state folder: the conversation id its session last named (guarantee 7), which
-/// messaging's wake reads.
+/// messaging's wake reads, and a restart after a kill or a crash ([`super::conversation`]).
 pub const CODEX_THREAD_FILE: &str = "codex-thread";
 
 /// The `SOT_COMM_HOME` value (forward-slash string form — a git-bash/MSYS

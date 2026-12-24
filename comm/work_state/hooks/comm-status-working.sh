@@ -49,7 +49,20 @@ if [ "${SOT_AGENT_KIND:-}" = codex ] && [ -r "$COMM_HOME/bin/codex-turn.sh" ]; t
     export SOT_CODEX_PROMPT="${SOT_CODEX_ROOT-${SOT_CODEX_TURN:+1}}"
     exec <<< "$input"
 fi
-prompt="$(jq -r '.prompt // ""' 2>/dev/null || true)"   # consumes hook stdin
+# One read of the event (it consumes hook stdin): the prompt, then the conversation's id on a line of its own, `-` for a
+# subagent's event and for one with no id.
+event="$(jq -r '(.prompt // ""), ((select(.agent_id == null) | .session_id | strings) // "-")' 2>/dev/null || true)"
+prompt="${event%$'\n'*}" id="${event##*$'\n'}" id="${id%$'\r'}"
+# A Claude row's leg names the conversation it is in, in the row's state folder (beside the file SOT_SELECTION_FILE
+# names): the daemon resumes it when the agent was killed or crashed (agents' contract, guarantee 7). A failure leaves
+# the last name and says nothing.
+uuid='^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$'
+if [ "${SOT_AGENT_KIND:-}" = claude ] && [ -n "${SOT_SELECTION_FILE:-}" ] && [[ "$id" =~ $uuid ]]; then
+    named="${SOT_SELECTION_FILE%/*}/claude-session"
+    if tmp="$(mktemp "$named.XXXXXX" 2>/dev/null)"; then
+        { printf '%s\n' "$id" > "$tmp" && mv -f -- "$tmp" "$named"; } 2>/dev/null || rm -f -- "$tmp"
+    fi
+fi
 ORIGIN=user
 # Twin copy (2026-09-15): comm-status-idle.sh's turn-origin correction
 # classifies a transcript prompt record with this same pattern list, kept in

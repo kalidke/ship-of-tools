@@ -579,6 +579,29 @@ case_headless_child_hooks_stand_down() {
     expect blocked/-/q/-/- child-permission || return 1; [ "$(dialog_fact)" = - ] || { echo "    the off permission hook raised a dialog"; return 1; }
     SOT_COMM_HOOKS=off I; expect blocked/-/q/-/- child-stop
 }
+# The prompt hook writes the event's conversation id beside the file SOT_SELECTION_FILE names, for a Claude row's leg
+# alone. Whatever it cannot use or write changes nothing and is silent, and the prompt still starts the turn.
+case_a_claude_prompt_names_its_conversation() (
+    local dir="$WORK/row state" out input
+    local first=12345678-1234-4567-8123-123456789abc second=98765432-1234-4567-8123-123456789abc
+    mkdir -p "$dir"; export SOT_AGENT_KIND=claude SOT_SELECTION_FILE="$dir/selection.json"
+    named() { [ "$(cat "$dir/claude-session")" = "$1" ] && [ "$(ls -A "$dir")" = claude-session ] || { echo "    $2: $(head "$dir"/*)"; return 1; }; }
+    quiet() { out="$(W "$1" 2>&1)" && [ -z "$out" ] || { echo "    '$1' printed: $out"; return 1; }; }
+    seed idle
+    quiet "{\"prompt\":\"[relay] from peer: ack\",\"session_id\":\"$first\"}" && named "$first" "first prompt" && expect working/machine/-/-/- relay || exit 1
+    seed idle
+    quiet "{\"prompt\":\"two\\nlines\",\"session_id\":\"$second\"}" && named "$second" "another conversation" && expect working/user/-/-/- typed || exit 1
+    for input in "{\"prompt\":\"x\",\"agent_id\":\"child\",\"session_id\":\"$first\"}" "{\"prompt\":\"x\\n$first\"}" \
+        '{"prompt":"x","session_id":123}' '{"prompt":"x","session_id":"--continue"}' '{' ''; do
+        quiet "$input" && named "$second" "$input" || exit 1
+    done
+    input="{\"prompt\":\"x\",\"session_id\":\"$first\"}"
+    SOT_COMM_HOOKS=off quiet "$input" && SOT_AGENT_KIND=codex quiet "$input" && SOT_AGENT_KIND= quiet "$input" &&
+        named "$second" "hooks off, a Codex leg, no row" || exit 1
+    seed idle
+    SOT_SELECTION_FILE="$dir/missing/selection.json" quiet "$input" && SOT_SELECTION_FILE= quiet "$input" &&
+        named "$second" "no folder to write in" && expect working/user/-/-/- unwritten
+)
 case_pre_field_working_row_floors_gray() {
     seed working user
     I
