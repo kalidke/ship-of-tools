@@ -260,7 +260,7 @@ impl Signal {
         cmd.stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        let deadline = std::time::Instant::now() + within;
+        let deadline = sot_platform::hold::now() + within;
         let mut child = self.spawn_std(cmd)?;
         let stdout = read_to_end_on_a_thread(child.stdout.take());
         let stderr = read_to_end_on_a_thread(child.stderr.take());
@@ -271,7 +271,7 @@ impl Signal {
         // The readers share the call's deadline (with a short floor for the EOF of a leader that ended at the bound). A
         // process that left the tree and keeps a pipe open is left holding it: its reader ends with it.
         let collect = |reader: std::sync::mpsc::Receiver<std::io::Result<Vec<u8>>>| {
-            let left = deadline.saturating_duration_since(std::time::Instant::now()).max(std::time::Duration::from_millis(250));
+            let left = deadline.saturating_duration_since(sot_platform::hold::now()).max(std::time::Duration::from_millis(250));
             reader.recv_timeout(left).map_err(|_| {
                 std::io::Error::new(
                     std::io::ErrorKind::TimedOut,
@@ -572,11 +572,11 @@ impl ContainedStd {
         &mut self,
         bound: std::time::Duration,
     ) -> std::io::Result<Option<std::process::ExitStatus>> {
-        let deadline = std::time::Instant::now() + bound;
+        let deadline = sot_platform::hold::now() + bound;
         loop {
             match self.exited(false) {
                 Ok(true) => return self.wait().map(Some),
-                Ok(false) if std::time::Instant::now() < deadline => {
+                Ok(false) if sot_platform::hold::now() < deadline => {
                     std::thread::sleep(std::time::Duration::from_millis(10))
                 }
                 Ok(false) => {

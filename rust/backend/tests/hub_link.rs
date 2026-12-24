@@ -27,6 +27,7 @@ struct Env {
     _runtime_tmp: tempfile::TempDir,
     socket_path: PathBuf,
     comm_root: PathBuf,
+    holds: sot_platform::test_hold::Holds,
     daemon: Child,
 }
 
@@ -54,6 +55,7 @@ impl Env {
             std::fs::set_permissions(runtime_tmp.path(), std::fs::Permissions::from_mode(0o700)).expect("chmod");
         }
         let socket_path = runtime_tmp.path().join(format!("wire-{tag}.sock"));
+        let holds = sot_platform::test_hold::Holds::folder(&tmp.path().join("holds"));
         let mut cmd = support::sotd_command();
         cmd.arg("--socket")
             .arg(&socket_path)
@@ -68,6 +70,9 @@ impl Env {
             .env("USERPROFILE", &home_root)
             .env("SOT_COMM_HOME", &comm_root)
             .env("SOT_HOSTS", &hosts_toml)
+            .env(holds.env().0, holds.env().1)
+            // Each inbox lock is tried once, so how long a daemon stands still decides no filing.
+            .env("SOT_INBOX_LOCK_WAIT_SECS", "0")
             .stdin(Stdio::null());
         if let Some(ms) = deadline_ms {
             cmd.env("SOT_TEST_PING_READ_DEADLINE_MS", ms.to_string());
@@ -77,7 +82,7 @@ impl Env {
             cmd.env("PATH", std::env::join_paths(std::iter::once(dir.to_path_buf()).chain(std::env::split_paths(&real))).unwrap());
         }
         let daemon = cmd.spawn().expect("spawn sotd");
-        Self { _tmp: tmp, _runtime_tmp: runtime_tmp, socket_path, comm_root, daemon }
+        Self { _tmp: tmp, _runtime_tmp: runtime_tmp, socket_path, comm_root, holds, daemon }
     }
 }
 
@@ -187,10 +192,10 @@ fn now_iso(offset_secs: i64) -> String {
     ran.stdout.trim().to_string()
 }
 
-/// A stub `ssh`: the first invocation lives 4 s (a link that drops), every later one relays for good.
+/// A stub `ssh` that relays until it is killed; each invocation adds its pid to `count`, a line each.
 fn write_stub_ssh(dir: &Path, hub_socket: &Path, count: &Path) {
     let script = format!(
-        "#!/bin/sh\necho x >> '{c}'\nif [ \"$(wc -l < '{c}')\" -le 1 ]; then exec timeout 4 nc -U '{s}'; fi\nexec nc -U '{s}'\n",
+        "#!/bin/sh\necho $$ >> '{c}'\nexec nc -U '{s}'\n",
         c = count.display(),
         s = hub_socket.display()
     );
@@ -207,12 +212,14 @@ fn inbox_lines(env: &Env, h: &str) -> Vec<serde_json::Value> {
 }
 
 // A handle only the linked box lists is filed there and the hub answers `ok`; that box's refusal comes back as its
-// own words, and a handle no box lists is `not_here`; after the ssh child drops, a new link is up and filing again.
+// own words, and a handle no box lists is `not_here`; after the ssh child is ended, a new link is up and filing again.
+// The hub's clock stands still, so its bound for the guest's answer never passes, however slow the guest.
 #[tokio::test]
 async fn the_hub_files_into_a_linked_box_and_answers_with_its_verdict() {
     let stubs = tempfile::tempdir().unwrap();
     let count = stubs.path().join("count");
     let hub = Env::start("hub", "hub-a", None);
+    hub.holds.clock();
     write_stub_ssh(stubs.path(), &hub.socket_path, &count);
     let mut sender = connect_and_hello(&hub.socket_path, "alpha-sender").await;
 
@@ -245,7 +252,9 @@ async fn the_hub_files_into_a_linked_box_and_answers_with_its_verdict() {
     );
     assert!(inbox_lines(&guest, "stale").is_empty() && inbox_lines(&guest, "nobody").is_empty(), "a refusal filed");
 
-    // 3. The first ssh child ends after 4 s; once a second one is up, the next comm.file is filed again.
+    // 3. The first ssh child is ended; once a second one is up, the next comm.file is filed again.
+    let first: libc::pid_t = std::fs::read_to_string(&count).unwrap().lines().next().unwrap().parse().unwrap();
+    assert_eq!(unsafe { libc::kill(first, libc::SIGKILL) }, 0, "end the first ssh child");
     let deadline = std::time::Instant::now() + BOUND;
     while std::fs::read_to_string(&count).unwrap_or_default().lines().count() < 2 {
         assert!(std::time::Instant::now() < deadline, "no second ssh child");
@@ -282,12 +291,14 @@ async fn a_silent_links_verdict_also_names_the_boxes_that_hold_no_link() {
     assert!(error.contains("@nobody may still be filed; not linked: win-b (no link since the hub's daemon started, 20"), "{error}");
 }
 
-// A handle a live computer holds is filed at once whatever another link does: the first `ok` is the verdict. This pins
+// A handle a live computer holds is filed at once whatever another link does: the first `ok` is the verdict. The hub's
+// clock stands still, so an answer that waited on the silent link would never come. This pins
 // the rule; it was not red before the change that gave every link a read bound.
 #[tokio::test]
 async fn a_handle_a_live_computer_holds_is_filed_at_once_beside_a_silent_link() {
     let stubs = tempfile::tempdir().unwrap();
     let hub = Env::start("beside", "hub-a", None);
+    hub.holds.clock();
     write_stub_ssh(stubs.path(), &hub.socket_path, &stubs.path().join("count"));
     let mut sender = connect_and_hello(&hub.socket_path, "sender-a").await;
     let guest = Env::start("besideguest", "win-b", Some(stubs.path()));
@@ -296,9 +307,7 @@ async fn a_handle_a_live_computer_holds_is_filed_at_once_beside_a_silent_link() 
     wait_for_client(&mut sender, &mut n, "sotd-win-b").await;
     let _silent = silent_link(&hub.socket_path, "quiet-c").await;
     n += 1;
-    let began = std::time::Instant::now();
     assert_eq!(comm_file(&mut sender, n, "live").await, serde_json::json!({"ok": true}));
-    assert!(began.elapsed() < Duration::from_secs(2), "the answer waited on the silent link: {:?}", began.elapsed());
     assert_eq!(inbox_lines(&guest, "live").len(), 1, "one ok, one line");
 }
 

@@ -2,6 +2,14 @@
 
 use super::*;
 
+/// The wait of a filing whose lock nothing holds: the one try decides, so how long this process stands still does not.
+const FREE: Duration = Duration::ZERO;
+
+/// The environment of a reader that tries each inbox's lock once, for a read that finds none held or is refused at one.
+fn one_try() -> sot_platform::host::env::Env {
+    sot_platform::host::env::Env::empty().with(INBOX_READ_WAIT_ENV, "0")
+}
+
 fn read_lines(p: &Path) -> Vec<serde_json::Value> {
     let s = std::fs::read_to_string(p).unwrap();
     assert!(s.ends_with('\n'), "not LF-terminated: {s:?}");
@@ -15,7 +23,7 @@ fn read_lines(p: &Path) -> Vec<serde_json::Value> {
 #[test]
 fn file_frame_writes_the_bridge_line_shape_one_per_call() {
     let d = tempfile::tempdir().unwrap();
-    let w = Duration::from_secs(1);
+    let w = FREE;
     file_frame(d.path(), "a", "h", false, "one", "2026-01-02T03:04:05Z", w, "local t").unwrap();
     file_frame(d.path(), "a", "h", false, "two\nlines", "2026-01-02T03:04:06Z", w, "local t").unwrap();
     let raw = std::fs::read_to_string(d.path().join("h.jsonl")).unwrap();
@@ -75,7 +83,7 @@ fn a_torn_tail_is_cut_before_the_new_line() {
     let d = tempfile::tempdir().unwrap();
     let f = d.path().join("h.jsonl");
     std::fs::write(&f, "{\"a\":1}\n{\"from\":\"died\",").unwrap();
-    file_frame(d.path(), "a", "h", false, "whole", "t", Duration::from_secs(1), "local t").unwrap();
+    file_frame(d.path(), "a", "h", false, "whole", "t", FREE, "local t").unwrap();
     let lines = read_lines(&f);
     assert_eq!(lines.len(), 2, "{:?}", std::fs::read_to_string(&f));
     assert_eq!(lines[0]["a"], 1);
@@ -90,13 +98,13 @@ fn a_nul_tail_and_a_newline_free_file_are_cut() {
     let d = tempfile::tempdir().unwrap();
     let f = d.path().join("h.jsonl");
     std::fs::write(&f, [0u8; 5000]).unwrap();
-    file_frame(d.path(), "a", "h", false, "alone", "t", Duration::from_secs(1), "local t").unwrap();
+    file_frame(d.path(), "a", "h", false, "alone", "t", FREE, "local t").unwrap();
     assert_eq!(read_lines(&f).len(), 1);
     std::fs::write(&f, "{\"a\":1}\n\0\0\0").unwrap();
-    file_frame(d.path(), "a", "h", false, "after", "t", Duration::from_secs(1), "local t").unwrap();
+    file_frame(d.path(), "a", "h", false, "after", "t", FREE, "local t").unwrap();
     assert_eq!(read_lines(&f).len(), 2);
     std::fs::write(&f, "no newline at all").unwrap();
-    file_frame(d.path(), "a", "h", false, "only", "t", Duration::from_secs(1), "local t").unwrap();
+    file_frame(d.path(), "a", "h", false, "only", "t", FREE, "local t").unwrap();
     let lines = read_lines(&f);
     assert_eq!((lines.len(), lines[0]["msg"].as_str()), (1, Some("only")));
 }
@@ -107,7 +115,7 @@ fn a_tail_longer_than_a_block_is_cut_at_the_last_newline() {
     let d = tempfile::tempdir().unwrap();
     let f = d.path().join("h.jsonl");
     std::fs::write(&f, format!("{{\"a\":1}}\n{}", "x".repeat(10_000))).unwrap();
-    file_frame(d.path(), "a", "h", false, "whole", "t", Duration::from_secs(1), "local t").unwrap();
+    file_frame(d.path(), "a", "h", false, "whole", "t", FREE, "local t").unwrap();
     assert_eq!(inbox_lines(&f).len(), 2);
     assert_eq!(read_lines(&f)[0]["a"], 1);
 }
@@ -119,7 +127,7 @@ fn failing_sync(inbox: &Path, before: impl FnOnce()) {
         (before.take().unwrap())();
         Err(std::io::Error::other("stubbed fsync failure"))
     };
-    let r = file_frame_with(inbox, "a", "daemon", "h", false, "inflight", "t", Duration::from_secs(5), "local t", sync);
+    let r = file_frame_with(inbox, "a", "daemon", "h", false, "inflight", "t", FREE, "local t", sync);
     assert!(r.unwrap_err().contains("stubbed fsync failure"));
     assert_eq!(read_lines(&inbox.join("h.jsonl")).len(), 1, "the in-flight line was not cut back");
 }
@@ -142,22 +150,31 @@ fn until_a_waiter_blocks_on(lock: &Path) {
     }
 }
 
-// (a) A reader on a box that appends itself waits on the shared lock, so it counts nothing new after a cut-back.
+// (a) A reader on a box that appends itself takes the shared lock, so it is refused while the line is in flight, tries
+// again as a reader does, and counts nothing new after the cut-back.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_locked_reader_counts_nothing_after_a_cut_back() {
     let d = tempfile::tempdir().unwrap();
     let inbox = d.path().join("inbox");
     std::fs::create_dir_all(&inbox).unwrap();
-    file_frame(&inbox, "a", "h", false, "one", "t", Duration::from_secs(5), "local t").unwrap();
+    file_frame(&inbox, "a", "h", false, "one", "t", FREE, "local t").unwrap();
     let mut reader = None;
     failing_sync(&inbox, || {
         let dir = inbox.clone();
+        let (refused, was_refused) = mpsc::channel();
         reader = Some(std::thread::spawn(move || {
-            let _held = read_lock(&dir, "h", "local t", true, &sot_platform::host::env::Env::empty());
+            let _held = loop {
+                match read_lock(&dir, "h", "local t", true, &one_try()) {
+                    ReadLock::Busy => drop(refused.send(())),
+                    lock => break lock,
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            };
             inbox_lines(&dir.join("h.jsonl")).len()
         }));
-        until_a_waiter_blocks_on(&inbox.join("h.lock"));
+        // A reader that is not refused ends, which ends this wait too.
+        let _ = was_refused.recv();
     });
     assert_eq!(reader.unwrap().join().unwrap(), 1, "a locked reader counted the in-flight line");
 }
@@ -170,14 +187,14 @@ fn an_unlocked_reader_sees_the_cut_line_replaced_by_the_next_filing() {
     let d = tempfile::tempdir().unwrap();
     let inbox = d.path().join("inbox");
     std::fs::create_dir_all(&inbox).unwrap();
-    file_frame(&inbox, "a", "h", false, "one", "t", Duration::from_secs(5), "local t").unwrap();
+    file_frame(&inbox, "a", "h", false, "one", "t", FREE, "local t").unwrap();
     let mut seen = Vec::new();
     failing_sync(&inbox, || {
         let bytes = std::fs::read(inbox.join("h.jsonl")).unwrap();
         seen = bytes.split(|b| *b == b'\n').filter(|l| !l.is_empty()).map(<[u8]>::to_vec).collect();
     });
     assert_eq!(seen.len(), 2, "the unlocked reader saw the in-flight line");
-    file_frame(&inbox, "a", "h", false, "real", "t", Duration::from_secs(5), "local t").unwrap();
+    file_frame(&inbox, "a", "h", false, "real", "t", FREE, "local t").unwrap();
     let now = read_lines(&inbox.join("h.jsonl"));
     assert_eq!((now.len(), now[1]["msg"].as_str()), (2, Some("real")));
     assert_ne!(serde_json::to_vec(&now[1]).unwrap(), seen[1], "line 2 is not the line the reader read");
@@ -288,11 +305,10 @@ fn a_zero_wait_filing_tries_a_local_lock_once() {
 fn a_dropped_inbox_lock_is_free_while_another_descriptor_of_it_is_open() {
     let d = tempfile::tempdir().unwrap();
     for own in ["local m", "nfs4 srv:/export"] {
-        let wait = Duration::from_secs(1);
-        let first = take_lock(open_lock(d.path(), "h").unwrap(), own, wait, false).ok().expect("the first take");
+        let first = take_lock(open_lock(d.path(), "h").unwrap(), own, FREE, false).ok().expect("the first take");
         let clone = first.0.try_clone().unwrap();
         drop(first);
-        let second = take_lock(open_lock(d.path(), "h").unwrap(), own, wait, false).ok();
+        let second = take_lock(open_lock(d.path(), "h").unwrap(), own, FREE, false).ok();
         assert!(second.is_some(), "{own}: the dropped lock was still held by the other descriptor");
         drop(second);
         drop(clone);
@@ -603,7 +619,7 @@ fn lines_from_reads_every_inbox_whole_and_only_the_senders_lines() {
         format!("{}{}", line("#chat", "c1"), line("#chat", "cut").trim_end()),
     );
     let (d, _) = lines_home(&[("a", &a), ("b", &b), ("c", &c)]);
-    let got = lines_from(d.path(), "#chat", &sot_platform::host::env::Env::empty()).unwrap();
+    let got = lines_from(d.path(), "#chat", &one_try()).unwrap();
     assert_eq!(got, ["a1", "a2", "b1", "c1"]);
     let sorted = |p: &Path| {
         let mut v = names(p);
@@ -618,9 +634,8 @@ fn lines_from_reads_every_inbox_whole_and_only_the_senders_lines() {
 fn a_held_inbox_lock_fails_the_whole_read() {
     let (d, own) = lines_home(&[("a", &line("#chat", "a1")), ("b", &line("#chat", "b1"))]);
     let inbox = d.path().join("inbox");
-    let _held = take_lock(open_lock(&inbox, "b").unwrap(), &own, Duration::from_secs(5), false).ok().expect("the writer's lock");
-    let env = sot_platform::host::env::Env::empty().with(INBOX_READ_WAIT_ENV, "1");
-    let err = lines_from(d.path(), "#chat", &env).unwrap_err();
+    let _held = take_lock(open_lock(&inbox, "b").unwrap(), &own, FREE, false).ok().expect("the writer's lock");
+    let err = lines_from(d.path(), "#chat", &one_try()).unwrap_err();
     assert!(err.contains("@b"), "{err}");
 }
 
@@ -628,7 +643,7 @@ fn a_held_inbox_lock_fails_the_whole_read() {
 fn an_inbox_that_cannot_be_read_fails_the_whole_read() {
     let (d, _) = lines_home(&[("a", &line("#chat", "a1"))]);
     std::fs::create_dir(d.path().join("inbox/b.jsonl")).unwrap();
-    let err = lines_from(d.path(), "#chat", &sot_platform::host::env::Env::empty()).unwrap_err();
+    let err = lines_from(d.path(), "#chat", &one_try()).unwrap_err();
     assert!(err.contains("@b"), "{err}");
 }
 
@@ -638,7 +653,7 @@ fn an_inbox_listed_and_gone_at_its_read_fails_the_whole_read() {
     let (d, _) = lines_home(&[("a", &line("#chat", "a1")), ("b", &line("#chat", "b1"))]);
     let home = d.path().to_path_buf();
     let arm = Holds::here().arm("comm.inbox.lines_from.read").key(home.display()).hold(1);
-    let reader = std::thread::spawn(move || lines_from(&home, "#chat", &sot_platform::host::env::Env::empty()));
+    let reader = std::thread::spawn(move || lines_from(&home, "#chat", &one_try()));
     arm.reached(0); // listed, a's lock taken, not yet read
     std::fs::remove_file(d.path().join("inbox/a.jsonl")).unwrap();
     arm.release(0);
@@ -650,7 +665,7 @@ fn an_inbox_listed_and_gone_at_its_read_fails_the_whole_read() {
 fn a_lock_fault_reads_that_inbox_unlocked() {
     let (d, _) = lines_home(&[("a", &line("#chat", "a1")), ("b", &line("#chat", "b1"))]);
     std::fs::create_dir(d.path().join("inbox/b.lock")).unwrap();
-    let got = lines_from(d.path(), "#chat", &sot_platform::host::env::Env::empty()).unwrap();
+    let got = lines_from(d.path(), "#chat", &one_try()).unwrap();
     assert_eq!(got, ["a1", "b1"]);
 }
 

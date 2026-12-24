@@ -41,7 +41,8 @@ of each.
    `Ok(None)` at the bound after asking the tree to end and reaping the leader; `Signal::output(cmd, within)` turns that
    into an error saying `did not exit within <bound>`, and collects the two pipes until the same deadline (with a
    250 ms floor for the end of a leader that ended at the bound): a process that left the tree and keeps a pipe open
-   makes it return a `TimedOut` error naming that holder, and its reader thread ends with the holder.
+   makes it return a `TimedOut` error naming that holder, and its reader thread ends with the holder. In a debug build
+   whose parent test holds a clock (platform's guarantee 16) both bounds are read on that clock.
    `Contained::wait_until_exited` only observes the leader's exit (Unix `WNOWAIT`); it keeps the child's identity and
    containment, cancelling it loses nothing, and a later `wait` or `kill` takes the tree. Limits: at the bound
    `Ok(None)` confirms successful requests and the reap, not descendant death; an OS termination or reap has no

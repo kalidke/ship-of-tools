@@ -36,9 +36,8 @@ fn a_poll_shows_each_line_once_and_moves_the_cursor_past_them() {
 /// A held inbox lock is "try again": nothing is read and the cursor stays.
 #[test]
 fn a_busy_inbox_moves_nothing_and_says_try_again() {
-    let mut t = reader();
+    let t = reader();
     file(&t, r#"{"from":"a","to":"me-box1","msg":"x"}"#);
-    t.set(crate::comm::mail::inbox::INBOX_READ_WAIT_ENV, "1");
     let lock = std::fs::OpenOptions::new().create(true).read(true).append(true).open(t.home.join("inbox/me-box1.lock")).unwrap();
     lock.lock().unwrap();
     let o = poll(&t.env, &[]);
@@ -47,7 +46,6 @@ fn a_busy_inbox_moves_nothing_and_says_try_again() {
     assert!(!t.home.join("read/me-box1.cursor").exists());
     assert_eq!(unread(&t.env, &["me-box1".into()]).code, 75);
     lock.unlock().unwrap();
-    t.unset(crate::comm::mail::inbox::INBOX_READ_WAIT_ENV);
     assert_eq!(unread(&t.env, &["me-box1".into()]).stdout, "1 1\n");
     assert_eq!(poll(&t.env, &[]).code, 0);
     assert_eq!(unread(&t.env, &["me-box1".into()]).stdout, "1 0\n");

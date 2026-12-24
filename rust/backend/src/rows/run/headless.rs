@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use sot_capsule::endpoint::PlatformEndpoint;
 use sot_capsule::attach_client::client::{FeAttachClient, InputOutcome, TAKE_QUEUE_CAP};
+use sot_platform::hold::now;
 use sot_platform::host::state_dir::state_dir_hash;
 
 /// This daemon build's own concrete attach client — always the real
@@ -114,7 +115,7 @@ fn send_and_wait_recorded(client: &mut Client, bytes: &[u8], run: Option<&str>, 
                     // correctness does not depend on that: keep
                     // polling for the rest, bounded by the same
                     // deadline, rather than declaring victory early.
-                    if Instant::now() >= deadline {
+                    if now() >= deadline {
                         return Err(HeadlessError {
                             phase: "record",
                             detail: "deadline exceeded before the whole payload was recorded"
@@ -158,7 +159,7 @@ fn send_and_wait_recorded(client: &mut Client, bytes: &[u8], run: Option<&str>, 
                 submitted: true,
             });
         }
-        if Instant::now() >= deadline {
+        if now() >= deadline {
             return Err(HeadlessError {
                 phase: "record",
                 detail: "deadline exceeded waiting for the input to be recorded".to_string(),
@@ -206,7 +207,7 @@ pub fn write_and_enter(
 ) -> Result<(usize, PtyEnter), HeadlessError> {
     size_gate(text.len())?;
 
-    let mut client = checkpointed(attach(state_dir, controller_id)?, Instant::now() + op_budget)?;
+    let mut client = checkpointed(attach(state_dir, controller_id)?, now() + op_budget)?;
     let out = type_and_pace(&mut client, text, op_budget, quiet_budget, pacing_budget)
         .map(|n| (n, enter_outcome(send_enter(&mut client, None, op_budget))));
     client.shutdown(SHUTDOWN_WAIT);
@@ -260,12 +261,12 @@ fn type_and_pace(
 
 /// The text write, recorded on the wire, as [`send_enter`] is for Enter: the bytes written.
 pub(crate) fn send_text(client: &mut Client, text: &[u8], run: Option<&str>, op_budget: Duration) -> Result<usize, HeadlessError> {
-    send_and_wait_recorded(client, text, run, Instant::now() + op_budget)
+    send_and_wait_recorded(client, text, run, now() + op_budget)
 }
 
 /// [`write_and_enter`]'s step 4: the Enter byte, written and recorded. Doc above.
 pub(crate) fn send_enter(client: &mut Client, run: Option<&str>, op_budget: Duration) -> Result<(), HeadlessError> {
-    send_and_wait_recorded(client, &[0x0d], run, Instant::now() + op_budget).map(|_| ())
+    send_and_wait_recorded(client, &[0x0d], run, now() + op_budget).map(|_| ())
 }
 
 /// Current screen lines, top to bottom, trailing spaces trimmed —
@@ -336,7 +337,7 @@ pub(crate) fn wait_for_checkpoint(client: &mut Client, deadline: Instant) -> Res
                 submitted: false,
             });
         }
-        if Instant::now() >= deadline {
+        if now() >= deadline {
             return Err(HeadlessError {
                 phase: "checkpoint",
                 detail: "deadline exceeded before a checkpoint arrived".to_string(),

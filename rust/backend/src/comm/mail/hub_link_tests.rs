@@ -1,5 +1,6 @@
 use super::*;
 use crate::comm::Env;
+use sot_platform::test_hold::Holds;
 use std::path::PathBuf;
 
 thread_local! {
@@ -17,30 +18,25 @@ async fn shutdown_kills_the_link_child_and_never_reconnects() {
     let bg = dir.path().join("bg");
     let descendant = sot_containment::leftover::Leftover::of_file(bg.clone());
     let stub = dir.path().join("stub-ssh");
+    // The stand-in arrives as a child of the hold tool does, by a file of its folder.
+    let holds = Holds::folder(&dir.path().join("holds"));
+    let up = holds.arm("link.stand-in.up").hold(0);
     sot_platform::test_exec::write_executable(
         &stub,
         format!(
-            "#!/bin/sh\necho x >> {}\nsleep 3108 >/dev/null 2>&1 &\necho $! > {}\nexec sleep 30\n",
+            "#!/bin/sh\necho x >> {}\nsleep 3108 >/dev/null 2>&1 &\necho $! > {}\n: > {}/link.stand-in.up.0.at\nexec sleep 30\n",
             counter.display(),
-            bg.display()
+            bg.display(),
+            holds.env().1.display()
         ),
     );
     STUB_PROGRAM.set(Some(stub.to_string_lossy().into_owned()));
     let sig: &'static sot_containment::Signal = Box::leak(Box::new(sot_containment::Signal::new()));
     let recipe = sot_topology::ssh_bridge::SshRecipe::new("hub", None).unwrap();
     let task = tokio::spawn(async move { hold_link(&Env::empty(), &recipe, "self", "sotd-self", sig, &Links::default()).await });
-    let began = Instant::now();
-    // Spawn completes before the stub's first line has run; fire only once
-    // that line has written the counter, so the one-spawn precondition is true.
-    while std::fs::read_to_string(&counter).map_or(0, |s| s.lines().count()) == 0 {
-        assert!(began.elapsed() < Duration::from_secs(5), "the stub child never ran");
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
+    // Spawn completes before the stub's first line has run; fire only once it has counted itself and named its descendant.
+    up.reached_async(0).await;
     assert!(!task.is_finished(), "the ready owner finished before the fire");
-    while std::fs::read_to_string(&bg).map(|s| s.trim().is_empty()).unwrap_or(true) {
-        assert!(began.elapsed() < Duration::from_secs(5), "the stub child never wrote its descendant's pid");
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
     sig.fire().expect("fire");
     tokio::time::timeout(Duration::from_secs(3), task)
         .await
@@ -61,6 +57,11 @@ fn setup(registry: &str, fe: &str) -> (tempfile::TempDir, PathBuf, PathBuf) {
     std::fs::write(home.join("registry.json"), registry).unwrap();
     std::fs::write(dir.join("fe-inbox.jsonl"), fe).unwrap();
     (t, dir, home)
+}
+
+/// An environment whose filings each try a lock once: nothing holds one here, so no time decides a filing.
+fn one_try() -> Env {
+    Env::empty().with(crate::comm::mail::inbox::INBOX_LOCK_WAIT_ENV, "0")
 }
 
 const REG: &str = r#"{"agents":{"a":{"host":"h"},"b":{"host":"h"},"gone":{"host":""}}}"#;
@@ -91,14 +92,14 @@ fn fe_lines() -> String {
 fn moves_exactly_the_unread_lines_once() {
     let (_t, dir, home) = setup(REG, &fe_lines());
     std::fs::write(home.join("read/a.fe.cursor"), "1\n").unwrap();
-    assert_eq!(move_fe_inbox_in(&Env::empty(), &dir, &home), Ok(2));
+    assert_eq!(move_fe_inbox_in(&one_try(), &dir, &home), Ok(2));
     assert_eq!(msgs(&home, "a"), ["a-unread"]);
     assert_eq!(msgs(&home, "b"), ["b-unread"]);
     assert!(!dir.join("fe-inbox.jsonl").exists() && !dir.join("fe-inbox.jsonl.moving").exists());
     assert!(dir.join("fe-inbox.jsonl.moved").exists());
     assert!(!home.join("read/a.fe.cursor").exists(), "a stale cursor outlived the move");
     // A second start finds nothing to move.
-    assert_eq!(move_fe_inbox_in(&Env::empty(), &dir, &home), Ok(0));
+    assert_eq!(move_fe_inbox_in(&one_try(), &dir, &home), Ok(0));
     assert_eq!(msgs(&home, "a"), ["a-unread"]);
 }
 
@@ -109,8 +110,8 @@ fn a_move_interrupted_after_the_rename_finishes_without_loss() {
     std::fs::rename(dir.join("fe-inbox.jsonl"), dir.join("fe-inbox.jsonl.moving")).unwrap();
     let inbox = home.join("inbox");
     std::fs::create_dir_all(&inbox).unwrap();
-    crate::comm::mail::inbox::file_frame(&inbox, "x", "a", false, "a-read", "1", Duration::from_secs(5), "none").unwrap();
-    assert!(move_fe_inbox_in(&Env::empty(), &dir, &home).is_ok());
+    crate::comm::mail::inbox::file_frame(&inbox, "x", "a", false, "a-read", "1", Duration::ZERO, "none").unwrap();
+    assert!(move_fe_inbox_in(&one_try(), &dir, &home).is_ok());
     let a = msgs(&home, "a");
     for want in ["a-read", "a-unread"] {
         assert!(a.iter().any(|m| m == want), "{want} lost: {a:?}");
@@ -175,8 +176,8 @@ async fn fake_hub(rx: tokio::io::DuplexStream, mut tx: tokio::io::DuplexStream, 
 }
 
 /// The answers a link gives, in the order they arrive, to one offer for each of `handles` (request ids from 100),
-/// from a hub that answers its hello. Each answer comes within 20 s.
-async fn answers_to_offers(env: &Env, self_host: &str, handles: &[&str]) -> Vec<(u64, serde_json::Value)> {
+/// from a hub that answers its hello. Each answer comes within 20 s; `after_first` runs once the first has.
+async fn answers_to_offers(env: &Env, self_host: &str, handles: &[&str], mut after_first: impl FnMut()) -> Vec<(u64, serde_json::Value)> {
     let (link_tx, hub_rx) = tokio::io::duplex(64 * 1024);
     let (mut hub_tx, link_rx) = tokio::io::duplex(64 * 1024);
     let (host, env) = (self_host.to_string(), env.clone());
@@ -197,6 +198,9 @@ async fn answers_to_offers(env: &Env, self_host: &str, handles: &[&str]) -> Vec<
         let (frame, _) = read.expect("an answer within 20 s").expect("the link's answer");
         if frame.kind == Kind::Res && frame.op == op::COMM_FILE {
             answers.push((frame.id, frame.payload));
+            if answers.len() == 1 {
+                after_first();
+            }
         }
     }
     link.abort();
@@ -213,10 +217,9 @@ fn link_home(agents: serde_json::Value, record: bool) -> (tempfile::TempDir, Env
     if record {
         std::fs::write(home.path().join("inbox-lock-manager"), format!("{}\n", crate::comm::mail::inbox::lock_identity(&inbox))).unwrap();
     }
-    let env = Env::empty()
+    let env = one_try()
         .with("SOT_COMM_HOME", home.path())
-        .with("SOT_HOSTS", home.path().join("no-hosts.toml"))
-        .with(crate::comm::mail::inbox::INBOX_LOCK_WAIT_ENV, "2");
+        .with("SOT_HOSTS", home.path().join("no-hosts.toml"));
     (home, env)
 }
 
@@ -235,7 +238,7 @@ fn a_link_answers_not_here_for_a_handle_its_box_does_not_hold() {
         "here": { "host": "a-guest", "last_seen": "2026-01-01T00:00:00Z" },
     });
     let (_home, env) = link_home(agents, false);
-    let mut answers = runtime().block_on(answers_to_offers(&env, "a-guest", &["stale", "nobody", "here"]));
+    let mut answers = runtime().block_on(answers_to_offers(&env, "a-guest", &["stale", "nobody", "here"], || {}));
     answers.sort_by_key(|(id, _)| *id);
     let not_here = |h: &str| serde_json::json!({ "error": format!("no box knows that handle: {h}"), "code": "not_here" });
     assert_eq!(answers[0].1, not_here("stale"), "a handle another box holds");
@@ -248,8 +251,8 @@ fn a_link_answers_not_here_for_a_handle_its_box_does_not_hold() {
 }
 
 /// Two offers in a row, the first for a handle whose inbox lock is held: the second is filed and answered while the
-/// first still waits, so its answer arrives first. A link that filed its offers one at a time answered the second
-/// only after the first's lock wait.
+/// first is held where its lock wait begins, and the first is let go only then. A link that filed its offers one at a time
+/// would answer neither.
 #[test]
 fn an_offer_is_answered_without_waiting_behind_another() {
     let now = crate::comm::registry::registry::iso8601_utc_from_secs(crate::comm::registry::registry::unix_now_secs());
@@ -257,11 +260,12 @@ fn an_offer_is_answered_without_waiting_behind_another() {
     let (home, env) = link_home(agents, true);
     let held = std::fs::OpenOptions::new().read(true).create(true).append(true).open(home.path().join("inbox/held.lock")).unwrap();
     held.lock().unwrap();
-    let answers = runtime().block_on(answers_to_offers(&env, "a", &["held", "free"]));
+    let waits = Holds::here().arm("comm.inbox.wait").key(home.path().join("inbox/held").display()).hold(1);
+    let answers = runtime().block_on(answers_to_offers(&env, "a", &["held", "free"], || waits.release(0)));
     assert_eq!(answers[0], (101, serde_json::json!({ "ok": true })), "the free offer was answered first: {answers:?}");
     assert_eq!(
         answers[1],
-        (100, serde_json::json!({ "error": "the inbox lock for @held was held for 2s — nothing was appended", "code": "file_failed" }))
+        (100, serde_json::json!({ "error": "the inbox lock for @held was held for 0s — nothing was appended", "code": "file_failed" }))
     );
 }
 
@@ -306,18 +310,24 @@ async fn a_hub_silent_for_three_ping_intervals_ends_the_link() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// A stub ssh behind which the hub stopped: it prints a login warning on stderr, answers the hello, writes
-/// `<dir>/said`, then stays up and silent.
+/// A stub ssh behind which the hub stopped: it prints a login warning on stderr, answers the hello, then stays up and
+/// silent.
 #[cfg(unix)]
 fn silent_hub_ssh(dir: &Path) -> String {
     let reply = serde_json::to_string(&Frame::res(1, op::HELLO, serde_json::json!({ "ok": true }))).unwrap();
-    let (stub, said) = (dir.join("stub-ssh"), dir.join("said"));
+    let stub = dir.join("stub-ssh");
     let script = format!(
-        "#!/bin/sh\necho 'Warning: Permanently added hub (ED25519) to the list of known hosts.' >&2\nprintf '%s\\n' '{reply}'\n: > '{}'\nexec sleep 30\n",
-        said.display()
+        "#!/bin/sh\necho 'Warning: Permanently added hub (ED25519) to the list of known hosts.' >&2\nprintf '%s\\n' '{reply}'\nexec sleep 30\n"
     );
     sot_platform::test_exec::write_executable(&stub, script);
     stub.to_string_lossy().into_owned()
+}
+
+/// Counts the links named `name` whose hello was answered. Its `reached_async` waits on a blocking task, which holds the
+/// paused clock, so the link's 90 s for a silent hub cannot pass before the stub has spoken.
+#[cfg(unix)]
+fn link_up(name: &str) -> sot_platform::test_hold::Arm {
+    Holds::here().arm("comm.link.up").key(name).hold(0)
 }
 
 /// ssh's stderr may hold a byte that is not UTF-8 (a far host's banner, a remote's error): a link that fails still
@@ -346,18 +356,10 @@ async fn a_silent_hub_ends_the_link_without_a_stale_ssh_line() {
     STUB_PROGRAM.set(Some(silent_hub_ssh(dir.path())));
     let sig: &'static sot_containment::Signal = Box::leak(Box::new(sot_containment::Signal::new()));
     let recipe = sot_topology::ssh_bridge::SshRecipe::new("hub", None).unwrap();
-    let link = tokio::spawn(async move { link_once(&Env::empty(), &recipe, "self", "sotd-self", sig, &|| {}).await });
-    // A running blocking task holds the paused clock, so the link has the stub's warning and reply before it waits.
-    let said = dir.path().join("said");
-    tokio::task::spawn_blocking(move || {
-        let began = Instant::now();
-        while !said.exists() {
-            assert!(began.elapsed() < Duration::from_secs(5), "the stub never spoke");
-            std::thread::sleep(Duration::from_millis(10));
-        }
-    })
-    .await
-    .unwrap();
+    let up = link_up("sotd-silent-hub");
+    let link = tokio::spawn(async move { link_once(&Env::empty(), &recipe, "self", "sotd-silent-hub", sig, &|| {}).await });
+    // The link has the stub's warning and reply before it waits.
+    up.reached_async(0).await;
     let ended = tokio::time::timeout(Duration::from_secs(1200), link).await.expect("the link outlived a silent hub").unwrap();
     assert_eq!(ended, Err("nothing from the hub in 90s".to_string()));
     assert!(sig.held_groups().is_empty(), "the cut link's ssh tree is still held");
@@ -390,7 +392,7 @@ async fn a_link_cut_for_silence_is_dialled_again() {
 fn a_cursor_past_the_end_reads_from_the_start() {
     let (_t, dir, home) = setup(REG, &fe_lines());
     std::fs::write(home.join("read/a.fe.cursor"), "99").unwrap();
-    assert_eq!(move_fe_inbox_in(&Env::empty(), &dir, &home), Ok(3));
+    assert_eq!(move_fe_inbox_in(&one_try(), &dir, &home), Ok(3));
     assert_eq!(msgs(&home, "a"), ["a-read", "a-unread"]);
 }
 
@@ -426,19 +428,9 @@ async fn an_answered_hello_clears_the_told_state_while_the_link_is_held() {
     links.link_failed(1);
     links.link_failed(2);
     let held = links.clone();
-    let task = tokio::spawn(async move { hold_link(&Env::empty(), &recipe, "self", "sotd-self", sig, &held).await });
-    // A running blocking task holds the paused clock, so the stub's hello is answered before the 90 s cut.
-    let said = dir.path().join("said");
-    tokio::task::spawn_blocking(move || {
-        let began = Instant::now();
-        while !said.exists() {
-            assert!(began.elapsed() < Duration::from_secs(5), "the stub never spoke");
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        std::thread::sleep(Duration::from_millis(300));
-    })
-    .await
-    .unwrap();
+    let up = link_up("sotd-told");
+    let task = tokio::spawn(async move { hold_link(&Env::empty(), &recipe, "self", "sotd-told", sig, &held).await });
+    up.reached_async(0).await;
     assert_eq!(links.state(&[]), None, "the answered hello cleared the state");
     sig.fire().expect("fire");
     tokio::time::timeout(Duration::from_secs(3), task).await.expect("the link loop outlived the shutdown").expect("link task");

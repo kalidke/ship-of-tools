@@ -4869,3 +4869,24 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       held from the tree gave the page the keys and none of its repeats. The same page in the preview got none of the four
       under any of the three titles.
     - Not run: Windows, and the shipped page with its Queue.
+- Tests of the wake and the mail that a stalled process no longer decides, on the branch `line/0.8`, 2026-12-23, not on
+    `main` (WAKE-AND-MAIL-TESTS-RACE-A-FIXED-TIME, narrowed). A test counts as mended when the old one was red and the new
+    one green under the same stall, put in by hand: 83 tests, where the entry had counted sixteen.
+    - The seam: platform's hold folder may hold a clock, which stands still until the test moves it. The daemon's row client,
+      the wake's wait for its typed line, the containment's child waits (the Codex queue request among them) and the hub's
+      offer to a linked daemon read their bounds there in a debug build whose test holds one, and on the system's clock
+      everywhere else. Five new hold points, none of which holds unless armed: a tick's start, the typed line, a filing's wait, a try of a held registry lock,
+      and a link's answered hello.
+    - The rest is in the tests. A stand-in draws, or its connection ends, when the test says so, where it slept some seconds;
+      an attempt at a working session is held until its spinner has moved; three rows are shown to be checked together by all
+      three attempts being held at once, where the times of their lines were compared; the stand-in has drawn before anything
+      is typed at it; and a test whose inbox lock nothing holds tries it once and waits for nothing.
+    - Each mended test was red again with the rule it guards broken in the product. One gap found so and left:
+      `the_budget_counts_bytes_not_characters` stays green when a poll counts characters.
+    - Left, and named in the entry with the reason: the tests that measure a time a person waits, one that runs under the
+      reader's own wait, three waits that only end a hung test, and one of the chat's.
+    - The checks, on a Linux build server, each once alone and once beside 60 busy loops, none failing: platform's tests, 249;
+      the containment's, 34; `comm_file`, `hub_link`, `comm_send` and `comm_cli`; `comm_wake`, 51; and the
+      daemon's unit tests, 2,083. Once: the daemon's sessions, 68, and the three lints.
+    - Not run: macOS and Windows, whose code was linted from Linux; and a stopped session supervisor, whose waits are read on
+      the same clock.

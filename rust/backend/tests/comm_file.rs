@@ -22,6 +22,9 @@ use sot_protocol::op;
 mod support;
 use support::{call, connect_and_hello, Env, BOUND};
 
+/// The wait of a filing whose lock nothing holds: the one try decides, so how long this process stands still does not.
+const FREE: Duration = Duration::ZERO;
+
 static SERIAL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 use comm_inbox::{create_lock_record, file_frame, lock_identity, machine_id};
@@ -53,34 +56,31 @@ fn inbox_home() -> tempfile::TempDir {
 
 /// A holder of `inbox/<h>.lock`: takes the lock, then runs `body`. `exec` so
 /// the child's pid IS the lock holder — a grandchild that inherited the fd
-/// would keep the lock past the kill. The holder writes the ready file itself,
-/// with a builtin: a child such as `touch` would still hold the lock when the
-/// test, seeing the file, kills the holder.
+/// would keep the lock past the kill. The holder says it has the lock on its
+/// stdout, itself, with a builtin: a child would still hold the lock when the
+/// test, told, kills the holder. The read of that line ends when it comes or
+/// when the holder does, so no time decides it.
 fn holder(inbox: &Path, h: &str, body: &str) -> Child {
-    let ready = inbox.join(format!("{h}.ready"));
-    let child = Command::new("bash")
+    let mut child = Command::new("bash")
         .arg("-c")
         .arg(format!(
-            r#"exec 9>> "$1/$2.lock"; flock 9; exec 8>> "$1/$2.jsonl"; : > "$3"; {body}"#
+            r#"exec 9>> "$1/$2.lock"; flock 9; exec 8>> "$1/$2.jsonl"; echo locked; {body}"#
         ))
-        .args(["_", inbox.to_str().unwrap(), h, ready.to_str().unwrap()])
+        .args(["_", inbox.to_str().unwrap(), h])
+        .stdout(std::process::Stdio::piped())
         .spawn()
         .unwrap();
-    let t0 = Instant::now();
-    while !ready.exists() {
-        assert!(t0.elapsed() < Duration::from_secs(5), "the holder never took the lock");
-        std::thread::sleep(Duration::from_millis(20));
-    }
+    let mut said = [0; 7];
+    std::io::Read::read_exact(child.stdout.as_mut().unwrap(), &mut said).expect("the holder ended before it took the lock");
     child
 }
 
-/// Whether process `pid` is stopped: its state, `T`, is the first field after the paren that closes its command name.
-fn stopped(pid: u32) -> bool {
-    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
-    let state = stat
-        .rsplit_once(')')
-        .and_then(|(_, rest)| rest.split_whitespace().next());
-    state == Some("T")
+/// Returns once `child` has stopped itself; its end instead fails the caller. The kernel tells either, whenever it comes.
+fn wait_stopped(child: &Child) {
+    let mut status = 0;
+    // SAFETY: waits for this test's own unreaped child; a stop is told without reaping it.
+    let told = unsafe { libc::waitpid(child.id() as libc::pid_t, &mut status, libc::WUNTRACED) };
+    assert!(told == child.id() as libc::pid_t && libc::WIFSTOPPED(status), "the holder never stopped itself: {told}, status {status:#x}");
 }
 
 /// `sotd comm send @<to> <text>` from a session `from` outside any row, whose self file and entry are in `home`'s
@@ -175,16 +175,9 @@ fn a_frozen_holder_makes_the_filer_wait_then_fail() {
         "f",
         r#"printf '%s' '{"from":"holder",' >&8; kill -STOP $$; printf '%s\n' '"msg":"resumed"}' >&8"#,
     );
-    // The ready file comes before the body: a CONT sent before the holder's own STOP does nothing, and the
-    // holder would then stay stopped for good. So wait for the STOP first, as the shell arm does.
-    let t0 = Instant::now();
-    while !stopped(h.id()) {
-        if t0.elapsed() >= Duration::from_secs(5) {
-            h.kill().unwrap();
-            panic!("the holder never stopped itself");
-        }
-        std::thread::sleep(Duration::from_millis(20));
-    }
+    // The holder says it has the lock before the body runs: a CONT sent before its own STOP does nothing, and it would then
+    // stay stopped for good. So wait for the STOP first, as the shell arm does.
+    wait_stopped(&h);
     let t0 = Instant::now();
     let e = file_frame(&inbox, "rust", "f", false, "frozen", "t", Duration::from_secs(1), "local t").unwrap_err();
     assert!(t0.elapsed() >= Duration::from_secs(1));
@@ -192,7 +185,7 @@ fn a_frozen_holder_makes_the_filer_wait_then_fail() {
     sot_platform::test_wait::run_within(Command::new("kill").args(["-CONT", &h.id().to_string()]), BOUND).ok();
     sot_platform::test_isolated::wait_within(&mut h, BOUND);
     assert_eq!(whole_lines(&inbox.join("f.jsonl")), ["resumed"]);
-    file_frame(&inbox, "rust", "f", false, "after", "t", Duration::from_secs(1), "local t").unwrap();
+    file_frame(&inbox, "rust", "f", false, "after", "t", FREE, "local t").unwrap();
     assert_eq!(whole_lines(&inbox.join("f.jsonl")), ["resumed", "after"]);
 }
 
@@ -228,7 +221,7 @@ fn a_write_cut_short_by_the_file_size_limit_leaves_the_file_byte_identical() {
 #[ignore = "run by a_write_cut_short_by_the_file_size_limit_leaves_the_file_byte_identical"]
 fn fsize_child_files_one() {
     let dir = PathBuf::from(std::env::var_os("SOT_TEST_INBOX_DIR").expect("SOT_TEST_INBOX_DIR"));
-    match file_frame(&dir, "rust", "z", false, &"y".repeat(200), "t", Duration::from_secs(1), "local t") {
+    match file_frame(&dir, "rust", "z", false, &"y".repeat(200), "t", FREE, "local t") {
         Ok(()) => println!("filed"),
         Err(e) => println!("FAILED {e}"),
     }

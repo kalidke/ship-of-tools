@@ -140,7 +140,12 @@ impl Links {
                         tx.send(Offer { req, answer }).await.ok()?;
                         rx.await.ok()
                     };
-                    (host, tokio::time::timeout(within, asked).await.ok().flatten())
+                    let answer = tokio::select! {
+                        biased;
+                        answer = asked => answer,
+                        () = sot_platform::hold::passed(within) => None,
+                    };
+                    (host, answer)
                 }
             })
             .collect();

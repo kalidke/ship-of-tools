@@ -35,8 +35,32 @@ impl Holds {
         (hold::FOLDER_VAR, self.0.as_deref().expect("Holds::here() has no folder: a child needs Holds::folder"))
     }
 
+    /// The clock this folder's children read their bounds on (`hold::now`): from here on it stands still but for `advance`.
+    pub fn clock(&self) -> Clock {
+        let clock = Clock(self.env().1.join(hold::CLOCK));
+        clock.set(0);
+        clock
+    }
+
     pub fn arm(&self, point: &'static str) -> ArmSpec {
         ArmSpec { point, key: None, give_up: GIVE_UP, dir: self.0.clone() }
+    }
+}
+
+/// A folder's clock. A test moves it only once the bound it means has begun: a deadline read later counts from the moved
+/// time.
+#[derive(Clone)]
+pub struct Clock(PathBuf);
+
+impl Clock {
+    pub fn advance(&self, by: Duration) {
+        let moved: u64 = std::fs::read_to_string(&self.0).expect("the clock").parse().expect("its milliseconds");
+        self.set(moved + by.as_millis() as u64);
+    }
+
+    fn set(&self, millis: u64) {
+        let temp = self.0.with_extension("tmp");
+        std::fs::write(&temp, millis.to_string()).and_then(|()| std::fs::rename(&temp, &self.0)).expect("set the clock");
     }
 }
 

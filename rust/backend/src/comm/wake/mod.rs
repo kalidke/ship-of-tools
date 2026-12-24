@@ -241,6 +241,8 @@ pub async fn run(comm_home: PathBuf, state_root: PathBuf, workspaces: Workspaces
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     loop {
         tick.tick().await;
+        // A test's hold point: no row is looked at, and every look of the tick before has ended.
+        sot_platform::hold_point_async!("comm.wake.tick");
         let rows = workspaces.list();
         let mut checks = Vec::new();
         for ws in rows {

@@ -554,7 +554,12 @@ The environment: comm's identity and commands read variables only from an `Env` 
 one snapshot taken at `sotd comm`'s entry and at each daemon-side entry (`handle_comm_file`, the hub link, the boot
 record); nothing in comm writes the process environment. The daemon-side wrappers that rows and the server call
 (`read_comm_agents`, `try_read_comm_agents`, `remove_comm_agents_for_workspace`, `edit_entry`, `stamp_last_seen`) snapshot the process at their
-call and pass it to their `_in` form. The wake's test points (`comm.wake.hold`, `final_ok`, `done`, `codex.queue`, where a Codex row's look is about to run its command, and `looked`, which counts a tick's decision for a row so a test proves an absence over two of them) go through platform's hold tool.
+call and pass it to their `_in` form. The wake's test points (`comm.wake.tick`, before a tick looks at any row, `hold`, `final_ok`, `typed`, where the wait for the typed line's echo begins, `done`, `codex.queue`, where a Codex row's look is about to run its command, and `looked`, which counts a tick's decision for a row so a test proves an absence over two of them) go through platform's hold tool, and so do mail's: `comm.inbox.wait`, where a filing's lock wait has begun, `comm.registry.wait`, where a try of a held registry lock is over, and `comm.link.up`, where a link's hello was answered.
+
+How long a process stands still decides none of these tests but a few: `comm_wake` and two `hub_link` tests hold the daemon's clock (platform's
+guarantee 16), so a budget passes only when the test moves it, a stand-in draws or goes on when the test releases it, and
+a test whose lock nothing holds tries it once (a wait of 0, `TestHome`'s default). The few left are in `docs/defects.md`,
+WAKE-AND-MAIL-TESTS-RACE-A-FIXED-TIME.
 
 Tests: every comm unit test builds its own `Env` (`test_home::TestHome::env`) and passes it, so none writes the
 process environment and none needs a lock for one; a test that starts a child sets the child's environment on its

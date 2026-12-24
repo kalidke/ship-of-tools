@@ -145,6 +145,8 @@ pub fn file_frame_admitting<G>(
     line.push('\n');
 
     let lock = open_lock(inbox_dir, to).map_err(failed)?;
+    // A test's hold point: the filing's wait has begun and it holds no lock.
+    sot_platform::hold_point!("comm.inbox.wait", inbox_dir.join(to).display());
     let lock = take_lock(lock, own, wait, false).map_err(|e| match e {
         LockWait::Timeout => ("file_failed".to_string(), format!("the inbox lock for @{to} was held for {}s — nothing was appended", wait.as_secs())),
         LockWait::Io(e) => failed(e),

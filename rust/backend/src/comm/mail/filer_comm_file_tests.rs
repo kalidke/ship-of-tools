@@ -1,8 +1,12 @@
 use super::*;
 use crate::comm::registry::registry::read_registry_fresh_with;
+use sot_platform::test_hold::Holds;
 use std::time::Duration;
 
 const NOW: u64 = 1_790_000_000;
+
+/// The wait of a filing whose lock nothing holds: the one try decides, so how long this process stands still does not.
+const FREE: Duration = Duration::ZERO;
 
 type Verdict = std::result::Result<(), (String, String)>;
 
@@ -29,7 +33,7 @@ fn no_forward(_: &CommFileReq) -> std::result::Result<serde_json::Value, String>
 }
 
 fn file_as(home: Option<&std::path::Path>, filer: &Filer, req: &CommFileReq) -> Verdict {
-    comm_file_verdict(home, filer, no_forward, req, NOW, Duration::from_secs(1))
+    comm_file_verdict(home, filer, no_forward, req, NOW, FREE)
 }
 
 fn req(to: &str) -> CommFileReq {
@@ -291,7 +295,7 @@ fn a_guest_with_a_mismatch_forwards_and_returns_the_hubs_answer() {
             },
             &req("fresh"),
             NOW,
-            Duration::from_secs(1),
+            FREE,
         );
         (v, sent.into_inner().expect("forwarded"))
     };
@@ -341,7 +345,7 @@ fn an_append_is_made_only_for_a_listed_live_handle() {
         "nohost": {"last_seen": live},
     }});
     std::fs::write(home.join("registry.json"), reg.to_string()).unwrap();
-    let w = std::time::Duration::from_secs(1);
+    let w = FREE;
     file_here(home, "me", "proj", "a", false, "hi", NOW, w, "local t").unwrap();
     let line: serde_json::Value = serde_json::from_str(std::fs::read_to_string(home.join("inbox/a.jsonl")).unwrap().trim()).unwrap();
     assert_eq!((line["from"].as_str(), line["repo"].as_str(), line["msg"].as_str()), (Some("me"), Some("proj"), Some("hi")));
@@ -441,17 +445,20 @@ fn a_registry_that_cannot_be_read_is_file_failed_when_guarded() {
 fn a_binding_moved_while_the_filing_waits_is_seen_and_nothing_is_appended() {
     let d = bound_home();
     let _turn = alone();
-    let env = crate::comm::Env::empty();
-    let held = crate::comm::registry::lock::acquire_in(&env, &d.path().join(".registry.lock"), Duration::from_secs(5)).unwrap();
+    // Another process's hold: one of this process would hold its turn, which the filing waits for before it tries the lock.
+    let held = d.path().join(".registry.lock");
+    std::fs::write(&held, "someone:-:-:-:1:-\n").unwrap();
+    let waits = Holds::here().arm("comm.registry.wait").key(d.path().join(".registry.lock").display()).hold(0);
     let path = d.path().to_path_buf();
     let filing = std::thread::spawn(move || {
         comm_file_verdict(Some(&path), &hub_filer(), no_forward, &expecting("bound", "ws-1"), NOW, Duration::from_secs(8))
     });
-    std::thread::sleep(Duration::from_millis(300));
+    // The filing has tried the lock and waits for it.
+    waits.reached(0);
     let mut doc: serde_json::Value = serde_json::from_slice(&std::fs::read(d.path().join("registry.json")).unwrap()).unwrap();
     doc["agents"]["bound"]["workspace_id"] = json!("ws-2");
     crate::comm::registry::registry::write_registry(&d.path().join("registry.json"), &d.path().join("registry.json.tmp"), &doc).unwrap();
-    drop(held);
+    std::fs::remove_file(&held).unwrap();
     let (code, error) = filing.join().unwrap().unwrap_err();
     assert!(code == "not_here" && error.contains("no longer bound") && error.contains("ws-2"), "{code} {error}");
     assert!(!d.path().join("inbox/bound.jsonl").exists());
@@ -464,12 +471,12 @@ fn a_registry_lock_held_elsewhere_is_an_explicit_refusal_and_appends_nothing() {
     let d = bound_home();
     let _turn = alone();
     std::fs::write(d.path().join(".registry.lock"), "someone:-:-:-:1:-\n").unwrap();
-    let (code, error) = comm_file_verdict(Some(d.path()), &hub_filer(), no_forward, &expecting("bound", "ws-1"), NOW, Duration::from_secs(1)).unwrap_err();
+    let (code, error) = comm_file_verdict(Some(d.path()), &hub_filer(), no_forward, &expecting("bound", "ws-1"), NOW, FREE).unwrap_err();
     assert!(code == "file_failed" && error.contains("nothing was filed"), "{code} {error}");
     assert!(!d.path().join("inbox/bound.jsonl").exists());
     assert!(d.path().join(".registry.lock").exists(), "a foreign holder's lock is never forced");
     // The inbox lock is free: an ordinary filing to the same handle takes it.
-    assert_eq!(comm_file_verdict(Some(d.path()), &hub_filer(), no_forward, &req("bound"), NOW, Duration::from_secs(1)), Ok(()));
+    assert_eq!(comm_file_verdict(Some(d.path()), &hub_filer(), no_forward, &req("bound"), NOW, FREE), Ok(()));
 }
 
 /// A stuck inbox is that handle's problem: the filing waits for it without the registry lock, so a registry writer is
@@ -480,34 +487,44 @@ fn a_stuck_inbox_never_holds_the_registry_lock() {
     let _turn = alone();
     let inbox_lock = std::fs::OpenOptions::new().read(true).create(true).append(true).open(d.path().join("inbox/bound.lock")).unwrap();
     inbox_lock.lock().unwrap();
+    let waits = Holds::here().arm("comm.inbox.wait").key(d.path().join("inbox/bound").display()).hold(1);
     let path = d.path().to_path_buf();
     let filing = std::thread::spawn(move || {
         comm_file_verdict(Some(&path), &hub_filer(), no_forward, &expecting("bound", "ws-1"), NOW, Duration::from_secs(1))
     });
-    std::thread::sleep(Duration::from_millis(400));
+    waits.reached(0);
     assert!(!d.path().join(".registry.lock").exists(), "the registry lock is not taken while the inbox is awaited");
+    waits.release(0);
     let (code, _) = filing.join().unwrap().unwrap_err();
     assert_eq!(code, "file_failed");
     lock_is_free(d.path());
 }
 
-/// Both waits are one: an inbox released late leaves the registry lock only what is left of the one bound.
+/// Both waits are one: an inbox that took the whole bound leaves the registry lock one try, so a lock let go right after
+/// that try is not taken. With a wait of its own for the registry lock the filing would take it and append.
 #[test]
 fn the_inbox_and_registry_waits_share_one_deadline() {
     let d = bound_home();
     let _turn = alone();
     std::fs::write(d.path().join(".registry.lock"), "someone:-:-:-:1:-\n").unwrap();
-    let inbox_lock = std::fs::OpenOptions::new().read(true).create(true).append(true).open(d.path().join("inbox/bound.lock")).unwrap();
-    inbox_lock.lock().unwrap();
-    let release = std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(600));
-        drop(inbox_lock);
-    });
-    let t0 = std::time::Instant::now();
-    let (code, _) = comm_file_verdict(Some(d.path()), &hub_filer(), no_forward, &expecting("bound", "ws-1"), NOW, Duration::from_secs(1)).unwrap_err();
-    release.join().unwrap();
-    assert_eq!(code, "file_failed");
-    assert!(t0.elapsed() < Duration::from_millis(1400), "{:?}: two waits, not one", t0.elapsed());
+    // Under this lock manager a wait begins with a try in the filing's own thread, so the free inbox lock is taken at once.
+    let nfs4 = filer(crate::comm::mail::inbox::Role::Hub, "nfs4 srv:/x");
+    std::fs::write(d.path().join("inbox-lock-manager"), "nfs4 srv:/x\nm\n").unwrap();
+    let bound = Duration::from_secs(1);
+    let inbox = Holds::here().arm("comm.inbox.wait").key(d.path().join("inbox/bound").display()).hold(1);
+    let registry = Holds::here().arm("comm.registry.wait").key(d.path().join(".registry.lock").display()).hold(1);
+    let path = d.path().to_path_buf();
+    let filing = std::thread::spawn(move || comm_file_verdict(Some(&path), &nfs4, no_forward, &expecting("bound", "ws-1"), NOW, bound));
+    // The bound began before the filing came here, so it has passed when this sleep ends, however late that is.
+    inbox.reached(0);
+    std::thread::sleep(bound);
+    inbox.release(0);
+    registry.reached(0);
+    std::fs::remove_file(d.path().join(".registry.lock")).unwrap();
+    registry.release(0);
+    let (code, error) = filing.join().unwrap().expect_err("two waits, not one");
+    assert!(code == "file_failed" && error.contains("nothing was filed"), "{code} {error}");
+    assert!(!d.path().join("inbox/bound.jsonl").exists());
 }
 
 /// The registry lock is held through the append itself, taken after the inbox lock and let go after it.
@@ -517,7 +534,7 @@ fn the_registry_lock_is_held_through_the_append() {
     let _turn = alone();
     let env = crate::comm::Env::empty();
     let held_during = std::cell::Cell::new(false);
-    let verdict = file_guarded(&env, d.path(), "s", "bound", false, "hi", NOW, Duration::from_secs(1), "local m", "ws-1", |f| {
+    let verdict = file_guarded(&env, d.path(), "s", "bound", false, "hi", NOW, FREE, "local m", "ws-1", |f| {
         // Taking the lock from here fails: the filing holds it (the turn is process-wide).
         let again = crate::comm::registry::lock::acquire_in(&env, &d.path().join(".registry.lock"), Duration::ZERO);
         held_during.set(again.is_err() && d.path().join(".registry.lock").exists());

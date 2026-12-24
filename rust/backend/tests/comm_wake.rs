@@ -11,7 +11,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use sot_platform::test_hold::Arm;
+use sot_platform::test_hold::{Arm, Clock};
 use sot_protocol::op;
 
 mod support;
@@ -24,22 +24,25 @@ const HANDLE: &str = "wakeh";
 /// A hang guard: these tests prove order; the e2e harness measures latency.
 const WAKE_WITHIN: Duration = Duration::from_secs(30);
 
-/// Serial checks put the first and third wakes at least two STILL_FOR holds
-/// (2 x 1.5 s) apart.
-const MAX_SPREAD: Duration = Duration::from_secs(3);
+/// The wake's budget for each step of an attempt (`OP_BUDGET`), counted on the row's clock.
+const OP_BUDGET: Duration = Duration::from_secs(3);
 
-/// The stub's `echo-after` reader: `$1` seconds, `$2` the file the line goes to, `$3` (optional) a file the echo also
-/// waits for. No echo and no line editing, so the first byte is seen when it arrives; what has arrived by then, after
-/// `$1` seconds and `$3`, is printed in one go. Then `$2.shown` exists.
-const READ_SLOW_ECHO: &str = r#"stty -echo -icanon min 1 time 0
+/// The bound of the Codex queue request (`QUEUE_WITHIN`), counted on the row's clock.
+const QUEUE_WITHIN: Duration = Duration::from_secs(10);
+
+/// Holds every arrival of a point.
+const EVERY: usize = usize::MAX;
+
+/// The stub's `echo-held` reader: `$1` the file the line goes to. No echo and no line editing, so the first byte is seen
+/// when it arrives; what has arrived by the time the test makes `$1.draw` is printed in one go. Then `$1.shown` exists.
+const READ_HELD_ECHO: &str = r#"stty -echo -icanon min 1 time 0
 IFS= read -r -N1 first
-sleep "$1"
-while [ -n "$3" ] && [ ! -f "$3" ]; do sleep 0.05; done
+while [ ! -f "$1.draw" ]; do sleep 0.05; done
 if IFS= read -r -t 0.05 -n 4096 rest; then ended=1; else ended=0; fi
 printf '%s%s' "$first" "$rest"
-: > "$2.shown"
+: > "$1.shown"
 [ $ended = 1 ] || IFS= read -r more
-printf '%s%s' "$first" "$rest$more" > "$2"
+printf '%s%s' "$first" "$rest$more" > "$1"
 stty echo icanon
 printf '\r\n'
 "#;
@@ -65,16 +68,16 @@ printf '\r\n'
 /// redraws it focused (`❯ ● main`, the hint gone) once the daemon's hold has begun (`holds/comm.wake.hold.0.at`), and
 /// `focus-after` does the same once its final check has passed (`holds/comm.wake.final_ok.0.at`) and then leaves the cursor on
 /// the panel's first line. Rows through the box, and for `focus-hold` the cursor, stay as they were. The stub
-/// writes `ctl/focus-moved` at the moment it redraws for either of them. `echo-after` (its content, the seconds)
-/// reads typed input without the tty's echo and prints it where the cursor is that many seconds after its first
-/// byte (`READ_SLOW_ECHO`; with `focus-after` also not before the stub has moved focus), then ends the line at Enter as usual. The stub logs `ping` for exactly the wake line
+/// writes `ctl/focus-moved` at the moment it redraws for either of them. `echo-held`
+/// reads typed input without the tty's echo and prints it where the cursor is once the test makes `ctl/line.draw`
+/// (`READ_HELD_ECHO`, `draw_the_echo`), then ends the line at Enter as usual. The stub logs `ping` for exactly the wake line
 /// and `other` for anything else, so a line typed twice shows.
 fn write_stub_claude(dir: &Path, log: &Path, dialog: &Path, spin: &Path, foot: &Path, ctl: &Path, holds: &Path) -> PathBuf {
     std::fs::create_dir_all(dir).expect("mkdir stub bin");
     let claude = dir.join("claude");
     let holds = holds.display().to_string();
-    let slow = dir.join("read-slow-echo.sh");
-    std::fs::write(&slow, READ_SLOW_ECHO).expect("write slow-echo reader");
+    let slow = dir.join("read-held-echo.sh");
+    std::fs::write(&slow, READ_HELD_ECHO).expect("write held-echo reader");
     let script = format!(
         "#!/bin/sh\n\
          [ -f '{dialog}.down' ] && exit 1\n\
@@ -102,7 +105,7 @@ fn write_stub_claude(dir: &Path, log: &Path, dialog: &Path, spin: &Path, foot: &
            fi\n\
            ( n=0; fh=0; fa=0; dc=0; while :; do n=$((n+1)); if [ $dc = 0 ] && [ -f '{ctl}/clear-draft' ]; then dc=1; if [ -f '{ctl}/draft-wrap' ] || [ -f '{ctl}/draft-nl' ]; then printf '\\r\\033[M\\033[1A'; fi; printf '\\r\\342\\235\\257\\302\\240\\033[K\\033[3G'; fi; if [ -f '{spin}' ]; then printf '\\0337\\033[2A\\r spinner %d\\033[K\\0338' $n; fi; if [ -f '{foot}' ]; then printf '\\0337\\033[2B\\r footer %d\\033[K\\0338' $n; fi; if [ -f '{ctl}/panel' ]; then if [ $fh = 0 ] && [ -f '{holds}/comm.wake.hold.0.at' ] && [ -f '{ctl}/focus-hold' ]; then fh=1; printf '\\0337\\033[2B\\r\\342\\235\\257 \\342\\227\\217 main\\033[K\\033[2B\\r\\033[K\\0338'; : > '{ctl}/focus-moved'; fi; if [ $fa = 0 ] && [ -f '{holds}/comm.wake.final_ok.0.at' ] && [ -f '{ctl}/focus-after' ]; then fa=1; printf '\\0337\\033[2B\\r\\342\\235\\257 \\342\\227\\217 main\\033[K\\033[2B\\r\\033[K\\0338\\033[2B\\r'; : > '{ctl}/focus-moved'; fi; fi; sleep 0.2; done ) &\n\
            spid=$!\n\
-           if [ -f '{ctl}/echo-after' ]; then w=''; [ -f '{ctl}/focus-after' ] && w='{ctl}/focus-moved'; bash '{slow}' \"$(cat '{ctl}/echo-after')\" '{ctl}/line' \"$w\"; line=$(cat '{ctl}/line'); else IFS= read -r line; fi\n\
+           if [ -f '{ctl}/echo-held' ]; then bash '{slow}' '{ctl}/line'; line=$(cat '{ctl}/line'); else IFS= read -r line; fi\n\
            kill $spid\n\
            printf '%s\\n' \"$line\" >> '{ctl}/received'\n\
            case \"$line\" in\n\
@@ -171,10 +174,15 @@ async fn wait_pings(log: &Path, want: usize, within: Duration) -> bool {
 
 struct Row {
     // The wake's points (armed in [`start_full`]; `looked` counts the ticks' decisions for `HANDLE`); declared before `env` so they drop while its holds folder lives.
-    hold: Arm,
+    /// Taken by [`Working`].
+    hold: Option<Arm>,
     final_ok: Arm,
+    typed: Arm,
     done: Arm,
     looked: Arm,
+    /// The clock the daemon reads its bounds on ([`OP_BUDGET`], [`QUEUE_WITHIN`]): it stands still until a test moves it, so no
+    /// stall of the daemon, of a supervisor or of a stand-in spends one.
+    clock: Clock,
     env: Env,
     conn: Conn,
     next_id: u64,
@@ -202,6 +210,69 @@ impl Row {
     async fn screen_has(&mut self, needle: &str) -> bool {
         self.screen().await.iter().any(|l| l.contains(needle))
     }
+
+    fn hold(&self) -> &Arm {
+        self.hold.as_ref().expect("the hold's arm")
+    }
+
+    /// Lets the stub of a row started with `echo-held` print what was typed.
+    fn draw_the_echo(&self) {
+        std::fs::write(self.env._tmp.path().join("ctl/line.draw"), b"").unwrap();
+    }
+
+    /// The line is typed and the stub holds its echo: the attempt's whole budget for it passes.
+    async fn give_the_echo_up(&self) {
+        self.typed.reached_async(0).await;
+        self.clock.advance(OP_BUDGET);
+    }
+}
+
+/// A session at work, its stub redrawing a spinner above a live prompt, for a row started with [`EVERY`] arrival at
+/// `comm.wake.hold` held. Each attempt at the row is held where its stillness check begins until the spinner has been
+/// redrawn since, so the check sees a screen that moved however long the stub stands still.
+struct Working {
+    spin: PathBuf,
+    held: tokio::task::JoinHandle<()>,
+}
+
+impl Working {
+    async fn start(row: &mut Row) -> Working {
+        let hold = row.hold.take().expect("the hold's arm");
+        let (mut conn, mut next_id) = connect_and_hello(&row.env.socket_path).await;
+        let ws = row.ws.clone();
+        let held = tokio::spawn(async move {
+            for attempt in 0.. {
+                while hold.arrivals() <= attempt {
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+                let seen = spinner(&mut conn, &mut next_id, &ws).await;
+                while spinner(&mut conn, &mut next_id, &ws).await == seen {
+                    // Fails here once the attempt has given up its hold.
+                    hold.arrivals();
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+                hold.release(attempt);
+            }
+        });
+        std::fs::write(&row.spin, b"").unwrap();
+        Working { spin: row.spin.clone(), held }
+    }
+
+    /// The session comes to rest: the spinner stops, and every attempt goes on by itself.
+    async fn rest(self) {
+        std::fs::remove_file(&self.spin).unwrap();
+        self.held.abort();
+        if let Err(ended) = self.held.await {
+            assert!(ended.is_cancelled(), "an attempt at the working session: {ended}");
+        }
+    }
+}
+
+/// The spinner line on the screen of row `ws`, or `None` before its first draw.
+async fn spinner(conn: &mut Conn, next_id: &mut u64, ws: &str) -> Option<String> {
+    let res = call(conn, *next_id, op::PTY_SCREEN, serde_json::json!({ "workspace_id": ws })).await;
+    *next_id += 1;
+    res.payload["lines"].as_array()?.iter().filter_map(|l| l.as_str()).find(|l| l.contains("spinner")).map(str::to_string)
 }
 
 /// A second ready capsule row declaring `handle`.
@@ -257,7 +328,24 @@ async fn start_full(tag: &str, log: Option<PathBuf>, in_dialog: bool, ctl: &[&st
     let mut row = start_unready(tag, log, in_dialog, ctl, extra, holds, observed_handle).await;
     let ws = row.ws.clone();
     poll_for_phase(&mut row.conn, &mut row.next_id, &ws, "ready", BOUND.max(Duration::from_secs(60))).await;
+    wait_for_stub(&mut row, &ws).await;
     row
+}
+
+/// Returns once the stub of row `ws` has drawn its box or its dialog: a Ready row's stub may not have run yet, and what
+/// is typed before its first draw is in no box.
+async fn wait_for_stub(row: &mut Row, ws: &str) {
+    let deadline = Instant::now() + WAKE_WITHIN;
+    loop {
+        let res = call(&mut row.conn, row.next_id, op::PTY_SCREEN, serde_json::json!({ "workspace_id": ws })).await;
+        row.next_id += 1;
+        let lines = res.payload["lines"].as_array().cloned().unwrap_or_default();
+        if lines.iter().filter_map(|l| l.as_str()).any(|l| ["footer", "for agents", "Allow this action"].iter().any(|drawn| l.contains(drawn))) {
+            return;
+        }
+        assert!(Instant::now() < deadline, "the stub of {ws} never drew: {lines:?}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
 }
 
 /// [`start_full`] without waiting for the row's phase `ready`, for a test that starts more rows beside it.
@@ -280,8 +368,10 @@ async fn start_unready(tag: &str, log: Option<PathBuf>, in_dialog: bool, ctl: &[
     }
     let hold = env.holds.arm("comm.wake.hold").hold(hold_holds);
     let final_ok = env.holds.arm("comm.wake.final_ok").hold(final_holds);
+    let typed = env.holds.arm("comm.wake.typed").hold(0);
     let done = env.holds.arm("comm.wake.done").hold(0);
     let looked = env.holds.arm("comm.wake.looked").key(observed_handle).hold(0);
+    let clock = env.holds.clock();
     env.spawn_sotd_with_path_and_env(&stub_dir, extra);
     let (mut conn, mut next_id) = connect_and_hello(&env.socket_path).await;
     let create = serde_json::json!({
@@ -297,7 +387,7 @@ async fn start_unready(tag: &str, log: Option<PathBuf>, in_dialog: bool, ctl: &[
     let join = call(&mut conn, next_id, op::AGENT_JOIN, serde_json::json!({ "workspace_id": ws, "handle": HANDLE })).await;
     next_id += 1;
     assert_eq!(join.payload["ok"], true, "agent.join failed: {:?}", join.payload);
-    Row { hold, final_ok, done, looked, env, conn, next_id, ws, log, dialog, spin, foot, stub_dir }
+    Row { hold: Some(hold), final_ok, typed, done, looked, clock, env, conn, next_id, ws, log, dialog, spin, foot, stub_dir }
 }
 
 /// An idle row is woken by one appended line, and only once.
@@ -441,7 +531,7 @@ async fn mail_moves(row: &mut Row, ws: &str, handle: &str, ts: &str, what: &str)
 #[tokio::test]
 async fn filed_mail_moves_a_session_the_wake_does_not_type_into() {
     let _serial = SERIAL.lock().await;
-    let mut row = start("cwmv", None, true).await;
+    let mut row = start_full("cwmv", None, true, &[], &[], (EVERY, 0), HANDLE).await;
     let ws = row.ws.clone();
     wait_for_screen(&mut row, "Allow this action").await;
     append_lines_at(&row.env, HANDLE, &[(HANDLE, HANDLE), ("other", ""), ("other", "someone-else")], "2100-01-09T00:00:00Z");
@@ -449,7 +539,7 @@ async fn filed_mail_moves_a_session_the_wake_does_not_type_into() {
     let at = active_at(&mut row, &ws).await;
     assert!(at.as_str() < "2100", "its own mail, a broadcast copy or another handle's line moved it to {at}");
     mail_moves(&mut row, &ws, HANDLE, "2100-01-01T00:00:00Z", "a session at a dialog").await;
-    std::fs::write(&row.spin, b"").unwrap();
+    let working = Working::start(&mut row).await;
     std::fs::remove_file(&row.dialog).unwrap();
     wait_for_screen(&mut row, "spinner").await;
     mail_moves(&mut row, &ws, HANDLE, "2100-01-02T00:00:00Z", "a working session").await;
@@ -459,6 +549,7 @@ async fn filed_mail_moves_a_session_the_wake_does_not_type_into() {
     read_mail(&row.env, 5);
     two_looks(&row).await;
     assert_eq!(active_at(&mut row, &ws).await, "2100-01-02T00:00:00Z", "a second look or the read moved it again");
+    working.rest().await;
     row.env.kill_daemon_bounded().await;
 }
 
@@ -504,7 +595,7 @@ async fn mail_asks_a_ready_codex_rows_conversation_once_and_types_nothing() {
     row.next_id += 1;
     assert_eq!((reply["outcome"].as_str(), reply["detail"].as_str()), (Some("refused"), Some("not_typeable")));
     assert_eq!(cx.read("typed"), "", "bytes reached the Codex row's terminal");
-    assert_eq!((row.hold.arrivals(), row.done.arrivals()), (0, 1), "a wake attempt took a pen, or attached beyond the Claude row's boot look");
+    assert_eq!((row.hold().arrivals(), row.done.arrivals()), (0, 1), "a wake attempt took a pen, or attached beyond the Claude row's boot look");
     append_mail(&row.env, 1);
     assert!(wait_pings(&row.log, 1, WAKE_WITHIN).await, "the Claude row was not woken beside the Codex row");
     assert_eq!(cx.read("typed"), "", "bytes reached the Codex row's terminal");
@@ -781,6 +872,7 @@ async fn a_codex_queue_that_hangs_holds_no_other_row_and_ends_with_its_tree_at_t
     about_to_run.release(0);
     wait_for("the stand-in's child", || !cx.read("child").is_empty()).await;
     let child: u32 = cx.read("child").trim().parse().unwrap();
+    row.clock.advance(QUEUE_WITHIN);
     wait_for("the bound", || daemon_log(&row.env).contains("outcome is unclear")).await;
     let ended = || std::fs::read_to_string(format!("/proc/{child}/stat")).map_or(true, |stat| stat.rsplit_once(") ").map_or(true, |(_, rest)| rest.starts_with('Z')));
     wait_for("the end of the stand-in's child", ended).await;
@@ -891,13 +983,12 @@ fn base64_of(text: &str) -> String {
 #[tokio::test]
 async fn a_working_row_is_not_typed_into_until_it_rests() {
     let _serial = SERIAL.lock().await;
-    let mut row = start("cww", None, false).await;
-    std::fs::write(&row.spin, b"").unwrap();
+    let mut row = start_full("cww", None, false, &[], &[], (EVERY, 0), HANDLE).await;
+    let working = Working::start(&mut row).await;
     append_mail(&row.env, 1);
-    wait_for_screen(&mut row, "spinner").await;
     two_looks(&row).await;
     assert_eq!(pings(&row.log), 0, "typed into a working row");
-    std::fs::remove_file(&row.spin).unwrap();
+    working.rest().await;
     assert!(wait_pings(&row.log, 1, WAKE_WITHIN).await, "no wake within {WAKE_WITHIN:?} of the row coming to rest");
     row.env.kill_daemon_bounded().await;
 }
@@ -972,26 +1063,28 @@ async fn an_unfinished_stop_releases_the_row_within_the_bound() {
     row.env.kill_daemon_bounded().await;
 }
 
-/// Rows with mail are checked together: three rows are all woken within two
-/// holds (`MAX_SPREAD`) of each other, not one hold apiece.
+/// Rows with mail are checked together: the attempts of one tick at three rows are all in their stillness hold at once,
+/// not one after another. The tick waits until all three have mail.
 #[tokio::test]
 async fn rows_with_mail_are_held_at_once() {
     let _serial = SERIAL.lock().await;
-    let mut row = start("cwh", None, false).await;
-    add_row(&mut row, "wake-row-2", "wakeh2", "second", "claude").await;
-    add_row(&mut row, "wake-row-3", "wakeh3", "third", "claude").await;
+    let mut row = start_full("cwh", None, false, &[], &[], (3, 0), HANDLE).await;
+    let second = add_row(&mut row, "wake-row-2", "wakeh2", "second", "claude").await;
+    let third = add_row(&mut row, "wake-row-3", "wakeh3", "third", "claude").await;
+    for ws in [&second, &third] {
+        wait_for_stub(&mut row, ws).await;
+    }
+    let tick = row.env.holds.arm("comm.wake.tick").hold(1);
+    tick.reached_async(0).await;
     for h in [HANDLE, "wakeh2", "wakeh3"] {
         append_mail_to(&row.env, h, 1);
     }
+    tick.release(0);
+    row.hold().reached_async(2).await;
+    for attempt in 0..3 {
+        row.hold().release(attempt);
+    }
     assert!(wait_pings(&row.log, 3, WAKE_WITHIN).await, "not all three rows were woken within {WAKE_WITHIN:?}");
-    let stamps: Vec<u64> = std::fs::read_to_string(&row.log)
-        .unwrap()
-        .lines()
-        .filter(|l| l.ends_with(" ping"))
-        .filter_map(|l| l.split(' ').next()?.parse().ok())
-        .collect();
-    let spread = stamps.iter().max().unwrap() - stamps.iter().min().unwrap();
-    assert!((spread as u128) < MAX_SPREAD.as_millis(), "the three wakes were {spread} ms apart");
     row.env.kill_daemon_bounded().await;
 }
 
@@ -1207,8 +1300,7 @@ async fn wait_for(what: &str, ready: impl Fn() -> bool) {
 }
 
 /// [`wait_for`] for `needle` on the row's screen, which only an async read can see; the same bound and the same
-/// failure shape. For the stub's agents panel ("for agents"): sent before this, the mail could be read ahead of its
-/// first draw.
+/// failure shape.
 async fn wait_for_screen(row: &mut Row, needle: &str) {
     let deadline = Instant::now() + WAKE_WITHIN;
     while Instant::now() < deadline {
@@ -1218,11 +1310,6 @@ async fn wait_for_screen(row: &mut Row, needle: &str) {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     assert!(row.screen_has(needle).await, "{needle:?} not seen on the row's screen within {WAKE_WITHIN:?}");
-}
-
-/// [`wait_for_screen`] for the stub's agents panel.
-async fn wait_for_panel(row: &mut Row) {
-    wait_for_screen(row, "for agents").await;
 }
 
 /// Waits for the daemon's boot look at the row (arrival 0 of `comm.wake.done`, see `check_row`); a test that waits for
@@ -1239,14 +1326,14 @@ async fn pass_boot_look(row: &Row) {
 async fn panel_focus_arriving_during_the_hold_is_refused() {
     let _serial = SERIAL.lock().await;
     let mut row = start_full("cwph", None, false, &["panel", "focus-hold"], &[], (1, 0), HANDLE).await;
-    wait_for_panel(&mut row).await;
     pass_boot_look(&row).await;
     append_mail(&row.env, 1);
     // The attempt waits at its hold until the stub has moved focus.
-    row.hold.reached_async(0).await;
+    row.hold().reached_async(0).await;
     let moved = row.env._tmp.path().join("ctl/focus-moved");
     wait_for("the stub to move focus", || moved.exists()).await;
-    row.hold.release(0);
+    wait_for_screen(&mut row, "\u{276f} \u{25cf} main").await;
+    row.hold().release(0);
     row.done.reached_async(1).await;
     assert_eq!(row.final_ok.arrivals(), 0, "the final check passed with focus on the panel");
     assert!(!row.screen_has("[sot-comm]").await, "the wake line was typed into the row");
@@ -1259,25 +1346,31 @@ async fn panel_focus_arriving_during_the_hold_is_refused() {
 #[tokio::test]
 async fn focus_moving_after_the_final_check_gets_no_enter() {
     let _serial = SERIAL.lock().await;
-    let mut row = start_with("cwfa", None, false, &["panel", "focus-after", "echo-after=1"], &[]).await;
-    wait_for_panel(&mut row).await;
+    let mut row = start_with("cwfa", None, false, &["panel", "focus-after", "echo-held"], &[]).await;
     pass_boot_look(&row).await;
     append_mail(&row.env, 1);
+    let moved = row.env._tmp.path().join("ctl/focus-moved");
+    wait_for("the stub to move focus", || moved.exists()).await;
+    row.draw_the_echo();
+    wait_for_screen(&mut row, "[sot-comm]").await;
+    row.give_the_echo_up().await;
     row.done.reached_async(1).await;
-    assert!(row.env._tmp.path().join("ctl/focus-moved").exists(), "the stub never moved focus");
     wait_for("the warn line in the daemon log", || daemon_log(&row.env).contains("did not show in main's input box")).await;
     assert!(daemon_log(&row.env).contains("no Enter sent"), "the warn line does not say no Enter was sent");
     assert_eq!(pings(&row.log), 0, "sent Enter with focus off main's box");
     row.env.kill_daemon_bounded().await;
 }
 
-/// The typed line shows 0.65 s after the write, past the old 0.3 s quiet read, with 2 s of slack to OP_BUDGET: the wake waits for it, then sends
+/// The typed line shows 0.1 s before the end of the wake's budget for it: the wake waits for it, then sends
 /// Enter in the same attempt. One ping, the line typed once, and no "left unsent" warning.
 #[tokio::test]
 async fn a_slow_echo_is_entered_in_the_same_attempt() {
     let _serial = SERIAL.lock().await;
-    let row = start_with("cwse", None, false, &["echo-after=0.6"], &[]).await;
+    let row = start_with("cwse", None, false, &["echo-held"], &[]).await;
     append_mail(&row.env, 1);
+    row.typed.reached_async(0).await;
+    row.clock.advance(OP_BUDGET - Duration::from_millis(100));
+    row.draw_the_echo();
     assert!(wait_pings(&row.log, 1, WAKE_WITHIN).await, "no wake within {WAKE_WITHIN:?}");
     two_looks(&row).await;
     assert_eq!(pings(&row.log), 1);
@@ -1286,14 +1379,18 @@ async fn a_slow_echo_is_entered_in_the_same_attempt() {
     row.env.kill_daemon_bounded().await;
 }
 
-/// The typed line shows 8 s after the write, past OP_BUDGET and two ticks: the first attempt types it and sends no
+/// The typed line shows past OP_BUDGET and two ticks: the first attempt types it and sends no
 /// Enter, a later tick finds the box empty and does nothing, and the tick after the echo sends Enter alone. One ping,
 /// the line typed once, the "did not show" warning once.
 #[tokio::test]
 async fn a_wake_line_left_unsent_is_completed_by_the_next_tick() {
     let _serial = SERIAL.lock().await;
-    let row = start_with("cwlu", None, false, &["echo-after=8"], &[]).await;
+    let row = start_with("cwlu", None, false, &["echo-held"], &[]).await;
     append_mail(&row.env, 1);
+    row.give_the_echo_up().await;
+    wait_for("the warning line in the daemon log", || daemon_log(&row.env).contains("did not show in main's input box")).await;
+    two_looks(&row).await;
+    row.draw_the_echo();
     assert!(wait_pings(&row.log, 1, WAKE_WITHIN).await, "no wake within {WAKE_WITHIN:?}");
     two_looks(&row).await;
     assert_eq!(pings(&row.log), 1);
@@ -1303,16 +1400,18 @@ async fn a_wake_line_left_unsent_is_completed_by_the_next_tick() {
     row.env.kill_daemon_bounded().await;
 }
 
-/// The typed line shows 8 s after the write, and the mail is read (as the Stop hook or a hand-run `comm-poll.sh` reads
-/// it) once the first attempt has given up on the line: a later tick still sends Enter alone, so no wake line is left
+/// The mail is read (as the Stop hook or a hand-run `comm-poll.sh` reads it) once the first attempt has given up on the
+/// typed line, and only then does the line show: a later tick still sends Enter alone, so no wake line is left
 /// in the prompt. One ping, the line typed once, and the last prompt on screen empty.
 #[tokio::test]
 async fn a_wake_line_left_unsent_is_completed_after_the_mail_is_read() {
     let _serial = SERIAL.lock().await;
-    let mut row = start_with("cwlr", None, false, &["echo-after=8"], &[]).await;
+    let mut row = start_with("cwlr", None, false, &["echo-held"], &[]).await;
     append_mail(&row.env, 1);
+    row.give_the_echo_up().await;
     wait_for("the warn line in the daemon log", || daemon_log(&row.env).contains("did not show in main's input box")).await;
     read_mail(&row.env, 1);
+    row.draw_the_echo();
     let sent = wait_pings(&row.log, 1, WAKE_WITHIN).await;
     let screen = row.screen().await;
     let prompt = screen.iter().rev().find(|l| l.contains('\u{276f}')).cloned().unwrap_or_default();
@@ -1321,17 +1420,19 @@ async fn a_wake_line_left_unsent_is_completed_after_the_mail_is_read() {
     row.env.kill_daemon_bounded().await;
 }
 
-/// The daemon restarts after the mail was read while the wake line still sat unsent in the prompt (the echo shows 5 s
-/// after the write, 2 s after the first attempt gave up, so it draws while no daemon runs): the restarted daemon's boot look sends Enter alone, once. One
+/// The daemon restarts after the mail was read while the wake line still sat unsent in the prompt (the echo shows
+/// while no daemon runs): the restarted daemon's boot look sends Enter alone, once. One
 /// ping, the line typed once, and the last prompt on screen empty.
 #[tokio::test]
 async fn a_restarted_daemon_completes_a_wake_line_left_typed() {
     let _serial = SERIAL.lock().await;
-    let row = start_with("cwrl", None, false, &["echo-after=5"], &[]).await;
+    let row = start_with("cwrl", None, false, &["echo-held"], &[]).await;
     append_mail(&row.env, 1);
+    row.give_the_echo_up().await;
     wait_for("the warn line in the daemon log", || daemon_log(&row.env).contains("did not show in main's input box")).await;
     read_mail(&row.env, 1);
     row.env.kill_daemon_bounded().await;
+    row.draw_the_echo();
     wait_for("the stub to draw the late echo", || row.env._tmp.path().join("ctl/line.shown").exists()).await;
     assert_eq!(pings(&row.log), 0, "the first daemon sent the Enter before it was killed");
     row.env.spawn_sotd_with_path_and_env(&row.stub_dir, &[]);
@@ -1387,13 +1488,15 @@ fn end_supervisor(env: &Env) {
 #[tokio::test]
 async fn a_new_run_after_a_restart_owes_no_enter_and_the_boot_look_leaves_its_box_alone() {
     let _serial = SERIAL.lock().await;
-    let row = start_with("cwrr", None, false, &["echo-after=5"], &[]).await;
+    let row = start_with("cwrr", None, false, &["echo-held"], &[]).await;
     append_mail(&row.env, 1);
+    row.give_the_echo_up().await;
     wait_for("the warn line in the daemon log", || daemon_log(&row.env).contains("did not show in main's input box")).await;
     read_mail(&row.env, 1);
     row.env.kill_daemon_bounded().await;
     // What the second daemon writes from here: the first daemon's boot look can wait once too, by timing.
     let second_daemon_from = row.env.daemon_log_len();
+    row.draw_the_echo();
     wait_for("the stub to draw the late echo", || row.env._tmp.path().join("ctl/line.shown").exists()).await;
     assert_eq!(pings(&row.log), 0, "the first daemon sent the Enter before it was killed");
     end_supervisor(&row.env);
@@ -1408,19 +1511,20 @@ async fn a_new_run_after_a_restart_owes_no_enter_and_the_boot_look_leaves_its_bo
 }
 
 /// An owed Enter belongs to the run whose box held the line, whether or not the daemon restarted. The agent's line is
-/// typed and its Enter owed (the echo comes after the attempt gave up); the supervisor is then killed and the daemon's
+/// typed and its Enter owed (its echo never comes); the supervisor is then killed and the daemon's
 /// watchdog restarts it, and the new run's box is empty. The mail is still unread, so the next tick's attach, which
 /// names another run, drops the debt and wakes anew in the same tick: the stub logs `ping` within a tick and a hold,
 /// never after `REPEAT_AFTER`.
 #[tokio::test]
 async fn a_new_run_drops_the_owed_enter_and_wakes_in_the_same_tick() {
     let _serial = SERIAL.lock().await;
-    let row = start_with("cwnr", None, false, &["echo-after=5"], &[SHORT_BACKOFF]).await;
+    let row = start_with("cwnr", None, false, &["echo-held"], &[SHORT_BACKOFF]).await;
     append_mail(&row.env, 1);
+    row.give_the_echo_up().await;
     wait_for("the warn line in the daemon log", || daemon_log(&row.env).contains("did not show in main's input box")).await;
     assert_eq!(pings(&row.log), 0, "the first run's stub was sent the line's Enter");
     // The new run's stub reads its lines as usual, and its box is empty.
-    std::fs::remove_file(row.env._tmp.path().join("ctl").join("echo-after")).unwrap();
+    std::fs::remove_file(row.env._tmp.path().join("ctl").join("echo-held")).unwrap();
     kill_supervisor(&row.env.state_root);
     assert!(wait_pings(&row.log, 1, WAKE_WITHIN).await, "the new run was not woken within {WAKE_WITHIN:?}: its box owed no Enter");
     two_looks(&row).await;
@@ -1479,6 +1583,24 @@ async fn prepare_page_reply(row: &Row) {
     pass_boot_look(row).await;
 }
 
+/// Sends a page reply and returns its request's id, so the test can act before it reads the answer ([`answer_to`]).
+async fn ask_page_reply(row: &mut Row, handle: &str, line: &str) -> u64 {
+    let id = row.next_id;
+    row.next_id += 1;
+    let frame = sot_protocol::Frame::req(id, "page.reply", serde_json::json!({ "workspace_id": row.ws, "handle": handle, "line": line }));
+    sot_protocol::codec::write_frame(row.conn.get_mut(), &frame, None).await.unwrap();
+    id
+}
+
+async fn answer_to(row: &mut Row, id: u64) -> serde_json::Value {
+    tokio::time::timeout(BOUND, async {
+        loop {
+            let (frame, _) = sot_protocol::codec::read_frame(&mut row.conn).await.unwrap();
+            if frame.id == id && frame.kind == sot_protocol::Kind::Res { break frame.payload; }
+        }
+    }).await.unwrap()
+}
+
 async fn page_reply(row: &mut Row, handle: &str, line: &str) -> serde_json::Value {
     let id = row.next_id;
     row.next_id += 1;
@@ -1521,9 +1643,10 @@ async fn page_reply_never_types_into_a_dialog_a_draft_or_a_working_row() {
         ("pr-stop", false, vec![], "footer"),
         ("pr-registry", false, vec![], "footer"),
     ] {
-        let mut row = start_with(tag, None, dialog, &controls, &[]).await;
+        let works = tag == "pr-working";
+        let mut row = start_full(tag, None, dialog, &controls, &[], (if works { EVERY } else { 0 }, 0), HANDLE).await;
         prepare_page_reply(&row).await;
-        if tag == "pr-working" { std::fs::write(&row.spin, b"").unwrap(); }
+        let working = if works { Some(Working::start(&mut row).await) } else { None };
         if tag == "pr-stop" {
             set_entry(&row.env, serde_json::json!({"host": TEST_STATE_HOST, "stop_at": iso_at(0)}));
         }
@@ -1539,6 +1662,7 @@ async fn page_reply_never_types_into_a_dialog_a_draft_or_a_working_row() {
         }
         assert!(!row.screen_has("[sot-page]").await, "{tag}: text reached a guarded pane");
         assert!(received(&row).is_empty(), "{tag}: sent a line");
+        if let Some(working) = working { working.rest().await; }
         row.env.kill_daemon_bounded().await;
     }
 }
@@ -1564,12 +1688,7 @@ async fn two_page_reply_attempts_share_one_guard_and_the_connection_stays_live()
     let _serial = SERIAL.lock().await;
     let mut row = start_full("pr-two", None, false, &[], &[], (0, 1), HANDLE).await;
     prepare_page_reply(&row).await;
-    let id = row.next_id;
-    row.next_id += 1;
-    let frame = sot_protocol::Frame::req(id, "page.reply", serde_json::json!({
-        "workspace_id": row.ws, "handle": HANDLE, "line": "[sot-page] first"
-    }));
-    sot_protocol::codec::write_frame(row.conn.get_mut(), &frame, None).await.unwrap();
+    let id = ask_page_reply(&mut row, HANDLE, "[sot-page] first").await;
     row.final_ok.reached_async(0).await;
     // A second job on the same connection is answered while the first attempt is still held.
     let second = page_reply(&mut row, HANDLE, "[sot-page] second").await;
@@ -1577,12 +1696,7 @@ async fn two_page_reply_attempts_share_one_guard_and_the_connection_stays_live()
     assert!(second["detail"].as_str().unwrap().contains("another typing"));
     assert_eq!(row.done.arrivals(), 1, "the connection answered only after the first typing ended");
     row.final_ok.release(0);
-    let first = tokio::time::timeout(BOUND, async {
-        loop {
-            let (frame, _) = sot_protocol::codec::read_frame(&mut row.conn).await.unwrap();
-            if frame.id == id && frame.kind == sot_protocol::Kind::Res { break frame.payload; }
-        }
-    }).await.unwrap();
+    let first = answer_to(&mut row, id).await;
     assert_eq!(first["outcome"], "sent", "{first}");
     wait_for("the first reply", || !received(&row).is_empty()).await;
     assert_eq!(received(&row), ["[sot-page] first"]);
@@ -1609,11 +1723,14 @@ async fn page_reply_refuses_a_row_that_no_longer_binds_the_handle() {
 #[tokio::test]
 async fn a_page_reply_left_typed_is_never_entered_or_retried_by_the_wake() {
     let _serial = SERIAL.lock().await;
-    let mut row = start_with("pr-unsent", None, false, &["echo-after=6"], &[]).await;
+    let mut row = start_with("pr-unsent", None, false, &["echo-held"], &[]).await;
     prepare_page_reply(&row).await;
-    let res = page_reply(&mut row, HANDLE, "[sot-page] approve").await;
+    let id = ask_page_reply(&mut row, HANDLE, "[sot-page] approve").await;
+    row.give_the_echo_up().await;
+    let res = answer_to(&mut row, id).await;
     assert_eq!(res["outcome"], "typed_not_sent", "{res}");
     assert!(!res["detail"].as_str().unwrap().is_empty());
+    row.draw_the_echo();
     wait_for_screen(&mut row, "[sot-page] approve").await;
     append_mail(&row.env, 1);
     let res = page_reply(&mut row, HANDLE, "[sot-page] approve").await;
@@ -1691,9 +1808,9 @@ async fn page_reply_held(row: &mut Row, handle: &str, line: &str) -> serde_json:
 #[tokio::test]
 async fn a_direct_reply_to_a_busy_row_is_held_and_typed_when_its_prompt_frees() {
     let _serial = SERIAL.lock().await;
-    let mut row = start("pr-held", None, false).await;
+    let mut row = start_full("pr-held", None, false, &[], &[], (EVERY, 0), HANDLE).await;
     prepare_page_reply(&row).await;
-    std::fs::write(&row.spin, b"").unwrap();
+    let working = Working::start(&mut row).await;
     wait_for_screen(&mut row, "spinner").await;
     let res = page_reply_held(&mut row, HANDLE, "[sot-page] approve").await;
     assert_eq!(res["outcome"], "held", "{res}");
@@ -1708,7 +1825,7 @@ async fn a_direct_reply_to_a_busy_row_is_held_and_typed_when_its_prompt_frees() 
     two_looks(&row).await;
     assert_eq!(deliveries().len(), 2, "the new unchanged detail must stay quiet");
     set_entry(&row.env, serde_json::json!({"host": TEST_STATE_HOST, "workspace_id": row.ws}));
-    std::fs::remove_file(&row.spin).unwrap();
+    working.rest().await;
     wait_for("the held reply", || !received(&row).is_empty()).await;
     assert_eq!(received(&row), ["[sot-page] approve"]);
     let sent = |lines: &[String]| lines.last().is_some_and(|line| line.contains("outcome=\"sent\"") || line.contains("outcome=sent"));
@@ -1782,12 +1899,16 @@ async fn an_answer_that_was_not_sent_leaves_the_question_standing() {
     for (tag, dialog, controls, outcome) in [
         ("pr-q-draft", false, vec!["draft=unsent words"], "not_free"),
         ("pr-q-dialog", true, vec![], "not_free"),
-        ("pr-q-unsent", false, vec!["echo-after=6"], "typed_not_sent"),
+        ("pr-q-unsent", false, vec!["echo-held"], "typed_not_sent"),
     ] {
         let mut row = start_with(tag, None, dialog, &controls, &[]).await;
         prepare_page_reply(&row).await;
         ask(&row, "Merge? Options: (a) yes; (b) no. Recommend (a).");
-        let res = page_reply(&mut row, HANDLE, "[sot-page] (a) yes").await;
+        let id = ask_page_reply(&mut row, HANDLE, "[sot-page] (a) yes").await;
+        if outcome == "typed_not_sent" {
+            row.give_the_echo_up().await;
+        }
+        let res = answer_to(&mut row, id).await;
         assert_eq!(res["outcome"], outcome, "{tag}: {res}");
         assert_eq!(question_now(&row).as_deref(), Some("Merge? Options: (a) yes; (b) no. Recommend (a)."), "{tag}");
         row.env.kill_daemon_bounded().await;
@@ -1800,29 +1921,29 @@ async fn an_answer_that_was_not_sent_leaves_the_question_standing() {
 async fn a_held_answer_ends_its_question_when_typed_and_never_a_replaced_one() {
     let _serial = SERIAL.lock().await;
     let first = "Merge? Options: (a) yes; (b) no. Recommend (a).";
-    let mut row = start("pr-q-held", None, false).await;
+    let mut row = start_full("pr-q-held", None, false, &[], &[], (EVERY, 0), HANDLE).await;
     prepare_page_reply(&row).await;
     ask(&row, first);
-    std::fs::write(&row.spin, b"").unwrap();
+    let working = Working::start(&mut row).await;
     wait_for_screen(&mut row, "spinner").await;
     let res = page_reply_held(&mut row, HANDLE, "[sot-page] (a) yes").await;
     assert_eq!(res["outcome"], "held", "{res}");
     assert_eq!(question_now(&row).as_deref(), Some(first), "a held answer ends nothing yet");
-    std::fs::remove_file(&row.spin).unwrap();
+    working.rest().await;
     wait_for("the held reply", || !received(&row).is_empty()).await;
     wait_for("the question it answered", || question_now(&row).is_none()).await;
     row.env.kill_daemon_bounded().await;
 
-    let mut row = start("pr-q-swapped", None, false).await;
+    let mut row = start_full("pr-q-swapped", None, false, &[], &[], (EVERY, 0), HANDLE).await;
     prepare_page_reply(&row).await;
     ask(&row, first);
-    std::fs::write(&row.spin, b"").unwrap();
+    let working = Working::start(&mut row).await;
     wait_for_screen(&mut row, "spinner").await;
     let res = page_reply_held(&mut row, HANDLE, "[sot-page] (a) yes").await;
     assert_eq!(res["outcome"], "held", "{res}");
     let second = "Tag? Options: (a) now; (b) later. Recommend (b).";
     ask(&row, second);
-    std::fs::remove_file(&row.spin).unwrap();
+    working.rest().await;
     two_looks(&row).await;
     assert!(received(&row).is_empty(), "an answer to another question was typed");
     assert_eq!(question_now(&row).as_deref(), Some(second));
@@ -1983,6 +2104,9 @@ async fn a_session_at_rest_with_unread_mail_and_no_wake_typed_is_marked_whatever
     let ws = |label: &str| ws_of[label].1.clone();
     for ws in std::iter::once(first.clone()).chain(ws_of.values().map(|v| v.1.clone())) {
         poll_for_phase(&mut row.conn, &mut row.next_id, &ws, "ready", BOUND.max(Duration::from_secs(60))).await;
+    }
+    for ws in ws_of.values().map(|v| v.1.clone()).chain([first.clone()]) {
+        wait_for_stub(&mut row, &ws).await;
     }
     // A turn runs in `wake-turn`: the mail is read at its end, so nothing is withheld however long it lasts.
     support::write_registry(&row.env.comm_root, |doc| doc["agents"]["mk-turn"] = working());

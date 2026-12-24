@@ -348,6 +348,10 @@ fn a_child_that_arrives() {
         } else {
             arrive(point, key.as_ref().map(|key| key as &dyn Display));
         }
+        if std::env::var_os("SOT_HOLD_CHILD_HOUR").is_some() {
+            let runtime = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap();
+            runtime.block_on(hold::passed(Duration::from_secs(3600)));
+        }
         let folder = std::path::PathBuf::from(std::env::var_os("SOT_TEST_HOLDS").expect("the folder"));
         let released = std::fs::read_dir(&folder).unwrap().flatten().any(|e| {
             let name = e.file_name().to_string_lossy().into_owned();
@@ -605,6 +609,26 @@ fn a_child_whose_wait_is_cancelled_before_it_runs_fails_the_arm_by_name() {
     }
     let text = panic_text(catch_unwind(AssertUnwindSafe(|| drop(arm))));
     assert!(text.contains("t.child.dead") && text.contains("waiter was lost"), "{text}");
+}
+
+#[test]
+fn a_childs_bound_on_the_folders_clock_passes_only_when_the_test_moves_it() {
+    let (_tmp, holds, out) = folder_for("hold-clock-");
+    let clock = holds.clock();
+    let arm = holds.arm("t.child.clock").hold(0);
+    let child = start_child_with(&holds, &out, "t.child.clock", 1, &[("SOT_HOLD_CHILD_HOUR", "1")]);
+    arm.reached(0);
+    std::thread::sleep(Duration::from_millis(100));
+    let pass = out.join(format!("pass.{}.1", child.pid()));
+    assert!(!pass.exists(), "an hour passed on a clock that stands still");
+    // The child may read the hour's start after a move, which then counts for nothing: move until it has passed.
+    let started = std::time::Instant::now();
+    while !pass.exists() {
+        assert!(started.elapsed() < SEEN, "the hour never passed");
+        clock.advance(Duration::from_secs(3600));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    child.ends();
 }
 
 #[test]

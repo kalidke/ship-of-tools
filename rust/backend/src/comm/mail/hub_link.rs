@@ -254,6 +254,7 @@ where
                 }
                 answered = true;
                 on_up();
+                sot_platform::hold_point_async!("comm.link.up", name);
             }
             continue;
         }

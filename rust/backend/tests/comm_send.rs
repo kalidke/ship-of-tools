@@ -68,6 +68,8 @@ impl Staged {
                 .env("SOT_COMM_SELF_FILE", self.env._tmp.path().join("self.txt"))
                 .env("SOT_COMM_TEST_HOST", TEST_STATE_HOST)
                 .env("SOT_SOCKET", &self.env.socket_path)
+                // The inbox lock is tried once: a send that finds it free is not decided by how long it stands still.
+                .env("SOT_INBOX_LOCK_WAIT_SECS", "0")
                 .env("XDG_RUNTIME_DIR", self.env._runtime_tmp.path())
                 .env("TMPDIR", self.env._tmp.path())
                 .current_dir(cwd),

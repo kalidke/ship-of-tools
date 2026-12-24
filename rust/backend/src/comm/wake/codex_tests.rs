@@ -109,7 +109,10 @@ fn ended(pid: u32) -> bool {
 #[test]
 fn windows_queue_uses_the_resolved_prefix_and_only_trusts_a_matching_receipt() {
     let s = Stand::new();
-    let queue = || windows_queue(sot_containment::process(), s.env().into_iter().chain([
+    // The one deadline is read on a clock that stands still; the real bound only ends a hung test.
+    let still = Instant::now();
+    let output = |cmd: &mut std::process::Command, _| sot_containment::process().output(cmd, Duration::from_secs(120));
+    let queue = || windows_queue_with(|| still, output, s.env().into_iter().chain([
         ("SoT_SeLection_File".into(), "outer".into()), ("sot_workspace_id".into(), "other".into()),
         ("ClauDecoDe".into(), "yes".into()), ("Codex_Thread_Id".into(), "other".into()),
     ]), &s.file("row"), THREAD, QUEUE_WITHIN);

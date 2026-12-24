@@ -3,6 +3,7 @@
 use super::*;
 use super::screen::{cursor_row_trace, draft_of, free_test_lines, held_rows, wake_lines, Prompt};
 use crate::rows::run::headless::{attach, checkpointed, send_enter, send_text, Client, HeadlessError, POLL_INTERVAL, SHUTDOWN_WAIT};
+use sot_platform::hold::now;
 
 /// What [`wake_if_free`] did.
 #[derive(Debug, PartialEq, Eq)]
@@ -104,7 +105,7 @@ pub fn wake_if_free(
             run: String::new(),
         });
     };
-    let mut client = checkpointed(attach(state_dir, controller_id)?, Instant::now() + op_budget)?;
+    let mut client = checkpointed(attach(state_dir, controller_id)?, now() + op_budget)?;
     // The debt is the run's: another run's box holds no line, whatever this daemon typed into the one before it.
     let run = client.run();
     let completes = owed.is_some_and(|o| o.run.map_or(true, |owed_run| owed_run == run));
@@ -241,14 +242,16 @@ fn type_then_enter(client: &mut Client, line: &str, agent: &str, run: &str, op_b
     if let Err(e) = send_text(client, line.as_bytes(), Some(run), op_budget) {
         return text_failed(e);
     }
-    let deadline = Instant::now() + op_budget;
+    let deadline = now() + op_budget;
+    // A test's hold point: the line is written and its echo is waited for from here.
+    sot_platform::hold_point!("comm.wake.typed");
     loop {
         client.pump();
         let lines = free_test_lines(client.screen());
         let cursor = Some(client.screen().cursor_position());
         match super::screen::typed_refusal(&lines, cursor, agent, cfg!(windows), line) {
             None => return wake_outcome(send_enter(client, Some(run), op_budget)),
-            Some(reason) if Instant::now() >= deadline => {
+            Some(reason) if now() >= deadline => {
                 let border = cursor.and_then(|(row, _)| lines.get((row as usize).checked_sub(1)?)).cloned().unwrap_or_default();
                 return WakeOutcome::TypedNoEnter { reason, border, row: cursor_row_trace(client.screen()) };
             }

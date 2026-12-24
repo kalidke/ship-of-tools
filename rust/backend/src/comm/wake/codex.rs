@@ -249,7 +249,7 @@ pub(super) fn queue(signal: &'static sot_containment::Signal, ccx: &Path, env: &
 }
 
 /// Use the launch resolver alone. Neither probe nor request inherits a row or starts a session.
-#[cfg(any(windows, all(test, target_os = "linux")))]
+#[cfg(windows)]
 fn windows_queue(signal: &'static sot_containment::Signal, vars: impl Iterator<Item = (OsString, OsString)>, cwd: &Path, thread: &str, within: Duration) -> Queued {
     windows_queue_with(Instant::now, |cmd, left| signal.output(cmd, left), vars, cwd, thread, within)
 }

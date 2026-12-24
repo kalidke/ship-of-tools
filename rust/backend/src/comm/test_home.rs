@@ -45,7 +45,10 @@ impl TestHome {
             .with("SOT_SELF_HOST", "box1")
             .with("SOT_COMM_TEST_HOST", "box1")
             .with("SOT_SOCKET", dir.path().join("no-daemon.sock"))
-            .with("SOT_HOSTS", dir.path().join("hosts.toml"));
+            .with("SOT_HOSTS", dir.path().join("hosts.toml"))
+            // Each inbox lock is tried once: a test that holds none is not decided by how long its process stands still.
+            .with(crate::comm::mail::inbox::INBOX_LOCK_WAIT_ENV, "0")
+            .with(crate::comm::mail::inbox::INBOX_READ_WAIT_ENV, "0");
         crate::comm::home::ensure(&home, &env);
         TestHome { _turn: turn, _dir: dir, env, home, project }
     }
@@ -56,11 +59,6 @@ impl TestHome {
             && v.as_ref().to_str().and_then(|s| s.trim().parse::<u64>().ok()).is_some_and(|s| s < 10);
         assert!(!short || matches!(self._turn, Turn::Alone(_)), "a lock wait under 10 s needs TestHome::exclusive()");
         self.env = std::mem::take(&mut self.env).with(k, v);
-    }
-
-    /// `self` with `k` unset in its environment.
-    pub(crate) fn unset(&mut self, k: &str) {
-        self.env = std::mem::take(&mut self.env).without(k);
     }
 
     pub(crate) fn root(&self) -> String {

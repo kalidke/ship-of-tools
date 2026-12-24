@@ -88,6 +88,29 @@ pub const fn check_name(name: &str) {
     }
 }
 
+/// The clock a wait's bound is read on: the system's, or in a debug build the one a parent test put in the process's hold
+/// folder (`test_hold::Clock`), which stands still until that test moves it, so a stalled process spends none of a bound.
+/// A deadline and what is compared with it are both read here.
+pub fn now() -> std::time::Instant {
+    #[cfg(debug_assertions)]
+    if let Some(now) = imp::folder_clock() {
+        return now;
+    }
+    std::time::Instant::now()
+}
+
+/// Returns once `within` has passed on that clock: tokio's own timer where no test holds the clock.
+pub async fn passed(within: std::time::Duration) {
+    #[cfg(debug_assertions)]
+    if let Some(began) = imp::folder_clock() {
+        while now() < began + within {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+        return;
+    }
+    tokio::time::sleep(within).await;
+}
+
 /// The call a point makes: one signature in both profiles, a body only with debug assertions.
 #[doc(hidden)]
 pub fn arrive(point: &'static str, key: Option<&dyn std::fmt::Display>) {
@@ -114,7 +137,7 @@ pub fn arrive_async(point: &'static str, key: Option<&dyn std::fmt::Display>) ->
 #[cfg(all(debug_assertions, feature = "test-support"))]
 pub use imp::{GIVE_UP, WAIT};
 #[cfg(all(debug_assertions, feature = "test-support"))]
-pub(crate) use imp::{arrivals, folder_arrivals, folder_install, folder_release, folder_uninstall, folder_wait, install, FOLDER_VAR, release, uninstall, wait_arrival, FolderArm};
+pub(crate) use imp::{arrivals, folder_arrivals, folder_install, folder_release, folder_uninstall, folder_wait, install, CLOCK, FOLDER_VAR, release, uninstall, wait_arrival, FolderArm};
 #[cfg(all(debug_assertions, test))]
 pub(crate) use imp::{parse_terms, waiting_arms};
 
@@ -418,6 +441,16 @@ mod imp {
     fn folder() -> Option<&'static Path> {
         static FOLDER: OnceLock<Option<PathBuf>> = OnceLock::new();
         FOLDER.get_or_init(|| std::env::var_os(FOLDER_VAR).filter(|v| !v.is_empty()).map(PathBuf::from)).as_deref()
+    }
+
+    /// The clock file's name, no point's: `clock` holds the milliseconds the test has moved it by, renamed into place whole.
+    pub(crate) const CLOCK: &str = "clock";
+
+    /// The test's clock: what this process first read plus what the test has moved it by. `None` where no test holds one.
+    pub(super) fn folder_clock() -> Option<Instant> {
+        static BASE: OnceLock<Instant> = OnceLock::new();
+        let moved = std::fs::read_to_string(folder()?.join(CLOCK)).ok()?.parse().ok()?;
+        Some(*BASE.get_or_init(Instant::now) + Duration::from_millis(moved))
     }
 
     fn part(dir: &Path, point: &str, part: &str) -> PathBuf {

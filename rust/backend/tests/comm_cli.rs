@@ -123,6 +123,9 @@ impl Scratch {
             .env("SOT_COMM_TEST_HOST", "box1")
             .env("SOT_SOCKET", self.root.join("no-daemon.sock"))
             .env("SOT_HOSTS", self.root.join("no-hosts.toml"))
+            // Each inbox lock is tried once: a command that finds it free is not decided by how long it stands still.
+            .env("SOT_INBOX_LOCK_WAIT_SECS", "0")
+            .env("SOT_INBOX_READ_WAIT_SECS", "0")
             .env("XDG_RUNTIME_DIR", self.root.join("run"));
         c
     }
@@ -219,7 +222,10 @@ fn check_codex_stop_mail(read_wait: Option<&str>) {
     fs::write(&binding, session).unwrap();
     let in_row = |command: &str, input: Value| {
         let mut c = b.shell("alpha");
-        if let Some(wait) = read_wait { c.env("SOT_INBOX_READ_WAIT_SECS", wait); }
+        match read_wait {
+            Some(wait) => c.env("SOT_INBOX_READ_WAIT_SECS", wait),
+            None => c.env_remove("SOT_INBOX_READ_WAIT_SECS"),
+        };
         c.env("SOT_AGENT_KIND", "codex").env("SOT_WORKSPACE_ID", "alpha")
             .env("SOT_CODEX_THREAD_FILE", &binding)
             .arg0("sot-capsule")

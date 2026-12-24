@@ -112,6 +112,8 @@ fn acquire_with(env: &crate::comm::Env, lock: &Path, bound: Duration, settle: Du
             Err(Some(b)) => last = b,
             Err(None) => last.released(),
         }
+        // A test's hold point: the lock is held elsewhere, and this try of it is over.
+        sot_platform::hold_point!("comm.registry.wait", lock.display());
         std::thread::sleep(POLL.min(deadline.saturating_duration_since(Instant::now())));
         if Instant::now() >= deadline {
             return Err(last.fail_text(lock));

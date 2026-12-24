@@ -618,18 +618,23 @@ owned by `docs/CLAUDE.md`.
   the attach client's redial cap plus 1 s after the new run shows, so that the attempt's own client is on the new run
   before the test releases its hold: one order kept by a bound from a product constant, not a hold. A hold point where the
   capsule's attach worker completes an attach would force it.
-- **WAKE-AND-MAIL-TESTS-RACE-A-FIXED-TIME** [note] From reading code at the fix of
-  CODEX-QUEUE-DEADLINE-TEST-BOUND-UNDER-LOAD, not seen red for this cause: more tests of the daemon's wake and mail let a
-  fixed time decide, so a loaded computer can turn one red with no fault in the product. In
-  `rust/backend/tests/comm_wake.rs`, nine race a stand-in's late echo against the wake's 3 s budget, the tightest,
-  `a_new_run_after_a_restart_owes_no_enter_and_the_boot_look_leaves_its_box_alone`, with about 2 s to spare. Two more race a
-  child's start against the 10 s bound of the Codex queue request; their file was not recorded. Four sleep in a thread of
-  the test: they are in `rust/backend/src/comm/mail/filer_comm_file_tests.rs`,
-  `rust/backend/src/comm/mail/hub_link_tests.rs` and `rust/backend/src/comm/cli/wire_tests.rs`. The names of the other
-  fourteen were not recorded. One more was red once on 2026-12-22 in a run on a loaded computer and is fixed:
-  `a_row_holding_a_persons_unsent_text_is_never_typed_into` looked for the draft on the screen once, as soon as the session
-  was ready, and now waits for it. Fix, for each: a hold the test releases, or a clock the test moves, in place of the time. When
-  one is red under load, fix that test; do not run it again until it passes.
+- **WAKE-AND-MAIL-TESTS-RACE-A-FIXED-TIME** [note] Tests of the daemon's wake and mail that let a fixed time decide, so a
+  loaded computer turned one red with no fault in the product. Found from reading code at the fix of
+  CODEX-QUEUE-DEADLINE-TEST-BOUND-UNDER-LOAD and narrowed on 2026-12-23 by the landing that mended 83 of them, each shown red
+  with a stall put in by hand and green after under the same stall: 28 in `rust/backend/tests/comm_wake.rs`, three each in
+  `hub_link.rs`, `comm_file.rs`, `comm_send.rs` and `comm_cli.rs`, and 43 unit tests under `rust/backend/src/comm`. Left:
+  - `a_silent_daemon_is_a_failure_at_five_seconds` (`comm/cli/wire_tests.rs`) measures the 5 s a sender waits for an answer
+    and allows 1.5 s more; `an_unfinished_stop_releases_the_row_within_the_bound` (`comm_wake.rs`) waits out the last 20 s
+    of the real minute after which a Stop mark holds nothing. Both are times a person waits.
+  - `the_installed_codex_stop_holds_for_mail_and_releases_after_one_poll` (`comm_cli.rs`) runs the installed hook under the
+    reader's own 3 s wait, which a stall inside the hook's process can spend; its twin with a wait of 0 cannot be.
+  - `shutdown_kills_the_link_child_and_never_reconnects`, `a_link_cut_for_silence_is_dialled_again` and
+    `an_answered_hello_clears_the_told_state_while_the_link_is_held` (`comm/mail/hub_link_tests.rs`) end a hung test 3 s after
+    the shutdown, and the second 10 s after its start: no rule is read from those times, but a longer stall turns one red.
+  - `a_filing_waiting_behind_another_workspaces_ends_at_once_with_its_delivery` (`server/chat_mail_tests.rs`), the chat's,
+    tells an end at once from one that waits 15 s by 5 s on the real clock.
+  Fix, for each: a hold the test releases, or a clock the test moves, in place of the time. When one is red under load, fix
+  that test; do not run it again until it passes.
 - **COMM-GUARD-RACES-ENV** [note] The comm-home guard (`rust/backend/src/comm/mod.rs`) catches a test that resolves
   the comm folder from the process environment only when no concurrent guarded test holds `SOT_COMM_HOME` at that
   moment: guarded tests set it under the environment lock and remove it on drop (`agents/support_tests.rs`), so an
