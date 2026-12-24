@@ -295,6 +295,47 @@ impl State {
         anyhow::ensure!(wrong.is_empty(), "{} of {held}: {wrong:#?}", wrong.len());
         Ok(())
     }
+
+    /// The keys that switch sessions act while an edit is open and the keys are in another pane, and the edit, unsaved words
+    /// and all, is there at the return; in the editor they are the editor's.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn the_session_keys_switch_from_another_pane_and_keep_the_open_edit(&mut self, event_loop: &ActiveEventLoop) -> Result<()> {
+        use crate::ui::input::keybindings::Modifiers;
+        let _sent = self.home_fixture(None);
+        self.editor.arm_file("files:notes.txt".into());
+        self.editor.open_file("files:notes.txt", true, "alpha".into(), "v".into());
+        let outcome = self.editor.press_for_test(None, Some("x"), 3).ok_or_else(|| anyhow::anyhow!("the editor took no key"))?;
+        crate::ui::preview::editor::keys::apply_editor_outcome(self, outcome);
+        self.rebuild_edit_preview();
+        let shown = |s: &State| s.selected.workspace_id().clone();
+        let text = |s: &State| s.editor.shaped().map(|sh| sh.buffer.lines.iter().map(|l| l.text()).collect::<Vec<_>>().join("\n")).unwrap_or_default();
+        let (here, before) = (shown(self), text(self));
+        anyhow::ensure!(before.contains("xalpha") && before.contains("modified"), "the edit is not as made: {before}");
+        let (shift, ends) = (Modifiers { shift: true, ..Default::default() }, Modifiers { ctrl: true, alt: true, ..Default::default() });
+        let mut press = |s: &mut State, key, mods| send_key(s, event_loop, Key::Named(key), mods, false);
+        for pane in [PaneFocus::NavTree, PaneFocus::Llm] {
+            for (away, back, mods) in [(NamedKey::ArrowRight, NamedKey::ArrowLeft, shift), (NamedKey::ArrowLeft, NamedKey::ArrowRight, shift)] {
+                self.set_focus(pane);
+                press(self, away, mods);
+                anyhow::ensure!(shown(self) != here && !self.editor.is_editing(), "{pane:?}: {away:?} switched to no other session");
+                press(self, back, mods);
+                anyhow::ensure!(shown(self) == here && text(self) == before, "{pane:?}: the edit came back as {:?}", text(self));
+            }
+            press(self, NamedKey::ArrowLeft, ends);
+            let first = shown(self);
+            press(self, NamedKey::ArrowRight, ends);
+            anyhow::ensure!(shown(self) != first, "{pane:?}: the first and the last session are one");
+            if shown(self) != here { press(self, NamedKey::ArrowLeft, ends); }
+            anyhow::ensure!(shown(self) == here && text(self) == before, "{pane:?}: the edit came back as {:?}", text(self));
+        }
+        self.set_focus(PaneFocus::Preview);
+        for (key, mods) in [(NamedKey::ArrowRight, shift), (NamedKey::ArrowLeft, shift), (NamedKey::ArrowLeft, ends), (NamedKey::ArrowRight, ends)] {
+            press(self, key, mods);
+            anyhow::ensure!(shown(self) == here && self.editor.is_editing(), "in the editor {key:?} left the session");
+        }
+        self.editor.close();
+        self.redraw()
+    }
 }
 
 /// What `the_actions_that_pass_their_key_on` finds with the default keys: no key the window took goes on to a program.

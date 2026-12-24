@@ -167,6 +167,7 @@ impl ApplicationHandler for FixturesDriver {
             ("held_repeating_actions_act_again", State::held_repeating_actions_act_again),
             ("the_keys_that_scroll_the_preview_show_in_the_last_key_cell", State::the_keys_that_scroll_the_preview_show_in_the_last_key_cell),
             ("a_repeat_follows_its_press", State::a_repeat_follows_its_press),
+            ("the_session_keys_switch_from_another_pane_and_keep_the_open_edit", State::the_session_keys_switch_from_another_pane_and_keep_the_open_edit),
             ("the_help_chord_told_from_a_page_shows_the_actions_box_over_it", State::the_help_chord_told_from_a_page_shows_the_actions_box_over_it),
             ("a_click_into_the_page_moves_the_focus_to_its_pane_and_a_click_outside_moves_it_back", State::a_click_into_the_page_moves_the_focus_to_its_pane_and_a_click_outside_moves_it_back),
             ("a_click_outside_gives_the_focus_back_after_the_page_was_hidden", State::a_click_outside_gives_the_focus_back_after_the_page_was_hidden),

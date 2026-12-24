@@ -296,8 +296,9 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   (`Primary+Shift+o`) cycles state, alphabetical, recent and the choice is kept as `strip_order` in the resume state,
   applied at startup before the first listing.
   The keys `workspace.first` and `workspace.last` (`Ctrl+Alt+ArrowLeft` and `Ctrl+Alt+ArrowRight`, in the cycle keys'
-  Workspace scope and at the same place in `navigation_chords`, so edit mode and a locked workspace stop them as they stop
-  the cycle) switch to the first and to the last session of the block of the computer that holds the shown session, in the
+  Workspace scope and at the same place in `navigation_chords`, so the editor, while it has the keys, stops them as it stops
+  the cycle, where they move its cursor or do nothing; with the keys in another pane an open edit stops neither, since the
+  switch parks it with its row: `the_session_keys_switch_from_another_pane_and_keep_the_open_edit`) switch to the first and to the last session of the block of the computer that holds the shown session, in the
   strip's order as it is now: `RowPresentation::end_row` reads `workspace_slugs`, the one owner of that order, by the shown
   session's computer, so a shown row the strip leaves out (a base row with no agent) reaches its computer's ends too, and
   names nothing when the shown session is that row already (no switch, no wheel flick, no `last_key`), when no session is

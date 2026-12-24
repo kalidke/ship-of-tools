@@ -99,8 +99,9 @@ it had before the first. The keys that act outside the window (run, download, up
 `Ctrl` chords, so the first keys of a burst only change what the window shows. Details are in [Keybindings](../ref/keybindings.md).
 
 Plain arrows, `Ctrl+Arrow`, and `Shift+Arrow` are scoped so they do not
-conflict: `Shift+Arrow` switches sessions, except in a text editor, where it
-extends the selection, and in an image preview, where `Shift+Up` and
+conflict: `Shift+Arrow` switches sessions, except in a text editor that has the keys,
+where it extends the selection (from another pane it switches, and the open edit is there
+when you come back), and in an image preview, where `Shift+Up` and
 `Shift+Down` zoom. The authoritative, build-current chord list is in
 [Keybindings](../ref/keybindings.md); when in doubt, `Ctrl+?` (or `F1`) is
 the source of truth.

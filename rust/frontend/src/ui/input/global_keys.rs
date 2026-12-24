@@ -277,34 +277,32 @@ pub(in crate::ui) fn navigation_chords(state: &mut State, key: KeyPress<'_>, lab
     // the LLM / terminal panes (it previously forwarded a bare
     // arrow there).
     // Workspace cycle is keymap-driven (workspace.cycle_next /
-    // workspace.cycle_prev). Suppressed in edit mode so it doesn't
-    // hijack arrows in the editor; the default Shift+Arrow chords
-    // keep it disjoint from Ctrl+Arrow (pane focus) above.
-    if !state.editor.is_editing() {
-        if action == Some(Action::WorkspaceCycleNext) {
-            if !state.projects_cycle_key(true) {
-                state.cycle_workspace(1, true);
-            }
+    // workspace.cycle_prev). In the editor these keys are the editor's
+    // (`Context::allows`); with the keys in another pane the open edit is
+    // parked with its row and comes back with it, as at any switch.
+    if action == Some(Action::WorkspaceCycleNext) {
+        if !state.projects_cycle_key(true) {
+            state.cycle_workspace(1, true);
+        }
+        state.last_key = Some(label);
+        return Break(());
+    }
+    if action == Some(Action::WorkspaceCyclePrev) {
+        if !state.projects_cycle_key(false) {
+            state.cycle_workspace(-1, true);
+        }
+        state.last_key = Some(label);
+        return Break(());
+    }
+    if action == Some(Action::WorkspaceFirst) || action == Some(Action::WorkspaceLast) {
+        if state.go_to_strip_end(action == Some(Action::WorkspaceLast), true) {
             state.last_key = Some(label);
-            return Break(());
         }
-        if action == Some(Action::WorkspaceCyclePrev) {
-            if !state.projects_cycle_key(false) {
-                state.cycle_workspace(-1, true);
-            }
-            state.last_key = Some(label);
-            return Break(());
-        }
-        if action == Some(Action::WorkspaceFirst) || action == Some(Action::WorkspaceLast) {
-            if state.go_to_strip_end(action == Some(Action::WorkspaceLast), true) {
-                state.last_key = Some(label);
-            }
-            return Break(());
-        }
-        if action == Some(Action::ChatNextPosts) {
-            next_posts_key(state, label);
-            return Break(());
-        }
+        return Break(());
+    }
+    if action == Some(Action::ChatNextPosts) {
+        next_posts_key(state, label);
+        return Break(());
     }
     Continue(())
 }

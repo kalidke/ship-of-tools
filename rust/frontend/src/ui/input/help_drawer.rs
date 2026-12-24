@@ -40,7 +40,6 @@ impl State {
             } else if editing && self.editor.stale() {
                 help::Confirmation::Stale
             } else { help::Confirmation::None },
-            workspace_locked: self.editor.is_editing(),
             placing: self.projects.held().is_some(),
             picker, prompt, editing, modal: editing || prompt || picker, web_page: self.preview_shows().web || overview, overview, chat_picking: pane == help::Pane::Chat && (self.chat.picking() || self.chat.in_setup()),
             restore: self.layout_help.restore_available(self.focus_prompts.focus(), self.layout_gates()),

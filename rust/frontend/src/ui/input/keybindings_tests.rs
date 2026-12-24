@@ -55,12 +55,11 @@ fn the_first_and_last_session_keys_are_ctrl_alt_arrows_in_the_workspace_scope() 
     // The cycle keys and the pane focus keys keep their chords: the modifiers are matched whole.
     assert_eq!(resolve(NamedKey::ArrowRight, Modifiers { shift: true, ..Modifiers::default() }, &shown), Some(Action::WorkspaceCycleNext));
     assert_eq!(resolve(NamedKey::ArrowLeft, primary(), &shown), Some(Action::FocusPaneLeft));
-    // Whatever stops the cycle keys stops these: in edit mode, and with the workspace locked, neither resolves.
-    for context in [Context { editing: true, ..Context::default() }, Context { workspace_locked: true, ..Context::default() }] {
-        assert_ne!(resolve(NamedKey::ArrowLeft, Modifiers { shift: true, ..Modifiers::default() }, &context), Some(Action::WorkspaceCyclePrev));
-        assert_eq!(resolve(NamedKey::ArrowLeft, ctrl_alt, &context), None);
-        assert_eq!(resolve(NamedKey::ArrowRight, ctrl_alt, &context), None);
-    }
+    // Whatever stops the cycle keys stops these: in the editor neither resolves.
+    let editor = Context { editing: true, ..Context::default() };
+    assert_ne!(resolve(NamedKey::ArrowLeft, Modifiers { shift: true, ..Modifiers::default() }, &editor), Some(Action::WorkspaceCyclePrev));
+    assert_eq!(resolve(NamedKey::ArrowLeft, ctrl_alt, &editor), None);
+    assert_eq!(resolve(NamedKey::ArrowRight, ctrl_alt, &editor), None);
     // Every pane that takes the cycle keys takes these.
     for pane in [Pane::Nav, Pane::Preview, Pane::Agent, Pane::Repl, Pane::Terminal, Pane::Chat] {
         let context = Context { pane, ..Context::default() };
@@ -1145,7 +1144,7 @@ fn primary_p_is_the_key_into_the_projects_mode_and_out_of_it_but_in_help_and_at_
     for pane in [Pane::Nav, Pane::Agent, Pane::Repl, Pane::Terminal, Pane::Preview, Pane::Chat, Pane::Monitor] {
         assert_eq!(of(&b, &Context { pane, ..Context::default() }), toggle, "{pane:?}");
     }
-    let editor = Context { pane: Pane::Preview, editing: true, workspace_locked: true, ..Context::default() };
+    let editor = Context { pane: Pane::Preview, editing: true, ..Context::default() };
     assert_eq!((of(&b, &editor), of(&b, &Context::web_chords())), (toggle, toggle), "an editor, and a page");
     assert_eq!(of(&b, &Context { pane: Pane::Help, ..Context::default() }), Some("help.cheatsheet"));
     for c in [

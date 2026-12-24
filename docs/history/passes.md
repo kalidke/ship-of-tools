@@ -4922,3 +4922,11 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       view scrolled back kept its line through a larger text and back, the pane filling the window and undone, and a
       narrower window and back, 3 of 3 rounds; a typed letter returned to the newest line. The window before the change
       jumped at the first change of size.
+- The session keys act while a file is open in edit mode, on the branch `line/0.8`, 2026-12-23, not on `main`
+    (SESSION-KEYS-DEAD-WHILE-A-FILE-IS-EDITED, Closed). A removal: a lock over every pane while an edit was open, kept in two
+    places, which protected nothing, since a switch parks the edit with its row, as Enter in the Sessions list did all along.
+    - Product 25 lines in, 29 out, most of them one indentation less; tests 48 in, 7 out: one State fixture, red with the lock.
+    - In the built window under a virtual display on Linux with real key presses, 3 of 3 rounds: from the tree, the agent pane
+      and a row of Projects mode the keys switched, the unsaved words were there at each return, and in the editor the keys
+      moved its selection. In the window before the change none of these switched.
+    - Found by reading and left open: EDIT-SAVE-ANSWERED-AFTER-A-SWITCH.

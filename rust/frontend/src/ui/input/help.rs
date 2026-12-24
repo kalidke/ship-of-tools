@@ -48,7 +48,6 @@ pub struct Context {
     pub picker: bool,
     pub prompt: bool,
     pub editing: bool,
-    pub workspace_locked: bool,
     pub editable: bool,
     pub confirmation: Confirmation,
     pub modal: bool,
@@ -119,7 +118,7 @@ impl Context {
         if self.confirmation != Confirmation::None {
             return match action.spec().scope {
                 Global => true,
-                Workspace => !self.editing && !self.workspace_locked,
+                Workspace => !self.editing,
                 DeleteConfirm => self.confirmation == Confirmation::Delete,
                 ChatStart => self.confirmation == Confirmation::ChatStart,
                 PlaceOpen => self.confirmation == Confirmation::PlaceOpen,
@@ -146,7 +145,7 @@ impl Context {
         let file = self.file.is_some();
         match action.spec().scope {
             Global => true,
-            Workspace => !self.editing && !self.workspace_locked,
+            Workspace => !self.editing,
             Restore => self.restore && !self.modal,
             Scroll => !self.editing && (text || repl || self.pane == Pane::Chat),
             Text => text,
