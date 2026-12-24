@@ -4941,7 +4941,7 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       chords, five places, three lengths of hold and two quick presses, 3 times each: 312 of 312 as they should be.
     - The checks of the three landings together, none failing: the window's unit tests, 1,839; the State fixtures with the web
       view helper, 205; the three lints; the defects check. The attach client and the web view are not touched.
-- A save's answer settles the edit that asked, with the text it sent, on the branch `line/0.8`, 2026-12-23, not on `main`
+- A save's answer settles the edit that asked, with the text it sent, on `main`, 2026-12-23
     (EDIT-SAVE-ANSWERED-AFTER-A-SWITCH, Closed). The answer marked the edit on screen as saved with all it then held.
     - The text and the session travel with the pending request, not with the edit, so an answer that never comes leaves nothing
       behind and two saves on the way are each settled by their own text. The wire is unchanged; the golden of the transport's

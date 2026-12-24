@@ -71,6 +71,7 @@ session. The old keys no longer do them.
 - In a markdown preview, formulas in table cells were missing, and long ones could be cut at the pane's edge.
 - `y` did not answer the editor's question about discarding edits.
 - Deleting a file moved the selection to the top of the tree.
+- Words typed in the moment after a save counted as saved, and `Escape` then closed the file without them.
 - A window [installed for one server](start/remote.md), with no `hosts.toml` file, opened with no computer in it. The fix
   has not been tried on Windows.
 
