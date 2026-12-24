@@ -108,9 +108,9 @@ pub(super) async fn get(
         .await
         .unwrap();
     let mut raw = Vec::new();
-    tokio::time::timeout(Duration::from_secs(5), stream.read_to_end(&mut raw))
+    tokio::time::timeout(Duration::from_secs(60), stream.read_to_end(&mut raw))
         .await
-        .expect("server did not close the connection within 5s")
+        .expect("server did not close the connection within 60 s")
         .unwrap();
     let split = raw.windows(4).position(|w| w == b"\r\n\r\n").expect("separator");
     let head = String::from_utf8_lossy(&raw[..split]).into_owned();

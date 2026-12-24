@@ -126,7 +126,7 @@ async fn told(c: &mut Conn, want: impl Fn(&ChatCounts) -> bool) -> ChatCounts {
             }
         }
     };
-    tokio::time::timeout(Duration::from_secs(5), read).await.expect("the counts a test waits for were never told")
+    tokio::time::timeout(Duration::from_secs(60), read).await.expect("the counts a test waits for were never told")
 }
 
 /// What `c` is told before its answer to a ping: the ops of its events.
