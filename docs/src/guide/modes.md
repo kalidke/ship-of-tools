@@ -380,7 +380,12 @@ is not resized and goes on running under it. The keys go to the Queue, on one qu
 Closing it puts back what was there: the pane that had the keys has them again, a drawer that was at full height is so again, and
 in Projects mode the overview shows the cursor's row. What you typed in a reply and did not send is still there the next time you open it. Going to a session from its card closes the
 Queue and shows that session. A key that opens a drawer or goes into Projects mode closes it too, and the keys go where that key puts
-them; a click on the window beside it only takes the keys, which the next `Ctrl+q`, or a click on the card, gives back.
+them; a click on the window beside it only takes the keys, which the next `Ctrl+q`, or a click on the card, gives back; until then a letter you type
+does nothing. The Help drawer closes it as well, and `Escape` there gives the keys back to the pane that had them before the Queue.
+
+When the Queue has just opened, or the card you were on has gone and the next one has the keys, `Enter`, `Space`, `D` and `Tab` do nothing
+until you have pressed no key for one second, so a key you meant for something else answers no question; letters still go into a reply box, and a key held down never answers twice.
+If the card you were typing a reply to goes, the next card says so, and those keys wait there until you press `Ctrl` with an arrow or `Escape`, or click.
 
 A picture or a plain text file shown as a decision page is not scrolled by the keys, nor is a page that forbids scripts in its own content policy, one that
 scrolls a part of itself and not the whole page, or one saved in UTF-16; the mouse wheel scrolls them.

@@ -238,6 +238,8 @@ impl ApplicationHandler for FixturesDriver {
             ("the_queues_key_shows_one_sessions_questions_then_every_sessions_then_closes", State::the_queues_key_shows_one_sessions_questions_then_every_sessions_then_closes),
             ("the_queue_over_the_overview_gives_it_back_its_row", State::the_queue_over_the_overview_gives_it_back_its_row),
             ("what_closes_the_queue_and_what_leaves_it_open", State::what_closes_the_queue_and_what_leaves_it_open),
+            ("words_typed_over_the_queue_reach_no_agent", State::words_typed_over_the_queue_reach_no_agent),
+            ("help_over_the_queue_gives_the_keys_back_to_the_pane_beneath_it", State::help_over_the_queue_gives_the_keys_back_to_the_pane_beneath_it),
             ("where_the_queue_cannot_show_its_key_says_why", State::where_the_queue_cannot_show_its_key_says_why),
             ("the_quit_chord_asks_from_a_programs_pane", State::the_quit_chord_asks_from_a_programs_pane),
         ] {

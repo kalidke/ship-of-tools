@@ -18,8 +18,8 @@ Typing in a pane that takes no text goes to the agent pane (`typing_burst.rs`; t
 sentence begun in the navigation pane ran `s` and the letters after it as bindings). `route_key_layers` calls
 `State::burst_key` before any binding runs, for each key that reaches it; a key the quit question, the reply bar, the home
 key or the modifier filter takes earlier neither counts nor clears the count. A key counts only when `burst_key_of` reads it
-as text: `Context::consumes_text` (the one decider of where a bare key is typed instead of bound; nothing else is asked) is
-false, the key is a character or Space with no Ctrl, Alt or Super (Shift counts), it is not a held key's repeat, and
+as text: `Context::consumes_text` (the one decider of where a bare key is typed instead of bound) is
+false, the keys' place is not the overview's or its Queue's (`Context::overview`: words typed there were for the page), the key is a character or Space with no Ctrl, Alt or Super (Shift counts), it is not a held key's repeat, and
 `key_to_pty_bytes` gives its bytes; any other key, a mouse press (`mouse_input`), a pane that takes text and a change of
 the shown session clear the count. With a session shown the window keeps the last four counted keys with the time each was
 processed, whether it ran no action in its context (`KeyPress::action` is none) and the nav pane's mode before its binding

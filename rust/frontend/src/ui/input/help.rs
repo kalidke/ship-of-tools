@@ -241,6 +241,14 @@ impl Context {
             pane.into()
         }
     }
+    /// What `action` is called here and what it does, for the help box and the Help drawer: the catalog's words, but for the way
+    /// back to the tree, which over the Queue closes it.
+    pub fn words(&self, action: Action) -> (&'static str, &'static str) {
+        if self.queue && action == Action::ReturnNav {
+            return ("Close the Queue", "Close the Queue and give the keys back to the pane that had them.");
+        }
+        (action.spec().label, action.spec().detail)
+    }
     pub fn note(&self) -> &'static str {
         match self.confirmation {
             Confirmation::Delete => return "Confirm deletion of the named file, or press another key to cancel.",
@@ -359,7 +367,7 @@ pub fn peek_lines(context: &Context, bindings: &KeyBindings) -> Vec<String> {
     }) {
         let keys = bindings.active_labels(spec.action, context.literal_text(), |a| context.allows(a));
         if !keys.is_empty() {
-            lines.push(format!("{}  ·  {}", keys.join(" / "), spec.label));
+            lines.push(format!("{}  ·  {}", keys.join(" / "), context.words(spec.action).0));
         }
     }
     if lines.len() == 2 {
@@ -407,7 +415,6 @@ pub fn render(frame: &mut Frame<'_>, rect: Rect, help: &Help, bindings: &KeyBind
         Line::from(truncate(&format!("Search: {}▏", help.query()), width)),
     ];
     for (i, a) in actions.iter().enumerate().skip(first).take(list_rows) {
-        let s = a.spec();
         let keys = bindings.active_labels(*a, help.context().consumes_text(), |a| help.context().allows(a));
         let key_label = if help.all_panes() && !help.context().allows(*a) {
             bindings.labels(*a)
@@ -419,7 +426,7 @@ pub fn render(frame: &mut Frame<'_>, rect: Rect, help: &Help, bindings: &KeyBind
         let label = format!(
             "{} {}  ·  {}",
             if i == selected { "›" } else { " " },
-            s.label,
+            help.context().words(*a).0,
             key_label
         );
         lines.push(Line::from(Span::styled(
@@ -449,7 +456,7 @@ pub fn render(frame: &mut Frame<'_>, rect: Rect, help: &Help, bindings: &KeyBind
                     "{} · {}\n{}\n{}",
                     a.spec().group,
                     a.spec().name,
-                    a.spec().detail,
+                    help.context().words(*a).1,
                     if help.all_panes() && !help.context().allows(*a) {
                         "Available in another pane or context."
                     } else {

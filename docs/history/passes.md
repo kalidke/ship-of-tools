@@ -5130,3 +5130,22 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       one behind a tick, each typed into its session; a session with nothing waiting; the page below the cards in a narrow window (with no
       window manager alone); Projects mode with the drawer open, and its page, and back; a session gone to from its card.
     - Not run: Windows and macOS, and a second real computer's session.
+- The Queue's key after its review, on the branch `line/0.8`, 2026-12-25, not on `main`: four things of the window.
+    - Words typed after a click on the tree had taken the keys from the open Queue went into the shown session's prompt, by the rule that
+      sends fast typing to the agent pane. That rule now leaves out the overview's place, the Queue's and Projects mode's alike; the
+      contract had given the overview's to it, and the manual named only the navigation, preview and Monitor panes. A letter typed
+      there does nothing.
+    - Help's drawer opened over the Queue gives the keys back to the pane that had them before the Queue, where it had left them in the
+      preview. A drawer that stood at full height comes back at its own.
+    - Help says over the Queue that Escape closes it. With a pane maximized or a wide preview beneath, the box had named no Escape
+      at all, since it counted the key for the layer that Escape does not undo there.
+    - The words about the removed quit hint are gone, and the Windows view's table of window chords, a test run by hand, has `Ctrl+Shift+q`.
+    - Filed: AGENT-PANE-CLICK-THEN-NO-KEYS-ON-WINDOWS, open.
+    - Each rule's test was seen red with the rule left out: `a_key_counts_only_where_the_pane_takes_no_text`,
+      `words_typed_over_the_queue_reach_no_agent`, `help_over_the_queue_gives_the_keys_back_to_the_pane_beneath_it` and
+      `help_names_the_overview_and_a_web_page_as_what_they_are`. The table of chords has none.
+    - Checks, none failing: the window's unit tests, 1,858; the State fixtures, 220, the four through the web view helper among them; the
+      three lints; the defects check. In the built window under a virtual display on Linux with real key presses, with no window manager and
+      the shipped page: the click on the tree and fast typing, with the agent's prompt empty after it; F1 then Escape; the help box, Escape at it, and
+      Escape again.
+    - Not run: Windows and macOS.

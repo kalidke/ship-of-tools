@@ -148,8 +148,8 @@ fn the_quit_dialog_takes_a_key_before_the_reply_bar_and_the_bar_before_the_panes
 }
 
 /// Under a dialog that covers an open reply bar, no key reaches a pane: a stayed notice is dismissed whether or not
-/// the dismissal eats the key, and the quit hint and a leave's line, which take no key, swallow it. With the bar not
-/// covered the key goes on as before.
+/// the dismissal eats the key, and a leave's line, which takes no key, swallows it. With the bar not covered the key
+/// goes on as before.
 #[test]
 fn nothing_reaches_a_pane_under_a_covered_bar() {
     use std::ops::ControlFlow::{Break, Continue};

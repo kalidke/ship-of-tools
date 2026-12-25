@@ -44,7 +44,8 @@ impl Help {
         let mut actions: Vec<_> = ACTIONS.iter()
             .filter(|s| self.all_panes || self.context.allows(s.action))
             .filter(|s| query.split_whitespace().all(|word| {
-                format!("{} {} {} {} {}", s.label, s.detail, s.name, s.group, bindings.labels(s.action))
+                let (label, detail) = self.context.words(s.action);
+                format!("{} {} {} {} {}", label, detail, s.name, s.group, bindings.labels(s.action))
                     .to_lowercase().contains(word)
             }))
             .map(|s| s.action).collect();
@@ -104,6 +105,8 @@ impl LayoutGates {
 }
 
 pub(in crate::ui) struct HelpKey<'a> {
+    /// The pane a Help opened by this key gives the keys back to (`State::help_from`).
+    pub from: PaneFocus,
     pub logical_key: &'a Key, pub action: Option<Action>, pub repeat: bool,
     pub modifiers: Modifiers,
 }
@@ -115,7 +118,7 @@ pub(in crate::ui) fn start_pending(requests: StartupRequests, port: &mut impl St
 }
 
 pub(in crate::ui) struct PeekInputs {
-    pub context: Option<help::Context>, pub focus: PaneFocus, pub width: u16, pub height: u16, pub now: Instant,
+    pub context: Option<help::Context>, pub from: PaneFocus, pub width: u16, pub height: u16, pub now: Instant,
 }
 #[derive(Default)]
 pub(in crate::ui) struct PeekPreparation {
@@ -349,17 +352,17 @@ impl LayoutHelp {
         let lines = help::peek_lines(&peek.context, bindings);
         let longest = lines.iter().map(|s| unicode_width::UnicodeWidthStr::width(s.as_str())).max().unwrap_or(0);
         if (inputs.width.saturating_sub(4) as usize) < longest || inputs.height < lines.len() as u16 + 2 {
-            let layout = self.open_help(peek.context, inputs.focus);
+            let layout = self.open_help(peek.context, inputs.from);
             PeekPreparation { layout, ..Default::default() }
         } else { PeekPreparation { clear_spill: true, overlay: Some(PeekOverlay { lines, opacity }), ..Default::default() } }
     }
     pub(in crate::ui) fn help_key(&mut self, key: HelpKey<'_>, context: help::Context, focus: PaneFocus,
         bindings: &KeyBindings, now: impl FnOnce() -> Instant) -> HelpKeyEffect {
-        let HelpKey { logical_key, action, repeat, modifiers } = key;
+        let HelpKey { from, logical_key, action, repeat, modifiers } = key;
         let Modifiers { ctrl, super_, .. } = modifiers;
         let mut effect = HelpKeyEffect::default();
         if !repeat && action == Some(Action::ToggleHelpDrawer) {
-            effect.layout = Some(if self.drawer == DrawerContent::Help { self.close_help() } else { self.open_help(context, focus) });
+            effect.layout = Some(if self.drawer == DrawerContent::Help { self.close_help() } else { self.open_help(context, from) });
             effect.consumed = true;
             return effect;
         }
@@ -368,7 +371,7 @@ impl LayoutHelp {
             effect.consumed = true;
             if repeat { return effect; }
             if self.drawer == DrawerContent::Help && focus == PaneFocus::Repl { effect.layout = Some(self.close_help()); }
-            else if let Some(peek) = self.help.peek.take() { effect.layout = Some(self.open_help(peek.context, focus)); }
+            else if let Some(peek) = self.help.peek.take() { effect.layout = Some(self.open_help(peek.context, from)); }
             else {
                 self.start_peek(context, now());
                 effect.layout = Some(LayoutEffect { redraw: true, ..Default::default() });

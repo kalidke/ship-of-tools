@@ -42,7 +42,8 @@ impl State {
             } else { help::Confirmation::None },
             placing: self.projects.held().is_some(),
             picker, prompt, editing, modal: editing || prompt || picker, web_page: self.preview_shows().web || overview, overview, queue: overview && self.overview.queue_open(), chat_picking: pane == help::Pane::Chat && (self.chat.picking() || self.chat.in_setup()),
-            restore: self.layout_help.restore_available(self.focus_prompts.focus(), self.layout_gates()),
+            // Over the Queue no layer beneath is undone: Escape closes it first (`route_key_layers`).
+            restore: !(overview && self.overview.queue_open()) && self.layout_help.restore_available(self.focus_prompts.focus(), self.layout_gates()),
             session: self.nav.tree().rows().get(self.nav.tree().selected()).is_some_and(|r| r.node.kind == "session"),
             alternate_screen: match pane {
                 help::Pane::Terminal => {
@@ -71,8 +72,14 @@ impl State {
     }
 
     pub(in crate::ui) fn open_help_drawer(&mut self, context: help::Context) {
-        let effect = self.layout_help.open_help(context, self.focus_prompts.focus());
+        let effect = self.layout_help.open_help(context, self.help_from());
         effect.apply(self, None);
+    }
+
+    /// The pane a Help opened now gives the keys back to: the one that has them, and over the Queue, which ends as Help takes
+    /// the keys, the one the Queue would give them back to.
+    pub(in crate::ui) fn help_from(&self) -> PaneFocus {
+        self.overview.queue_pane().unwrap_or(self.focus_prompts.focus())
     }
 }
 

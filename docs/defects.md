@@ -1143,6 +1143,21 @@ owned by `docs/CLAUDE.md`.
 
 ## fe-ui
 
+- **AGENT-PANE-CLICK-THEN-NO-KEYS-ON-WINDOWS** [person] The maintainer reported on 2026-12-25, on a Windows 11 laptop with
+  a touchpad, that after a click or a brush of the touchpad in the agent pane the window takes no keys, and that Alt+Tab
+  away and back brings them back; it comes and goes. Measured there: the system's focus stays the window's own. Not
+  reproduced on Linux, where the window's code passed each of 17 runs of a click and typing. The cause is not known.
+  Three readings at the fault tell the candidates apart. Whether the clock on the top border runs: a stopped one says the
+  window draws no frame, or its one thread waits. What the `key:` cell shows after a letter, Backspace and an arrow:
+  `<typed>`, `Backspace` and the arrow say the keys reach the window and are lost after it, and a cell that does not
+  change while the clock runs says they never reach it. Which pane's border is lit: another than the agent pane's says
+  the keys went to that pane. One ordinary sequence does send the letters elsewhere, run on Linux with the late word put in by
+  hand: a page in the preview has the keys, the person uses another program and comes back by a click in the agent pane, and
+  the web view's word that it took the keys comes after that press, so the window reads it as a click into the page and moves
+  the focus to the preview. Whether the word comes that late on Windows is not measured, and two things do not fit the
+  report: a second click in the agent pane repairs it, and Alt+Tab away and back gives the keys to the page, not to the agent. The
+  view tells the word at every gain of the focus (`rust/webview/src/windows.rs`), the window's own `focus_view` included; not
+  telling that one would remove the race, and needs its red on Windows first.
 - **EDIT-SECOND-SAVE-REFUSED-BY-THE-FIRST** [note] From reading, not seen: a file saved again before its first save is answered
   is sent with the version from before that save, so the daemon refuses the second as a file changed on disk. The words stay
   in the edit, which says `STALE`; keeping it and saving once more goes through, and reloading, which the banner offers,

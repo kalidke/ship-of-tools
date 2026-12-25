@@ -54,10 +54,10 @@ impl TypingBurst {
 
 /// The key's bytes when the count reads it as text: `Context::consumes_text`, the window's one decider of where a bare key
 /// is typed instead of bound, is false, the key is a character or Space with no Ctrl, Alt or Super, and it is not a held
-/// key's repeat.
+/// key's repeat. Over the overview and its Queue nothing counts: the words were for the page, and the agent pane is out of sight.
 pub(in crate::ui) fn burst_key_of(context: &help::Context, logical: &Key, repeat: bool, ctrl: bool, alt: bool, shift: bool, super_: bool) -> Option<Vec<u8>> {
     let typed = matches!(logical, Key::Character(_) | Key::Named(NamedKey::Space));
-    if context.consumes_text() || repeat || !typed || ctrl || alt || super_ { return None; }
+    if context.consumes_text() || context.overview || repeat || !typed || ctrl || alt || super_ { return None; }
     key_to_pty_bytes(logical, ctrl, shift, super_)
 }
 

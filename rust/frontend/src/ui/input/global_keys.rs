@@ -77,7 +77,7 @@ pub(in crate::ui) fn confirm_quit_key(state: &mut State, event_loop: &ActiveEven
 pub(in crate::ui) fn help_key(state: &mut State, key: KeyPress<'_>, context: help::Context) -> ControlFlow<()> {
     let KeyPress { event, action, ctrl, super_, alt, shift } = key;
     let effect = state.layout_help.help_key(layout_help::HelpKey {
-        logical_key: &event.logical_key, action, repeat: event.repeat, modifiers: Modifiers { ctrl, super_, alt, shift },
+        from: state.help_from(), logical_key: &event.logical_key, action, repeat: event.repeat, modifiers: Modifiers { ctrl, super_, alt, shift },
     }, context, state.focus_prompts.focus(), &state.bindings, std::time::Instant::now);
     layout_help::finish_help_key(effect, state)
 }

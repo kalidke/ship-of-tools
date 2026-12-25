@@ -322,8 +322,8 @@ fn route_key(state: &mut State, event_loop: &ActiveEventLoop, key: KeyPress<'_>,
 }
 
 /// Under a dialog that covers an open reply bar, the dialog takes the key or the key is swallowed: a stayed notice
-/// is dismissed (eaten or not), the quit hint and a leave's line take none, and no pane under the covered bar gets
-/// one. With no covered bar the key goes on as `stayed_key_continuation` says.
+/// is dismissed (eaten or not), a leave's line takes none, and no pane under the covered bar gets one. With no
+/// covered bar the key goes on as `stayed_key_continuation` says.
 pub(in crate::ui) fn covered_key_continuation<S>(state: &mut S, covered: bool, dismissed: Option<bool>,
     redraw: impl FnOnce(&mut S), next: impl FnOnce(&mut S) -> ControlFlow<()>) -> ControlFlow<()> {
     stayed_key_continuation(state, dismissed, redraw, |state| if covered { Break(()) } else { next(state) })

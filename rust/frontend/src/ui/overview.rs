@@ -138,6 +138,11 @@ impl Overview {
         self.queue.is_some()
     }
 
+    /// The pane that had the keys before the open Queue.
+    pub(in crate::ui) fn queue_pane(&self) -> Option<PaneFocus> {
+        self.queue.as_ref().map(|queue| queue.pane)
+    }
+
     /// The Queue is closed: what to put back, where it was open.
     pub(in crate::ui) fn queue_close(&mut self) -> Option<(PaneFocus, RowDrawer)> {
         self.queue.take().map(|queue| (queue.pane, queue.drawer))

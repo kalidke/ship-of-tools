@@ -18,6 +18,9 @@ use winit::keyboard::{Key, NamedKey};
 
 const CTRL: Modifiers = Modifiers { ctrl: true, alt: false, shift: false, super_: false };
 
+/// What Help's own chord is held with.
+const HELP: Modifiers = Modifiers { ctrl: !cfg!(target_os = "macos"), alt: false, shift: true, super_: cfg!(target_os = "macos") };
+
 /// The fragment of the shown session's questions, `alpha`'s, which the fixtures list under this id.
 const ALPHAS: &str = "queue=ws-alpha-0000&keys";
 
@@ -240,6 +243,94 @@ impl State {
             ensure!(s.overview_shown() && !s.layout_help.drawer().is_open(), "another program's switch closed the Queue, or kept the drawer");
             let _ = s.close_queue();
             ensure!(s.focus_prompts.focus() == PaneFocus::NavTree, "the keys went to a drawer that is not there: {:?}", s.focus_prompts.focus());
+            Ok(())
+        })
+    }
+
+    /// Words typed after a press on the tree took the keys from the open Queue were meant for the Queue: they reach no agent,
+    /// change nothing in the tree and leave the Queue open, and its key gives the page the keys again.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn words_typed_over_the_queue_reach_no_agent(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.overview_wide(|s, _w, _made| {
+            for mode in [Mode::Files, Mode::Projects] {
+                s.enter_mode(mode);
+                s.set_focus(PaneFocus::NavTree);
+                s.redraw()?;
+                s.agent_pane.restore_snapshot_target(A.to_string(), Some("alpha-session".into()));
+                s.press_queue(event_loop, false)?;
+                s.press_the_tree(event_loop);
+                s.redraw()?;
+                let to_program = s.held_press.to_program;
+                for c in "yes,ship m".chars() {
+                    let key = if c == ' ' { Key::Named(NamedKey::Space) } else { Key::Character(c.to_string().into()) };
+                    send_key(s, event_loop, key, Modifiers::default(), false);
+                }
+                s.redraw()?;
+                let held = s.agent_pane.view(None).1.into_iter().find(|l| l.starts_with("held, not sent"));
+                ensure!(held.is_none() && s.held_press.to_program == to_program, "{mode:?} mode: the agent was given {held:?}, a program {}", s.held_press.to_program - to_program);
+                ensure!(s.overview.queue_open() && s.overview_shown() && s.nav.mode() == mode, "{mode:?} mode: the words closed the Queue, or left {:?}", s.nav.mode());
+                s.press_queue(event_loop, false)?;
+                ensure!(s.overview_page.keys(), "{mode:?} mode: the key did not give the page the keys again");
+                let _ = s.close_queue();
+            }
+            Ok(())
+        })
+    }
+
+    /// Help over the Queue: its box says that Escape closes the Queue, with a layer beneath it or none, and Escape at the box
+    /// leaves the Queue open; its drawer, opened by its key or from the box, ends the Queue, and Escape there gives the keys back
+    /// to the pane that had them before it.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn help_over_the_queue_gives_the_keys_back_to_the_pane_beneath_it(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        type Place = (&'static str, fn(&mut State));
+        let places: [Place; 4] = [
+            ("the tree", |s| s.set_focus(PaneFocus::NavTree)),
+            ("the agent pane, maximized", |s| {
+                s.set_focus(PaneFocus::Llm);
+                let _ = s.layout_help.layout_action(Some(Action::MaximizePane), &help::Context::default(), PaneFocus::Llm, Default::default());
+            }),
+            ("the preview", |s| s.set_focus(PaneFocus::Preview)),
+            ("the Chat drawer", |s| {
+                let _ = s.layout_help.show_drawer(DrawerContent::Chat);
+                s.set_focus(PaneFocus::Repl);
+            }),
+        ];
+        self.overview_wide(|s, _w, _made| {
+            s.enter_mode(Mode::Files);
+            let escape = |s: &mut State| -> anyhow::Result<()> {
+                send_key(s, event_loop, Key::Named(NamedKey::Escape), Modifiers::default(), false);
+                s.redraw()
+            };
+            for (what, place) in places {
+                place(s);
+                s.redraw()?;
+                let beneath = s.queue_beneath();
+                s.press_queue(event_loop, false)?;
+                let says = help::peek_lines(&s.help_context(), &s.bindings);
+                ensure!(says.iter().any(|l| l.contains("Close the Queue")) && !says.iter().any(|l| l.contains("navigation")), "{what}: the box says {says:?}");
+                s.layout_help.start_peek(s.help_context(), std::time::Instant::now());
+                escape(s)?;
+                ensure!(s.layout_help.peek().is_none() && s.overview.queue_open() && s.overview_page.keys(), "{what}: Escape at the box closed the Queue, or left it without the keys");
+                for from_box in [false, true] {
+                    if !s.overview.queue_open() {
+                        s.press_queue(event_loop, false)?;
+                    }
+                    if from_box {
+                        s.layout_help.start_peek(s.help_context(), std::time::Instant::now());
+                    }
+                    let (key, mods) = if from_box { (Key::Character("/".into()), HELP) } else { (Key::Named(NamedKey::F1), Modifiers::default()) };
+                    send_key(s, event_loop, key, mods, false);
+                    s.redraw()?;
+                    ensure!(s.layout_help.drawer() == DrawerContent::Help && !s.overview.queue_open() && s.layout_help.help().context().title() == "Queue", "{what}: the drawer is {:?}, about {}", s.layout_help.drawer(), s.layout_help.help().context().title());
+                    escape(s)?;
+                    ensure!(s.queue_beneath() == beneath, "{what}, from the box {from_box}: Help left {:?}, not {beneath:?}", s.queue_beneath());
+                }
+                if s.layout_help.maximized() {
+                    escape(s)?;
+                }
+                let _ = s.layout_help.enter_row_drawer(RowDrawer::default(), PaneFocus::NavTree, &s.settings.resolve_preset(s.monitor_aspect).clone(), false);
+                s.set_focus(PaneFocus::NavTree);
+            }
             Ok(())
         })
     }

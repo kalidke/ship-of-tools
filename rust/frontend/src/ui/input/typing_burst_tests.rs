@@ -80,7 +80,9 @@ fn a_key_counts_only_where_the_pane_takes_no_text() {
     for c in [Context { pane: Pane::Agent, ..Default::default() }, Context { pane: Pane::Terminal, ..Default::default() },
         Context { pane: Pane::Repl, ..Default::default() }, Context { pane: Pane::Chat, ..Default::default() },
         Context { pane: Pane::Help, ..Default::default() }, Context { pane: Pane::Preview, editing: true, ..Default::default() },
-        Context { pane: Pane::Nav, prompt: true, ..Default::default() }] {
+        Context { pane: Pane::Nav, prompt: true, ..Default::default() },
+        // the overview, and the Queue in its place: words meant for a page go to no agent
+        Context { overview: true, ..Context::web_chords() }, Context { overview: true, queue: true, ..Context::web_chords() }] {
         assert!(!counts(&c, &a, false, false, false, false, false), "{c:?} takes the key itself");
     }
 }

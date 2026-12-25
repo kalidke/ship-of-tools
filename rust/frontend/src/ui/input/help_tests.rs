@@ -38,7 +38,7 @@ fn pane_context_controls_actions_and_binding_search() {
     use crate::ui::{DrawerContent, PaneFocus, Key};
     let mut owner = LayoutHelp::new(DrawerContent::Closed, false, false, false);
     owner.open_help(c.clone(), PaneFocus::Preview);
-    owner.help_key(HelpKey { logical_key: &Key::Character("zoom".into()), action: None,
+    owner.help_key(HelpKey { from: PaneFocus::Preview, logical_key: &Key::Character("zoom".into()), action: None,
         repeat: false, modifiers: crate::ui::Modifiers { ctrl: false, alt: false, shift: false, super_: false } }, c.clone(), PaneFocus::Repl, &b, Instant::now);
     let h = owner.help();
     assert!(h.actions(&b).contains(&Action::PreviewPngZoomIn));
@@ -259,7 +259,13 @@ fn help_names_the_overview_and_a_web_page_as_what_they_are() {
     let page = Context { pane: Pane::Preview, web_page: true, ..Default::default() };
     assert_eq!(page.title(), "Preview · web page");
     assert_eq!(Context { overview: true, image: true, pages: true, ..page.clone() }.title(), "Overview");
-    assert_eq!(Context { overview: true, queue: true, ..page }.title(), "Queue");
+    let queue = Context { overview: true, queue: true, ..page.clone() };
+    assert_eq!(queue.title(), "Queue");
+    // the box says what Escape does there
+    let b = KeyBindings::defaults();
+    let says = |c: &Context, words: &str| peek_lines(c, &b).contains(&format!("{}  ·  {words}", b.first_label(Action::ReturnNav)));
+    assert!(says(&queue, "Close the Queue") && !says(&queue, "Return to navigation"), "{:?}", peek_lines(&queue, &b));
+    assert!(says(&page, "Return to navigation"));
     assert_eq!(Context { pane: Pane::Preview, ..Default::default() }.title(), "Preview · text");
 }
 

@@ -225,7 +225,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   directly: no bare `Arc<Window>` exists outside it and wgpu's surface; on macOS a `Window` call from
   another thread waits for the frame being drawn.
 - Four keys that type text, not all alike and not all bindings, within one second in a pane that takes none
-  (`Context::consumes_text` false) go to the shown session's agent pane, the nav pane's mode put back, the first keys having changed only the window's view since every action that leaves it takes a `Primary` chord (`input/typing_burst.rs`; `input/CLAUDE.md`
+  (`Context::consumes_text` false), the overview and its Queue apart, go to the shown session's agent pane, the nav pane's mode put back, the first keys having changed only the window's view since every action that leaves it takes a `Primary` chord (`input/typing_burst.rs`; `input/CLAUDE.md`
   has the rule and its limits).
 - An action resolves only if `help::Context::allows` it (input/keypress.rs passes it to the resolver), so help and
   dispatch cannot disagree.
@@ -1168,8 +1168,8 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   rectangle before anything looks, and the second starts again from the next presented frame. Esc drops it; while the bar is not covered it
   takes every key, plain Enter and Esc by their logical keys and never a binding. Keys follow what is drawn on top:
   while the close dialog (the quit question, a leave's line, or a stayed relaunch's notice) is drawn it
-  takes every key and the bar none, and nothing under a covered bar gets one (a stayed notice is dismissed, the hint
-  and a leave's line swallow the key; `covered_key_continuation`), so no Enter given to a dialog or typed while the
+  takes every key and the bar none, and nothing under a covered bar gets one (a stayed notice is dismissed,
+  a leave's line swallows the key; `covered_key_continuation`), so no Enter given to a dialog or typed while the
   bar was hidden sends a reply or reaches a pane. A window too short, too narrow (under 20 text cells) or otherwise
   unable to draw every row of the target and the line whole can drop the bar but not send it. The panel is the close dialog's renderer (`CloseDialogText::Reply`), titled "Reply from a page", under the
   close dialog; the target (handle, listed name, host) and the line go through `cell_lines` and `wrap_status`, so a
@@ -2621,7 +2621,7 @@ with its test:
   keys gives them to the window first (`PaneView::place`), so the mode left with the keys in the overview leaves none in it. A key that reaches the window while the overview has the focus (a press on the window took the keys from the page) acts on neither pane
   beneath it: Escape gives the focus back to the tree and every other key ends there (`route_key_layers`), an open edit is no edit to
   the help context and the layout's gates (`editing_shown`), the wheel scrolls nothing, and a press in the overview's own cells, where
-  the page is not in the window, focuses the overview and presses nothing (`press_overview`); four letters typed there are the typing burst's. A link that leaves the page: an address off the page's origin that its view refused
+  the page is not in the window, focuses the overview and presses nothing (`press_overview`); words typed there go to no agent, at any speed, since they were meant for the page (`burst_key_of`). A link that leaves the page: an address off the page's origin that its view refused
   (`Outside`, a link that opens a new tab among them) opens in the person's browser as one of the home page's does (`open_outside`, http and
   https alone), heard only while the overview shows (`PaneView::drain`, whose caller says whether its page is heard, and `drain_overview_view`, which hands the addresses to the frame
   and to the press that drains first); from a hidden overview, and from a page of the preview, none is. Limit: as for the home page, a script of the
@@ -2706,8 +2706,12 @@ with its test:
   reach the window and act on nothing beneath. Its pane and the help over it are titled `queue`. Its fragment, and the row's after it,
   wait for no cursor to settle, so the page never shows the one under the other's name (`Overview::queue_told`). Each press gives the page the keys, also
   after a press on the window took them (`PaneView::keys_again`). It has the keys while it is open: `State::set_focus` to any other pane ends it, with
-  the keys where they went (a drawer's key, a press in the chat); a press on the tree moves no focus and leaves it open; Ctrl with an
-  arrow that its page's title does not name moves nothing. `close_queue` puts back the pane that had the keys, where the layout still has it
+  the keys where they went (a drawer's key, a press in the chat); a press on the tree moves no focus and leaves it open, and a letter typed
+  then does nothing, in the tree, in the Queue or in the agent pane, until its key or a click gives the page the keys: the first letter gives
+  them to no page, since there the next could answer a question; Ctrl with an arrow that its page's title does not name moves nothing. Help's box over it says that Escape closes
+  the Queue (`help::Context::words`; no layer beneath is offered to Escape meanwhile, `Context::restore`), and Escape at the box leaves the Queue with the keys. Help's drawer
+  takes the keys, so it ends the Queue, and it closes with the keys in the pane that had them before the Queue (`State::help_from`); a drawer
+  that stood at full height is then at its own. `close_queue` puts back the pane that had the keys, where the layout still has it
   (`pane_laid_out`), and the drawer's full height, and what the overview was in Projects mode (`Overview::looked` records nothing meanwhile).
   It is called by the third press, by Escape before that undoes any layer (a session held for placing is let go first), by a go-to before it shows its session, which
   counts as a person's there as from the home page, by `projects.toggle` before it moves the mode, and where the page can no
@@ -2717,7 +2721,8 @@ with its test:
   computer's session has in it at most the text of its question, declared by a window connected to both (pages' contract, `states`); and a hub whose page is older than the `queue` fragment
   shows that page whole, as with no fragment. Tests (State fixtures, `nav/queue_native_fixture_tests.rs`):
   `the_queues_key_shows_one_sessions_questions_then_every_sessions_then_closes` (from eleven places, in Files and in Projects mode),
-  `the_queue_over_the_overview_gives_it_back_its_row`, `what_closes_the_queue_and_what_leaves_it_open`,
+  `the_queue_over_the_overview_gives_it_back_its_row`, `what_closes_the_queue_and_what_leaves_it_open`, `words_typed_over_the_queue_reach_no_agent`,
+  `help_over_the_queue_gives_the_keys_back_to_the_pane_beneath_it`,
   `where_the_queue_cannot_show_its_key_says_why`, and the unit test `the_queue_steps_from_one_session_to_every_session_to_closed`.
 - Places: a project's repositories and folders, opened as files beside its chat. The owner is `nav/places.rs` (`Places`, a private
   field of `ProjectsView`, no `impl State`): what the hub said of each open, the listings of what is open, and every word and row

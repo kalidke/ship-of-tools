@@ -510,7 +510,7 @@ impl State {
                 s.redraw()?;
                 ensure!(s.overview_shown() && s.overview_has_keys(), "a press on {what} took the overview away: {:?}", s.focus_prompts.focus());
             }
-            // a sentence begun there is the typing burst's: it goes to the agent, and the agent pane is uncovered with it
+            // a sentence typed there was meant for the page: it goes to no agent, and the overview stays
             s.agent_pane.restore_snapshot_target(A.to_string(), Some("alpha-session".into()));
             s.typing_burst.reset();
             for c in ["w", "x", "y", "z"] {
@@ -518,8 +518,7 @@ impl State {
             }
             s.redraw()?;
             let held = s.agent_pane.view(None).1.into_iter().find(|l| l.starts_with("held, not sent")).unwrap_or_default();
-            ensure!(held.starts_with("held, not sent (4 keys)") && s.focus_prompts.focus() == PaneFocus::Llm, "the sentence: {held:?}, the focus on {:?}", s.focus_prompts.focus());
-            ensure!(!s.overview_shown() && !s.chrome_row(0).contains("overview"), "the overview stayed over the agent pane the sentence went to");
+            ensure!(held.is_empty() && s.overview_shown() && s.overview_has_keys(), "the sentence: {held:?}, the focus on {:?}", s.focus_prompts.focus());
             ensure!(s.overview_edited().starts_with("one"), "the sentence reached the hidden file: {:?}", s.overview_edited());
             s.set_focus(PaneFocus::NavTree);
             s.overview_cursor("projects:t/delta")?;

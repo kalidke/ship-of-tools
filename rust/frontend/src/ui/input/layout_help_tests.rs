@@ -56,7 +56,7 @@ impl Harness {
     }
     fn key(&mut self, logical_key: Key, action: Option<Action>, repeat: bool, ctrl: bool, super_: bool) -> ControlFlow<()> {
         let now = self.now;
-        let e = self.layout.help_key(HelpKey { logical_key: &logical_key, action, repeat, modifiers: Modifiers { ctrl, super_, alt: true, ..PLAIN } },
+        let e = self.layout.help_key(HelpKey { from: self.focus.focus(), logical_key: &logical_key, action, repeat, modifiers: Modifiers { ctrl, super_, alt: true, ..PLAIN } },
             self.context.clone(), self.focus.focus(), &self.bindings, || now);
         finish_help_key(e, self)
     }
@@ -397,7 +397,7 @@ fn peek_preparation_respects_dialog_context_expiry_and_fit() {
         h.layout = LayoutHelp::new(DrawerContent::Closed, true, false, false); h.focus.set_focus(PaneFocus::Preview); h.peek();
         let mut context = h.context.clone(); if changed { context.pane = help::Pane::Agent; }
         assert_eq!(h.layout.drawer(), DrawerContent::Closed);
-        let prepared = h.layout.prepare_peek(dialog, Some(PeekInputs { context: Some(context), focus: h.focus.focus(), width: w, height: ht, now: h.now + delta }), &h.bindings);
+        let prepared = h.layout.prepare_peek(dialog, Some(PeekInputs { context: Some(context), from: h.focus.focus(), width: w, height: ht, now: h.now + delta }), &h.bindings);
         let valid = !dialog && !changed && delta < PEEK_HOLD + PEEK_FADE;
         let fits = w >= width && ht >= height;
         assert_eq!(prepared.overlay.is_some(), valid && fits); assert_eq!(prepared.clear_spill, dialog || valid && fits);
@@ -423,10 +423,10 @@ fn help_diagnostics_keep_targets_fields_and_order() {
     let mut h = Harness::new(DrawerContent::Closed, PaneFocus::Preview, false);
     h.context.pane = help::Pane::Preview;
     let k = Key::Named(NamedKey::F1); let now = h.now;
-    let effect = h.layout.help_key(HelpKey { logical_key: &k, action: Some(Action::ToggleHelp), repeat: false, modifiers: PLAIN },
+    let effect = h.layout.help_key(HelpKey { from: h.focus.focus(), logical_key: &k, action: Some(Action::ToggleHelp), repeat: false, modifiers: PLAIN },
         h.context.clone(), h.focus.focus(), &h.bindings, || { tracing::debug!("recorder clock"); now });
     assert!(finish_help_key(effect, &mut h).is_break());
-    let effect = h.layout.help_key(HelpKey { logical_key: &k, action: Some(Action::ToggleHelp), repeat: true, modifiers: PLAIN },
+    let effect = h.layout.help_key(HelpKey { from: h.focus.focus(), logical_key: &k, action: Some(Action::ToggleHelp), repeat: true, modifiers: PLAIN },
         h.context.clone(), h.focus.focus(), &h.bindings, || panic!("repeat sampled the clock"));
     assert!(finish_help_key(effect, &mut h).is_break());
     h.browse(Action::ToggleHelp); h.fail = true; h.browse(Action::HelpCheatSheet);
@@ -452,7 +452,7 @@ fn typed_keys_in_the_help_search_write_no_help_line() {
     let now = h.now;
     for k in [Key::Character("p".into()), Key::Character("W".into()), Key::Character("9".into()), Key::Named(NamedKey::Space),
         Key::Named(NamedKey::Backspace)] {
-        let e = h.layout.help_key(HelpKey { logical_key: &k, action: None, repeat: false, modifiers: PLAIN },
+        let e = h.layout.help_key(HelpKey { from: h.focus.focus(), logical_key: &k, action: None, repeat: false, modifiers: PLAIN },
             h.context.clone(), h.focus.focus(), &h.bindings, || now);
         finish_help_key(e, &mut h);
     }
