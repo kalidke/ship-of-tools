@@ -286,7 +286,8 @@ impl State {
     }
 }
 
-/// Enter and Right in the Projects tree. Enter on a session's row does what Enter does in Sessions mode; on any other row
+/// Enter and Right in the Projects tree. Enter on a session's row does what Enter does in Sessions mode, and on an ended chat's
+/// opens it again; on any other row
 /// Enter is Right, which opens a closed row and goes into an open one, and on a place not opened says which key opens it. Where
 /// either has nothing to do the status line says so.
 pub(in crate::ui) fn projects_enter_key(state: &mut State, is_enter: bool) -> ControlFlow<()> {
@@ -297,6 +298,14 @@ pub(in crate::ui) fn projects_enter_key(state: &mut State, is_enter: bool) -> Co
         }
         let enter = state.bindings.first_label(crate::ui::input::keybindings::Action::NavOpen);
         state.status.set(format!("{enter} shows this session"));
+        return ControlFlow::Continue(());
+    }
+    if let Some((host, chat)) = state.cursored_ended_chat() {
+        if is_enter {
+            state.reopen_chat(host, chat);
+        } else {
+            state.status.set(format!("{} opens this chat again", state.bindings.first_label(crate::ui::input::keybindings::Action::NavOpen)));
+        }
         return ControlFlow::Continue(());
     }
     if !state.try_expand_projects_row() && !state.say_how_a_place_opens() && !state.projects_go_in() {

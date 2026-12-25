@@ -1,5 +1,5 @@
-//! The Projects mode's keys that reach a daemon: placing a session in a project, and going to a project's chat or asking to
-//! start one. What is held and which daemons keep projects are `projects.rs`'s.
+//! The Projects mode's keys that reach a daemon: placing a session in a project, and going to a project's chat, opening an ended
+//! one again or asking to start one. What is held and which daemons keep projects are `projects.rs`'s.
 
 use super::*;
 use crate::net::transport::{WorkspaceInfo, WorkspacePlacedInfo};
@@ -135,50 +135,119 @@ impl State {
         });
     }
 
-    /// `projects.chat`: to the chat of the project the cursor is on or inside, its agent pane taking the keys, or the question
-    /// that starts one on the hub; on a place's row, where there is a chat, the place opened in it (`open_place_key`).
+    /// `projects.chat`: to the chat the person means, its agent pane taking the keys. On a chat's own row that one, an ended one
+    /// opened again. On any other row of a project or inside one, of the hub's chats of it: the one the window shows, else the first
+    /// that runs, else the last used of the ended ones, opened again, else the question that starts one; on a place's row, where a
+    /// chat runs, the place opened in it (`open_place_key`).
     pub(in crate::ui) fn projects_chat_key(&mut self) {
         if self.open_place_key() {
             return;
         }
+        if let Some((host, chat)) = self.cursored_ended_chat() {
+            return self.reopen_chat(host, chat);
+        }
         let Some(node) = project_node(self.nav.tree().rows(), self.nav.tree().selected()) else {
             return self.say("put the cursor on a project to go to its chat");
         };
+        if let Some((host, id)) = self.cursored_chat() {
+            return self.go_to_chat(&host, &id);
+        }
         let state = self.projects_hub();
-        let (Ok(hub), Some((project, name))) = (self.hub_host(), self.projects.project(&state, &node)) else {
-            return self.say(self.projects.no_chat(&state, None).unwrap_or_default());
-        };
-        if state == Hub::Up {
-            let chat = self.row_directory.rows(&hub).and_then(|rows| rows.iter().find(|w| w.project_chat && w.project.as_ref() == Some(&project)));
-            if let Some(id) = chat.map(|w| w.workspace_id.clone()) {
-                match self.row_directory.resolve(&hub, &id) {
-                    Ok(target) => {
-                        if self.switch_to_resolved_workspace(target, true) {
-                            self.give_shown_agent_the_keys();
-                        }
-                    }
-                    Err(reason) => self.refuse_result(&reason),
-                }
-                return;
+        if let (Hub::Up, Ok(hub), Some((project, _))) = (&state, self.hub_host(), self.projects.project(&state, &node)) {
+            let first = || self.row_directory.rows(&hub)?.iter().find(|w| is_chat_of(w, &project));
+            if let Some(id) = self.shown_chat(&hub, &project).or_else(first).map(|w| w.workspace_id.clone()) {
+                return self.go_to_chat(&hub, &id);
+            }
+            if let Some(chat) = self.projects.ended_on(&hub).iter().find(|c| c.project == project).map(|c| c.chat.clone()) {
+                return self.reopen_chat(hub, chat);
             }
         }
+        self.ask_chat_start(&node, false);
+    }
+
+    /// `projects.chat_new`: the question that starts one more chat of the project the cursor is on or inside, whatever runs.
+    pub(in crate::ui) fn projects_chat_new_key(&mut self) {
+        match project_node(self.nav.tree().rows(), self.nav.tree().selected()) {
+            Some(node) => self.ask_chat_start(&node, true),
+            None => self.say("put the cursor on a project to start a chat for it"),
+        }
+    }
+
+    /// Asks whether to start a chat of the node on the hub, and with which agent, or says why none can be started. `another` asks
+    /// for one more beside those it has, which the question then says.
+    fn ask_chat_start(&mut self, node: &str, another: bool) {
+        let state = self.projects_hub();
+        let (Ok(hub), Some((project, name))) = (self.hub_host(), self.projects.project(&state, node)) else {
+            return self.say(self.projects.no_chat(&state, None).unwrap_or_default());
+        };
         if let Some(words) = self.projects.no_chat(&state, Some(&hub)) {
             return self.say(words);
         }
+        let has_one = self.projects_computers().iter().any(|c| {
+            self.row_directory.rows(&c.host).unwrap_or_default().iter().any(|w| is_chat_of(w, &project)) || self.projects.ended_on(&c.host).iter().any(|e| e.project == project)
+        });
         let [claude, codex] = [Action::ProjectsChatClaude, Action::ProjectsChatCodex].map(|a| self.bindings.first_label(a));
         let line = format!(
-            "start a chat for {} on {}? {claude}: Claude · {codex}: Codex · any other key cancels",
-            if name.is_empty() { &node } else { &name },
+            "start {} chat for {} on {}? {claude}: Claude · {codex}: Codex · any other key cancels",
+            if another && has_one { "another" } else { "a" },
+            if name.is_empty() { node } else { &name },
             host_label(&self.hosts.declared_host, &hub),
         );
-        let effect = self.focus_prompts.open_chat_start(ChatStart { hub, project, name }, line);
+        let effect = self.focus_prompts.open_chat_start(ChatStart { hub, project, name, another }, line);
         self.apply_prompt_effect(effect);
+    }
+
+    /// The window shows this running chat and its agent has the keys, where it can be attached.
+    fn go_to_chat(&mut self, host: &HostKey, workspace_id: &str) {
+        match self.row_directory.resolve(host, workspace_id) {
+            Ok(target) => {
+                if self.switch_to_resolved_workspace(target, true) {
+                    self.give_shown_agent_the_keys();
+                }
+            }
+            Err(reason) => self.refuse_result(&reason),
+        }
+    }
+
+    /// The running chat the cursor's row is, by its computer and its workspace id.
+    fn cursored_chat(&self) -> Option<(HostKey, String)> {
+        let node = &self.nav.tree().rows().get(self.nav.tree().selected()).filter(|r| r.node.kind == "session")?.node;
+        let field = |key| node.payload.get(key).and_then(|v| v.as_str()).map(String::from);
+        let (host, id) = (field("host")?, field("workspace_id")?);
+        self.listed_session(&host, &id).is_some_and(|w| w.project_chat).then_some((host, id))
+    }
+
+    /// The ended chat the cursor's row is, by its computer and its name.
+    pub(super) fn cursored_ended_chat(&self) -> Option<(HostKey, String)> {
+        let node = &self.nav.tree().rows().get(self.nav.tree().selected()).filter(|r| r.node.kind == "chat_ended")?.node;
+        let field = |key| node.payload.get(key).and_then(|v| v.as_str()).map(String::from);
+        Some((field("host")?, field("chat")?))
+    }
+
+    /// The session the window shows, where it is a running chat of the project on the hub.
+    pub(super) fn shown_chat(&self, hub: &HostKey, project: &sot_protocol::ProjectRef) -> Option<&WorkspaceInfo> {
+        self.row_directory.rows(hub)?.iter().find(|w| is_chat_of(w, project) && self.shows_session(hub, [Some(w.slug.as_str()), Some(w.workspace_id.as_str())]))
+    }
+
+    /// Asks an ended chat's computer to start it again. The answer is every create's; no second one is asked while a start is out,
+    /// since the chat is then on its way.
+    pub(super) fn reopen_chat(&mut self, host: HostKey, chat: String) {
+        if self.projects.starting() {
+            return self.say("a chat is being started; it shows once its computer has made it");
+        }
+        if let Err(e) = self.send_to(&host, OutgoingReq::ReopenChat { chat: chat.clone() }) {
+            tracing::warn!(target: "sot::ui::nav::projects", error = %e, %host, "drop workspace.create request for an ended chat; channel closed");
+            return self.say(format!("{chat} was not opened · channel closed"));
+        }
+        self.selected.note_create_requested(std::time::Instant::now());
+        self.projects.start_asked(host, self.focus_prompts.focus());
+        self.say(format!("opening {chat} again"));
     }
 
     /// The question's answer: the hub is asked to make the project's chat with this agent, in a folder it names itself, so the
     /// request carries no folder and no label. What the key checked is checked again, since the hub may have gone meanwhile.
     pub(in crate::ui) fn start_projects_chat(&mut self, agent: &str) {
-        let Some(ChatStart { hub, project, name }) = self.focus_prompts.take_chat_start() else { return };
+        let Some(ChatStart { hub, project, name, another }) = self.focus_prompts.take_chat_start() else { return };
         if let Some(words) = self.projects.no_chat(&self.projects_hub(), Some(&hub)) {
             return self.say(words);
         }
@@ -194,7 +263,7 @@ impl State {
                 project: Some(project),
                 project_chat: true,
                 project_name: name,
-                another: false,
+                another,
             },
         );
         if let Err(e) = sent {
@@ -215,6 +284,11 @@ impl State {
         self.status.set(words.into());
         self.window.request_redraw();
     }
+}
+
+/// The session is a chat of the project.
+fn is_chat_of(w: &WorkspaceInfo, project: &sot_protocol::ProjectRef) -> bool {
+    w.project_chat && w.project.as_ref() == Some(project)
 }
 
 /// The name a session is said by: its label, or its slug when it has none.

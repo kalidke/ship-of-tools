@@ -24,6 +24,8 @@ pub(in crate::ui) struct HubFacts {
     pub(in crate::ui) sessions: HashSet<String>,
     /// The nodes with a chat among them.
     pub(in crate::ui) chats: HashSet<String>,
+    /// The nodes with an ended chat on it.
+    pub(in crate::ui) ended: HashSet<String>,
 }
 
 /// One place's opens at one address and path: the row its open was asked from while the reply is out, and the last reply.
@@ -79,9 +81,14 @@ pub(in crate::ui) struct Told {
 }
 
 impl Places {
-    /// What the hub is now, for the rows made next.
+    /// What the hub is now, for the rows made next. A place open in a session the hub no longer lists is open no more; one opened in
+    /// a session the hub has not listed yet stays.
     pub(in crate::ui) fn see(&mut self, hub: HubFacts) {
-        self.hub = hub;
+        let before = std::mem::replace(&mut self.hub, hub);
+        self.opens.retain(|_, open| {
+            open.reply.take_if(|reply| matches!(reply, OpenPlaceReply::Opened { workspace_id, .. } if before.sessions.contains(workspace_id) && !self.hub.sessions.contains(workspace_id)));
+            open.out.is_some() || open.reply.is_some()
+        });
     }
 
     /// The status line was given these words about a place.
@@ -223,7 +230,8 @@ impl Places {
 
     /// What the row of a place of `node` says after its address: the first of these that holds. None is an error.
     fn words(&self, node: &str, place: &ProjectPlace) -> Option<String> {
-        let HubFacts { name: hub, chord, expand, connected, sessions, chats, .. } = &self.hub;
+        let HubFacts { name: hub, chord, expand, connected, sessions, chats, ended, .. } = &self.hub;
+        let last_again = ended.contains(node).then(|| format!("no chat runs; {chord} opens the last one again"));
         if !place.opens {
             return Some("does not open as files".to_string());
         }
@@ -246,7 +254,7 @@ impl Places {
             Some(OpenPlaceReply::Changed { .. }) => Some(format!("its address changed, so it was not opened; {chord} opens the one shown now")),
             Some(OpenPlaceReply::Shut { why, words }) => Some(match why.as_str() {
                 "not_listed" => "no longer listed on the hub; reading it again".to_string(),
-                "no_chat" => format!("no chat on the hub {hub} yet; {chord} starts one"),
+                "no_chat" => last_again.clone().unwrap_or_else(|| format!("no chat on the hub {hub} yet; {chord} starts one")),
                 "not_a_folder" => format!("not a folder the hub {hub} can open"),
                 "no_folder" => format!("no folder at this address on the hub {hub}; it may be gone or on another computer"),
                 "no_checkout" => format!("no session on the hub {hub} works in a checkout of it"),
@@ -258,7 +266,7 @@ impl Places {
             Some(OpenPlaceReply::NotJoined(words) | OpenPlaceReply::Refused(words)) => Some(one_line(words)),
             None => None,
         };
-        said.or_else(|| (!chats.contains(node)).then(|| format!("no chat yet; {chord} starts one")))
+        said.or_else(|| (!chats.contains(node)).then(|| last_again.unwrap_or_else(|| format!("no chat yet; {chord} starts one"))))
     }
 
     /// The four groups of the node whose row is `row_id`, `depth` deep, each with its count and, while it is open, a row for

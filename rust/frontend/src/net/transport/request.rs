@@ -345,7 +345,6 @@ pub enum OutgoingReq {
     /// Start an ended chat again, by its name in the last `IncomingEvt::EndedChats`: a `workspace.create` that names it and
     /// nothing else, answered as `IncomingEvt::WorkspaceCreated` with `reopened`. Sent again on the next connection it finds
     /// the chat running and answers its session.
-    #[allow(dead_code)] // no view sends it yet
     ReopenChat { chat: String },
     /// Move an ended chat's folder to the trash (`workspace.delete_chat`). The reply is `IncomingEvt::ChatDeleted`.
     #[allow(dead_code)] // no view sends it yet

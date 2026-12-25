@@ -12,18 +12,20 @@ use crate::ui::input::PlaceOpen;
 const OPENING: &str = "the hub is opening this place";
 
 impl State {
-    /// What a place's words name of the hub: its name, whether it is connected, the sessions it lists and the nodes with a
-    /// chat among them.
+    /// What a place's words name of the hub: its name, whether it is connected, the sessions it lists, and the nodes with a
+    /// chat among them and with an ended one.
     pub(super) fn hub_facts(&self) -> HubFacts {
         let Ok(host) = self.hub_host() else { return HubFacts::default() };
         let listed = self.row_directory.rows(&host).unwrap_or_default();
+        let here = |p: &&sot_protocol::ProjectRef| Some(p.workspace.as_str()) == self.projects.workspace();
         HubFacts {
             name: host_label(&self.hosts.declared_host, &host).to_string(),
             connected: self.hosts.host_connected.get(&host) == Some(&true),
             chord: self.bindings.first_label(Action::ProjectsChat),
             expand: self.bindings.first_label(Action::NavExpand),
             sessions: listed.iter().map(|w| w.workspace_id.clone()).collect(),
-            chats: listed.iter().filter(|w| w.project_chat).filter_map(|w| w.project.as_ref()).filter(|p| Some(p.workspace.as_str()) == self.projects.workspace()).map(|p| p.node.clone()).collect(),
+            chats: listed.iter().filter(|w| w.project_chat).filter_map(|w| w.project.as_ref()).filter(here).map(|p| p.node.clone()).collect(),
+            ended: self.projects.ended_on(&host).iter().map(|c| &c.project).filter(here).map(|p| p.node.clone()).collect(),
             host,
         }
     }
@@ -38,22 +40,22 @@ impl State {
     /// `projects.chat` on a place's row: the hub is asked, once at a time, to open the place in the project's chat, where the
     /// last frame drew its whole address on the row; where the row was too narrow for it, a question shows it whole and asks. A
     /// place of a type that does not open is said on the status line and nothing is sent. False where the key is the project's
-    /// and not the place's: on any other row, with the hub not connected and with no chat there yet.
+    /// and not the place's: on any other row, with the hub not connected and with no chat running there.
     pub(super) fn open_place_key(&mut self) -> bool {
         let Some((row, node, pointer)) = self.cursored_place() else { return false };
         let Some(place) = self.projects.place(pointer) else { return false };
-        let (opens, at, pointer, row, facts) = (place.opens, At::of(place), pointer.to_string(), row.id.clone(), self.hub_facts());
+        let (opens, at, node, pointer, row, facts) = (place.opens, At::of(place), node.to_string(), pointer.to_string(), row.id.clone(), self.hub_facts());
         if !opens {
             self.say_of_place("this place does not open as files");
-        } else if !facts.connected || !facts.chats.contains(node) {
+        } else if !facts.connected || !facts.chats.contains(&node) {
             return false;
         } else if self.projects.places().was_drawn(&pointer, &at) {
-            self.ask_open_place(PlaceOpen { pointer, address: at.address, path: at.path, row });
+            self.ask_open_place(PlaceOpen { node, pointer, address: at.address, path: at.path, row });
         } else if self.projects.places().is_out(&pointer) {
             self.say_of_place(OPENING);
         } else {
             let line = format!("open {} in the project's chat on {}? {}: open · any other key leaves it", at.shown(), facts.name, self.bindings.first_label(Action::ProjectsOpenPlace));
-            self.focus_prompts.open_place(PlaceOpen { pointer, address: at.address, path: at.path, row }, line);
+            self.focus_prompts.open_place(PlaceOpen { node, pointer, address: at.address, path: at.path, row }, line);
         }
         self.window.request_redraw();
         true
@@ -96,13 +98,16 @@ impl State {
         self.window.request_redraw();
     }
 
-    /// Asks the hub to open the place at the address the person was shown.
+    /// Asks the hub to open the place at the address the person was shown, in the chat they are in where that is one of its project's:
+    /// the hub opens it in the first that runs otherwise.
     fn ask_open_place(&mut self, open: PlaceOpen) {
-        let PlaceOpen { pointer, address, path, row } = open;
+        let PlaceOpen { node, pointer, address, path, row } = open;
         let Ok(hub) = self.hub_host() else { return };
         self.place_words_over();
         if self.projects.places().ask(&pointer, At { address: address.clone(), path: path.clone() }, &row) {
-            if let Err(e) = self.send_to(&hub, OutgoingReq::SharedOpenPlace { pointer, address, path, chat: None }) {
+            let project = self.projects.project(&self.projects_hub(), &node);
+            let chat = project.and_then(|(project, _)| self.shown_chat(&hub, &project)).map(|w| w.workspace_id.clone());
+            if let Err(e) = self.send_to(&hub, OutgoingReq::SharedOpenPlace { pointer, address, path, chat }) {
                 tracing::warn!(target: "sot::ui::nav::projects", error = %e, "drop shared.open_place request; channel closed");
             }
             self.rebuild_projects_tree();

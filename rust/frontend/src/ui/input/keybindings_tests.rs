@@ -204,7 +204,7 @@ fn primary_k_opens_the_chat_drawer_and_primary_shift_k_chooses_its_channel_in_th
 #[test]
 fn preview_reference_rows_match_catalog() {
     let manual = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/src/ref/keybindings.md"));
-    for name in ["agent.copy", "agent.copy_line", "preview.copy_selection", "preview.capture", "preview.capture_copy", "preview.draw", "preview.ink_undo", "preview.ink_clear", "drawer.chat", "chat.latest", "chat.mark_older", "chat.mark_newer", "chat.thread_open", "chat.thread_close", "chat.open_image", "chat.copy_selection", "chat.setup", "chat.send", "chat.newline", "workspace.first", "workspace.last", "chat.next_posts", "home.toggle", "mode.projects", "projects.toggle", "queue.toggle", "quit", "projects.place", "projects.chat", "projects.chat_claude", "projects.chat_codex"] {
+    for name in ["agent.copy", "agent.copy_line", "preview.copy_selection", "preview.capture", "preview.capture_copy", "preview.draw", "preview.ink_undo", "preview.ink_clear", "drawer.chat", "chat.latest", "chat.mark_older", "chat.mark_newer", "chat.thread_open", "chat.thread_close", "chat.open_image", "chat.copy_selection", "chat.setup", "chat.send", "chat.newline", "workspace.first", "workspace.last", "chat.next_posts", "home.toggle", "mode.projects", "projects.toggle", "queue.toggle", "quit", "projects.place", "projects.chat", "projects.chat_new", "projects.chat_claude", "projects.chat_codex"] {
         let spec = ACTIONS.iter().find(|s| s.name == name).expect("preview action");
         let row = manual.lines().find(|line| line.starts_with(&format!("| `{name}` |"))).expect("manual row");
         let shortcuts = spec.defaults.iter().map(|s| format!("`{s}`")).collect::<Vec<_>>().join(" / ");
@@ -1065,7 +1065,7 @@ fn the_keys_that_act_outside_the_window_are_primary_chords_and_their_bare_keys_r
     };
     // (context, action, its chord's key, with Shift)
     let projects = Context { mode: Mode::Projects, file: None, ..jl.clone() };
-    let table: [(&Context, &str, &str, bool); 12] = [
+    let table: [(&Context, &str, &str, bool); 13] = [
         (&jl, "files.run_fresh", "r", false),
         (&jl, "files.run_current", "R", true),
         (&jl, "files.download", "D", true),
@@ -1075,6 +1075,7 @@ fn the_keys_that_act_outside_the_window_are_primary_chords_and_their_bare_keys_r
         (&jl, "file.docs", "W", true),
         (&sessions, "session.destroy", "X", true),
         (&projects, "projects.place", "P", true),
+        (&projects, "projects.chat_new", "n", false),
         (&png, "preview.capture", "A", true),
         (&text, "preview.copy_code", "y", false),
         (&jl, "files.copy_path", "c", false),
@@ -1091,7 +1092,7 @@ fn the_keys_that_act_outside_the_window_are_primary_chords_and_their_bare_keys_r
     assert_eq!(resolve(&text, "A", primary_shift), None);
     for (c, key, m) in [(&jl, "r", none), (&jl, "R", shift), (&jl, "d", none), (&jl, "u", none), (&jl, "o", none),
                         (&jl, "W", shift), (&jl, "c", none), (&qmd, "O", shift), (&png, "c", none), (&text, "y", none),
-                        (&sessions, "D", shift), (&projects, "P", shift)] {
+                        (&sessions, "D", shift), (&projects, "P", shift), (&projects, "n", none)] {
         assert_eq!(resolve(c, key, m), None, "bare {key} in {c:?}");
     }
 }
@@ -1111,6 +1112,7 @@ fn no_default_chord_is_shadowed_by_another_action_in_an_overlapping_scope() {
         }
     }
     by_chord.retain(|_, actions| actions.len() > 1);
+    assert_eq!(by_chord["Primary+n"], [Action::NewFile, Action::ProjectsChatNew], "a file is made in Files mode and a chat in Projects mode");
     let mut seen: BTreeMap<String, ()> = BTreeMap::new();
     for pane in [Pane::Nav, Pane::Preview, Pane::Repl, Pane::Terminal, Pane::Monitor, Pane::Chat, Pane::Agent, Pane::Help] {
         for mode in [Mode::Files, Mode::Modules, Mode::Sessions, Mode::Hosts, Mode::Projects] {
@@ -1196,7 +1198,7 @@ fn primary_p_is_the_key_into_the_projects_mode_and_out_of_it_but_in_help_and_at_
     assert_eq!(of(&b, &Context { pane: Pane::Agent, ..Context::default() }), toggle);
 }
 
-/// The place key and the key to a project's chat are primary chords of the navigation pane in Projects mode, with a session
+/// The place key, the key to a project's chat and the one that starts another are primary chords of the navigation pane in Projects mode, with a session
 /// held or not, and of nothing else: no other mode, no other pane, no page in the overview, no picker and no prompt. A held
 /// chord acts once. The question that starts a chat has its two answers and Escape, the one that shows a place's whole address
 /// its letter and Escape, and neither anything else of the pane's.
@@ -1208,25 +1210,25 @@ fn the_projects_keys_are_primary_chords_of_the_projects_tree_and_act_once() {
     let b = KeyBindings::defaults();
     let none = Modifiers::default();
     let enter = Key::Named(NamedKey::Enter);
-    let (p, big_p) = (Key::Character("p".into()), Key::Character("P".into()));
+    let (p, big_p, n) = (Key::Character("p".into()), Key::Character("P".into()), Key::Character("n".into()));
     let at = |c: &Context, key: &Key, base: &Key, m: Modifiers| c.resolve(&b, key, Some(base), m).map(|a| a.spec().name);
-    let keys = |c: &Context| (at(c, &big_p, &p, Modifiers { shift: true, ..primary() }), at(c, &enter, &enter, primary()));
+    let keys = |c: &Context| (at(c, &big_p, &p, Modifiers { shift: true, ..primary() }), at(c, &enter, &enter, primary()), at(c, &n, &n, primary()));
     let tree = Context { pane: Pane::Nav, mode: Mode::Projects, ..Context::default() };
-    let both = (Some("projects.place"), Some("projects.chat"));
-    assert_eq!(keys(&tree), both);
-    assert_eq!(keys(&Context { placing: true, ..tree.clone() }), both, "with a session held");
+    let all = (Some("projects.place"), Some("projects.chat"), Some("projects.chat_new"));
+    assert_eq!(keys(&tree), all);
+    assert_eq!(keys(&Context { placing: true, ..tree.clone() }), all, "with a session held");
+    assert_eq!(keys(&Context { mode: Mode::Files, ..tree.clone() }), (None, None, Some("files.new")), "Files mode");
     for (what, c) in [
-        ("Files mode", Context { mode: Mode::Files, ..tree.clone() }),
         ("Sessions mode", Context { mode: Mode::Sessions, ..tree.clone() }),
         ("a page in the overview", Context { mode: Mode::Projects, ..Context::web_chords() }),
         ("the preview", Context { pane: Pane::Preview, ..tree.clone() }),
         ("the agent pane", Context { pane: Pane::Agent, ..tree.clone() }),
         ("a prompt", Context { prompt: true, ..tree.clone() }),
     ] {
-        assert_eq!(keys(&c), (None, None), "{what}");
+        assert_eq!(keys(&c), (None, None, None), "{what}");
     }
-    assert_eq!(keys(&Context { picker: true, ..tree.clone() }), (None, Some("session.create_codex")), "the picker keeps its own");
-    let actions = [Action::ProjectsPlace, Action::ProjectsChat, Action::ProjectsChatClaude, Action::ProjectsChatCodex, Action::ProjectsOpenPlace];
+    assert_eq!(keys(&Context { picker: true, ..tree.clone() }), (None, Some("session.create_codex"), None), "the picker keeps its own");
+    let actions = [Action::ProjectsPlace, Action::ProjectsChat, Action::ProjectsChatNew, Action::ProjectsChatClaude, Action::ProjectsChatCodex, Action::ProjectsOpenPlace];
     assert!(actions.iter().all(|a| !a.repeats()), "a held chord acts once");
     // the question
     let question = Context { prompt: true, confirmation: Confirmation::ChatStart, ..tree.clone() };

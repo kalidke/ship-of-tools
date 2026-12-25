@@ -125,9 +125,10 @@ pub(in crate::ui) struct Held {
     pub(in crate::ui) label: String,
 }
 
-/// The start of a project's chat is out: the hub it was asked of and the pane that had the keys then.
+/// The start of a project's chat, a new one or an ended one again, is out: the computer it was asked of and the pane that had the
+/// keys then.
 struct Starting {
-    hub: HostKey,
+    host: HostKey,
     focus: PaneFocus,
 }
 
@@ -369,9 +370,9 @@ impl ProjectsView {
         self.owed.take().is_some_and(|owed| owed.keys.is_some())
     }
 
-    /// The hub was asked to start a project's chat, with the keys in `focus`.
-    pub(in crate::ui) fn start_asked(&mut self, hub: HostKey, focus: PaneFocus) {
-        self.starting = Some(Starting { hub, focus });
+    /// The computer was asked to start a project's chat, with the keys in `focus`.
+    pub(in crate::ui) fn start_asked(&mut self, host: HostKey, focus: PaneFocus) {
+        self.starting = Some(Starting { host, focus });
     }
 
     /// A chat's start is out: what is typed meanwhile is meant for a session no pane shows yet.
@@ -382,7 +383,7 @@ impl ProjectsView {
     /// `host` answered a create, or its connection ended with the answer: a start asked of it is out no more. The pane that had
     /// the keys when it was asked, when it was one.
     pub(in crate::ui) fn start_over(&mut self, host: &HostKey) -> Option<PaneFocus> {
-        self.starting.take_if(|start| start.hub == *host).map(|start| start.focus)
+        self.starting.take_if(|start| start.host == *host).map(|start| start.focus)
     }
 }
 
@@ -393,10 +394,14 @@ impl ProjectsView {
         self.ended.insert(host.clone(), chats);
     }
 
-    /// A computer's ended chats as their rows say them at `now`, the last used first.
+    /// A computer's ended chats as its last list told them, the last used first.
+    pub(in crate::ui) fn ended_on(&self, host: &HostKey) -> &[EndedChat] {
+        self.ended.get(host).map_or(&[], Vec::as_slice)
+    }
+
+    /// A computer's ended chats as their rows say them at `now`.
     pub(in crate::ui) fn ended_of<T: chrono::TimeZone>(&self, host: &HostKey, now: &chrono::DateTime<T>) -> Vec<Ended> {
-        let chats = self.ended.get(host).into_iter().flatten();
-        chats.map(|chat| Ended { chat: chat.clone(), day: day_of(&chat.used_at, now) }).collect()
+        self.ended_on(host).iter().map(|chat| Ended { chat: chat.clone(), day: day_of(&chat.used_at, now) }).collect()
     }
 
     /// A computer's hello: whether its daemon keeps the project a session is given.

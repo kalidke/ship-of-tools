@@ -41,7 +41,7 @@ fn answer() -> ProjectsRead {
 /// The hub `host-a`, up, listing the sessions named, with the chats of the nodes named.
 fn facts(sessions: &[&str], chats: &[&str]) -> HubFacts {
     let set = |names: &[&str]| names.iter().map(|n| n.to_string()).collect();
-    HubFacts { host: "host-a".to_string(), name: "host-a".to_string(), connected: true, chord: "Ctrl+Enter".to_string(), expand: "Right".to_string(), sessions: set(sessions), chats: set(chats) }
+    HubFacts { host: "host-a".to_string(), name: "host-a".to_string(), connected: true, chord: "Ctrl+Enter".to_string(), expand: "Right".to_string(), sessions: set(sessions), chats: set(chats), ended: HashSet::new() }
 }
 
 fn view(hub: HubFacts) -> ProjectsView {
@@ -129,6 +129,7 @@ fn a_places_row_says_in_plain_words_why_it_does_not_open() {
     let chat = || facts(&["id-chat"], &["atlas"]);
     let down = || HubFacts { connected: false, ..chat() };
     let folder = || Some(opened("files:data/run3"));
+    let ended_only = || HubFacts { ended: ["atlas".to_string()].into(), ..facts(&["id-other"], &["beacon"]) };
     let table: Vec<(&str, HubFacts, Option<OpenPlaceReply>, &str, &str)> = vec![
         ("a type that does not open", chat(), None, "p-paper", "does not open as files"),
         ("a type that does not open, the hub down", down(), None, "p-paper", "does not open as files"),
@@ -150,6 +151,9 @@ fn a_places_row_says_in_plain_words_why_it_does_not_open() {
         ("nothing joined", chat(), Some(OpenPlaceReply::NotJoined("no shared workspace\nis joined".to_string())), "p-run3", "no shared workspace is joined"),
         ("refused", chat(), Some(OpenPlaceReply::Refused("the store did not answer".to_string())), "p-run3", "the store did not answer"),
         ("no chat listed", facts(&["id-other"], &["beacon"]), None, "p-run3", "no chat yet; Ctrl+Enter starts one"),
+        ("no chat listed, and one ended", ended_only(), None, "p-run3", "no chat runs; Ctrl+Enter opens the last one again"),
+        ("no chat, and one ended", ended_only(), Some(shut("no_chat")), "p-run3", "no chat runs; Ctrl+Enter opens the last one again"),
+        ("one ended beside one that runs", HubFacts { ended: ended_only().ended, ..chat() }, None, "p-run3", ""),
         ("nothing asked", chat(), None, "p-run3", ""),
     ];
     let open = ["projects:t/atlas", "projects:t/atlas#code", DATA, "projects:t/atlas#references"];

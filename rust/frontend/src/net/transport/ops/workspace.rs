@@ -159,7 +159,6 @@ pub struct WorkspaceCreatedInfo {
     /// (wire guarantee 22).
     pub existed: bool,
     /// Only for an ended chat that was started again: whether its conversation came back, and why not.
-    #[allow(dead_code)] // no view reads it yet
     pub reopened: Option<sot_protocol::Reopened>,
 }
 

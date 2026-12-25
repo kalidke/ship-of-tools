@@ -16,17 +16,20 @@ pub(in crate::ui) enum NavPrompt {
     ScaleEntry { node_id: String, input: String },
 }
 
-/// The chat a question asks to start: the hub, the project as it is told and its name (empty when it has none).
+/// The chat a question asks to start: the hub, the project as it is told, its name (empty when it has none) and whether it is one
+/// more chat, whatever runs already.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::ui) struct ChatStart {
     pub(in crate::ui) hub: HostKey,
     pub(in crate::ui) project: sot_protocol::ProjectRef,
     pub(in crate::ui) name: String,
+    pub(in crate::ui) another: bool,
 }
 
-/// The place a question asks to open: its pointer, the address and path the question shows, and its row.
+/// The place a question asks to open: its project's node, its pointer, the address and path the question shows, and its row.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::ui) struct PlaceOpen {
+    pub(in crate::ui) node: String,
     pub(in crate::ui) pointer: String,
     pub(in crate::ui) address: String,
     pub(in crate::ui) path: Option<String>,

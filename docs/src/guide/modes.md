@@ -217,20 +217,34 @@ session's own computer keeps its project, so it is the same after that computer'
 every window.
 
 A session of a computer whose daemon is older than this stays in the Sandbox, since that daemon cannot keep a project for it, and the
-key says so. A project's chat (below) stays in its project.
+key says so. A project's [chat](@ref projects-chats) stays in its project.
 
-#### A project's chat
+#### [A project's chats](@id projects-chats)
 
-`Ctrl+Enter` (`Cmd+Enter` on macOS) on a project, or on any row inside one, goes to the project's chat, and its agent has the keys.
-Where the project has none, the window asks on one line whether to start one: `Enter` starts it with Claude, `Ctrl+Enter` with
-Codex, and any other key cancels. The chat shows, with its agent holding the keys, once the hub has made it. What you type before
+A project's chat is a session of its own on your hub, an agent to talk to about the project, and only you see it. It needs no
+repository and no worktree: the hub's daemon makes each chat a plain folder of its own in your home folder, under
+`sot-projects`, that only you can open. A project can have as many chats as you start. They are not the project's Slack channel,
+which the [Chat drawer](chat.md) shows. Where your hub is a Windows computer, no project's chat is made yet, because its
+folder cannot yet be made yours alone there; the status line says so.
+
+`Ctrl+Enter` (`Cmd+Enter` on macOS) on a project, or on any row inside one, goes to a chat of the project, and its agent has the
+keys. On a chat's row it is that chat. On any other row it is the chat the window shows, when it is one of this project's on the hub, else the first
+that runs there. Where none runs, the last one you used is opened again, and where the project has none, the window asks on one line whether to
+start one: `Enter` starts it with Claude, `Ctrl+Enter` with Codex, and any other key cancels.
+
+`Ctrl+n` (`Cmd+n` on macOS) on a project or any row inside one asks the same question for one more chat, whatever runs already. The new chat's folder has
+the project's name with a number after it, `-2`, `-3` and so on.
+
+The chat shows, with its agent holding the keys, once the hub has made it. What you type before
 that goes nowhere, so nothing meant for the chat reaches the session you were in; if you move the keys to another pane meanwhile, they
 stay there.
 
-The chat is a session of its own on your hub, one for each project, in a folder the hub's daemon makes in your
-home folder, `sot-projects`, that only you can open. It is an agent to talk to about the project, and only you see it. It is not the project's Slack channel,
-which the [Chat drawer](chat.md) shows. Where your hub is a Windows computer, no project's chat is made yet, because its
-folder cannot yet be made yours alone there; the status line says so.
+A chat that has ended stays under its project, marked `ended` with the day it was last used, and its folder stays as it is. Closing the last window
+ends chats the same way, when it ends the hub's sessions. `Enter` on an ended chat opens it again. A Claude chat comes back in the conversation it had. A
+Codex chat starts a new conversation, and `/resume` in it lists the earlier ones. The status line says which it was, and why where the
+conversation is a new one. Claude Code deletes a conversation 30 days after its last use, unless `cleanupPeriodDays` in its settings says
+longer; after that the chat opens in a new conversation. Opening a chat again has its agent run its session start, as every start does, and
+Claude Code may first ask in the pane whether to resume a long conversation.
 
 The keys are the tree's own: `ArrowUp` and `ArrowDown` move by row, `ArrowRight` opens a row and,
 on an open one, goes in, `ArrowLeft` closes an open row and otherwise goes to its parent, and
@@ -241,8 +255,8 @@ project or inside one, from a row inside a project to the project before or afte
 either end the cursor stays. On a session, the `Projects` row, `Others` and the `Sandbox` they
 switch session as everywhere.
 
-The keys that work on a file or on a session itself, `Ctrl+n` or `Ctrl+Shift+x` for example, belong to Files and Sessions mode: pressed here,
-the status line says which mode has the key and which key goes there. On a [place](@ref projects-places) and the files under it, `Ctrl+n`, `Ctrl+d` and
+The keys that work on a file or on a session itself, `Ctrl+r` or `Ctrl+Shift+x` for example, belong to Files and Sessions mode: pressed here,
+the status line says which mode has the key and which key goes there. On a [place](@ref projects-places) and the files under it, `Ctrl+d` and
 `Ctrl+u` are refused, since a place is read-only here.
 
 When no shared workspace is joined on the hub, the `Projects` row says so in the words of the
@@ -287,7 +301,7 @@ An open project lists the folders and repositories its members point at, in four
 `Results` and `References`. A place is in the first group it fits: a repository in `Code`, anything else by the role it was given. Each
 is shown by its address, and a repository of which a folder was named by that folder too.
 
-`Ctrl+Enter` (`Cmd+Enter` on a Mac) on a place opens it in the project's chat, at the address you were shown (below); where the project has none yet, the key asks to start one, as on any row of the project. The hub makes a link in the
+`Ctrl+Enter` (`Cmd+Enter` on a Mac) on a place opens it in the project's chat, at the address you were shown (below): in the chat you are in, when it is one of the project's, else in the first that runs. Where none runs, the key opens the last ended one again or asks to start one, as on any row of the project. The hub makes a link in the
 chat's folder: to the folder, or, for a repository, to a checkout of it that a session on the hub works in. The window then shows the chat, its
 agent in the agent pane, and lists the place's files under its row, where the cursor and the keys stay. Walk the files with the
 tree's keys; the preview shows the one the cursor is on. The chat's agent finds the same files in its own folder. `ArrowRight` on an
@@ -311,6 +325,7 @@ A place that does not open says why on its row:
 | `opening` | The hub has been asked and has not answered. |
 | `its address changed, so it was not opened; Ctrl+Enter opens the one shown now` | Someone changed the place's address after your window read it. A place that was open closes the same way. |
 | `no chat yet; Ctrl+Enter starts one`, `no chat on the hub <hub> yet; ...` | The project has no chat for the place to open in. Where the hub runs Windows none can be started, so no place opens there. |
+| `no chat runs; Ctrl+Enter opens the last one again` | The project's chats have all ended. Open one again, and then the place. |
 | `no folder at this address on the hub <hub>; it may be gone or on another computer` | The hub's computer has no folder there that your account can reach: nothing, or a file. |
 | `not a folder the hub <hub> can open` | The address names another computer, or is not written as the whole path of a folder: one that does not start at `/`, or ends with `/`, or holds a character that cannot be shown. |
 | `no session on the hub <hub> works in a checkout of it` | A repository opens at the folder of a session that works in it; start one there. |
@@ -328,7 +343,7 @@ is shown in its own words.
 
 Limits: a place is read-only in the window. A file of it can be read and previewed, and a save, a new folder, a delete, an upload, an
 image's pixel size, a Quarto render and a Pluto notebook are refused there, each saying that a place is read-only here and where the
-file really is. The project's chat can edit it, as any program run in that folder can. A place opens only on the hub's computer and only in its project's chat. Its files
+file really is. The project's chat can edit it, as any program run in that folder can. A place opens only on the hub's computer and only in a chat of its project; when that chat ends, the place is closed. Its files
 are listed when you open a row and not as they change. When the connection to the hub ends the places are closed, and opening one again
 finds the link already made.
 

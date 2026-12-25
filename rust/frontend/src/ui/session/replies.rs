@@ -319,10 +319,11 @@ impl State {
         match result {
             Ok(info) => {
                 self.workspace_picker = None;
-                self.status.set(if info.existed {
-                    format!("the project's chat '{}' was already there; showing it", info.label)
-                } else {
-                    format!("workspace created · '{}' @ {}", info.label, info.project_root)
+                self.status.set(match &info.reopened {
+                    Some(again) if again.resumed => format!("{} is open again, in its conversation", info.label),
+                    Some(again) => format!("{} is open again, in a new conversation: {}", info.label, again.why),
+                    None if info.existed => format!("the project's chat '{}' was already there; showing it", info.label),
+                    None => format!("workspace created · '{}' @ {}", info.label, info.project_root),
                 });
                 // The reply arrived over the same connection the
                 // `workspace.create` request targeted (ADR 0042
@@ -353,7 +354,8 @@ impl State {
                 self.window.request_redraw();
             }
             Err(msg) => {
-                self.status.set(format!("workspace.create failed · {msg}"));
+                // A project's chat is started by a key of its own, whose refusal is the daemon's words and no request's name.
+                self.status.set(if started_from.is_some() { msg.clone() } else { format!("workspace.create failed · {msg}") });
                 tracing::warn!(error = %msg, "workspace.create failed");
                 self.window.request_redraw();
             }

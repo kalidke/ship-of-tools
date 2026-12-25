@@ -460,8 +460,8 @@ impl State {
     }
 
     /// The key to a project's chat, on the project's row and on any row inside it, shows the hub's session marked as its chat,
-    /// puts the cursor on its row and gives its agent pane the keys; a chat of another computer is not the hub's; elsewhere the
-    /// key says where to put the cursor.
+    /// puts the cursor on its row and gives its agent pane the keys; a chat of another computer is not the hub's, and its own row
+    /// alone goes to it; elsewhere the key says where to put the cursor.
     #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
     pub(in crate::ui) fn primary_enter_goes_to_the_projects_chat_and_gives_its_agent_the_keys(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
         self.placing_wired(|s, w, _made| {
@@ -494,10 +494,15 @@ impl State {
             far.project_chat = true;
             s.on_workspaces(B.to_string(), vec![far]);
             s.placing_open(&["projects:t/beacon/cinder", UNDER_BEACON]);
-            s.overview_cursor(&format!("{UNDER_BEACON}/host-b/%2Fprojects%2Fbravo"))?;
+            s.overview_cursor(UNDER_BEACON)?;
             s.chat_key(event_loop, false);
             ensure!(matches!(s.focus_prompts.prompt(), Some(NavPrompt::StartChat { .. })) && s.selected.workspace_id().as_deref() == Some("charlie"), "another computer's chat was taken for the hub's");
             s.cancel_nav_prompt();
+            s.overview_cursor(&format!("{UNDER_BEACON}/host-b/%2Fprojects%2Fbravo"))?;
+            s.chat_key(event_loop, false);
+            ensure!((s.selected.host().as_str(), s.selected.workspace_id().as_deref()) == (B, Some("bravo")), "another computer's chat from its own row: {:?}", s.selected.workspace_id());
+            s.switch_to_workspace(A.to_string(), Some("charlie".into()), None, false);
+            s.set_focus(PaneFocus::NavTree);
             // the hub not connected: the root row's words
             s.placing_told(w, A, IncomingEvt::Disconnected { reason: "the link ended".into(), refused: false })?;
             s.overview_cursor("projects:t/beacon")?;

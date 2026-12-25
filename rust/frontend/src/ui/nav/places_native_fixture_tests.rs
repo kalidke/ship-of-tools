@@ -585,7 +585,9 @@ impl State {
             };
             let [files, sessions, enter] = [Action::ModeFiles, Action::ModeSessions, Action::NavOpen].map(|a| s.bindings.first_label(a));
             let others: Vec<Action> = ACTIONS.iter().map(|spec| spec.action).filter(|a| help::mode_with(*a).is_some()).collect();
-            ensure!([Action::NewFile, Action::DeleteFile, Action::Upload, Action::Download, Action::CopyPath, Action::SessionDestroy, Action::RunFresh].iter().all(|a| others.contains(a)), "the keys of other modes: {others:?}");
+            // The chord that makes a file is this mode's own key to a new chat.
+            let others: Vec<Action> = others.into_iter().filter(|a| *a != Action::NewFile).collect();
+            ensure!([Action::DeleteFile, Action::Upload, Action::Download, Action::CopyPath, Action::SessionDestroy, Action::RunFresh].iter().all(|a| others.contains(a)), "the keys of other modes: {others:?}");
             let rows: Vec<(String, String, String, bool)> = s.nav.tree().rows().iter().map(|r| (r.node.id.clone(), r.node.kind.clone(), r.node.label.clone(), r.node.has_children)).collect();
             let kinds: HashSet<&str> = rows.iter().map(|r| r.1.as_str()).collect();
             ensure!(kinds.len() == 10, "the tree has rows of {kinds:?} alone");
@@ -601,7 +603,7 @@ impl State {
                     (s.status.text().to_string(), s.projects_cursor(), s.nav.mode())
                 };
                 for &action in &others {
-                    let writes = matches!(action, Action::NewFile | Action::DeleteFile | Action::Upload) && matches!(kind.as_str(), "place" | "place_entry");
+                    let writes = matches!(action, Action::DeleteFile | Action::Upload) && matches!(kind.as_str(), "place" | "place_entry");
                     let want = if writes {
                         format!("a place is read-only here{}", really(label).map(|path| format!("; this is really {path}")).unwrap_or_default())
                     } else {
@@ -800,6 +802,63 @@ impl State {
             Ok(())
         })
     }
+    /// A place opens in the chat of its project the window shows, on the hub, and in the one the hub picks where it shows none. One
+    /// open in a session the hub lists no more is not opened. Where the project's chats have all ended the row says so, and the key
+    /// opens the last one again.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn a_place_opens_in_the_shown_chat_and_says_when_its_chats_have_ended(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.places_wired(Self::three_places(), |s, w| {
+            let of = |node: &str| Some(sot_protocol::ProjectRef { workspace: "ws".into(), node: node.into() });
+            let chat = |slug: &str, node: &str| {
+                let mut chat = crate::ui::nav::ws_info(slug, &format!("{slug}-session"));
+                (chat.project_chat, chat.project) = (true, of(node));
+                chat
+            };
+            let alpha = || crate::ui::nav::ws_info("alpha", "alpha-session");
+            let ended = |name: &str| sot_protocol::EndedChat { chat: name.into(), project_root: format!("/projects/{name}"), agent: "claude".into(), project: of("atlas").unwrap(), used_at: "2026-12-21T12:00:00Z".into() };
+            let lists = |s: &mut State, w: &Wired, host: &str, sessions: Vec<crate::net::transport::WorkspaceInfo>, chats: Vec<sot_protocol::EndedChat>| -> anyhow::Result<()> {
+                s.places_event(w, host, IncomingEvt::EndedChats { chats })?;
+                s.places_event(w, host, IncomingEvt::Workspaces { workspaces: sessions })
+            };
+            lists(s, w, A, vec![alpha(), chat("atlas-chat", "atlas"), chat("atlas-2", "atlas"), chat("beacon-1", "beacon")], Vec::new())?;
+            lists(s, w, B, vec![chat("atlas-9", "atlas")], Vec::new())?;
+            for (host, slug, named) in [(A, "atlas-2", Some("ws-atlas-2-0000")), (A, "atlas-chat", Some(CHAT)), (A, "alpha", None), (A, "beacon-1", None), (B, "atlas-9", None)] {
+                s.switch_to_workspace(host.to_string(), Some(slug.into()), None, false);
+                s.set_focus(PaneFocus::NavTree);
+                s.overview_cursor(GEAR)?;
+                s.places_chord(event_loop, false)?;
+                let sent: Vec<_> = Self::projects_requests(&mut w.sent[0]).into_iter().filter_map(|r| if let OutgoingReq::SharedOpenPlace { pointer, chat, .. } = r { Some((pointer, chat)) } else { None }).collect();
+                ensure!(sent == [("gear".to_string(), named.map(String::from))], "with {slug} of {host} shown the hub was sent {sent:?}");
+                s.places_told(w, "gear", OpenPlaceReply::Shut { why: "slow".into(), words: String::new() })?;
+            }
+
+            // open in the second chat, which then ends, the first with it
+            let second = "ws-atlas-2-0000";
+            s.switch_to_workspace(A.to_string(), Some("atlas-2".into()), None, false);
+            s.set_focus(PaneFocus::NavTree);
+            s.overview_cursor(RUN3)?;
+            s.places_chord(event_loop, false)?;
+            s.places_told(w, "run3", OpenPlaceReply::Opened { workspace_id: second.into(), node_id: NODE.into(), folder: "/srv/data/run3".into() })?;
+            s.places_event(w, A, IncomingEvt::PlaceChildren { workspace_id: second.into(), node_id: NODE.into(), reply: Ok(entries(NODE)) })?;
+            ensure!(s.places_label(NOTES) == "notes.txt", "in the second chat: {}", s.places_label(NOTES));
+            lists(s, w, A, vec![alpha(), chat("atlas-chat", "atlas")], vec![ended("atlas-2")])?;
+            ensure!(s.places_label(RUN3) == "/srv/data/run3" && !s.projects_rows().iter().any(|r| r.contains("notes.txt")), "its chat ended and the place says {:?} in {:?}", s.places_label(RUN3), s.projects_rows());
+            lists(s, w, A, vec![alpha()], vec![ended("atlas-chat"), ended("atlas-2")])?;
+            let chord = s.bindings.first_label(crate::ui::input::keybindings::Action::ProjectsChat);
+            ensure!(s.places_label(RUN3) == format!("/srv/data/run3 · no chat runs; {chord} opens the last one again"), "with every chat ended the place says {:?}", s.places_label(RUN3));
+            s.set_focus(PaneFocus::NavTree);
+            s.overview_cursor(RUN3)?;
+            let _ = Self::projects_requests(&mut w.sent[0]);
+            s.places_chord(event_loop, false)?;
+            let sent: Vec<String> = Self::projects_requests(&mut w.sent[0]).iter().map(|r| format!("{r:?}")).collect();
+            ensure!(sent == [r#"ReopenChat { chat: "atlas-chat" }"#], "the key sent {sent:?}");
+            for slug in ["atlas-2", "atlas-9", "beacon-1"] {
+                s.forget_destroyed_row_views(&(if slug == "atlas-9" { B } else { A }).to_string(), slug);
+            }
+            Ok(())
+        })
+    }
+
     /// Where the window shows the project's chat already, an open switches to nothing: the hub is told of no session shown and
     /// is asked for the listing alone.
     #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]

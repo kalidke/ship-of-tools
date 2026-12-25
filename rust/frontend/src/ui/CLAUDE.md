@@ -2424,10 +2424,10 @@ with its test:
   as every nav row does).
 - No key of the navigation pane does nothing in silence here. One that another mode has and this one has not (`help::mode_with`: a
   file's keys, a session's own) says which mode has it and the key that goes there (`State::projects_key_of_another_mode`), and one that writes a
-  file (`files.new`, `files.delete`, `files.upload`) is refused on a place's row and beneath it in the words the hub refuses such a write with,
+  file (`files.delete`, `files.upload`) is refused on a place's row and beneath it in the words the hub refuses such a write with,
   `a place is read-only here; this is really <path>` (files' `place_read_only`), the path known once the place is open (`Places::really`:
   the folder the hub said it opened, the place's own path in it, the way beneath). Nothing is sent. Right and Enter say so where nothing
-  opens under the row, where a folder's listing is awaited and where a place's open is out; Right on a session names Enter, and
+  opens under the row, where a folder's listing is awaited and where a place's open is out; Right on a session or an ended chat names Enter, and
   `mode.projects` says the mode shows. A move that has no further row to go to (an arrow at the tree's first or last row, Left on the closed
   root, Shift+Left and Shift+Right at the first or last project) leaves the cursor and says nothing. Test: `every_key_of_the_navigation_pane_answers_on_every_kind_of_row`
   (native State fixture: every such key on every kind of row).
@@ -2574,7 +2574,7 @@ with its test:
   that one instead; on the root, `Others` and a computer's row it says what it takes and keeps the hold. The answer
   (`on_workspace_placed`) says `placed <name> in <project>`, `took <name> out of its project` or the daemon's words; the row moves
   with the list the daemon's `workspace.changed` makes the window ask for. The key refuses, in words, a session whose computer's
-  daemon keeps no project, a session marked as a project's chat (a moved chat would give its new project two; its daemon refuses the place too) and any while no tree
+  daemon keeps no project, a session marked as a project's chat (a chat is of the project it was started for; its daemon refuses the place too) and any while no tree
   is held; a refusal keeps a session held before it. Escape is `input.cancel` while a session is held (`Context::lets_go`) and lets
   it go before it would undo a maximized pane or the wide preview, and does nothing else: in the navigation pane and the preview,
   a page in the overview included, and in any other pane but Help where it would undo a layer; the agent pane and the Terminal with
@@ -2587,34 +2587,48 @@ with its test:
   `the_place_key_on_a_session_holds_it_and_puts_the_cursor_on_its_suggestion`,
   `escape_lets_a_held_session_go_before_it_undoes_a_layer`,
   `escape_with_a_session_held_leaves_the_previews_selection`, `the_status_line_says_how_a_hold_ended`, and `a_held_session_is_the_navigation_panes_title` (`chrome/view_tests.rs`).
-- A project's chat (`projects.chat`, `Primary+Enter`; `State::projects_chat_key`). On a node's row or any row inside one, a session's
-  beneath it included, the key acts for that node (`projects::project_node`, the node the overview is told). Where the hub's list
-  holds a session marked as that node's chat, the window shows it with the switch Enter makes, the cursor goes to its row and its
+- A project's chats, the keys to them (`nav/projects_keys.rs`). A project has as many as the person starts. `projects.chat`
+  (`Primary+Enter`; `State::projects_chat_key`) goes to one. On a chat's own row that is the one, on the hub or another computer, an ended one
+  opened again. On any other row of a node or inside one (`projects::project_node`, the node the overview is told) it is the first of
+  these there is: the session the window shows, when it is a running chat of the node on the hub (`shown_chat`); the node's first
+  running chat on the hub; the hub's last used ended chat of the node, opened again; and with none of them the window asks whether to
+  start one. A place's row keeps its own act (Places, below). The window shows a running chat with the switch Enter makes, the cursor goes to its row and its
   agent pane takes the keys; a switch that is refused, the chat having nothing to attach, gives no pane the keys, and so for every create's (`switch_to_workspace`
-  answers whether the window shows the session). Where it holds none, the window asks on one line, `start a chat for <name> on <hub>?` with the keys for
-  Claude and Codex (`NavPrompt::StartChat`, `Confirmation::ChatStart`): Enter and `Primary+Enter` answer, any other key cancels and
-  sends nothing, and the held chord's repeats answer nothing, since they follow the press that asked. It asks only while the hub is
+  answers whether the window shows the session). On the root, `Others`, the Sandbox and what is beneath it the key says where to
+  put the cursor. Tests (native State fixtures): `primary_enter_goes_to_the_chat_the_person_means` (a table, one line for each;
+  `nav/chats_native_fixture_tests.rs`), and in `nav/placing_native_fixture_tests.rs`
+  `primary_enter_goes_to_the_projects_chat_and_gives_its_agent_the_keys` and `a_chat_that_cannot_be_attached_gives_no_pane_the_keys`.
+- An ended chat is opened again by Enter on its row, with no question, since Enter on a session at rest starts it too and an end leaves the chat as it
+  was, or by `projects.chat` as above (`State::reopen_chat`): its computer is sent one `ReopenChat` and nothing else, and the line says
+  `opening <chat> again`. A held Enter's repeats send nothing, nor does a second press while a chat's start is out, which says so; Right
+  names Enter. The answer is every create's: the window shows the session, the cursor is on the chat's row, which is the one it had, and its agent pane has the keys.
+  The line then says `<chat> is open again, in its conversation`, or `<chat> is open again, in a new conversation: <why>` in the daemon's
+  words. A refusal of a project's chat, a new one's too, is the daemon's words alone, and the row stays. Test:
+  `enter_opens_an_ended_chat_again_and_says_whether_its_conversation_came_back`.
+- Starting a chat asks first, on one line with the keys for
+  Claude and Codex (`State::ask_chat_start`, `NavPrompt::StartChat`, `Confirmation::ChatStart`): Enter and `Primary+Enter` answer, any other key cancels and
+  sends nothing, and the held chord's repeats answer nothing, since they follow the press that asked. `projects.chat_new` (`Primary+n`) asks it on a node's row or any row inside one, whatever runs:
+  `start another chat for <name> on <hub>?` where the node has a chat, running or ended, on any connected computer, and `start a chat for ...` where it has none; its answer sends the create
+  with `another`. `projects.chat` asks `start a chat for ...` where the hub has none, and its answer goes without. It asks only while the hub is
   connected, its hello kept projects and a tree is held (`ProjectsView::no_chat`, asked again at the answer); otherwise it says why,
-  in the root row's words. The answer sends the hub `workspace.create` with an empty label and folder, the agent, the project,
+  in the root row's words, and on a row of no project `projects.chat_new` says where to put the cursor. The answer sends the hub `workspace.create` with an empty label and folder, the agent, the project,
   `project_chat` and the node's name, so the hub names the session by the folder it makes, which carries the node's id, where
   two projects of one name would else ask for one slug. The reply is every create's, with the wait of rule 12 below; one that says
-  the chat existed says so on the status line. While the start is out (`ProjectsView::starting`, from the send to the hub's answer
-  to a create or the end of its connection) a key that types text in a pane that takes none does nothing, so words meant for the
+  the chat existed (an older daemon makes no second one) says so on the status line. While a start is out, of a new chat or an ended one (`ProjectsView::starting`, from the send to the computer's answer
+  to a create or the end of its connection), a key that types text in a pane that takes none does nothing, so words meant for the
   chat go neither to the session shown before nor to the tree's own letters (input's contract, the burst paragraph); an arrow, a
   chord and Escape keep their meaning. The chat's agent takes the keys only from the pane that had them when the start was asked:
-  elsewhere the person has moved them, and they stay. On the root, `Others`, the Sandbox and what is beneath it the key says where to
-  put the cursor. Tests (the same file): `primary_enter_asks_before_it_starts_a_projects_chat_on_the_hub_and_then_goes_to_it` (the
-  done test), `primary_enter_goes_to_the_projects_chat_and_gives_its_agent_the_keys`,
+  elsewhere the person has moved them, and they stay. Tests: `primary_n_asks_and_starts_one_more_chat_whatever_runs`
+  (`nav/chats_native_fixture_tests.rs`), and in `nav/placing_native_fixture_tests.rs` `primary_enter_asks_before_it_starts_a_projects_chat_on_the_hub_and_then_goes_to_it`,
   `a_chat_that_existed_is_shown_and_the_status_line_says_it_was_there`,
   `the_start_questions_answer_is_not_sent_to_a_hub_that_has_gone`,
-  `a_chat_that_cannot_be_attached_gives_no_pane_the_keys`,
   `words_typed_while_a_chat_is_started_reach_no_other_session` and
   `a_started_chat_takes_no_keys_from_a_pane_the_person_moved_them_to`.
 - Only a daemon that keeps projects is sent one: the window keeps, for each computer, whether its last hello said
   `keeps_projects` (`ProjectsView::note_keeps`), and no `workspace.place` and no `workspace.create` with a project goes to another. It is asked
   where each is sent, since a hello may have been told again since the first key; a place refused so ends the hold, with the words
   (`no_project_is_sent_to_a_daemon_whose_hello_does_not_keep_projects`,
-  `a_held_session_is_not_placed_by_a_daemon_that_has_come_to_keep_no_projects`). Both keys are actions of the scope `Projects`, the
+  `a_held_session_is_not_placed_by_a_daemon_that_has_come_to_keep_no_projects`). The place key and the two keys to a chat are actions of the scope `Projects`, the
   navigation pane in this mode with no picker or prompt, a session held or not, and the question's two answers of a scope of
   their own (`ChatStart`); each acts once, and none passes from a page
   (`the_projects_keys_are_primary_chords_of_the_projects_tree_and_act_once`, `input/keybindings_tests.rs`).
@@ -2796,11 +2810,16 @@ with its test:
     `place`, id the group's, `/` and the pointer's id escaped), its label the address, then its path in the repository
     where it names one. A node listed in two places has its places at both. A place of a group this window does not know is
     not drawn. Test: `an_open_project_lists_its_four_place_groups_after_chats_each_place_by_its_address` (`places_tests.rs`).
+  - A place opens in the chat the person is in: the request's `chat` names the session the window shows where it is a running chat
+    of the place's node on the hub (`shown_chat`), and nothing otherwise, when the hub takes the node's first running one. A place held as open in a session the hub
+    listed and lists no more is held as not opened (`Places::see`), so its chat's end closes it. Test:
+    `a_place_opens_in_the_shown_chat_and_says_when_its_chats_have_ended`.
   - A place's row says why it does not open, in the window's plain words after the address, the first that holds (`Places::words`): its
     type does not open (`opens` false in the answer); the hub is not connected; the open is out; what the hub answered (for an
     opened place its listing refused, with the daemon's words, else a repository the folder it opened at, and a folder nothing
     while it is listed and otherwise which key lists it); the
-    hub lists no chat for the project. None is an error and none goes to the status line. A folder's row beneath a place says its
+    hub lists no running chat for the project: `no chat yet; <chord> starts one`, or, where it lists an ended one, `no chat runs; <chord> opens
+    the last one again`, as the key does. None is an error and none goes to the status line. A folder's row beneath a place says its
     refused listing the same way. A pane too narrow for the row reads it under the status (the cut row's rule, above). What the hub answered is held at the address and path it was asked at, across reads of the tree while
     the place is listed there, and dropped when the hub's connection ends (`note_connection`); `not_listed` reads the tree again. Where a read
     lists the place at another address, one that was open or being opened closes and says that its address changed, and a
@@ -2821,8 +2840,8 @@ with its test:
     `a_place_opens_only_once_its_whole_address_was_drawn` and `a_place_whose_address_changed_is_not_opened_and_its_row_says_so`.
   - `projects.chat` (`Primary+Enter`) on a place's row sends the hub one `shared.open_place`, none while one for that place is out,
     a held chord's repeats doing nothing (`State::open_place_key`, asked first by `projects_chat_key`). A type that does not open is said on
-    the status line and nothing is sent; with the hub not connected, or no chat of the project on it, the key does what it does on
-    any row of the project: it says why, or asks to start the chat. On `Opened` the place's row opens, its listing is asked and the window shows the
+    the status line and nothing is sent; with the hub not connected, or no chat of the project running on it, the key does what it does on
+    any row of the project: it says why, opens the last ended chat again, or asks to start one. On `Opened` the place's row opens, its listing is asked and the window shows the
     chat, by the switch Enter makes on a session's row and only when it is not shown already; the keys and the cursor stay in the tree. Where the hub's list holds no
     such session yet nothing is switched and the row says to press the chord again. The reply shows anything only while the
     person has pressed no key and no mouse button since the chord (`Places::person_acted`, at every press the window takes) and
@@ -2861,15 +2880,15 @@ with its test:
     `opening_a_place_shows_its_chat_and_leaves_the_cursor_on_the_place`.
   - Limits: a file of a place is read and previewed in the window and not changed from it: a save is refused after the edit is
     typed, with words that say a place is read-only here and where the file really is (files' contract), while the project's chat, an agent in that folder, edits through the link as any program does. A place
-    opens only on the hub, only in its project's chat, so not on a hub on Windows, which makes no project's chat. Its rows are read at each
+    opens only on the hub, only in a chat of its project, so not on a hub on Windows, which makes no project's chat. Its rows are read at each
     open of a row and not as its files change. An address with characters no cell shows, such as a zero-width one, looks like the
     address without them. What the window holds of an open lasts until the hub's
     connection ends; the next open finds the link the hub made and writes nothing. No person has opened a place in a window.
 - Limits: `Primary+o` and widgets, and the
   fragment forms `&group`, `&session` and `&view` are later pieces. The tree sends the daemon
   the session lists, the read, a session's place, a project's chat's create and the open and listings of a project's places, and the page verbs are the page's (its contract,
-  `rust/backend/pages/CLAUDE.md`, lists them); it starts no session and makes no file in this mode, places one session at a time, asks nothing about a project
-  when a session is started elsewhere, and has one chat for a project on the hub; a hub on Windows refuses the chat (rows' contract), and
+  `rust/backend/pages/CLAUDE.md`, lists them); it makes no file in this mode, places one session at a time, asks nothing about a project
+  when a session is started elsewhere, and starts a project's chats on the hub alone; a hub on Windows refuses them (rows' contract), and
   its words come to the status line as every create's do; the person's top level is read, never changed, here. A session with a result waiting for it (a
   preview another program asked for) still goes to Files mode to show it, so there the cursor of this tree does not follow. There is no overview on macOS or under Wayland, where no view can be made: the panes show on every row
   and the status line says so once for each entry. The page is told where the keys are by the `&keys` of its address, which is what a
