@@ -562,6 +562,7 @@ impl State {
             s.chat_key(event_loop, false);
             let sent = (Self::placing_creates(&mut w.sent[0]), Self::placing_creates(&mut w.sent[1]));
             ensure!(sent == (vec![want("codex", "atlas", "")], vec![]), "Codex: {sent:?}");
+            let _ = s.projects.start_over(&A.to_string());
 
             // Claude
             s.overview_cursor("projects:t/beacon")?;
@@ -692,6 +693,33 @@ impl State {
                 s.placing_type(event_loop, "f");
                 ensure!(s.nav.mode() == Mode::Files, "refused {refused}: f did nothing in {:?}", s.nav.mode());
             }
+            Ok(())
+        })
+    }
+
+    /// While a chat's start is out neither key to a chat asks to start another, as Enter on an ended chat opens none: each says that
+    /// one is on its way, nothing more is sent, and the words typed still go nowhere. A start the hub refuses since another window's is
+    /// out there says so in the hub's own words alone, and the key asks again.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn a_second_start_waits_for_the_one_that_is_out(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.placing_wired(|s, w, _made| {
+            s.placing_chat_out(event_loop)?;
+            let first = Self::placing_creates(&mut w.sent[0]).len();
+            ensure!(first == 1, "the start sent {first} creates");
+            for (what, key) in [("the key to the chat", Key::Named(NamedKey::Enter)), ("the key to one more", Key::Character("n".into()))] {
+                send_key(s, event_loop, key, primary(), false);
+                ensure!(s.focus_prompts.prompt().is_none(), "{what} asked {:?}", s.focus_prompts.prompt());
+                ensure!(s.status.text() == "a chat is being started; it shows once its computer has made it", "{what} says {:?}", s.status.text());
+                s.placing_type(event_loop, "what is this");
+                ensure!(s.focus_prompts.focus() == PaneFocus::NavTree && s.nav.mode() == Mode::Projects, "after {what} the words went to {:?} in {:?}", s.focus_prompts.focus(), s.nav.mode());
+            }
+            ensure!(Self::placing_creates(&mut w.sent[0]).is_empty(), "a second start was sent");
+            let words = "this project's chat is being created: wait for that to finish";
+            s.placing_told(w, A, IncomingEvt::WorkspaceCreated { result: Err(words.into()) })?;
+            ensure!(s.status.text() == words, "the refusal says {:?}", s.status.text());
+            s.chat_key(event_loop, false);
+            ensure!(s.focus_prompts.prompt().is_some(), "after the refusal the key says {:?}", s.status.text());
+            s.cancel_nav_prompt();
             Ok(())
         })
     }

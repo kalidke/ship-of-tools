@@ -5,6 +5,8 @@ use super::*;
 use crate::net::transport::{WorkspaceInfo, WorkspacePlacedInfo};
 use crate::ui::input::keypress::KeyPress;
 
+/// The words where a chat's start is asked while another is out.
+const STARTING: &str = "a chat is being started; it shows once its computer has made it";
 /// The words where the place key finds no project to offer.
 const NO_PROJECTS: &str = "no projects are listed to place it in";
 
@@ -175,7 +177,8 @@ impl State {
     }
 
     /// Asks whether to start a chat of the node on the hub, and with which agent, or says why none can be started. `another` asks
-    /// for one more beside those it has, which the question then says.
+    /// for one more beside those it has, which the question then says. While a start is out it asks for no second one: the hub makes the
+    /// chats of one project in turn, and its refusal of the second would end the wait for the first (`ProjectsView::starting`).
     fn ask_chat_start(&mut self, node: &str, another: bool) {
         let state = self.projects_hub();
         let (Ok(hub), Some((project, name))) = (self.hub_host(), self.projects.project(&state, node)) else {
@@ -183,6 +186,9 @@ impl State {
         };
         if let Some(words) = self.projects.no_chat(&state, Some(&hub)) {
             return self.say(words);
+        }
+        if self.projects.starting() {
+            return self.say(STARTING);
         }
         let has_one = self.projects_computers().iter().any(|c| {
             self.row_directory.rows(&c.host).unwrap_or_default().iter().any(|w| is_chat_of(w, &project)) || self.projects.ended_on(&c.host).iter().any(|e| e.project == project)
@@ -242,7 +248,7 @@ impl State {
     /// since the chat is then on its way.
     pub(super) fn reopen_chat(&mut self, host: HostKey, chat: String) {
         if self.projects.starting() {
-            return self.say("a chat is being started; it shows once its computer has made it");
+            return self.say(STARTING);
         }
         if let Err(e) = self.send_to(&host, OutgoingReq::ReopenChat { chat: chat.clone() }) {
             tracing::warn!(target: "sot::ui::nav::projects", error = %e, %host, "drop workspace.create request for an ended chat; channel closed");

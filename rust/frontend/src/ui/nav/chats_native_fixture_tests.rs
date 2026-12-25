@@ -311,6 +311,7 @@ impl State {
                         send_key(s, event_loop, Key::Named(NamedKey::Enter), if codex { primary() } else { Modifiers::default() }, false);
                         let sent = (asked(w, 0), asked(w, 1));
                         ensure!(sent == (vec![format!("make {agent} atlas another true")], vec![]), "on {on} it sent {sent:?}");
+                        let _ = s.projects.start_over(&A.to_string());
                     }
                 }
             }

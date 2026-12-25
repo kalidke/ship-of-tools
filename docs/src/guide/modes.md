@@ -240,7 +240,8 @@ start one: `Enter` starts it with Claude, `Ctrl+Enter` with Codex, and any other
 as the project's first one, with `-2`, `-3` and so on after it.
 
 The chat shows, with its agent holding the keys, once the hub has made it. What you type before
-that goes nowhere, so nothing meant for the chat reaches the session you were in; if you move the keys to another pane meanwhile, they
+that goes nowhere, so nothing meant for the chat reaches the session you were in, and a second chat can be started only
+after it; if you move the keys to another pane meanwhile, they
 stay there.
 
 `Ctrl+Shift+x` (`Cmd+Shift+x` on macOS), pressed twice on a chat's row, ends the chat, as it ends a session of any kind on its row in this mode. A chat that has

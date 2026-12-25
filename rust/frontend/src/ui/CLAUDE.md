@@ -2636,12 +2636,14 @@ with its test:
   the chat existed (an older daemon makes no second one) says so on the status line. While a start is out, of a new chat or an ended one (`ProjectsView::starting`, from the send to the computer's answer
   to a create or the end of its connection), a key that types text in a pane that takes none does nothing, so words meant for the
   chat go neither to the session shown before nor to the tree's own letters (input's contract, the burst paragraph); an arrow, a
-  chord and Escape keep their meaning. The chat's agent takes the keys only from the pane that had them when the start was asked:
+  chord and Escape keep their meaning. Neither key asks for a second start while one is out, and each says so: the hub makes the chats of one project in
+  turn, and its refusal of the second (`chat_being_created`) would end the wait for the first. That refusal is still what a start meets while another
+  window's is out, and its words are shown as they are. The chat's agent takes the keys only from the pane that had them when the start was asked:
   elsewhere the person has moved them, and they stay. Tests: `primary_n_asks_and_starts_one_more_chat_whatever_runs`
   (`nav/chats_native_fixture_tests.rs`), and in `nav/placing_native_fixture_tests.rs` `primary_enter_asks_before_it_starts_a_projects_chat_on_the_hub_and_then_goes_to_it`,
   `a_chat_that_existed_is_shown_and_the_status_line_says_it_was_there`,
   `the_start_questions_answer_is_not_sent_to_a_hub_that_has_gone`,
-  `words_typed_while_a_chat_is_started_reach_no_other_session` and
+  `words_typed_while_a_chat_is_started_reach_no_other_session`, `a_second_start_waits_for_the_one_that_is_out` and
   `a_started_chat_takes_no_keys_from_a_pane_the_person_moved_them_to`.
 - Only a daemon that keeps projects is sent one: the window keeps, for each computer, whether its last hello said
   `keeps_projects` (`ProjectsView::note_keeps`), and no `workspace.place` and no `workspace.create` with a project goes to another. It is asked

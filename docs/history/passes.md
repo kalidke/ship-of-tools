@@ -5259,3 +5259,18 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       and a place opened in the second of two running chats.
     - Not run: a real agent's conversation brought back, a Codex chat opened again, a second computer's chats in the built window, Windows and
       macOS.
+- The goals and tasks and the kept chats together, on the branch `line/0.8`, 2026-12-25, not on `main`: the two pieces were made beside each
+    other, and each had written the kinds of a project's rows. They stay written once, an ended chat's among them.
+    - The tests of the keys to a project's chat, of the question for one more and of the cursor where a chat ends now have a project with goals and
+      chats, and a goal's or a task's row among their cases. No code needed a change for them.
+    - Both rules for a cursor whose row has gone stand: on an ended chat it goes to the next ended one, else to the row before it, and any other
+      row's stays in its project. The first now never goes past the project's own row, so a chat gone with its project sends no cursor to the project before.
+    - Found by reading, where the window meets the daemon: a second start asked while one was out is refused by the hub, and the window took that
+      for the end of the first, so words typed after it could go to the session shown before. The window now asks for no second start until
+      the first is answered, and says so, as it did for opening an ended chat again.
+    - Product 8 lines in, 2 out for the start, comments included. The new test, and the case of a chat gone with its project, were seen red with their rules left out.
+    - Checks, none failing: the workspace build; the protocol's tests, 228; the shared crate's, 154; the window's unit tests, 1,869, and its State fixtures, 234, the
+      four through the web view helper among them; the daemon's tests of rows, agents, files, the shared workspace, dispatch and pages, 1,126; the
+      integration tests `capsule_workspaces`, 70, and `page_channel`, 44; the lints; the Windows and macOS cross-checks; the defects check and
+      the gate's scope check.
+    - Not run: the built window with both pieces, Windows and macOS.
