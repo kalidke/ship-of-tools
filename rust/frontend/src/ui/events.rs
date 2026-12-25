@@ -201,8 +201,7 @@ impl State {
                 crate::net::transport::IncomingEvt::Chat(evt) => self.on_chat(&event_host, evt),
                 crate::net::transport::IncomingEvt::SharedProjects { reply } => self.on_shared_projects(&event_host, reply),
                 crate::net::transport::IncomingEvt::EndedChats { chats } => self.projects.told_ended(&event_host, chats),
-                // No view sends the delete yet.
-                crate::net::transport::IncomingEvt::ChatDeleted { .. } => {}
+                crate::net::transport::IncomingEvt::ChatDeleted { chat, result } => self.on_chat_deleted(&chat, result),
                 crate::net::transport::IncomingEvt::SharedChanged => self.read_projects_of(&event_host),
                 crate::net::transport::IncomingEvt::SharedOpenPlace { pointer, reply } => self.on_shared_open_place(&event_host, &pointer, reply),
                 crate::net::transport::IncomingEvt::PlaceChildren { workspace_id, node_id, reply } => self.on_place_children(&event_host, workspace_id, node_id, reply),

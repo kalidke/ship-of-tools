@@ -189,7 +189,6 @@ pub struct WorkspaceDestroyedInfo {
     /// ordinary destroy where the row is actually gone.
     pub kept: Option<String>,
     /// The session was a project's chat and the chat stays, ended, in the next list's `EndedChats`.
-    #[allow(dead_code)] // no view reads it yet
     pub chat_kept: bool,
 }
 

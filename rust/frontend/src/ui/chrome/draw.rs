@@ -220,7 +220,7 @@ impl State {
             Some(NavPrompt::ConfirmDelete { label, .. }) => Some((format!("delete {label}? [y/N]"), String::new())),
             Some(NavPrompt::ScaleEntry { input, .. }) => Some((format!("pixel size (nm): {input}▏"), String::new())),
             Some(NavPrompt::ConfirmQuit { keep }) => Some(quit_prompt_line(*keep)),
-            Some(NavPrompt::StartChat { line, .. } | NavPrompt::OpenPlace { line, .. }) => Some((line.clone(), String::new())),
+            Some(NavPrompt::DeleteChat { line, .. } | NavPrompt::StartChat { line, .. } | NavPrompt::OpenPlace { line, .. }) => Some((line.clone(), String::new())),
             None => None,
         };
         // The counts owed, read once: this frame draws their sum, and the frame that

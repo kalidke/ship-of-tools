@@ -1856,7 +1856,7 @@ impl State {
                 Ok(())
             } })),
             ("a row that closed, the move to its neighbor", false, Box::new({ let host = host.clone(); move |s, slug| {
-                s.apply_leave(host.clone(), Leave::To((host.clone(), slug.into())));
+                s.apply_leave(host.clone(), Leave::To((host.clone(), slug.into())), false);
                 Ok(())
             } })),
         ];
@@ -1897,7 +1897,7 @@ impl State {
         self.probe_press_drawer_key(DrawerContent::Chat, 2);
         self.probe_expect_frame(full(DrawerContent::Chat), "the default row at full height")?;
         go(self, "s2");
-        self.apply_leave(a.clone(), Leave::NoSession);
+        self.apply_leave(a.clone(), Leave::NoSession, false);
         self.probe_expect_frame(full(DrawerContent::Chat), "the leave with no neighbor")?;
         // A row created while s1 is shown is a first visit, and s1 is as it was left.
         go(self, "s1");

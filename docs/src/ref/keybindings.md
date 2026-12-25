@@ -241,7 +241,7 @@ Normal text entry and terminal-application controls retain their own input handl
 | `projects.chat` | `Primary+Enter` | Go to a chat of the project the cursor is on or inside: the one the cursor is on, else the one the window shows, else the first that runs on the hub. Where none runs, open the last ended one again; where it has none, ask to start one. On a place of a project, open the place as files in that chat. |
 | `projects.chat_new` | `Primary+n` | Ask to start another chat, on the hub, for the project the cursor is on or inside, beside the ones it has. |
 | `files.toggle_hidden` | `.` | Show or hide dotfiles. |
-| `session.destroy` | `Primary+Shift+x` | Press twice to destroy the selected session. Any other command cancels confirmation. Destroying the session in view moves the view to the next session in the Sessions list, which runs across computers: the one below it, else the one above, or the empty default view when no session remains. |
+| `session.destroy` | `Primary+Shift+x` | Press twice to destroy the selected session, in Sessions and Projects mode; a project's chat is ended and stays under its project, where it can be opened again. On an ended chat, ask to delete it with its folder. Any other command cancels confirmation. |
 | `file.open` | `Primary+o` | Open HTML, video or an interactive document in the browser; Julia files open in Pluto. |
 | `file.docs` | `Primary+Shift+w` | Open the built documentation site for this file in the browser. |
 | `file.execute` | `Primary+Shift+g` | Render a Quarto document and execute its code chunks. |
@@ -300,7 +300,7 @@ Normal text entry and terminal-application controls retain their own input handl
 | `help.manual` | `Enter` | Open manual in the Help drawer. |
 | `help.cheatsheet` | `Primary+p` | Write a printable page of every listed action and its loaded shortcuts, and open it in the browser (print or save as PDF there). |
 | `help.close` | `Escape` | Return to work in the Help drawer. |
-| `files.confirm_delete` | `y` / `Shift+y` | Delete the file named in the confirmation prompt. Any other key cancels. |
+| `files.confirm_delete` | `y` / `Shift+y` | Delete the file named in the confirmation prompt, or the ended chat with its folder. Any other key cancels. |
 | `projects.chat_claude` | `Enter` | Start the project's chat with Claude Code. Any key the question does not name cancels. |
 | `projects.chat_codex` | `Primary+Enter` | Start the project's chat with Codex. Any key the question does not name cancels. |
 | `projects.open_place` | `y` / `Shift+y` | Open the place whose whole address the question shows. Any other key leaves it unopened. |

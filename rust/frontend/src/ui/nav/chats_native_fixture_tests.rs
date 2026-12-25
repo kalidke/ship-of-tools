@@ -1,12 +1,12 @@
 //! A project's chats, running and ended, on the window's real `State` and the wiring of the placing fixtures: which lists hold
-//! an ended chat, and the keys that open one again and start one more. A
+//! an ended chat, the keys that open one again, start one more, end one and delete one, and the cursor where a chat ends. A
 //! `State` exists only inside a native window; these run in the window_minimized target's fixtures child
 //! (`ui/app/native_children.rs`).
 
 use super::native_fixture_tests::{Wired, A, B};
 use super::placing_fixture_tests::{in_project, primary, session};
 use super::*;
-use crate::net::transport::{IncomingEvt, WorkspaceCreatedInfo, WorkspaceInfo};
+use crate::net::transport::{IncomingEvt, WorkspaceCreatedInfo, WorkspaceDestroyedInfo, WorkspaceInfo};
 use crate::ui::input::keybindings::Modifiers;
 use crate::ui::input::keypress::send_key;
 use anyhow::ensure;
@@ -58,6 +58,21 @@ impl State {
     fn chats_listed(&mut self, w: &Wired, host: &str, sessions: Vec<WorkspaceInfo>, chats: Vec<EndedChat>) -> anyhow::Result<()> {
         w.tell(host, IncomingEvt::EndedChats { chats })?;
         self.placing_told(w, host, IncomingEvt::Workspaces { workspaces: sessions })
+    }
+
+    /// The key that ends a session, as pressed in the navigation pane.
+    fn end_key(&mut self, event_loop: &ActiveEventLoop, repeat: bool) {
+        send_key(self, event_loop, Key::Character("x".into()), Modifiers { shift: true, ..primary() }, repeat);
+    }
+
+    fn letter_key(&mut self, event_loop: &ActiveEventLoop, letter: &str, repeat: bool) {
+        send_key(self, event_loop, Key::Character(letter.into()), Modifiers::default(), repeat);
+    }
+
+    /// The hub's answer to the end of the session `slug`.
+    fn chat_ended(&mut self, w: &Wired, slug: &str, chat_kept: bool) -> anyhow::Result<()> {
+        let info = WorkspaceDestroyedInfo { workspace_id: format!("ws-{slug}-0000"), slug: slug.into(), label: slug.into(), toml_removed: true, kept: None, chat_kept };
+        self.placing_told(w, A, IncomingEvt::WorkspaceDestroyed { result: Ok(info) })
     }
 
     /// A computer's answer to a create or a reopening of `slug`, whose session is the new `workspace_id`.
@@ -300,6 +315,229 @@ impl State {
             new(s, false);
             ensure!(s.status.text() == "the hub host-a is not connected" && s.focus_prompts.prompt().is_none(), "the hub away: {:?}", s.status.text());
             s.projects_connection(w, A, true)?;
+            Ok(())
+        })
+    }
+
+    /// The end key in this mode acts on every session's row, in the Sandbox too, as in Sessions mode: the first press sends
+    /// nothing and says what the second does, any other key lets it go, and the second has the session's own computer end it, once. For
+    /// a project's chat the words are of an end, and once it has ended its row stays, says so and opens it again.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn primary_shift_x_twice_ends_a_chat_and_its_row_stays_marked_ended(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.placing_wired(|s, w, _made| {
+            const FAR: &str = "atlas-1a2b3c4d-8";
+            let [chord, enter] = [Action::SessionDestroy, Action::NavOpen].map(|a| s.bindings.first_label(a));
+            s.chats_listed(w, A, vec![session("alpha", None), session("golf", Some("atlas")), running(FIRST, "atlas")], Vec::new())?;
+            s.chats_listed(w, B, vec![session("bravo", None), running(FAR, "atlas")], Vec::new())?;
+            s.placing_open(&[ATLAS, CHATS, "projects:sandbox", "projects:sandbox/host-a", "projects:sandbox/host-b"]);
+            let destroys = |name: &str| (format!("press {chord} again to destroy '{name}' · any other key cancels"), format!("destroying '{name}'…"));
+            let ends = |name: &str| (format!("press {chord} again to end {name}; it stays under its project · any other key cancels"), format!("ending {name}…"));
+            for (on, at, id, (first, second)) in [
+                (row(A, FIRST), 0, format!("ws-{FIRST}-0000"), ends(FIRST)),
+                (row(B, FAR), 1, format!("ws-{FAR}-0000"), ends(FAR)),
+                (format!("{CHATS}/host-a/ws-golf-0000"), 0, "ws-golf-0000".into(), destroys("golf")),
+                ("sessions:host-b:bravo-session".into(), 1, "ws-bravo-0000".into(), destroys("bravo")),
+            ] {
+                s.overview_cursor(&on)?;
+                let _ = (asked(w, 0), asked(w, 1));
+                s.end_key(event_loop, false);
+                ensure!(s.status.text() == first && asked(w, at).is_empty(), "one press on {on}: {:?}", s.status.text());
+                // another key lets it go, and the held chord's repeats are no second press
+                s.plain_key(event_loop, NamedKey::ArrowLeft);
+                s.overview_cursor(&on)?;
+                s.end_key(event_loop, false);
+                for _ in 0..3 {
+                    s.end_key(event_loop, true);
+                }
+                ensure!(asked(w, at).is_empty() && s.status.text() == first, "a held press on {on}: {:?}", s.status.text());
+                s.plain_key(event_loop, NamedKey::ArrowLeft);
+                s.overview_cursor(&on)?;
+                s.end_key(event_loop, false);
+                s.end_key(event_loop, false);
+                let mut sent = [asked(w, 0), asked(w, 1)];
+                ensure!(std::mem::take(&mut sent[at]) == [format!("end {id}")] && sent.iter().all(Vec::is_empty), "two presses on {on} sent, besides, {sent:?}");
+                ensure!(s.status.text() == second, "two presses on {on} say {:?}", s.status.text());
+            }
+            s.chat_ended(w, FIRST, true)?;
+            ensure!(s.status.text() == format!("ended {FIRST}; {enter} on its row opens it again"), "the end says {:?}", s.status.text());
+            s.chats_listed(w, A, vec![session("alpha", None), session("golf", Some("atlas"))], vec![ended(FIRST, "atlas", "2026-12-21T12:00:00Z")])?;
+            ensure!(s.placing_label(&row(A, FIRST)).is_some_and(|l| l.contains("ended Dec 21")), "its row: {:?}", s.placing_label(&row(A, FIRST)));
+            s.chat_ended(w, "golf", false)?;
+            ensure!(s.status.text() == "workspace destroyed · 'golf'", "another session's end says {:?}", s.status.text());
+            Ok(())
+        })
+    }
+
+    /// The chat the cursor is on ends while the window shows it: the panes go to the next session, the cursor stays on the chat's
+    /// row, which is then the ended chat's, and the overview is beside it. So it is whether the window's own end is answered before the
+    /// computer's list or another window's end is seen first in the list. On another row, and where the chat is not kept, the cursor
+    /// follows the shown session, as at every other end.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn a_chat_that_ends_under_the_cursor_keeps_the_cursor(&mut self) -> anyhow::Result<()> {
+        self.placing_wired(|s, w, _made| {
+            let used = "2026-12-21T12:00:00Z";
+            for (reply_first, kept, elsewhere) in [(true, true, false), (false, true, false), (true, true, true), (false, true, true), (true, false, false), (false, false, false)] {
+                let what = format!("the reply first: {reply_first}, kept: {kept}, the cursor elsewhere: {elsewhere}");
+                s.chats_listed(w, A, vec![session("alpha", None), running(FIRST, "atlas")], Vec::new())?;
+                s.switch_to_workspace(A.to_string(), Some(FIRST.into()), None, false);
+                s.placing_open(&[ATLAS, CHATS]);
+                s.set_focus(PaneFocus::NavTree);
+                s.overview_cursor(&if elsewhere { ATLAS.to_string() } else { row(A, FIRST) })?;
+                let list = |s: &mut State| s.chats_listed(w, A, vec![session("alpha", None)], if kept { vec![ended(FIRST, "atlas", used)] } else { Vec::new() });
+                if reply_first {
+                    s.chat_ended(w, FIRST, kept)?;
+                    ensure!(s.chats_shown().1 != Some(FIRST), "{what}: the reply left the ended chat shown");
+                    if kept && !elsewhere {
+                        ensure!(s.projects_cursor() == row(A, FIRST) && s.overview_wanted(), "{what}: after the reply the cursor is on {}", s.projects_cursor());
+                    }
+                    list(s)?;
+                } else {
+                    list(s)?;
+                    s.chat_ended(w, FIRST, kept)?;
+                }
+                let shown = s.chats_shown().1.map(String::from);
+                ensure!(shown.as_deref() != Some(FIRST), "{what}: the ended chat is still shown");
+                if kept && !elsewhere {
+                    let kind = s.nav.tree().rows().get(s.nav.tree().selected()).map(|r| r.node.kind.clone());
+                    ensure!(s.projects_cursor() == row(A, FIRST) && kind.as_deref() == Some("chat_ended"), "{what}: the cursor is on {}, a {kind:?}", s.projects_cursor());
+                    ensure!(s.overview_wanted() && s.focus_prompts.focus() == PaneFocus::NavTree, "{what}: the overview is not beside it");
+                } else {
+                    ensure!(s.nav.tree().rows().get(s.nav.tree().selected()).is_some_and(|r| s.is_shown_session(&r.node)), "{what}: the cursor is on {} with {shown:?} shown", s.projects_cursor());
+                }
+            }
+            Ok(())
+        })
+    }
+
+    /// The end key on an ended chat asks to delete it, on one line that names it and its files, and only `y` sends its computer the
+    /// delete, once; every other key, Escape and the chord again among them, and a held key's repeats send nothing. On every
+    /// other row it asks nothing of the kind. The answer says where the folder went, or the daemon's words, and the row goes with
+    /// the list: the cursor to the ended chat that takes its place, else to the row before it, at last the group's.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn an_ended_chat_is_deleted_only_after_the_question_and_only_there(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.placing_wired(|s, w, _made| {
+            const THIRD: &str = "atlas-1a2b3c4d-3";
+            const FAR: &str = "atlas-1a2b3c4d-9";
+            let used = |day: u32| format!("2026-12-{day:02}T12:00:00Z");
+            let (first, second, third) = (|| ended(FIRST, "atlas", &used(21)), || ended(SECOND, "atlas", &used(20)), || ended(THIRD, "atlas", &used(19)));
+            let hubs = || vec![session("alpha", None), session("golf", Some("atlas")), running("atlas-1a2b3c4d-4", "atlas")];
+            s.chats_listed(w, A, hubs(), vec![first(), second(), third()])?;
+            s.chats_listed(w, B, vec![session("bravo", None)], vec![ended(FAR, "atlas", &used(1))])?;
+            s.placing_open(&[ATLAS, CHATS, "projects:sandbox"]);
+            let asks = |s: &State| matches!(s.focus_prompts.prompt(), Some(NavPrompt::DeleteChat { .. }));
+
+            for on in [row(A, "atlas-1a2b3c4d-4"), format!("{CHATS}/host-a/ws-golf-0000"), ATLAS.into(), CHATS.into(), "projects:".into(), "projects:sandbox".into(), "projects:sandbox/host-a".into()] {
+                s.overview_cursor(&on)?;
+                s.end_key(event_loop, false);
+                ensure!(s.focus_prompts.prompt().is_none(), "on {on} the key asked {:?}", s.focus_prompts.prompt());
+                if !on.starts_with(&format!("{CHATS}/")) {
+                    ensure!(s.status.text() == "put the cursor on a session to end it, or on an ended chat to delete it", "on {on}: {:?}", s.status.text());
+                }
+            }
+            let _ = (asked(w, 0), asked(w, 1));
+
+            s.overview_cursor(&row(A, SECOND))?;
+            let yes = s.bindings.first_label(Action::DeleteConfirm);
+            let line = format!("delete {SECOND} and the files in its folder? {yes}: to the trash · any other key cancels");
+            let shift = Modifiers { shift: true, ..Modifiers::default() };
+            type Press = (Key, Modifiers);
+            let cancels: [Press; 6] = [
+                (Key::Character("n".into()), Modifiers::default()), (Key::Named(NamedKey::Escape), Modifiers::default()), (Key::Named(NamedKey::Enter), Modifiers::default()),
+                (Key::Named(NamedKey::ArrowDown), Modifiers::default()), (Key::Character("n".into()), shift), (Key::Character("x".into()), Modifiers { shift: true, ..primary() }),
+            ];
+            for (key, held) in cancels {
+                s.end_key(event_loop, false);
+                ensure!(asks(s) && s.status.text() == line, "the question: {:?}", s.status.text());
+                for _ in 0..3 {
+                    s.end_key(event_loop, true);
+                }
+                ensure!(asks(s), "the held key answered its own question");
+                send_key(s, event_loop, key.clone(), held, false);
+                ensure!(!asks(s) && s.projects_cursor() == row(A, SECOND) && s.status.text() == "delete · cancelled", "{key:?}: {:?}, the cursor on {}", s.status.text(), s.projects_cursor());
+            }
+            ensure!(asked(w, 0).is_empty() && asked(w, 1).is_empty(), "a cancel sent something");
+            s.end_key(event_loop, false);
+            s.letter_key(event_loop, "y", false);
+            s.letter_key(event_loop, "y", true);
+            let sent = (asked(w, 0), asked(w, 1));
+            ensure!(sent == (vec![format!("delete {SECOND}")], vec![]) && s.status.text() == format!("deleting {SECOND}…"), "`y` sent {sent:?} and says {:?}", s.status.text());
+
+            // the answers
+            let answers = [(Ok(None), format!("deleted {SECOND}: its folder is in the trash")), (Ok(Some("/home/u/sot-projects/.sot-trash/1-x".to_string())), format!("deleted {SECOND}: its folder is in /home/u/sot-projects/.sot-trash/1-x")), (Err("a session runs in it".to_string()), "a session runs in it".to_string())];
+            for (result, words) in answers {
+                s.placing_told(w, A, IncomingEvt::ChatDeleted { chat: SECOND.into(), result })?;
+                ensure!(s.status.text() == words && s.projects_cursor() == row(A, SECOND), "the answer says {:?}", s.status.text());
+            }
+            // the rows that go: the next ended chat, then the one before, then the row above them, and the group's
+            s.chats_listed(w, A, hubs(), vec![first(), third()])?;
+            ensure!(s.projects_cursor() == row(A, THIRD), "the second gone, the cursor is on {}", s.projects_cursor());
+            s.chats_listed(w, A, hubs(), vec![first()])?;
+            ensure!(s.projects_cursor() == row(B, FAR), "the third gone, the cursor is on {}", s.projects_cursor());
+            s.end_key(event_loop, false);
+            s.letter_key(event_loop, "y", false);
+            let sent = (asked(w, 0), asked(w, 1));
+            ensure!(sent == (vec![], vec![format!("delete {FAR}")]), "another computer's chat: {sent:?}");
+            s.chats_listed(w, B, vec![session("bravo", None)], Vec::new())?;
+            ensure!(s.projects_cursor() == row(A, FIRST), "the last of the group gone, the cursor is on {}", s.projects_cursor());
+            s.chats_listed(w, A, vec![session("alpha", None)], vec![first()])?;
+            s.chats_listed(w, A, vec![session("alpha", None)], Vec::new())?;
+            ensure!(s.projects_cursor() == CHATS, "none left, the cursor is on {}", s.projects_cursor());
+            Ok(())
+        })
+    }
+
+    /// The done test. Atlas's `Chats` holds its running chat and, last, its ended one. The end key twice on the running one
+    /// ends it on the hub, once; the cursor stays on its row, which the next list says is ended, with the overview beside it.
+    /// Enter there opens it again: the same row is the running chat's, the window shows it and its agent has the keys. The end
+    /// key on the other ended chat asks, and only `y` has the hub delete it.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn a_projects_chat_is_ended_opened_again_and_deleted_from_its_row(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.placing_wired(|s, w, _made| {
+            let (early, late) = ("2026-12-01T12:00:00Z", "2026-12-21T12:00:00Z");
+            s.chats_listed(w, A, vec![session("alpha", None), running(FIRST, "atlas")], vec![ended(SECOND, "atlas", early)])?;
+            s.placing_open(&[ATLAS, CHATS]);
+            let chats = |s: &State| -> Vec<String> {
+                s.nav.tree().rows().iter().filter(|r| r.node.id.starts_with(&format!("{CHATS}/"))).map(|r| r.node.id.clone()).collect()
+            };
+            ensure!(chats(s) == [row(A, FIRST), row(A, SECOND)], "Atlas's chats: {:?}", s.projects_rows());
+            ensure!(s.placing_label(&row(A, SECOND)).is_some_and(|l| l.contains("ended Dec 1")), "the ended one says {:?}", s.placing_label(&row(A, SECOND)));
+
+            s.set_focus(PaneFocus::NavTree);
+            s.overview_cursor(&row(A, FIRST))?;
+            s.switch_to_workspace(A.to_string(), Some(FIRST.into()), None, false);
+            let _ = asked(w, 0);
+            s.end_key(event_loop, false);
+            ensure!(asked(w, 0).is_empty(), "one press sent something");
+            s.end_key(event_loop, false);
+            let sent = (asked(w, 0), asked(w, 1));
+            ensure!(sent == (vec![format!("end ws-{FIRST}-0000")], vec![]), "the second press sent {sent:?}");
+            s.chat_ended(w, FIRST, true)?;
+            s.chats_listed(w, A, vec![session("alpha", None)], vec![ended(FIRST, "atlas", late), ended(SECOND, "atlas", early)])?;
+            ensure!(s.projects_cursor() == row(A, FIRST), "the chat ended and the cursor is on {}", s.projects_cursor());
+            ensure!(s.placing_label(&row(A, FIRST)).is_some_and(|l| l.contains("ended Dec 21")), "its row says {:?}", s.placing_label(&row(A, FIRST)));
+            ensure!(s.chats_shown().1 != Some(FIRST) && s.overview_wanted(), "the window shows {:?}, the overview wanted: {}", s.chats_shown(), s.overview_wanted());
+
+            let _ = asked(w, 0);
+            s.plain_key(event_loop, NamedKey::Enter);
+            let sent = (asked(w, 0), asked(w, 1));
+            ensure!(sent == (vec![format!("open {FIRST}")], vec![]), "Enter sent {sent:?}");
+            s.chat_created(w, A, FIRST, "ws-again-0000", Some(Reopened { resumed: true, why: String::new() }))?;
+            let again = WorkspaceInfo { workspace_id: "ws-again-0000".into(), ..running(FIRST, "atlas") };
+            s.chats_listed(w, A, vec![session("alpha", None), again], vec![ended(SECOND, "atlas", early)])?;
+            let kind = s.nav.tree().rows().iter().find(|r| r.node.id == row(A, FIRST)).map(|r| r.node.kind.clone());
+            ensure!(kind.as_deref() == Some("session") && s.projects_cursor() == row(A, FIRST), "open again: a {kind:?} row, the cursor on {}", s.projects_cursor());
+            ensure!(s.chats_shown() == (A, Some(FIRST)) && s.focus_prompts.focus() == PaneFocus::Llm, "it shows {:?}, the keys in {:?}", s.chats_shown(), s.focus_prompts.focus());
+
+            s.set_focus(PaneFocus::NavTree);
+            s.overview_cursor(&row(A, SECOND))?;
+            s.end_key(event_loop, false);
+            ensure!(s.focus_prompts.prompt().is_some(), "the end key on an ended chat asked nothing: {:?}", s.status.text());
+            s.letter_key(event_loop, "n", false);
+            ensure!(s.focus_prompts.prompt().is_none() && asked(w, 0).is_empty(), "`n` did not only cancel");
+            s.end_key(event_loop, false);
+            s.letter_key(event_loop, "y", false);
+            let sent = (asked(w, 0), asked(w, 1));
+            ensure!(sent == (vec![format!("delete {SECOND}")], vec![]), "`y` sent {sent:?}");
             Ok(())
         })
     }

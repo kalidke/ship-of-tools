@@ -161,7 +161,9 @@ fn tree_store_isolates_slots_and_round_trips() {
 
 /// The hub's answer takes the cursor's row away: the cursor stays in the innermost project it was in that is still listed, at its
 /// place there or on that project's last row, whatever else came or went in the list. Where that project is gone too, and on a row
-/// in no project, it keeps its place in the list; and beneath a project's place it goes to the nearest row above it there.
+/// in no project, it keeps its place in the list; beneath a project's place it goes to the nearest row above it there; and on an
+/// ended chat that is gone to the ended chat after it, else to the nearest row before it in its project. A chat that ends or runs
+/// again is the same row, and keeps the cursor.
 #[test]
 fn a_cursor_whose_row_is_gone_stays_in_its_project() {
     // Each row its depth, its kind's first letters and its name, which is its identity.
@@ -174,6 +176,8 @@ fn a_cursor_whose_row_is_gone_stays_in_its_project() {
                 "t" => "project_task",
                 "l" => "place",
                 "e" => "place_entry",
+                "s" => "session",
+                "c" => "chat_ended",
                 _ => "other",
             };
             let depth = (spec.len() - spec.trim_start().len()) / 2;
@@ -199,6 +203,11 @@ fn a_cursor_whose_row_is_gone_stays_in_its_project() {
         ("in no project", "o others\no one\no two\no three".into(), "one", "o others\no two\no three".into(), "two"),
         ("beneath a place", "p atlas\n  g data\n    l run\n      e run/a\n        e run/a/b\n  g last\np beacon".into(), "run/a/b", "p atlas\n  g data\n    l run\n  g last\np beacon".into(), "run"),
         ("beneath a place that is gone", "p atlas\n  g data\n    l run\n      e run/a\n  g last\np beacon".into(), "run/a", "p atlas\n  g data\n  g last\np beacon".into(), "last"),
+        ("a chat that ends, a goal dropped above it", "p atlas\n  g goals\n    t t1\n    t t2\n  g chats\n    s one\n    s two\np beacon".into(), "one", "p atlas\n  g goals\n  g chats\n    s two\n    c one\np beacon".into(), "one"),
+        ("an ended chat gone, one after it", "p atlas\n  g chats\n    s run\n    c one\n    c two\n  g last\np beacon".into(), "one", "p atlas\n  g chats\n    s run\n    c two\n  g last\np beacon".into(), "two"),
+        ("the last ended chat gone", "p atlas\n  g chats\n    s run\n    c one\n  g last\np beacon".into(), "one", "p atlas\n  g chats\n    s run\n  g last\np beacon".into(), "run"),
+        ("an ended chat gone with its project", "p ahead\n  g a1\np atlas\n  g chats\n    c one\np beacon\n  g b1\n  g b2\n  g b3".into(), "one", "p ahead\n  g a1\np beacon\n  g b1\n  g b2\n  g b3".into(), "b2"),
+        ("an ended chat gone with a part", "p atlas\n  g parts\n    p part\n      g chats\n        c one\n  g last\np beacon".into(), "one", "p atlas\n  g parts\n  g last\np beacon".into(), "parts"),
     ];
     for (what, before, cursor, after, want) in table {
         let mut nav = Navigation::new(Mode::Projects);

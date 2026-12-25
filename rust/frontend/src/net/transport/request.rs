@@ -347,7 +347,6 @@ pub enum OutgoingReq {
     /// the chat running and answers its session.
     ReopenChat { chat: String },
     /// Move an ended chat's folder to the trash (`workspace.delete_chat`). The reply is `IncomingEvt::ChatDeleted`.
-    #[allow(dead_code)] // no view sends it yet
     DeleteChat { chat: String },
     /// Set or clear the project a session works for (`workspace.place`, wire guarantee 22). Set only for a daemon
     /// whose hello said `keeps_projects`. Response surfaces as `IncomingEvt::WorkspacePlaced`.

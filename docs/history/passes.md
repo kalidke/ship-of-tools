@@ -5242,3 +5242,20 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       suite, 54; the lints; the Windows and macOS cross-checks; the defects check and the gate's scope check.
     - Not run: a real Claude Code, whose prompt must name the conversation its file is named by, a window on a screen, and
       Windows, where the refusal of a project's chat has a test that is compiled here and has not run.
+- A project's chats in the window, several and kept, on the branch `line/0.8`, 2026-12-25, not on `main`: the window's half; the
+    daemon's half, which keeps an ended chat's folder, starts it again and moves it to the trash, has an entry of its own.
+    - An ended chat stays under its project, marked with the day it was last used. Enter opens it again and says whether its conversation came
+      back; `Ctrl+n` asks for one more chat; `Ctrl+Enter` goes to the chat the person means; a place opens in the chat they are in.
+    - `Ctrl+Shift+x` acts in Projects mode as in Sessions mode, on every session's row. A chat that ends under the cursor keeps the cursor, the
+      one end of a shown session that the cursor does not follow. On an ended chat the same key asks, and only `y` deletes.
+    - Found on the way: a place open in a session its computer had stopped listing said that the session was not listed yet; it is now held as
+      not opened. In this mode `Ctrl+n` was the refused new file key, and is now the new chat.
+    - Product 417 lines in, 142 out, comments included; tests 767 in, 50 out. Each rule's test was seen red with the rule left out.
+    - Checks, none failing: the workspace build; the window's unit tests, 1,861; the State fixtures, 227, the four through the web view
+      helper among them; the three lints and the Windows and macOS cross-checks; the defects check and the gate scope's.
+    - In the built window under a virtual display on Linux with real key presses and no window manager, on a scratch hub built with both halves, with
+      stand-ins for the agent and for the system's trash: a project with two running chats, a placed session and three ended ones; the question
+      for one more chat; an end and its row after it; the chat opened again in its conversation; a delete, its question and where the folder went;
+      and a place opened in the second of two running chats.
+    - Not run: a real agent's conversation brought back, a Codex chat opened again, a second computer's chats in the built window, Windows and
+      macOS.

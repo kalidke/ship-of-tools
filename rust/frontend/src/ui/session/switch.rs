@@ -118,8 +118,10 @@ impl State {
 
     /// Carry out `RowDirectory::leave`: switch, as any switch does, to the neighbor it names. With no neighbor, or one
     /// that cannot be attached, the view goes to the host's default row, which a destroy never removes; a default row
-    /// with no attachment shows an empty pane (`retarget_workspace`). Not a person's choice: blue is left as-is.
-    pub(in crate::ui) fn apply_leave(&mut self, host: HostKey, leave: Leave) {
+    /// with no attachment shows an empty pane (`retarget_workspace`). Not a person's choice: blue is left as-is. With
+    /// `cursor_stays` the Projects tree's cursor is on the row of the project's chat that ended, which stays there as an ended
+    /// one: this is the one change of the shown session the cursor does not follow.
+    pub(in crate::ui) fn apply_leave(&mut self, host: HostKey, leave: Leave, cursor_stays: bool) {
         let target = match leave {
             Leave::Stay => return,
             Leave::To((h, slug)) => self.row_directory.resolve(&h, &slug).ok().filter(|t| t.attachment().is_ok()),
@@ -127,10 +129,15 @@ impl State {
         };
         // The gone row's screen is not held under the next row's chrome while its client attaches.
         self.agent_pane.show_no_attachment();
-        match target {
-            Some(target) => self.switch_to_resolved_workspace(target, false),
-            None => self.switch_to_workspace(host, None, None, false),
+        let shown = match target {
+            Some(target) => self.show_workspace(target.row_key().0.clone(), target.slug(), target.attachment().ok().flatten(), false),
+            None => self.show_workspace(host, None, None, false),
         };
+        if shown && cursor_stays {
+            let _ = self.projects.end_wait();
+        } else if shown {
+            self.projects_follow_shown_session();
+        }
     }
 
     /// Clean up per-workspace snapshot maps so a recreated workspace with the same slug doesn't inherit stale
@@ -193,6 +200,15 @@ impl State {
         session_name: Option<String>,
         person_driven: bool,
     ) -> bool {
+        let shown = self.show_workspace(host, slug, session_name, person_driven);
+        if shown {
+            self.projects_follow_shown_session();
+        }
+        shown
+    }
+
+    /// `switch_to_workspace` but for the Projects tree's cursor, which is left where it is.
+    fn show_workspace(&mut self, host: HostKey, slug: Option<String>, session_name: Option<String>, person_driven: bool) -> bool {
         let (slug, session_name) = match session_name {
             Some(name) if !name.is_empty() => (slug, Some(name)),
             Some(_) => {
@@ -224,7 +240,7 @@ impl State {
         let old_tree_key = self.retarget_workspace(host, slug, session_name, person_driven);
         let restored = self.restore_entering_workspace(person_driven);
         // The Projects tree is the window's, with the shown session's own row in it: a switch made there stays there, whatever
-        // mode the entered session was left in, and the cursor goes to its row (`projects_follow_shown_session`, below).
+        // mode the entered session was left in, and the caller moves the cursor to its row (`projects_follow_shown_session`).
         if old_tree_key.0 == Mode::Projects {
             self.nav.set_mode(Mode::Projects);
         }
@@ -243,7 +259,6 @@ impl State {
         self.rebuild_connection_status();
         self.persist_resume_state();
         self.consume_pending_nav_badge(restored);
-        self.projects_follow_shown_session();
         self.window.request_redraw();
         true
     }

@@ -52,6 +52,7 @@ pub struct Context {
     pub confirmation: Confirmation,
     pub modal: bool,
     pub restore: bool,
+    /// The tree's cursor is on a session's row or an ended chat's.
     pub session: bool,
     pub alternate_screen: bool,
     /// The Chat drawer shows a modal screen (the channel picker or the Connect step), whose own words name its keys.
@@ -162,7 +163,7 @@ impl Context {
             Projects => nav && self.mode == Mode::Projects,
             FilesOrPicker => (nav && self.mode == Mode::Files) || (self.pane == Pane::Nav && self.picker),
             Navigation => nav || self.picker,
-            Session => nav && self.mode == Mode::Sessions && self.session,
+            Session => nav && matches!(self.mode, Mode::Sessions | Mode::Projects) && self.session,
             File => (nav || preview) && file,
             Quarto => (nav || preview) && self.file.as_ref().is_some_and(|p| p.ends_with(".qmd")),
             Julia => nav && self.file.as_ref().is_some_and(|p| p.ends_with(".jl")),
@@ -251,7 +252,7 @@ impl Context {
     }
     pub fn note(&self) -> &'static str {
         match self.confirmation {
-            Confirmation::Delete => return "Confirm deletion of the named file, or press another key to cancel.",
+            Confirmation::Delete => return "Confirm the deletion the question names, or press another key to cancel.",
             Confirmation::ChatStart => return "Start the project's chat with the agent of your choice, or press another key to cancel.",
             Confirmation::PlaceOpen => return "Open the place whose whole address the question shows, or press another key to leave it unopened.",
             Confirmation::Discard => return "Confirm discarding unsaved edits, or press another key to keep editing.",
@@ -268,13 +269,9 @@ impl Context {
     }
 }
 
-/// The navigation pane's mode that has `action`, for one whose rows the Projects mode does not list: a file's, or a session's own.
-pub fn mode_with(action: Action) -> Option<Mode> {
-    match action.spec().scope {
-        Scope::Session => Some(Mode::Sessions),
-        Scope::Files | Scope::FilesOrPicker | Scope::FileNav | Scope::File | Scope::Quarto | Scope::Julia => Some(Mode::Files),
-        _ => None,
-    }
+/// The action is of a file's row or the Files tree, which the Projects mode does not have.
+pub fn is_a_files_key(action: Action) -> bool {
+    matches!(action.spec().scope, Scope::Files | Scope::FilesOrPicker | Scope::FileNav | Scope::File | Scope::Quarto | Scope::Julia)
 }
 
 pub use super::layout_help::Help;

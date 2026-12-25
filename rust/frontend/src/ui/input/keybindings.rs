@@ -142,7 +142,7 @@ actions! {
     ProjectsChat, "projects.chat", ["Primary+Enter"], "Project's chat", "Go to a chat of the project the cursor is on or inside: the one the cursor is on, else the one the window shows, else the first that runs on the hub. Where none runs, open the last ended one again; where it has none, ask to start one. On a place of a project, open the place as files in that chat.", "Navigation", Projects;
     ProjectsChatNew, "projects.chat_new", ["Primary+n"], "New chat", "Ask to start another chat, on the hub, for the project the cursor is on or inside, beside the ones it has.", "Navigation", Projects;
     ToggleHidden, "files.toggle_hidden", ["."], "Hidden files", "Show or hide dotfiles here or in the folder picker (a hidden folder can be a workspace root).", "Files", FilesOrPicker;
-    SessionDestroy, "session.destroy", ["Primary+Shift+x"], "Destroy session", "Press twice to destroy the selected session. Any other command cancels confirmation.", "Sessions", Session;
+    SessionDestroy, "session.destroy", ["Primary+Shift+x"], "Destroy session", "Press twice to destroy the selected session, in Sessions and Projects mode; a project's chat is ended and stays under its project, where it can be opened again. On an ended chat, ask to delete it with its folder. Any other command cancels confirmation.", "Sessions", Session;
     OpenExternal, "file.open", ["Primary+o"], "Open externally", "Open HTML, video or an interactive document in the browser; Julia files open in Pluto.", "Files", File;
     OpenDocs, "file.docs", ["Primary+Shift+w"], "Open built docs", "Open the built documentation site for this file in the browser.", "Files", File;
     OpenExecute, "file.execute", ["Primary+Shift+g"], "Render and execute", "Render a Quarto document and execute its code chunks.", "Files", Quarto;
@@ -201,7 +201,7 @@ actions! {
     HelpManual, "help.manual", ["Enter"], "Open manual", "Open manual in the Help drawer.", "Help", Help;
     HelpCheatSheet, "help.cheatsheet", ["Primary+p"], "Print cheat sheet", "Write a printable page of every listed action and its loaded shortcuts, and open it in the browser (print or save as PDF there).", "Help", Help;
     HelpClose, "help.close", ["Escape"], "Return to work", "Return to work in the Help drawer.", "Help", Help;
-    DeleteConfirm, "files.confirm_delete", ["y", "Shift+y"], "Confirm deletion", "Delete the file named in the confirmation prompt. Any other key cancels.", "Input", DeleteConfirm;
+    DeleteConfirm, "files.confirm_delete", ["y", "Shift+y"], "Confirm deletion", "Delete the file named in the confirmation prompt, or the ended chat with its folder. Any other key cancels.", "Input", DeleteConfirm;
     ProjectsChatClaude, "projects.chat_claude", ["Enter"], "Start with Claude", "Start the project's chat with Claude Code. Any key the question does not name cancels.", "Input", ChatStart;
     ProjectsChatCodex, "projects.chat_codex", ["Primary+Enter"], "Start with Codex", "Start the project's chat with Codex. Any key the question does not name cancels.", "Input", ChatStart;
     ProjectsOpenPlace, "projects.open_place", ["y", "Shift+y"], "Open the place", "Open the place whose whole address the question shows. Any other key leaves it unopened.", "Input", PlaceOpen;

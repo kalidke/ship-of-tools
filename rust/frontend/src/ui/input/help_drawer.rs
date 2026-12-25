@@ -29,7 +29,7 @@ impl State {
             pages: self.pages.page().is_some_and(|(_, count)| count > 1),
             editable: !self.raster.is_shown() && self.previewed_files_path().is_some()
                 || self.concept.info().is_some_and(|c| c.exists() && self.preview_requests.concept_target() == Some(c.target())),
-            confirmation: if matches!(self.focus_prompts.prompt(), Some(NavPrompt::ConfirmDelete { .. })) && prompt {
+            confirmation: if matches!(self.focus_prompts.prompt(), Some(NavPrompt::ConfirmDelete { .. } | NavPrompt::DeleteChat { .. })) && prompt {
                 help::Confirmation::Delete
             } else if matches!(self.focus_prompts.prompt(), Some(NavPrompt::StartChat { .. })) && prompt {
                 help::Confirmation::ChatStart
@@ -44,7 +44,7 @@ impl State {
             picker, prompt, editing, modal: editing || prompt || picker, web_page: self.preview_shows().web || overview, overview, queue: overview && self.overview.queue_open(), chat_picking: pane == help::Pane::Chat && (self.chat.picking() || self.chat.in_setup()),
             // Over the Queue no layer beneath is undone: Escape closes it first (`route_key_layers`).
             restore: !(overview && self.overview.queue_open()) && self.layout_help.restore_available(self.focus_prompts.focus(), self.layout_gates()),
-            session: self.nav.tree().rows().get(self.nav.tree().selected()).is_some_and(|r| r.node.kind == "session"),
+            session: self.nav.tree().rows().get(self.nav.tree().selected()).is_some_and(|r| matches!(r.node.kind.as_str(), "session" | "chat_ended")),
             alternate_screen: match pane {
                 help::Pane::Terminal => {
                     let screen = self.term_drawer.screen();

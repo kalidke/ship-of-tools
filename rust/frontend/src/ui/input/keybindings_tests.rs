@@ -204,7 +204,7 @@ fn primary_k_opens_the_chat_drawer_and_primary_shift_k_chooses_its_channel_in_th
 #[test]
 fn preview_reference_rows_match_catalog() {
     let manual = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/src/ref/keybindings.md"));
-    for name in ["agent.copy", "agent.copy_line", "preview.copy_selection", "preview.capture", "preview.capture_copy", "preview.draw", "preview.ink_undo", "preview.ink_clear", "drawer.chat", "chat.latest", "chat.mark_older", "chat.mark_newer", "chat.thread_open", "chat.thread_close", "chat.open_image", "chat.copy_selection", "chat.setup", "chat.send", "chat.newline", "workspace.first", "workspace.last", "chat.next_posts", "home.toggle", "mode.projects", "projects.toggle", "queue.toggle", "quit", "projects.place", "projects.chat", "projects.chat_new", "projects.chat_claude", "projects.chat_codex"] {
+    for name in ["agent.copy", "agent.copy_line", "preview.copy_selection", "preview.capture", "preview.capture_copy", "preview.draw", "preview.ink_undo", "preview.ink_clear", "drawer.chat", "chat.latest", "chat.mark_older", "chat.mark_newer", "chat.thread_open", "chat.thread_close", "chat.open_image", "chat.copy_selection", "chat.setup", "chat.send", "chat.newline", "workspace.first", "workspace.last", "chat.next_posts", "home.toggle", "mode.projects", "projects.toggle", "queue.toggle", "quit", "projects.place", "projects.chat", "projects.chat_new", "projects.chat_claude", "projects.chat_codex", "session.destroy", "files.confirm_delete"] {
         let spec = ACTIONS.iter().find(|s| s.name == name).expect("preview action");
         let row = manual.lines().find(|line| line.starts_with(&format!("| `{name}` |"))).expect("manual row");
         let shortcuts = spec.defaults.iter().map(|s| format!("`{s}`")).collect::<Vec<_>>().join(" / ");
@@ -1065,7 +1065,8 @@ fn the_keys_that_act_outside_the_window_are_primary_chords_and_their_bare_keys_r
     };
     // (context, action, its chord's key, with Shift)
     let projects = Context { mode: Mode::Projects, file: None, ..jl.clone() };
-    let table: [(&Context, &str, &str, bool); 13] = [
+    let ended_or_session = Context { session: true, ..projects.clone() };
+    let table: [(&Context, &str, &str, bool); 14] = [
         (&jl, "files.run_fresh", "r", false),
         (&jl, "files.run_current", "R", true),
         (&jl, "files.download", "D", true),
@@ -1076,6 +1077,7 @@ fn the_keys_that_act_outside_the_window_are_primary_chords_and_their_bare_keys_r
         (&sessions, "session.destroy", "X", true),
         (&projects, "projects.place", "P", true),
         (&projects, "projects.chat_new", "n", false),
+        (&ended_or_session, "session.destroy", "X", true),
         (&png, "preview.capture", "A", true),
         (&text, "preview.copy_code", "y", false),
         (&jl, "files.copy_path", "c", false),
@@ -1092,7 +1094,7 @@ fn the_keys_that_act_outside_the_window_are_primary_chords_and_their_bare_keys_r
     assert_eq!(resolve(&text, "A", primary_shift), None);
     for (c, key, m) in [(&jl, "r", none), (&jl, "R", shift), (&jl, "d", none), (&jl, "u", none), (&jl, "o", none),
                         (&jl, "W", shift), (&jl, "c", none), (&qmd, "O", shift), (&png, "c", none), (&text, "y", none),
-                        (&sessions, "D", shift), (&projects, "P", shift), (&projects, "n", none)] {
+                        (&sessions, "D", shift), (&projects, "P", shift), (&projects, "n", none), (&ended_or_session, "X", shift), (&projects, "X", primary_shift)] {
         assert_eq!(resolve(c, key, m), None, "bare {key} in {c:?}");
     }
 }
@@ -1150,6 +1152,9 @@ fn no_default_chord_is_shadowed_by_another_action_in_an_overlapping_scope() {
             }
         }
     }
+    // the sweep holds Projects mode's two keys to its chats together, on a session's or an ended chat's row
+    let row = Context { mode: Mode::Projects, session: true, ..Context::default() };
+    assert!([Action::ProjectsChatNew, Action::SessionDestroy].iter().all(|a| row.allows(*a)));
     let found: Vec<String> = seen.into_keys().collect();
     assert!(found.is_empty(), "shadowed chords: {found:#?}");
 }
@@ -1228,7 +1233,13 @@ fn the_projects_keys_are_primary_chords_of_the_projects_tree_and_act_once() {
         assert_eq!(keys(&c), (None, None, None), "{what}");
     }
     assert_eq!(keys(&Context { picker: true, ..tree.clone() }), (None, Some("session.create_codex"), None), "the picker keeps its own");
-    let actions = [Action::ProjectsPlace, Action::ProjectsChat, Action::ProjectsChatNew, Action::ProjectsChatClaude, Action::ProjectsChatCodex, Action::ProjectsOpenPlace];
+    // the end key, on a session's row or an ended chat's of this tree and of the Sessions tree, and nowhere else
+    let big_x = Key::Character("X".into());
+    let end = |c: &Context| at(c, &big_x, &Key::Character("x".into()), Modifiers { shift: true, ..primary() });
+    let on_row = |mode| Context { mode, session: true, ..tree.clone() };
+    assert_eq!([Mode::Projects, Mode::Sessions, Mode::Files].map(|mode| end(&on_row(mode))), [Some("session.destroy"), Some("session.destroy"), None]);
+    assert_eq!((end(&tree), end(&Context { prompt: true, ..on_row(Mode::Projects) })), (None, None), "another row, and a prompt");
+    let actions = [Action::SessionDestroy, Action::ProjectsPlace, Action::ProjectsChat, Action::ProjectsChatNew, Action::ProjectsChatClaude, Action::ProjectsChatCodex, Action::ProjectsOpenPlace];
     assert!(actions.iter().all(|a| !a.repeats()), "a held chord acts once");
     // the question
     let question = Context { prompt: true, confirmation: Confirmation::ChatStart, ..tree.clone() };

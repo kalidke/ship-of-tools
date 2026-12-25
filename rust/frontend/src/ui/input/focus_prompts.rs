@@ -8,6 +8,8 @@ pub(in crate::ui) enum NavPrompt {
     CreateFile { dir_node_id: String, input: String },
     ConfirmDelete { node_id: String, label: String },
     ConfirmQuit { keep: bool },
+    /// Delete an ended chat of a computer, by its name: `line` is the question.
+    DeleteChat { host: HostKey, chat: String, line: String },
     /// Start a project's chat: its answers are Claude and Codex, and `line` is the question with their keys.
     StartChat { start: ChatStart, line: String },
     /// Open a place whose row does not show its whole address: `line` is the question, which does.
@@ -82,6 +84,18 @@ impl FocusPrompts {
         let effect = PromptEffect::message(format!("delete {label}? [y/N]"));
         self.nav_prompt = Some(NavPrompt::ConfirmDelete { node_id, label });
         effect
+    }
+    pub(in crate::ui) fn open_chat_delete(&mut self, host: HostKey, chat: String, line: String) -> PromptEffect {
+        let effect = PromptEffect::message(line.clone());
+        self.nav_prompt = Some(NavPrompt::DeleteChat { host, chat, line });
+        effect
+    }
+    /// The computer and the name of the chat the standing question asks to delete, the question closed.
+    pub(in crate::ui) fn take_chat_delete(&mut self) -> Option<(HostKey, String)> {
+        match self.nav_prompt.take_if(|p| matches!(p, NavPrompt::DeleteChat { .. })) {
+            Some(NavPrompt::DeleteChat { host, chat, .. }) => Some((host, chat)),
+            _ => None,
+        }
     }
     pub(in crate::ui) fn open_chat_start(&mut self, start: ChatStart, line: String) -> PromptEffect {
         let effect = PromptEffect::message(line.clone());
@@ -169,7 +183,7 @@ impl FocusPrompts {
     }
     pub(in crate::ui) fn cancel(&mut self) -> PromptEffect {
         let status = match self.prompt() {
-            Some(NavPrompt::ConfirmDelete { .. }) => "delete · cancelled",
+            Some(NavPrompt::ConfirmDelete { .. } | NavPrompt::DeleteChat { .. }) => "delete · cancelled",
             Some(NavPrompt::ConfirmQuit { .. }) => "quit · cancelled",
             Some(NavPrompt::ScaleEntry { .. }) => "pixel size · cancelled",
             Some(NavPrompt::StartChat { .. }) => "project's chat · cancelled",

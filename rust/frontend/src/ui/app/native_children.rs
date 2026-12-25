@@ -241,6 +241,9 @@ impl ApplicationHandler for FixturesDriver {
             ("enter_opens_an_ended_chat_again_and_says_whether_its_conversation_came_back", State::enter_opens_an_ended_chat_again_and_says_whether_its_conversation_came_back),
             ("primary_enter_goes_to_the_chat_the_person_means", State::primary_enter_goes_to_the_chat_the_person_means),
             ("primary_n_asks_and_starts_one_more_chat_whatever_runs", State::primary_n_asks_and_starts_one_more_chat_whatever_runs),
+            ("primary_shift_x_twice_ends_a_chat_and_its_row_stays_marked_ended", State::primary_shift_x_twice_ends_a_chat_and_its_row_stays_marked_ended),
+            ("an_ended_chat_is_deleted_only_after_the_question_and_only_there", State::an_ended_chat_is_deleted_only_after_the_question_and_only_there),
+            ("a_projects_chat_is_ended_opened_again_and_deleted_from_its_row", State::a_projects_chat_is_ended_opened_again_and_deleted_from_its_row),
             ("the_queues_key_shows_one_sessions_questions_then_every_sessions_then_closes", State::the_queues_key_shows_one_sessions_questions_then_every_sessions_then_closes),
             ("the_queue_over_the_overview_gives_it_back_its_row", State::the_queue_over_the_overview_gives_it_back_its_row),
             ("what_closes_the_queue_and_what_leaves_it_open", State::what_closes_the_queue_and_what_leaves_it_open),
@@ -392,7 +395,7 @@ fn a_close_request_cuts_in_first(
 }
 
 fn run_state_fixtures(state: &mut State) -> Result<()> {
-    let fixtures: [(&str, fn(&mut State) -> Result<()>); 131] = [
+    let fixtures: [(&str, fn(&mut State) -> Result<()>); 132] = [
         // First: the window's start-up picture is still the preview's.
         (
             "primary_u_over_the_start_picture_says_the_preview_shows_no_file",
@@ -605,6 +608,7 @@ fn run_state_fixtures(state: &mut State) -> Result<()> {
         ("a_chat_that_existed_is_shown_and_the_status_line_says_it_was_there", State::a_chat_that_existed_is_shown_and_the_status_line_says_it_was_there),
         ("a_goal_that_goes_leaves_the_cursor_and_the_page_in_its_project", State::a_goal_that_goes_leaves_the_cursor_and_the_page_in_its_project),
         ("the_cursor_stays_on_a_task_a_read_finds_finished", State::the_cursor_stays_on_a_task_a_read_finds_finished),
+        ("a_chat_that_ends_under_the_cursor_keeps_the_cursor", State::a_chat_that_ends_under_the_cursor_keeps_the_cursor),
         ("an_ended_chat_is_listed_under_its_project_and_in_no_other_list", State::an_ended_chat_is_listed_under_its_project_and_in_no_other_list),
         ("the_terminal_drawer_says_only_that_its_shell_has_ended", State::the_terminal_drawer_says_only_that_its_shell_has_ended),
         ("an_ended_shell_gives_way_to_a_new_one_at_the_next_opening", State::an_ended_shell_gives_way_to_a_new_one_at_the_next_opening),

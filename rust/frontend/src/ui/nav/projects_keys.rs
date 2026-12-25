@@ -1,5 +1,5 @@
 //! The Projects mode's keys that reach a daemon: placing a session in a project, and going to a project's chat, opening an ended
-//! one again or asking to start one. What is held and which daemons keep projects are `projects.rs`'s.
+//! one again, asking to start one or to delete an ended one. What is held and which daemons keep projects are `projects.rs`'s.
 
 use super::*;
 use crate::net::transport::{WorkspaceInfo, WorkspacePlacedInfo};
@@ -64,9 +64,14 @@ impl State {
             return false;
         }
         let held = Modifiers { ctrl, alt, shift, super_ };
-        let has = |a| help::mode_with(a).is_some();
+        let has = |a| a == Action::SessionDestroy || help::is_a_files_key(a);
         let Some(action) = self.bindings.resolve(&event.logical_key, Some(&event.key_without_modifiers()), held, false, has) else { return false };
-        let writes = matches!(action, Action::NewFile | Action::DeleteFile | Action::Upload);
+        // It is this mode's too, on a session's row and an ended chat's.
+        if action == Action::SessionDestroy {
+            self.say("put the cursor on a session to end it, or on an ended chat to delete it");
+            return true;
+        }
+        let writes = matches!(action, Action::DeleteFile | Action::Upload);
         let row = self.nav.tree().rows().get(self.nav.tree().selected()).map(|r| r.node.clone());
         if let Some(row) = row.filter(|row| writes && matches!(row.kind.as_str(), "place" | "place_entry")) {
             let really = listed_as(&row).and_then(|(_, workspace_id, node_id)| self.projects.places().really(workspace_id, node_id));
@@ -76,12 +81,8 @@ impl State {
             });
             return true;
         }
-        let (mode, goes) = match help::mode_with(action) {
-            Some(Mode::Sessions) => ("Sessions", Action::ModeSessions),
-            _ => ("Files", Action::ModeFiles),
-        };
-        let [chord, goes] = [action, goes].map(|a| self.bindings.first_label(a));
-        self.say(format!("{chord} ({}) works in {mode} mode; {goes} goes there", action.spec().label));
+        let [chord, goes] = [action, Action::ModeFiles].map(|a| self.bindings.first_label(a));
+        self.say(format!("{chord} ({}) works in Files mode; {goes} goes there", action.spec().label));
         true
     }
 
@@ -209,8 +210,16 @@ impl State {
         }
     }
 
+    /// The folder of the chat the cursor's row is, where that is the session `slug` of `host`, listed under its project: the row stays
+    /// when the chat ends. Asked while the computer's list still has the session.
+    pub(in crate::ui) fn projects_cursor_on_chat(&self, host: &HostKey, slug: &str) -> Option<String> {
+        project_node(self.nav.tree().rows(), self.nav.tree().selected())?;
+        let (on, id) = self.cursored_chat()?;
+        self.listed_session(&on, &id).filter(|w| on == *host && w.slug == slug).map(|w| w.project_root.clone())
+    }
+
     /// The running chat the cursor's row is, by its computer and its workspace id.
-    fn cursored_chat(&self) -> Option<(HostKey, String)> {
+    pub(in crate::ui) fn cursored_chat(&self) -> Option<(HostKey, String)> {
         let node = &self.nav.tree().rows().get(self.nav.tree().selected()).filter(|r| r.node.kind == "session")?.node;
         let field = |key| node.payload.get(key).and_then(|v| v.as_str()).map(String::from);
         let (host, id) = (field("host")?, field("workspace_id")?);
@@ -218,7 +227,7 @@ impl State {
     }
 
     /// The ended chat the cursor's row is, by its computer and its name.
-    pub(super) fn cursored_ended_chat(&self) -> Option<(HostKey, String)> {
+    pub(in crate::ui) fn cursored_ended_chat(&self) -> Option<(HostKey, String)> {
         let node = &self.nav.tree().rows().get(self.nav.tree().selected()).filter(|r| r.node.kind == "chat_ended")?.node;
         let field = |key| node.payload.get(key).and_then(|v| v.as_str()).map(String::from);
         Some((field("host")?, field("chat")?))
@@ -273,6 +282,32 @@ impl State {
         self.selected.note_create_requested(std::time::Instant::now());
         self.projects.start_asked(hub.clone(), self.focus_prompts.focus());
         self.say(format!("starting the chat for {shown} on {}…", host_label(&self.hosts.declared_host, &hub)));
+    }
+
+    /// `session.destroy` on an ended chat's row: asks, on one line, whether to delete it.
+    pub(in crate::ui) fn ask_chat_delete(&mut self, host: HostKey, chat: String) {
+        let line = format!("delete {chat} and the files in its folder? {}: to the trash · any other key cancels", self.bindings.first_label(Action::DeleteConfirm));
+        let effect = self.focus_prompts.open_chat_delete(host, chat, line);
+        self.apply_prompt_effect(effect);
+    }
+
+    /// The question's yes: the chat's computer is asked, once, to move its folder to the trash.
+    pub(in crate::ui) fn delete_ended_chat(&mut self) {
+        let Some((host, chat)) = self.focus_prompts.take_chat_delete() else { return };
+        if let Err(e) = self.send_to(&host, OutgoingReq::DeleteChat { chat: chat.clone() }) {
+            tracing::warn!(target: "sot::ui::nav::projects", error = %e, %host, "drop workspace.delete_chat request; channel closed");
+            return self.say(format!("{chat} was not deleted · channel closed"));
+        }
+        self.say(format!("deleting {chat}…"));
+    }
+
+    /// The daemon's answer to a delete: where the folder went, or its words. The row goes with the list its `workspace.changed` asks for.
+    pub(in crate::ui) fn on_chat_deleted(&mut self, chat: &str, result: Result<Option<String>, String>) {
+        self.say(match result {
+            Ok(None) => format!("deleted {chat}: its folder is in the trash"),
+            Ok(Some(path)) => format!("deleted {chat}: its folder is in {path}"),
+            Err(words) => words,
+        });
     }
 
     /// The session a computer lists by this id.

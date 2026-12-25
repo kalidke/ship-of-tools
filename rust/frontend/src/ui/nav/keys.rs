@@ -149,8 +149,9 @@ fn nav_action_key(state: &mut State, key: KeyPress<'_>, was_destroy_pending: Opt
                 state.toggle_hidden_files();
             }
         }
-        // Capital D (Shift+d) in Sessions mode →
-        // destroy the cursor row's workspace. Two-
+        // `session.destroy` in Sessions and Projects mode →
+        // destroy the cursor row's workspace (an ended chat's
+        // row asks to delete it instead). Two-
         // press confirm via `was_destroy_pending`:
         // first press arms with the target id, the
         // status line tells the user; second press

@@ -1,4 +1,5 @@
-//! Session keys from the tree: the workspace picker, Enter on a Sessions row, and the two-press destroy.
+//! Session keys from the tree: the workspace picker, Enter on a Sessions row, and the two-press destroy, which on an ended chat's
+//! row in the Projects tree is the question that deletes it.
 
 use super::*;
 use std::ops::ControlFlow::{self, Break, Continue};
@@ -149,6 +150,10 @@ pub(in crate::ui) fn session_enter_key(state: &mut State) -> ControlFlow<()> {
 }
 
 pub(in crate::ui) fn session_destroy_key(state: &mut State, was_destroy_pending: Option<WsKey>) -> ControlFlow<()> {
+    if let Some((host, chat)) = state.cursored_ended_chat() {
+        state.ask_chat_delete(host, chat);
+        return Continue(());
+    }
     let Some(row) = state.nav.tree().rows().get(state.nav.tree().selected()) else {
         return Break(());
     };
@@ -184,19 +189,24 @@ pub(in crate::ui) fn session_destroy_key(state: &mut State, was_destroy_pending:
         return Break(());
     };
     let target: WsKey = (target_host.clone(), target_id.clone());
+    // An end keeps a project's chat, so its words are of an end and not of a destroy.
+    let chat = state.cursored_chat().is_some();
     if was_destroy_pending.as_ref() == Some(&target) {
         if let Err(e) = state.request_destroy(&target_host, &target_id) {
             tracing::warn!(error = %e, "drop workspace.destroy");
-            state.status.set(format!(
-                "destroy '{target_label}' failed · channel closed"
-            ));
+            state.status.set(if chat { format!("{target_label} was not ended · channel closed") } else { format!("destroy '{target_label}' failed · channel closed") });
         } else {
-            state.status.set(format!("destroying '{target_label}'…"));
+            state.status.set(if chat { format!("ending {target_label}…") } else { format!("destroying '{target_label}'…") });
         }
         state.window.request_redraw();
     } else {
         state.selected.arm_destroy(target);
-        state.status.set(format!("press {} again to destroy '{target_label}' · any other key cancels", state.bindings.first_label(Action::SessionDestroy)));
+        let chord = state.bindings.first_label(Action::SessionDestroy);
+        state.status.set(if chat {
+            format!("press {chord} again to end {target_label}; it stays under its project · any other key cancels")
+        } else {
+            format!("press {chord} again to destroy '{target_label}' · any other key cancels")
+        });
         state.window.request_redraw();
     }
     Continue(())

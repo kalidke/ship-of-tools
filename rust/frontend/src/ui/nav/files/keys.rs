@@ -35,6 +35,14 @@ pub(in crate::ui) fn nav_prompt_key(state: &mut State, key: KeyPress<'_>) -> Con
                 }
             }
         }
+        // An ended chat's delete is asked as a file's, and its yes is the same key.
+        if matches!(state.focus_prompts.prompt(), Some(NavPrompt::DeleteChat { .. })) {
+            match action {
+                Some(Action::DeleteConfirm) if !event.repeat => state.delete_ended_chat(),
+                _ => state.cancel_nav_prompt(),
+            }
+            return Break(());
+        }
         // StartChat names its two answers; every other key cancels, as at a delete.
         if matches!(state.focus_prompts.prompt(), Some(NavPrompt::StartChat { .. })) {
             match action {

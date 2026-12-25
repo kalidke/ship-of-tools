@@ -549,7 +549,8 @@ impl State {
         })
     }
 
-    /// On a row of every kind the mode has, each key the navigation pane has in another mode says which mode that is, and one that
+    /// On a row of every kind the mode has, each key the navigation pane has in Files mode says so, the end key says what it takes on
+    /// a row of neither a session nor an ended chat, and one that
     /// writes a file is refused on a place and beneath it, naming where the file really is once the place is open; nothing is sent, and
     /// the cursor and the mode stay. Right and Enter say so where nothing opens under the row, and the mode's own key where it shows.
     #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
@@ -564,6 +565,8 @@ impl State {
             let drift = ProjectGoal { id: "drift".into(), title: "Resolve the drift".into(), state: "open".into(), tasks: vec![task] };
             goals.nodes.get_mut("atlas").expect("Atlas").goals = vec![drift, ProjectGoal { id: "write".into(), title: "Write it up".into(), state: "met".into(), tasks: vec![] }];
             s.projects_told(w, A, SharedProjectsReply::Tree(goals))?;
+            let old = sot_protocol::EndedChat { chat: "atlas-2".into(), project_root: "/projects/atlas-2".into(), agent: "claude".into(), project: sot_protocol::ProjectRef { workspace: "ws".into(), node: "atlas".into() }, used_at: String::new() };
+            s.places_event(w, B, IncomingEvt::EndedChats { chats: vec![old] })?;
             s.on_workspaces(B.to_string(), vec![crate::ui::nav::ws_info("echo", "echo-session")]);
             for id in ["projects:t/atlas#goals", "projects:t/atlas#goals/drift", "projects:t/atlas#chats", "projects:sandbox"] {
                 s.nav.mark_expanded(id);
@@ -583,14 +586,14 @@ impl State {
                 "lib.jl" => Some("/home/u/gear/src/lib.jl"),
                 _ => None,
             };
-            let [files, sessions, enter] = [Action::ModeFiles, Action::ModeSessions, Action::NavOpen].map(|a| s.bindings.first_label(a));
-            let others: Vec<Action> = ACTIONS.iter().map(|spec| spec.action).filter(|a| help::mode_with(*a).is_some()).collect();
+            let [files, enter] = [Action::ModeFiles, Action::NavOpen].map(|a| s.bindings.first_label(a));
+            let others: Vec<Action> = ACTIONS.iter().map(|spec| spec.action).filter(|a| help::is_a_files_key(*a)).collect();
             // The chord that makes a file is this mode's own key to a new chat.
             let others: Vec<Action> = others.into_iter().filter(|a| *a != Action::NewFile).collect();
-            ensure!([Action::DeleteFile, Action::Upload, Action::Download, Action::CopyPath, Action::SessionDestroy, Action::RunFresh].iter().all(|a| others.contains(a)), "the keys of other modes: {others:?}");
+            ensure!([Action::DeleteFile, Action::Upload, Action::Download, Action::CopyPath, Action::RunFresh].iter().all(|a| others.contains(a)), "the keys of other modes: {others:?}");
             let rows: Vec<(String, String, String, bool)> = s.nav.tree().rows().iter().map(|r| (r.node.id.clone(), r.node.kind.clone(), r.node.label.clone(), r.node.has_children)).collect();
             let kinds: HashSet<&str> = rows.iter().map(|r| r.1.as_str()).collect();
-            ensure!(kinds.len() == 10, "the tree has rows of {kinds:?} alone");
+            ensure!(kinds.len() == 11, "the tree has rows of {kinds:?} alone");
             for sent in &mut w.sent {
                 let _ = Self::projects_requests(sent);
             }
@@ -607,15 +610,18 @@ impl State {
                     let want = if writes {
                         format!("a place is read-only here{}", really(label).map(|path| format!("; this is really {path}")).unwrap_or_default())
                     } else {
-                        let (mode, goes) = if action == Action::SessionDestroy { ("Sessions", &sessions) } else { ("Files", &files) };
-                        format!("{} ({}) works in {mode} mode; {goes} goes there", s.bindings.first_label(action), action.spec().label)
+                        format!("{} ({}) works in Files mode; {files} goes there", s.bindings.first_label(action), action.spec().label)
                     };
                     let got = press(s, action);
                     ensure!(got == (want.clone(), id.clone(), Mode::Projects), "{action:?} on {label:?}: {got:?}, not {want:?}");
                 }
                 let got = press(s, Action::ModeProjects).0;
                 ensure!(got == "Projects mode shows now", "the mode's key on {label:?} says {got:?}");
-                let ends = !opens && !(kind == "place");
+                if !matches!(kind.as_str(), "session" | "chat_ended") {
+                    let got = press(s, Action::SessionDestroy).0;
+                    ensure!(got == "put the cursor on a session to end it, or on an ended chat to delete it", "the end key on {label:?} says {got:?}");
+                }
+                let ends = !opens && !matches!(kind.as_str(), "place" | "chat_ended");
                 for action in [Action::NavExpand, Action::NavOpen].into_iter().filter(|a| ends && !(kind == "session" && *a == Action::NavOpen)) {
                     let want = if kind == "session" { format!("{enter} shows this session") } else { "nothing opens under this row".to_string() };
                     let got = press(s, action).0;
@@ -774,7 +780,9 @@ impl State {
             let sent = previews(w);
             ensure!(sent.is_empty() && !s.overview_wanted(), "on the last row {sent:?} was previewed, the overview wanted: {}", s.overview_wanted());
 
-            // Two computers list a session each, so the Sandbox has a row for each computer.
+            // Two computers list a session each, so the Sandbox has a row for each computer, and one an ended chat.
+            let old = sot_protocol::EndedChat { chat: "atlas-2".into(), project_root: "/projects/atlas-2".into(), agent: "claude".into(), project: sot_protocol::ProjectRef { workspace: "ws".into(), node: "atlas".into() }, used_at: String::new() };
+            s.places_event(w, B, IncomingEvt::EndedChats { chats: vec![old] })?;
             s.on_workspaces(B.to_string(), vec![crate::ui::nav::ws_info("echo", "echo-session")]);
             for id in ["projects:t/atlas#chats", "projects:sandbox"] {
                 s.nav.mark_expanded(id);
@@ -789,7 +797,7 @@ impl State {
                 Ok(rows.into_iter().map(|(kind, _)| kind).collect())
             };
             let kinds = each_row(s)?;
-            let every = ["projects", "project", "project_group", "place", "place_entry", "projects_sandbox", "projects_computer", "session"];
+            let every = ["projects", "project", "project_group", "chat_ended", "place", "place_entry", "projects_sandbox", "projects_computer", "session"];
             ensure!(every.iter().all(|kind| kinds.contains(*kind)), "the tree has rows of {kinds:?} alone");
             let words = "this daemon has joined no shared workspace; join one with `sotd shared join`, giving the invitation on standard input";
             s.projects_told(w, A, SharedProjectsReply::NotJoined(words.into()))?;

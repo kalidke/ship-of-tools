@@ -457,17 +457,19 @@ impl State {
                     &event_host,
                     Gone::Replied(&info.slug),
                 );
-                self.apply_leave(event_host.clone(), leave);
+                let cursor_stays = info.chat_kept && self.projects_cursor_on_chat(&event_host, &info.slug).is_some();
+                self.apply_leave(event_host.clone(), leave, cursor_stays);
                 self.forget_destroyed_row_views(&event_host, &info.slug);
                 let toml_note = if info.toml_removed {
                     ""
                 } else {
                     " (toml remove failed)"
                 };
-                self.status.set(format!(
-                    "workspace destroyed · '{}'{}",
-                    info.label, toml_note
-                ));
+                self.status.set(if info.chat_kept {
+                    format!("ended {}; {} on its row opens it again", info.label, self.bindings.first_label(Action::NavOpen))
+                } else {
+                    format!("workspace destroyed · '{}'{}", info.label, toml_note)
+                });
                 // Refresh the Sessions tree so the row drops —
                 // this host's list specifically (ADR 0042 L2a),
                 // not necessarily whatever's active.
@@ -514,12 +516,15 @@ impl State {
             &event_host,
             Gone::Listed(&update),
         );
+        // The same end of a project's chat under the Projects tree's cursor: this reply told it ended just before.
+        let shown = self.selected.workspace_id().clone().unwrap_or_default();
+        let cursor_stays = self.projects_cursor_on_chat(&event_host, &shown).is_some_and(|folder| self.projects.ended_on(&event_host).iter().any(|c| c.project_root == folder));
         let dropped = self.row_directory.dropped(&event_host, &update);
         self.reconcile_pending_results(&update);
         self.row_directory.commit_replace(update);
         self.rebuild_workspace_caches();
         if leave != Leave::Stay {
-            self.apply_leave(event_host.clone(), leave);
+            self.apply_leave(event_host.clone(), leave, cursor_stays);
         }
         // A row destroyed elsewhere keeps no parked view, REPL state or tree slot (the shown one only after the move).
         for slug in dropped {

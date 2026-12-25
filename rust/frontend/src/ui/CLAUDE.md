@@ -1781,7 +1781,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   to have left the row alive or its outcome is unknown: the daemon's refusal, a `kept` answer for that row, and the
   loss of the computer's link (`destroy_answered`, `clear_destroyed`, `note_connection`). `apply_leave` first makes the
   pane paint as a new one (`AgentPane::show_no_attachment`), so the gone row's last screen is not held while a cold
-  neighbor attaches, then switches through `switch_to_workspace`; with no such row anywhere it goes to the event host's
+  neighbor attaches, then switches as `switch_to_workspace` does (`show_workspace`; the Projects tree's cursor follows but where it is on the row of the chat that ended); with no such row anywhere it goes to the event host's
   default row, and a switch to a row with no attachment shows the empty pane too. After a listing, every row it
   dropped is forgotten (`dropped`). A destroy of any other row, of another computer's row, or one the daemon refused
   leaves the view as it is. Limits: the dying row stays in view from the request to the reply or list that tells the
@@ -2422,8 +2422,8 @@ with its test:
   `a_long_projects_row_ends_at_the_panes_edge_with_the_mark` (`chrome/view_tests.rs`: the mode's own rows with a long workspace
   name, status sentence, project name and part name, painted at five pane widths, each ending at the pane's edge with the cut mark
   as every nav row does).
-- No key of the navigation pane does nothing in silence here. One that another mode has and this one has not (`help::mode_with`: a
-  file's keys, a session's own) says which mode has it and the key that goes there (`State::projects_key_of_another_mode`), and one that writes a
+- No key of the navigation pane does nothing in silence here. One that Files mode has and this one has not (`help::is_a_files_key`)
+  says so and which key goes there (`State::projects_key_of_another_mode`), the key that ends a session says what it takes on a row that is neither a session nor an ended chat, and one that writes a
   file (`files.delete`, `files.upload`) is refused on a place's row and beneath it in the words the hub refuses such a write with,
   `a place is read-only here; this is really <path>` (files' `place_read_only`), the path known once the place is open (`Places::really`:
   the folder the hub said it opened, the place's own path in it, the way beneath). Nothing is sent. Right and Enter say so where nothing
@@ -2552,7 +2552,7 @@ with its test:
   - The cursor stays on the goal or the task it was on when the hub's answer is read again, found by its row's id, also where the task has moved to the end because
     it is finished. Where the row is gone, dropped or of another goal now, the cursor never leaves the project it was in because an answer came, on these rows as on every
     row inside a project: it keeps its place in the innermost project it was in that the answer still lists, at the farthest that project's last row, since a goal goes with all its
-    tasks and the page would else be told another project, also while the page has the keys (`install_projects`; the rows beneath a place have their own rule, below, and a row in no
+    tasks and the page would else be told another project, also while the page has the keys (`install_projects`; the rows beneath a place and an ended chat's row have their own rules, below, and a row in no
     listed project keeps its place in the list). Tests: `a_cursor_whose_row_is_gone_stays_in_its_project` (`tree_store_tests.rs`: a project listed twice, one that is
     gone, a part taken out of its project, rows added above, a place) and the State fixture `a_goal_that_goes_leaves_the_cursor_and_the_page_in_its_project`. The page is told the goal or
     the task the cursor has settled on (the overview's rule 4 below), and a page's select names a project alone, so it takes the cursor from a goal to its project's row. The overview shows on these rows as on any that is not the shown session's or in an opened
@@ -2605,6 +2605,25 @@ with its test:
   The line then says `<chat> is open again, in its conversation`, or `<chat> is open again, in a new conversation: <why>` in the daemon's
   words. A refusal of a project's chat, a new one's too, is the daemon's words alone, and the row stays. Test:
   `enter_opens_an_ended_chat_again_and_says_whether_its_conversation_came_back`.
+- Ending a session from this mode. The scope `Session` holds here as in Sessions mode, on every session's row, in the Sandbox too, so `session.destroy`
+  (`Primary+Shift+x`) is the same two presses there: the first says what the second does, any other key lets it go, and the second
+  sends the session's own computer the destroy. An end keeps a project's chat, so for one the words are, in either mode, `press <chord> again to end
+  <name>; it stays under its project · any other key cancels`, and at a reply with `chat_kept` `ended <name>; Enter on its row opens it
+  again`; every other session keeps the words it had. Where the session the window shows is the chat the cursor is on, the panes go to the next session as at every
+  end and the cursor stays on the chat's row, now an ended one, with the overview beside it: at the reply, by its `chat_kept`, and at a
+  list that lacks the session, another window's end, by the ended chats told just before it (`projects_cursor_on_chat`, `apply_leave`'s
+  `cursor_stays`). It is the one change of the shown session that rule 12 below does not follow. Limit: a daemon that predates kept
+  chats removes the session as before, and the first press's words are then wrong. Tests: `primary_shift_x_twice_ends_a_chat_and_its_row_stays_marked_ended` and
+  `a_chat_that_ends_under_the_cursor_keeps_the_cursor` (both orders of the reply and the list; a chat not kept and a cursor on another row are followed).
+- Deleting an ended chat. The same key on its row asks on one line, `delete <chat> and the files in its folder? y: to the trash · any other key
+  cancels` (`NavPrompt::DeleteChat` under `Confirmation::Delete`), and the action that answers a file's delete answers it
+  (`files.confirm_delete`): it sends the chat's computer one `DeleteChat`. Any other key, Escape and the chord again among them, and a held key's repeats send nothing. No
+  hurried press deletes: a running chat's second press ends it, and the question needs another key. The reply says `deleted <chat>: its
+  folder is in the trash`, or in the folder of its own trash that it names, or the daemon's words. The row goes with the list the daemon's `workspace.changed` asks for, and a cursor on an
+  ended chat's row that is gone goes to the ended chat that takes its place, else to the row before it, which is the group's when none is
+  left, and never to another project's (`install_projects`). Tests: `an_ended_chat_is_deleted_only_after_the_question_and_only_there` and the ended chats' cases of
+  `a_cursor_whose_row_is_gone_stays_in_its_project` (`tree_store_tests.rs`). The whole way,
+  a chat ended, opened again and another deleted, is the done test `a_projects_chat_is_ended_opened_again_and_deleted_from_its_row`.
 - Starting a chat asks first, on one line with the keys for
   Claude and Codex (`State::ask_chat_start`, `NavPrompt::StartChat`, `Confirmation::ChatStart`): Enter and `Primary+Enter` answer, any other key cancels and
   sends nothing, and the held chord's repeats answer nothing, since they follow the press that asked. `projects.chat_new` (`Primary+n`) asks it on a node's row or any row inside one, whatever runs:
@@ -2707,7 +2726,7 @@ with its test:
   while the overview shows: an empty node puts the cursor on the root row; any other opens the way to the node's first path
   in the tree's order (`ProjectsView::select`), sets its row open or closed as asked and puts the cursor on it, without moving the focus;
   a node the held answer does not list moves nothing. Rule 12, in this mode every change of the shown session (Enter, the session
-  cycle, a go-to, the move off an ended session, a create's switch) and the typing burst's move to the agent pane put the cursor
+  cycle, a go-to, the move off an ended session but where that was the project's chat under the cursor, a create's switch) and the typing burst's move to the agent pane put the cursor
   on the shown session's first row in the tree's order (the top level in order with each node's rows depth first, then `Others`,
   then the Sandbox; a node that holds itself through a cycle is met once, at its outermost row), opening every row above it
   (`projects_follow_shown_session`, `ProjectsView::way_to`), but leave it inside a place opened in that session (below). The row is found by its payload's computer and workspace id or slug,

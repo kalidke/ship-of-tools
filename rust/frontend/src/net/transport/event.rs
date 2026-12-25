@@ -504,9 +504,7 @@ pub enum IncomingEvt {
     /// `workspace.delete_chat` reply, for the chat that was asked: where its folder is in its own trash, none when the
     /// system's took it, or the daemon's refusal in words (an older daemon's unknown-op error included).
     ChatDeleted {
-        #[allow(dead_code)] // no view reads it yet
         chat: String,
-        #[allow(dead_code)]
         result: Result<Option<String>, String>,
     },
     /// `accounts.list` reply. Empty

@@ -68,6 +68,10 @@ so switching workspaces is fast and does not tear down the kernel — switching 
 like tmux windows in the same session. You can also cycle the active workspace
 directly with `Shift+ArrowRight` / `Shift+ArrowLeft`.
 
+`Ctrl+Shift+x` (`Cmd+Shift+x` on macOS), pressed twice, ends the session the cursor is on, here and in Projects mode. Ending the
+session in view moves the view to the next session in the Sessions list, which runs across computers: the one below it, else the
+one above, or the empty default view when no session remains.
+
 #### Accounts
 
 A session normally runs under the agent's default login. To spend a *different*
@@ -232,19 +236,26 @@ keys. On a chat's row it is that chat. On any other row it is the chat the windo
 that runs there. Where none runs, the last one you used is opened again, and where the project has none, the window asks on one line whether to
 start one: `Enter` starts it with Claude, `Ctrl+Enter` with Codex, and any other key cancels.
 
-`Ctrl+n` (`Cmd+n` on macOS) on a project or any row inside one asks the same question for one more chat, whatever runs already. The new chat's folder has
-the project's name with a number after it, `-2`, `-3` and so on.
+`Ctrl+n` (`Cmd+n` on macOS) on a project or any row inside one asks the same question for one more chat, whatever runs already. The new chat is named
+as the project's first one, with `-2`, `-3` and so on after it.
 
 The chat shows, with its agent holding the keys, once the hub has made it. What you type before
 that goes nowhere, so nothing meant for the chat reaches the session you were in; if you move the keys to another pane meanwhile, they
 stay there.
 
-A chat that has ended stays under its project, marked `ended` with the day it was last used, and its folder stays as it is. Closing the last window
+`Ctrl+Shift+x` (`Cmd+Shift+x` on macOS), pressed twice on a chat's row, ends the chat, as it ends a session of any kind on its row in this mode. A chat that has
+ended stays under its project, marked `ended` with the day it was last used, with the cursor on it, and its folder stays as it is. Closing the last window
 ends chats the same way, when it ends the hub's sessions. `Enter` on an ended chat opens it again. A Claude chat comes back in the conversation it had. A
 Codex chat starts a new conversation, and `/resume` in it lists the earlier ones. The status line says which it was, and why where the
 conversation is a new one. Claude Code deletes a conversation 30 days after its last use, unless `cleanupPeriodDays` in its settings says
 longer; after that the chat opens in a new conversation. Opening a chat again has its agent run its session start, as every start does, and
 Claude Code may first ask in the pane whether to resume a long conversation.
+
+On an ended chat, `Ctrl+Shift+x` asks whether to delete it, and only `y` does. The chat's folder goes, with the files in it. What its
+links to the project's places lead to stays, and so do the agent's own record of the conversation and every other chat. The folder goes to the system's
+trash, or, on a computer that has none, to `sot-projects/.sot-trash` in your home folder, which nothing empties; the status line says
+which. To bring a chat back, restore its folder from the trash, or move it from `.sot-trash` back into `sot-projects` under its own
+name, without the number in front. It is then listed as ended again.
 
 The keys are the tree's own: `ArrowUp` and `ArrowDown` move by row, `ArrowRight` opens a row and,
 on an open one, goes in, `ArrowLeft` closes an open row and otherwise goes to its parent, and
@@ -255,8 +266,8 @@ project or inside one, from a row inside a project to the project before or afte
 either end the cursor stays. On a session, the `Projects` row, `Others` and the `Sandbox` they
 switch session as everywhere.
 
-The keys that work on a file or on a session itself, `Ctrl+r` or `Ctrl+Shift+x` for example, belong to Files and Sessions mode: pressed here,
-the status line says which mode has the key and which key goes there. On a [place](@ref projects-places) and the files under it, `Ctrl+d` and
+The keys that work on a file, `Ctrl+r` for example, belong to Files mode: pressed here,
+the status line says so and which key goes there. On a [place](@ref projects-places) and the files under it, `Ctrl+d` and
 `Ctrl+u` are refused, since a place is read-only here.
 
 When no shared workspace is joined on the hub, the `Projects` row says so in the words of the
