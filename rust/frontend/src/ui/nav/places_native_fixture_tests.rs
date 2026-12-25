@@ -30,7 +30,7 @@ fn place(pointer: &str, group: &str, kind: &str, address: &str) -> ProjectPlace 
 
 /// A made-up answer: Atlas with the places given, and Beacon with none and no chat but one place of its own.
 fn tree(places: Vec<ProjectPlace>) -> ProjectsRead {
-    let node = |name: &str, places| ProjectNode { name: name.into(), kind: "project".into(), parts: vec![], places };
+    let node = |name: &str, places| ProjectNode { name: name.into(), kind: "project".into(), places, ..ProjectNode::default() };
     ProjectsRead {
         revision: 9,
         connected: true,

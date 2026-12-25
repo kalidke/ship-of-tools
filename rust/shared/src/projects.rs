@@ -1,5 +1,5 @@
 //! The project tree of the copy: which nodes a person sees, which of them are at their top level and in what order, and
-//! which are part of which, and each node's places (its pointers, in four groups). The one decision of it, so the window and the page never compute it twice.
+//! which are part of which, each node's places (its pointers, in four groups), and its goals and tasks. The one decision of it, so the window and the page never compute it twice.
 //!
 //! The copy holds only what the person may see, so a node they hold no right on is not here and is never listed. A node
 //! is listed unless it is retired, is the workspace's own node, is the person's own node (the one whose `member` field names them), or is of type `person`. A
@@ -24,6 +24,21 @@ pub struct ProjectTree {
     pub others: Vec<String>,
     /// Every listed node by id.
     pub nodes: BTreeMap<String, ListedNode>,
+    /// Which of the nodes' goals and tasks the tree holds.
+    pub goals_listed: GoalsListed,
+}
+
+/// Which goals and tasks a tree holds of those its nodes have. A dropped one is in no tree.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum GoalsListed {
+    /// Every one that is not dropped.
+    #[default]
+    All,
+    /// The finished were left out.
+    Unfinished,
+    /// Every goal and task was left out.
+    None,
 }
 
 /// One listed node. Its name and type are other members' text with control characters replaced by spaces, since a
@@ -39,6 +54,40 @@ pub struct ListedNode {
     /// Its places, group by group in the order of `GROUPS` and by address within a group; left out of the answer when none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub places: Vec<ListedPlace>,
+    /// Its goals that are not dropped, by the record's own `order`, those without one last; left out of the answer when none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub goals: Vec<ListedGoal>,
+    /// Its tasks that are under none of `goals`, in the order of a goal's tasks; left out of the answer when none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tasks: Vec<ListedTask>,
+}
+
+/// One goal of a node. Its title and state are `short` text.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ListedGoal {
+    pub id: String,
+    pub title: String,
+    /// The record's own word (`open` or `met`), so one added later reads as itself.
+    pub state: String,
+    /// Its tasks that are not dropped, the unfinished first, each part by title: the record keeps no order for them. Left out
+    /// of the answer when none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tasks: Vec<ListedTask>,
+}
+
+/// One task, under its goal or of no goal. Its title and state are `short` text.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ListedTask {
+    pub id: String,
+    pub title: String,
+    /// The record's own word (`open`, `ready` or `done`).
+    pub state: String,
+}
+
+impl ListedTask {
+    fn finished(&self) -> bool {
+        self.state == "done"
+    }
 }
 
 /// The groups a place is listed in, in the order they are shown and in the order a pointer is tried against them.
@@ -66,7 +115,8 @@ pub struct ListedPlace {
 /// the record `link` at all (the caller reads it from what the hub's change check takes at the server's revision); it is
 /// never inferred from the copy, which holds no link to the workspace's node for a person with no right on it.
 pub fn project_tree(store: &Store, server_keeps_links: bool) -> ProjectTree {
-    tree_of(store.workspace(), store.member(), server_keeps_links, store.records_of("node"), store.records_of("link"), store.records_of("pointer"))
+    let of = |kind| store.records_of(kind);
+    tree_of(store.workspace(), store.member(), server_keeps_links, of("node"), of("link"), of("pointer"), of("goal"), of("task"))
 }
 
 /// The steps the tree's builder took on this thread, counted for the test of how its cost grows and compiled only for tests:
@@ -103,6 +153,27 @@ fn tidy(text: &str) -> String {
     text.replace(char::is_control, " ")
 }
 
+/// The most characters a goal's or a task's title or state is shown with, the mark of a cut included. The record allows
+/// 4,096 bytes, of which few would fill an answer.
+const SHORT: usize = 100;
+
+/// The text field `field` of a goal or a task as one short line: empty when the record has none, control characters replaced
+/// as in a name, and cut to `SHORT` characters with a mark where it is longer.
+fn short(record: &Record, field: &str) -> String {
+    let shown = tidy(text(record, field).unwrap_or_default());
+    if shown.chars().count() <= SHORT {
+        return shown;
+    }
+    shown.chars().take(SHORT - 1).chain(['…']).collect()
+}
+
+/// The key an address or a title is put in order by, as names sort: without regard to case, then as written, then by id.
+fn as_names_sort(shown: &str, id: &str) -> (String, String, String) {
+    #[cfg(test)]
+    steps::step();
+    (shown.to_lowercase(), shown.to_string(), id.to_string())
+}
+
 /// `pointer` as a place, in the first of `GROUPS` it fits: a repository is `code` whatever its role, and anything else goes
 /// by its role, which names one of the other three groups. `None` for one that fits none.
 fn place_of(pointer: &Record) -> Option<ListedPlace> {
@@ -125,7 +196,14 @@ struct Listed {
     is_project: bool,
 }
 
-/// `project_tree` over the copy's node, link and pointer records, with the workspace's id (its node has that id) and the person's
+/// A goal while the tree is made: the listed node it is of, and its place among that node's goals.
+struct HeldGoal<'a> {
+    node: &'a str,
+    order: Option<i64>,
+    goal: ListedGoal,
+}
+
+/// `project_tree` over the copy's node, link, pointer, goal and task records, with the workspace's id (its node has that id) and the person's
 /// member id (their own node is the one whose `member` field names them, under an id of its own).
 pub(crate) fn tree_of<'a>(
     workspace: &str,
@@ -134,6 +212,8 @@ pub(crate) fn tree_of<'a>(
     nodes: impl Iterator<Item = &'a Record>,
     links: impl Iterator<Item = &'a Record>,
     pointers: impl Iterator<Item = &'a Record>,
+    goals: impl Iterator<Item = &'a Record>,
+    tasks: impl Iterator<Item = &'a Record>,
 ) -> ProjectTree {
     let mut top_level: Option<&[String]> = None;
     let mut listed: BTreeMap<&str, Listed> = BTreeMap::new();
@@ -148,7 +228,7 @@ pub(crate) fn tree_of<'a>(
             continue;
         }
         let kind = text(node, "type").unwrap_or_default();
-        let entry = ListedNode { name: tidy(text(node, "name").unwrap_or_default()), kind: tidy(kind), parts: Vec::new(), places: Vec::new() };
+        let entry = ListedNode { name: tidy(text(node, "name").unwrap_or_default()), kind: tidy(kind), ..ListedNode::default() };
         listed.insert(&node.id, Listed { node: entry, is_project: kind == "project" });
     }
     // By name without regard to case, then by the name as written, then by id, so the order is the same on every reader.
@@ -229,14 +309,43 @@ pub(crate) fn tree_of<'a>(
             of.node.places.extend(place_of(pointer));
         }
     }
-    // As names sort: without regard to case, then as written, then by id.
+    // A task's goal is looked up by its id, never searched for, so the cost stays in step with the copy's size.
+    let mut held: HashMap<&str, HeldGoal> = HashMap::new();
+    for goal in goals {
+        let Some(node) = text(goal, "node").filter(|node| listed.contains_key(node)) else { continue };
+        if text(goal, "state") != Some("dropped") {
+            let order = match goal.fields.get("order") {
+                Some(Value::Int(order)) => Some(*order),
+                _ => None,
+            };
+            let entry = ListedGoal { id: goal.id.clone(), title: short(goal, "title"), state: short(goal, "state"), tasks: Vec::new() };
+            held.insert(&goal.id, HeldGoal { node, order, goal: entry });
+        }
+    }
+    for task in tasks {
+        let Some(node) = text(task, "node") else { continue };
+        let Some(of) = listed.get_mut(node) else { continue };
+        if text(task, "state") == Some("dropped") {
+            continue;
+        }
+        let entry = ListedTask { id: task.id.clone(), title: short(task, "title"), state: short(task, "state") };
+        // A goal that is not listed, or is another node's, may still have open work under it, which is then of no goal.
+        match text(task, "goal").and_then(|goal| held.get_mut(goal)).filter(|goal| goal.node == node) {
+            Some(goal) => goal.goal.tasks.push(entry),
+            None => of.node.tasks.push(entry),
+        }
+    }
+    let in_task_order = |tasks: &mut Vec<ListedTask>| tasks.sort_by_cached_key(|t| (t.finished(), as_names_sort(&t.title, &t.id)));
+    let mut held: Vec<HeldGoal> = held.into_values().collect();
+    held.sort_by_cached_key(|g| (g.order.is_none(), g.order, as_names_sort(&g.goal.title, &g.goal.id)));
+    for HeldGoal { node, mut goal, .. } in held {
+        in_task_order(&mut goal.tasks);
+        listed.get_mut(node).expect("a goal's node is listed").node.goals.push(goal);
+    }
     for of in listed.values_mut() {
-        of.node.places.sort_by_cached_key(|p| {
-            #[cfg(test)]
-            steps::step();
-            (GROUPS.iter().position(|g| *g == p.group), p.address.to_lowercase(), p.address.clone(), p.pointer.clone())
-        });
+        of.node.places.sort_by_cached_key(|p| (GROUPS.iter().position(|g| *g == p.group), as_names_sort(&p.address, &p.pointer)));
+        in_task_order(&mut of.node.tasks);
     }
     let own = |ids: Vec<&str>| ids.into_iter().map(String::from).collect();
-    ProjectTree { chosen, top: own(top), others: own(others), nodes: listed.into_iter().map(|(id, l)| (id.to_string(), l.node)).collect() }
+    ProjectTree { chosen, top: own(top), others: own(others), nodes: listed.into_iter().map(|(id, l)| (id.to_string(), l.node)).collect(), goals_listed: GoalsListed::All }
 }

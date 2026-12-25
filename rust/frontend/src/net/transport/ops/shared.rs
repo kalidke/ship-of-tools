@@ -34,6 +34,9 @@ pub(crate) struct ProjectsRead {
     /// Every listed node no walk from `top` reaches, by name.
     pub(crate) others: Vec<String>,
     pub(crate) nodes: BTreeMap<String, ProjectNode>,
+    /// Which goals and tasks the nodes hold: `all`, `unfinished` (the finished were left out of a long answer) or `none`
+    /// (every one was); empty when the answer does not say, which only an older daemon's does not.
+    pub(crate) goals_listed: String,
     /// The sessions of the daemon with no project whose folder one project's pointers hold (wire guarantee 19's
     /// `suggested`); the window offers each, and places nothing.
     pub(crate) suggested: Vec<Suggestion>,
@@ -58,8 +61,39 @@ pub(crate) struct ProjectNode {
     /// The ids of its parts, in order.
     pub(crate) parts: Vec<String>,
     /// Its places, in the order the daemon lists them; none from an older daemon.
-    #[serde(deserialize_with = "lenient_places")]
+    #[serde(deserialize_with = "lenient_list")]
     pub(crate) places: Vec<ProjectPlace>,
+    /// Its goals, in the order the daemon lists them; none from an older daemon.
+    #[serde(deserialize_with = "lenient_list")]
+    pub(crate) goals: Vec<ProjectGoal>,
+    /// Its tasks of no goal, in the order the daemon lists them.
+    #[serde(deserialize_with = "lenient_list")]
+    pub(crate) tasks: Vec<ProjectTask>,
+}
+
+/// One goal of a node.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub(crate) struct ProjectGoal {
+    pub(crate) id: String,
+    #[serde(default)]
+    pub(crate) title: String,
+    /// The record's own word, such as `open` or `met`; kept as sent, so a later one reads as itself.
+    #[serde(default)]
+    pub(crate) state: String,
+    /// Its tasks, in the order the daemon lists them.
+    #[serde(default, deserialize_with = "lenient_list")]
+    pub(crate) tasks: Vec<ProjectTask>,
+}
+
+/// One task, under its goal or of no goal.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub(crate) struct ProjectTask {
+    pub(crate) id: String,
+    #[serde(default)]
+    pub(crate) title: String,
+    /// The record's own word, such as `open`, `ready` or `done`; kept as sent.
+    #[serde(default)]
+    pub(crate) state: String,
 }
 
 /// One place of a node: a pointer of the shared workspace, in one of the daemon's groups.
@@ -80,11 +114,12 @@ pub(crate) struct ProjectPlace {
     pub(crate) opens: bool,
 }
 
-/// A node's `places`, each member of the list that reads as a place: one this window cannot read (a member missing or of the
-/// wrong type) is no place and never fails its neighbors, its node or the tree. A member that is no list is none.
-fn lenient_places<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Vec<ProjectPlace>, D::Error> {
+/// A node's `places`, `goals` or `tasks`, or a goal's `tasks`: each member of the list that reads as one. One this window
+/// cannot read (a member it needs missing, or one of the wrong type) is none and never fails its neighbors, its goal, its node
+/// or the tree. A member that is no list is none.
+fn lenient_list<'de, D: serde::Deserializer<'de>, T: serde::de::DeserializeOwned>(from: D) -> Result<Vec<T>, D::Error> {
     let Value::Array(list) = serde::Deserialize::deserialize(from)? else { return Ok(Vec::new()) };
-    Ok(list.into_iter().filter_map(|place| serde_json::from_value(place).ok()).collect())
+    Ok(list.into_iter().filter_map(|one| serde_json::from_value(one).ok()).collect())
 }
 
 /// What a `shared.projects` came to.

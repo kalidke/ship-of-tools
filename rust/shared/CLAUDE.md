@@ -526,9 +526,9 @@ daemon's own.
     trail the server by the link's delay; a revision 7 server's refusal of a field it does not know is told as older only
     for the kinds, fields and values `needs_revision` names.
 
-22. **One function says which nodes a person sees as projects, which are at their top level in what order, and which
-    are part of which, and which places each has.** `project_tree(&Store)` (`projects.rs`, with the pure `tree_of` over the copy's node, link and
-    pointer records) reads only the copy, which holds just what the person may see, so a node they hold no right on is never
+22. **One function says which nodes a person sees as projects, which are at their top level in what order, which
+    are part of which, and which places, goals and tasks each has.** `project_tree(&Store)` (`projects.rs`, with the pure `tree_of` over the copy's node, link,
+    pointer, goal and task records) reads only the copy, which holds just what the person may see, so a node they hold no right on is never
     listed. A node is listed unless its state is `retired`, it is the workspace's own node (the node with the workspace's
     id), it is the person's own node (the node whose `member` field names them, under an id of its own), or its type is
     `person`; its name and type have control characters replaced by spaces, since a window draws them in cells. A node's
@@ -552,27 +552,40 @@ daemon's own.
     written, then by the pointer's id. A place is `ListedPlace {pointer, group, type, address, path?, opens}`: `path` is left
     out when the pointer has none, `opens` is true for the types `folder` and `repository`, which can be opened as a folder at
     all (whether one opens on a computer is not looked at here), and the type, address and path are shown text, control
-    characters replaced as in a name. Tests: `src/projects_tests.rs`, over written cases in `src/fixtures/project_tree_cases.json`
+    characters replaced as in a name. A listed node's `goals` are the goals whose `node` it is and whose state is not `dropped`, by the
+    record's own `order`, those with none (or one that is no whole number) last and those of one order by title; a met goal keeps
+    its place. A goal's `tasks` are the tasks of the same node that name it in their `goal` and whose state is not `dropped`, the
+    unfinished first and then the `done`, each part by title: the record keeps no order for tasks, so this one is the hub's.
+    A node's own `tasks`, in the same order, are its other tasks that are not `dropped`: those of no goal, and those whose goal
+    was dropped, is another node's or is not in the copy, since open work under such a goal would else be on no row. Goals and
+    tasks of a node that is not listed are not listed. By title is the order names sort by, over the title as shown. A goal is `ListedGoal {id,
+    title, state, tasks}` and a task `ListedTask {id, title, state}`, a list left out when it is empty. The state is the
+    record's own word, so a state added later reads as itself. The title and the state are shown text of at most 100 characters:
+    control characters are replaced as in a name, a longer one is its first 99 and `…`, and one that is missing or is not text is empty.
+    `goals_listed` says which of them the tree holds, `all` as it is made. Tests: `src/projects_tests.rs`, over written cases in `src/fixtures/project_tree_cases.json`
     (the rules, one case each) and `src/fixtures/project_tree_vectors.json` (a made-up lab asked as several people),
     both read by `the_written_cases_hold`, which runs every case and names each that fails; `every_node_the_person_sees_is_on_a_row`
     (about 1,500 generated graphs: the list absent, empty, partial and naming ids the copy lacks, the server keeping links and not,
     cycles, ended links, retired nodes), `a_copy_with_no_link_to_the_workspaces_node_on_a_server_that_keeps_links_has_an_empty_starting_set`,
     `a_stores_tree_is_made_for_the_member_it_was_opened_for`,
     `a_nodes_places_are_its_active_pointers_in_the_first_of_four_groups_they_fit`,
-    `the_tree_serializes_as_the_answer_names_it` (`places` and `path` left out when there are none), `control_characters_in_a_name_or_type_are_replaced` and
+    `a_nodes_goals_come_in_their_order_each_with_its_tasks_and_the_tasks_of_no_goal_apart` (one made-up copy with a case of each),
+    `a_goals_and_a_tasks_title_and_state_are_one_short_line_of_text` (100 and 101 characters of 4 bytes),
+    `the_tree_serializes_as_the_answer_names_it` (`places`, `path`, `goals` and `tasks` left out when there are none), `control_characters_in_a_name_or_type_are_replaced` and
     `the_cost_of_a_tree_grows_no_faster_than_the_copys_size` (the builder takes at most 6 times the steps on 8,000 nodes that it
-    takes on 2,000, by a count that only tests compile (`steps` in `projects.rs`), so no time is measured;
+    takes on 2,000, each with a place, a goal, a task of it and a task of none, by a count that only tests compile (`steps` in `projects.rs`), so no time is measured;
     `the_growth_bound_rejects_a_quadratic_stand_in` holds that a quadratic count fails that check; a new loop that reads no
     field, orders nothing and walks nothing is seen only if it counts its own turns). Each rule was seen
     red by a mutant of the finished function (retired, workspace, person type or the person's node kept, an ended link
     counted, a starting set that ignores the server's flag, a list not deduplicated, an empty list not a choice, a sort by id, a walk that
-    does not follow parts, a starting set of every type, control characters kept, the person's node found by id, case not
+    does not follow parts, goals by title alone or those with no order first, a done task among the unfinished, a dropped goal or task kept, a task of another
+    node's goal put under it, a title not cut, a goal searched for by each task, a starting set of every type, control characters kept, the person's node found by id, case not
     folded). Limits: the server's own `top_level` is the field revision 11 added and the hub can set, and the function still reads it when present and never requires it; the person's node is found
     by its `member` field alone, so a copy without it has no list and the starting set stands; a person with no right on the
     workspace's node sees no link to it, so on a server that keeps links their starting set is empty; `parts` is one level, a cycle is the caller's to stop.
     The daemon answers a window's `shared.projects` (`{after?}`, wire's guarantee 19) from it: `SharedService::projects` holds
     the store (at most `STORE_WAIT`, 6 s), makes the tree for the person the store was opened for (`server_keeps_links` is `Store::server_keeps_links()`: the server's revision is known and is at least 9, which added `link`; an unknown revision is no, since a server of revision 9 or earlier does not say its revision and `settable`'s whole table for an unknown revision is the change check's answer and not a fact about the server) and answers `{ok, revision,
-    server_revision, connected, workspace, workspace_name?, chosen, top, others, nodes, suggested}`, `nodes` by id with `name`, `type`, `parts` and, where the node has any, `places`; `workspace` is the id and `workspace_name`
+    server_revision, connected, workspace, workspace_name?, chosen, top, others, nodes, goals_listed, suggested}`, `nodes` by id with `name`, `type`, `parts` and, where the node has any, `places`, `goals` and `tasks`; `workspace` is the id and `workspace_name`
     the name the copy gives the workspace's own node, left out when the copy holds no text name for it (a person with no right on it);
     `server_revision` is the revision the server follows, null until a read has told it, and `connected` is whether the link
     is up. When `after` is the copy's revision the answer is `{ok, revision, unchanged: true, connected, suggested}` and no tree is

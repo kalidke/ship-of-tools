@@ -41,13 +41,13 @@ fn a_tree_answer_is_read_whole_and_a_short_answer_reads_with_defaults() {
     assert_eq!((tree.revision, tree.server_revision, tree.connected, tree.workspace.as_str(), tree.chosen), (41, Some(10), true, "w1", true));
     assert_eq!(tree.workspace_name, "Lab");
     assert_eq!((tree.top.as_slice(), tree.others.as_slice()), (["b".to_string(), "a".to_string()].as_slice(), ["z".to_string()].as_slice()));
-    assert_eq!(tree.nodes["a"], ProjectNode { name: "Alpha".into(), kind: "project".into(), parts: vec!["c".into()], places: vec![] });
+    assert_eq!(tree.nodes["a"], ProjectNode { name: "Alpha".into(), kind: "project".into(), parts: vec!["c".into()], ..ProjectNode::default() });
     assert_eq!(tree.nodes["b"].kind, "paper");
     // What an older or a later peer leaves out reads as its default, and a member it adds is ignored.
     let SharedProjectsReply::Tree(short) = answer(json!({ "ok": true, "revision": 3, "top": ["a"], "added_later": [1], "nodes": { "a": { "name": "A", "extra": 1 } } })) else { panic!("a tree") };
     assert_eq!((short.revision, short.server_revision, short.connected, short.chosen, short.workspace.as_str()), (3, None, false, false, ""));
     assert_eq!(short.workspace_name, "", "a daemon that sends no name, or a copy that holds none");
-    assert_eq!(short.nodes["a"], ProjectNode { name: "A".into(), kind: String::new(), parts: vec![], places: vec![] });
+    assert_eq!(short.nodes["a"], ProjectNode { name: "A".into(), ..ProjectNode::default() });
     // A server revision the hub has not been told is null.
     let SharedProjectsReply::Tree(unknown) = answer(json!({ "ok": true, "revision": 3, "server_revision": null })) else { panic!("a tree") };
     assert_eq!(unknown.server_revision, None);
@@ -102,9 +102,51 @@ fn a_place_that_does_not_read_is_skipped_and_its_neighbors_are_read() {
     assert_eq!(tree.nodes["a"], ProjectNode { name: "Atlas".into(), kind: "project".into(), parts: vec!["b".into()], places: vec![
         ProjectPlace { pointer: "p1".into(), group: "code".into(), kind: "repository".into(), address: "forge.example/acme/widget".into(), path: Some("analysis".into()), opens: true },
         ProjectPlace { pointer: "p2".into(), group: "later-group".into(), kind: "web page".into(), address: "https://forge.example/x".into(), path: None, opens: false },
-    ] });
+    ], ..ProjectNode::default() });
     assert_eq!((tree.nodes["b"].name.as_str(), tree.nodes["b"].places.as_slice()), ("Beacon", [].as_slice()));
     assert_eq!((tree.nodes["c"].name.as_str(), tree.nodes["c"].places.as_slice()), ("Crane", [].as_slice()));
+}
+
+/// A goal and a task are read member by member of their list, as a place is, a goal's own tasks too: one with no `id`, or with
+/// a member of the wrong type, is skipped, and its neighbors, its goal, its node and the tree read as before. A title or a state
+/// that is missing is empty, and a later state reads as itself. An older daemon's answer has no goal, no task and no word of
+/// which it holds.
+#[test]
+fn a_goal_or_a_task_that_does_not_read_is_skipped_and_its_neighbors_are_read() {
+    let broken = || {
+        let good = json!({ "id": "x", "title": "Broken", "state": "open" });
+        let mut list = vec![json!("x"), json!(null), json!({}), json!({ "title": "No id", "state": "open" })];
+        for (member, wrong) in [("id", json!(1)), ("id", json!(null)), ("title", json!(3)), ("state", json!([]))] {
+            let mut one = good.clone();
+            one[member] = wrong;
+            list.push(one);
+        }
+        list
+    };
+    let among = |first: serde_json::Value, last: serde_json::Value| json!([vec![first], broken(), vec![last]].concat());
+    let task = |id: &str, title: &str, state: &str| ProjectTask { id: id.into(), title: title.into(), state: state.into() };
+    let tasks = among(json!({ "id": "t1", "title": "Check the fit", "state": "ready" }), json!({ "id": "t2", "state": "later-word", "later": 1 }));
+    let read = vec![task("t1", "Check the fit", "ready"), task("t2", "", "later-word")];
+    let SharedProjectsReply::Tree(tree) = answer(json!({ "ok": true, "revision": 1, "goals_listed": "unfinished", "nodes": {
+        "a": { "name": "Atlas", "goals": among(json!({ "id": "g1", "title": "Resolve the drift", "state": "open", "tasks": tasks }), json!({ "id": "g2", "tasks": "no" })), "tasks": tasks },
+        "b": { "name": "Beacon", "goals": "no", "tasks": null },
+        "c": { "name": "Crane", "goals": { "id": "g3" }, "tasks": 3 },
+    } })) else { panic!("a tree") };
+    assert_eq!(tree.goals_listed, "unfinished");
+    assert_eq!(tree.nodes["a"], ProjectNode {
+        name: "Atlas".into(),
+        goals: vec![
+            ProjectGoal { id: "g1".into(), title: "Resolve the drift".into(), state: "open".into(), tasks: read.clone() },
+            ProjectGoal { id: "g2".into(), title: String::new(), state: String::new(), tasks: vec![] },
+        ],
+        tasks: read,
+        ..ProjectNode::default()
+    });
+    assert_eq!(tree.nodes["b"], ProjectNode { name: "Beacon".into(), ..ProjectNode::default() });
+    assert_eq!(tree.nodes["c"], ProjectNode { name: "Crane".into(), ..ProjectNode::default() });
+    let SharedProjectsReply::Tree(older) = answer(full()) else { panic!("a tree") };
+    assert_eq!(older.goals_listed, "");
+    assert!(older.nodes.values().all(|n| n.goals.is_empty() && n.tasks.is_empty()));
 }
 
 /// The open's reply, through the event that names the pointer asked: opened with all three members, shut with the daemon's

@@ -46,7 +46,7 @@ pub(crate) use {
     preview::PageWordsReply,
     repl::ReplRunFileInfo,
     selection::SelectionReply,
-    shared::{OpenPlaceReply, ProjectNode, ProjectPlace, ProjectsRead, SharedProjectsReply, Suggestion},
+    shared::{OpenPlaceReply, ProjectGoal, ProjectNode, ProjectPlace, ProjectTask, ProjectsRead, SharedProjectsReply, Suggestion},
     tree::DirEntry,
     workspace::{AccountInfo, WorkspaceCreatedInfo, WorkspaceDestroyedInfo, WorkspaceInfo, WorkspacePlacedInfo},
 };

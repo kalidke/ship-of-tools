@@ -469,13 +469,18 @@ name is in this crate's one op table.
     `{ok, workspace, me, connected, settable, server_revision, records, names, waiting, conflicts, refused}` or `{error}`) and `shared.row_change`
     (`{by: {row}, sets}`; the reply `{ok, change_id, sets, applied, conflicts}`, or `{error}` with `queued: true` for
     a change sent and not yet answered), and a window's two, `shared.projects` (`{after?}`, the revision the asker holds;
-    the reply `{ok, revision, server_revision, connected, workspace, workspace_name?, chosen, top, others, nodes, suggested}`, `{ok, revision,
+    the reply `{ok, revision, server_revision, connected, workspace, workspace_name?, chosen, top, others, nodes, goals_listed, suggested}`, `{ok, revision,
     unchanged: true, connected, suggested}` when `after` is the copy's revision, or `{error, code?}`; `suggested` is a list of
     `{workspace_id, node}`, a daemon's own sessions with no project paired with the project that holds their folder, and is
-    missing from an older daemon's answer; a node of `nodes` is `{name, type, parts, places?}`, `places` left out when it has
-    none, each place `{pointer, group, type, address, path?, opens}`: the pointer's id, the group `code`, `data`, `results` or
+    missing from an older daemon's answer; a node of `nodes` is `{name, type, parts, places?, goals?, tasks?}`, each of the
+    last three left out when it has none. Each place is `{pointer, group, type, address, path?, opens}`: the pointer's id, the group `code`, `data`, `results` or
     `references`, the pointer's type, address and path as shown text, and whether a pointer of that type can open as a folder at
-    all) and `shared.open_place` (`{place: {pointer, address, path?}}`, a listed place's pointer id with the address and path
+    all. Each goal is `{id, title, state, tasks?}` and each task `{id, title, state}`, a goal's `tasks` left out when it has none and a
+    node's `tasks` being its tasks of no goal; each list is in the order to show, so a goal's own `order` does not travel, the title
+    and the state are shown text, and the state is the record's own word, `open` or `met` for a goal and `open`, `ready` or `done` for a task, a reader keeping one it
+    does not know as it is; a dropped one is never sent. `goals_listed` says which of them the answer holds: `all`; `unfinished`, the finished were left out of an answer
+    that would else be too long; or `none`, every goal and task was. An older daemon's answer has none of the three members, and one
+    without `goals_listed` says nothing of goals, which is not that there are none) and `shared.open_place` (`{place: {pointer, address, path?}}`, a listed place's pointer id with the address and path
     its row showed, as the tree gave them; the reply `{ok, opened: true, workspace_id, node_id, folder}`, the session that is the project's chat, the node its files
     list with an ordinary `tree.children`, and the folder of the daemon's computer it leads to; `{ok, opened: false, why,
     words?}` for a place that does not open there, `why` one of `not_listed`, `changed` (the record's address or path is no longer the

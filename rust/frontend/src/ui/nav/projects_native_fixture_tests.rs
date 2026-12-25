@@ -17,7 +17,7 @@ pub(super) const A: &str = "host-a";
 pub(super) const B: &str = "host-b";
 
 fn part(name: &str, kind: &str, parts: &[&str]) -> ProjectNode {
-    ProjectNode { name: name.to_string(), kind: kind.to_string(), parts: parts.iter().map(|p| p.to_string()).collect(), places: Vec::new() }
+    ProjectNode { name: name.to_string(), kind: kind.to_string(), parts: parts.iter().map(|p| p.to_string()).collect(), ..ProjectNode::default() }
 }
 
 /// A made-up answer: the person's top level is Delta, Atlas and Ember (a paper); Atlas and Beacon are parts of each other (a
@@ -44,6 +44,7 @@ pub(super) fn answer(revision: u64) -> ProjectsRead {
         .into_iter()
         .map(|(id, node)| (id.to_string(), node))
         .collect(),
+        ..ProjectsRead::default()
     }
 }
 

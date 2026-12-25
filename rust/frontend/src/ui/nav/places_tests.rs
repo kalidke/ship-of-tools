@@ -16,6 +16,7 @@ fn answer() -> ProjectsRead {
         kind: "project".to_string(),
         parts: parts.iter().map(|p| p.to_string()).collect(),
         places,
+        ..ProjectNode::default()
     };
     let analysis = ProjectPlace { path: Some("analysis".to_string()), ..place("p/b", "code", "repository", "forge.example/acme/gear") };
     let atlas = vec![

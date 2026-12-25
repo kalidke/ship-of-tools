@@ -18,7 +18,7 @@ const WORKSPACE: &str = "7f3a9c01d5e24b68a0c3f1e9b2d47a56";
 
 /// A made-up answer: Atlas and Beacon at the top level, Cinder a part of both, and `alpha`'s folder suggested for Cinder.
 fn answer() -> ProjectsRead {
-    let node = |name: &str, parts: &[&str]| ProjectNode { name: name.into(), kind: "project".into(), parts: parts.iter().map(|p| p.to_string()).collect(), places: Vec::new() };
+    let node = |name: &str, parts: &[&str]| ProjectNode { name: name.into(), kind: "project".into(), parts: parts.iter().map(|p| p.to_string()).collect(), ..ProjectNode::default() };
     ProjectsRead {
         revision: 9,
         server_revision: Some(10),
@@ -33,6 +33,7 @@ fn answer() -> ProjectsRead {
             .into_iter()
             .map(|(id, n)| (id.to_string(), n))
             .collect(),
+        ..ProjectsRead::default()
     }
 }
 

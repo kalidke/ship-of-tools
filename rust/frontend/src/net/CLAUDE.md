@@ -92,14 +92,18 @@ through the channel types below.
   raw JSON answer is read only in `ops/shared.rs`, which says each member is optional and ignores a member it does not
   know). `after` is the copy's revision the window holds, left out when it holds none. The reply is one
   `IncomingEvt::SharedProjects { reply }`: `Tree(ProjectsRead)` (`revision`, `server_revision`, `connected`, `workspace`, `workspace_name`,
-  `chosen`, `top`, `others`, `nodes` by id with `name`, `type`, `parts` and `places`, and `suggested`, the `{workspace_id, node}`
+  `chosen`, `top`, `others`, `nodes` by id with `name`, `type`, `parts`, `places`, `goals` and `tasks`, `goals_listed`, and `suggested`, the `{workspace_id, node}`
   pairs the daemon offers for its sessions with no project, each defaulted; a member that is no suggestion is left out, and
   the daemon sends `suggested` with the `unchanged` answer too, since it follows the sessions and not the revision), `Unchanged { revision, suggested }`,
   `Unsupported` (a daemon built before the op, by its generic unknown-op answer), `NotJoined(words)` (the daemon's words,
   which name `sotd shared join`, for code `not_joined`), or `Refused(words)` for any other error and for an answer that does
   not parse. A node's `places` are `ProjectPlace {pointer, group, kind, address, path, opens}` (`kind` from the JSON's `type`),
   read one member of the list at a time: one with a member missing or of the wrong type is no place, and its neighbors, its
-  node and the tree read as before; an older daemon's node has none. A connection that ends first gives no event: the owner asks again at
+  node and the tree read as before; an older daemon's node has none. A node's `goals` are `ProjectGoal {id, title, state, tasks}`, and its `tasks`,
+  those of no goal, and a goal's are `ProjectTask {id, title, state}`, each list read in the same way by the same function
+  (`lenient_list`): one with no `id`, or with a member of the wrong type, is skipped, and a title or a state that is missing is empty.
+  `goals_listed` is the daemon's word for which of them the answer holds (`all`, `unfinished` or `none`), kept as sent, and empty
+  when the answer has none, which is an older daemon that says nothing of goals and not a project without any. A connection that ends first gives no event: the owner asks again at
   `Connected`, so the request is not replayable, or two reads would be out on the next connection. The daemon's telling that the answer may have changed
   (`shared.changed`, the same guarantee) is `IncomingEvt::SharedChanged`, whatever its payload holds
   (`reply_tests::a_shared_changed_evt_is_its_own_event_whatever_it_carries`); a daemon that predates it sends none. The Projects mode reads the event (fe-ui's contract, "Projects mode"). Tests (`ops/shared_tests.rs`):
@@ -109,6 +113,7 @@ through the channel types below.
   `the_suggestions_are_read_from_both_answers_and_an_older_daemon_has_none`,
   `an_older_daemons_answer_and_the_daemons_refusals_read_as_the_words_the_window_shows`, `a_reply_becomes_one_typed_event`,
   `a_place_that_does_not_read_is_skipped_and_its_neighbors_are_read`,
+  `a_goal_or_a_task_that_does_not_read_is_skipped_and_its_neighbors_are_read`,
   and the golden's `shared.projects` row in `every_request_kind_and_its_error_reply_match_the_golden`.
 - One place of a project is opened with `OutgoingReq::SharedOpenPlace { pointer, address, path }` (`shared.open_place`, the same
   guarantee): the pointer's id with the address and path its row showed, sent as the request's `place`. The reply is one `IncomingEvt::SharedOpenPlace { pointer, reply }` naming the pointer

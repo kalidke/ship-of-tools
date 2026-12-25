@@ -7,7 +7,7 @@ use std::collections::HashSet;
 use serde_json::Value as Json;
 
 use crate::projects::{steps, tree_of};
-use crate::{project_tree, ListedPlace, ProjectTree, ReadAnswer, Record, Set, Store, Value};
+use crate::{project_tree, GoalsListed, ListedPlace, ListedTask, ProjectTree, ReadAnswer, Record, Set, Store, Value};
 
 const WS: &str = "ws";
 /// The person's member id; their own node has an id of its own and names the member in its `member` field.
@@ -41,6 +41,20 @@ fn pointer(id: &str, of: &str, kind: &str, address: &str, more: &[(&str, &str)])
     record("pointer", id, &[&[("node", of), ("type", kind), ("address", address)], more].concat())
 }
 
+/// A goal of the node `of`, in this state, with its place among the node's goals when it has one.
+fn goal(id: &str, of: &str, title: &str, state: &str, order: Option<i64>) -> Record {
+    let mut r = record("goal", id, &[("node", of), ("title", title), ("state", state)]);
+    r.fields.extend(order.map(|order| ("order".to_string(), Value::Int(order))));
+    r
+}
+
+/// A task of the node `of`, in this state, under the goal it names when it names one.
+fn task(id: &str, of: &str, title: &str, state: &str, goal: Option<&str>) -> Record {
+    let mut r = record("task", id, &[("node", of), ("title", title), ("state", state)]);
+    r.fields.extend(goal.map(|goal| ("goal".to_string(), Value::Text(goal.into()))));
+    r
+}
+
 /// A member's own node: a node of type `person` that names the member in its `member` field.
 fn own_node(id: &str, member: &str) -> Record {
     let mut r = node(id, "person", member);
@@ -64,7 +78,7 @@ fn tree(records: &[Record]) -> ProjectTree {
 
 fn tree_on(server_keeps_links: bool, records: &[Record]) -> ProjectTree {
     let of = |kind: &'static str| records.iter().filter(move |r| r.kind == kind);
-    tree_of(WS, ME, server_keeps_links, of("node"), of("link"), of("pointer"))
+    tree_of(WS, ME, server_keeps_links, of("node"), of("link"), of("pointer"), of("goal"), of("task"))
 }
 
 fn store_of(records: Vec<Record>) -> (tempfile::TempDir, Store) {
@@ -301,8 +315,90 @@ fn a_nodes_places_are_its_active_pointers_in_the_first_of_four_groups_they_fit()
     assert_eq!(got.nodes.len(), 2);
 }
 
+/// A node's goals are those that are not dropped, by their order and then by title, those without an order last and a met one
+/// where its order puts it, each with its tasks that are not dropped, the unfinished first and each part by title. Every other
+/// task of the node is of no goal: one that names none, one whose goal was dropped, is another node's or is not in the copy.
+#[test]
+fn a_nodes_goals_come_in_their_order_each_with_its_tasks_and_the_tasks_of_no_goal_apart() {
+    let mut odd = goal("g-odd", "a", "An order that is no number", "open", None);
+    odd.fields.insert("order".into(), Value::Text("1".into()));
+    let got = tree(&copy(None, vec![
+        node("a", "project", "Atlas"),
+        node("b", "project", "Beacon"),
+        record("node", "old", &[("type", "project"), ("name", "Old"), ("state", "retired")]),
+        goal("g-none", "a", "A goal with no order", "open", None),
+        odd,
+        goal("g-two", "a", "Align the frames", "open", Some(2)),
+        goal("g-met", "a", "Write it up", "met", Some(1)),
+        goal("g-same-2", "a", "Beta", "open", Some(3)),
+        goal("g-same-1", "a", "alpha", "open", Some(3)),
+        goal("g-dropped", "a", "Try the old fit", "dropped", Some(0)),
+        goal("g-other", "b", "Beacon's goal", "open", Some(1)),
+        goal("g-old", "old", "A retired node's", "open", Some(1)),
+        goal("g-gone", "no-such-node", "No node's", "open", Some(1)),
+        // Under one goal: the unfinished by title whatever their state, then the done by title, and no dropped one.
+        task("t1", "a", "Alpha is done", "done", Some("g-two")),
+        task("t2", "a", "delta", "open", Some("g-two")),
+        task("t3", "a", "Charlie", "ready", Some("g-two")),
+        task("t4", "a", "Bravo is done", "done", Some("g-two")),
+        task("t5", "a", "Bravo", "dropped", Some("g-two")),
+        task("t6", "a", "charlie", "open", Some("g-two")),
+        task("t7", "a", "Charlie", "open", Some("g-two")),
+        task("t8", "a", "Print it", "open", Some("g-met")),
+        // Of no goal.
+        task("t9", "a", "An own one, done", "done", None),
+        task("u1", "a", "Under a dropped goal", "open", Some("g-dropped")),
+        task("u2", "a", "Under another node's goal", "open", Some("g-other")),
+        task("u3", "a", "Under a goal the copy lacks", "ready", Some("no-such-goal")),
+        task("u4", "a", "Of no goal and dropped", "dropped", None),
+        // Of a node the tree does not list, whatever goal they name.
+        task("v1", "old", "A retired node's", "open", None),
+        task("v2", "no-such-node", "No node's", "open", Some("g-two")),
+        record("task", "v3", &[("title", "Of nothing"), ("goal", "g-two")]),
+    ]));
+    let ids = |tasks: &[ListedTask]| tasks.iter().map(|t| t.id.clone()).collect::<Vec<_>>().join(" ");
+    let goals: Vec<(&str, &str, String)> = got.nodes["a"].goals.iter().map(|g| (g.id.as_str(), g.state.as_str(), ids(&g.tasks))).collect();
+    assert_eq!(goals, [
+        ("g-met", "met", "t8".to_string()),
+        ("g-two", "open", "t3 t7 t6 t2 t1 t4".to_string()),
+        ("g-same-1", "open", String::new()),
+        ("g-same-2", "open", String::new()),
+        ("g-none", "open", String::new()),
+        ("g-odd", "open", String::new()),
+    ]);
+    assert_eq!(ids(&got.nodes["a"].tasks), "u1 u3 u2 t9");
+    assert_eq!(got.nodes["b"].goals.iter().map(|g| (g.id.as_str(), g.tasks.len())).collect::<Vec<_>>(), [("g-other", 0)]);
+    assert_eq!((got.nodes["b"].tasks.as_slice(), got.nodes.len(), got.goals_listed), ([].as_slice(), 2, GoalsListed::All));
+}
+
+/// A goal's and a task's title and state are other members' text and short: control characters are spaces, 100 characters
+/// stay whole and one more is cut to 99 and a mark, and a field that is missing or is not text is empty.
+#[test]
+fn a_goals_and_a_tasks_title_and_state_are_one_short_line_of_text() {
+    let wide = |characters: usize| "\u{1f52d}".repeat(characters);
+    let cases = [
+        ("Al\u{1b}[31mign\nit".to_string(), "Al [31mign it".to_string()),
+        (wide(100), wide(100)),
+        (wide(101), format!("{}…", wide(99))),
+        (String::new(), String::new()),
+    ];
+    for (written, shown) in &cases {
+        let got = tree(&copy(None, vec![node("a", "project", "Atlas"), goal("g", "a", written, written, None), task("t", "a", written, written, Some("g")), task("u", "a", written, written, None)]));
+        let of = &got.nodes["a"];
+        for (title, state) in [(&of.goals[0].title, &of.goals[0].state), (&of.goals[0].tasks[0].title, &of.goals[0].tasks[0].state), (&of.tasks[0].title, &of.tasks[0].state)] {
+            assert_eq!((title, state), (shown, shown));
+        }
+    }
+    let mut numbered = record("goal", "g", &[("node", "a")]);
+    numbered.fields.insert("state".into(), Value::Int(3));
+    let got = tree(&copy(None, vec![node("a", "project", "Atlas"), numbered, record("task", "t", &[("node", "a")])]));
+    let of = &got.nodes["a"];
+    assert_eq!((of.goals[0].title.as_str(), of.goals[0].state.as_str(), of.tasks[0].title.as_str(), of.tasks[0].state.as_str()), ("", "", "", ""));
+}
+
 /// What is answered is a form the window and the page read: `type` for a node's kind and a place's, every node by id, no
-/// `places` for a node that has none and no `path` for a place that names none.
+/// `places`, `goals` or `tasks` for a node that has none, no `tasks` for a goal that has none and no `path` for a place that
+/// names none.
 #[test]
 fn the_tree_serializes_as_the_answer_names_it() {
     let got = tree(&copy(None, vec![
@@ -312,17 +408,27 @@ fn the_tree_serializes_as_the_answer_names_it() {
         part_of("l2", "c", "a"),
         pointer("p1", "c", "repository", "forge.example/acme/widget", &[("path", "analysis")]),
         pointer("p2", "c", "folder", "/srv/data/run3", &[("role", "data")]),
+        node("d", "project", "Delta"),
+        goal("g1", "c", "Resolve the drift", "open", Some(1)),
+        goal("g2", "c", "Write it up", "met", Some(2)),
+        task("t1", "c", "Check the fit", "ready", Some("g1")),
+        task("t2", "d", "Order a filter", "open", None),
     ]));
     assert_eq!(
         serde_json::to_value(&got).unwrap(),
         serde_json::json!({
-            "chosen": false, "top": ["a"], "others": [],
+            "chosen": false, "top": ["a"], "others": ["d"], "goals_listed": "all",
             "nodes": { "a": { "name": "Alpha", "type": "project", "parts": ["c"] }, "c": { "name": "Gamma", "type": "project", "parts": [], "places": [
                 { "pointer": "p1", "group": "code", "type": "repository", "address": "forge.example/acme/widget", "path": "analysis", "opens": true },
                 { "pointer": "p2", "group": "data", "type": "folder", "address": "/srv/data/run3", "opens": true },
-            ] } },
+            ], "goals": [
+                { "id": "g1", "title": "Resolve the drift", "state": "open", "tasks": [{ "id": "t1", "title": "Check the fit", "state": "ready" }] },
+                { "id": "g2", "title": "Write it up", "state": "met" },
+            ] }, "d": { "name": "Delta", "type": "project", "parts": [], "tasks": [{ "id": "t2", "title": "Order a filter", "state": "open" }] } },
         })
     );
+    let said = |listed: GoalsListed| serde_json::to_value(listed).unwrap();
+    assert_eq!([said(GoalsListed::All), said(GoalsListed::Unfinished), said(GoalsListed::None)], ["all", "unfinished", "none"]);
 }
 
 /// A name or a type is another member's text and is drawn in cells: control characters are spaces.
@@ -332,7 +438,7 @@ fn control_characters_in_a_name_or_type_are_replaced() {
     assert_eq!((got.nodes["a"].name.as_str(), got.nodes["a"].kind.as_str()), ("Al [31mpha beta", "project [2J"));
 }
 
-/// A store of `size` nodes, a link and a pointer for each, and the person's list: a tree of fan-out 5 under 50 roots, part of the
+/// A store of `size` nodes, a link, a pointer, a goal, a task of that goal and a task of none for each, and the person's list: a tree of fan-out 5 under 50 roots, part of the
 /// workspace, with every tenth node also part of a second parent.
 fn large_store(size: usize) -> (tempfile::TempDir, Store) {
     let mut more = Vec::new();
@@ -341,6 +447,10 @@ fn large_store(size: usize) -> (tempfile::TempDir, Store) {
         let whole = if n < 50 { WS.to_string() } else { format!("n{:05}", n / 5) };
         more.push(part_of(&format!("l{n:05}"), &format!("n{n:05}"), &whole));
         more.push(pointer(&format!("p{n:05}"), &format!("n{n:05}"), "folder", &format!("/srv/{}", (n * 7919) % size), &[("role", "data")]));
+        let (of, held) = (format!("n{n:05}"), format!("g{n:05}"));
+        more.push(goal(&held, &of, &format!("Goal {}", (n * 7919) % size), "open", Some((n % 7) as i64)));
+        more.push(task(&format!("t{n:05}"), &of, &format!("Task {}", (n * 7919) % size), "open", Some(&held)));
+        more.push(task(&format!("u{n:05}"), &of, &format!("Task {}", (n * 7919) % size), "done", None));
         if n % 10 == 0 && n >= 50 {
             more.push(part_of(&format!("m{n:05}"), &format!("n{n:05}"), &format!("n{:05}", n / 7)));
         }
@@ -376,12 +486,13 @@ fn grows_with_the_size((small, large): (usize, usize)) -> bool {
 #[test]
 fn the_cost_of_a_tree_grows_no_faster_than_the_copys_size() {
     let taken = steps_of(|store| drop(project_tree(store, true)));
-    // A count that misses the records would pass any ratio: each node has a link and a pointer, and each is read.
-    assert!(taken.0 >= 3 * SMALL && taken.1 >= 3 * LARGE, "the builder's steps are not counted: {taken:?}");
+    // A count that misses the records would pass any ratio: each node has a link, a pointer, a goal and two tasks, and each is read.
+    assert!(taken.0 >= 6 * SMALL && taken.1 >= 6 * LARGE, "the builder's steps are not counted: {taken:?}");
     assert!(grows_with_the_size(taken), "{SMALL} nodes took {} steps and {LARGE} took {}, over {ALLOWED_MULTIPLE} times", taken.0, taken.1);
     let tree = project_tree(&large_store(SMALL).1, true);
     assert_every_node_is_on_a_row(&tree, "2,000 nodes");
     assert_eq!(tree.nodes.values().map(|n| n.places.len()).sum::<usize>(), SMALL, "a place of each node");
+    assert!(tree.nodes.values().all(|n| matches!(n.goals.as_slice(), [goal] if goal.tasks.len() == 1) && n.tasks.len() == 1), "a goal with its task and a task of none of each node");
 }
 
 /// The bound above is one a quadratic function does not meet: a stand-in that takes a step for each pair of the copy's nodes
