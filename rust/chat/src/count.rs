@@ -225,14 +225,15 @@ impl Counter {
     }
 
     /// The place whose read marker Slack is asked for next, a channel's top level or its thread, and when (`None`: at once): only
-    /// one with counted posts, the one that has waited longest first.
+    /// one with counted posts, the first due, and of those due at one instant, as a refusal of their kind makes them, the one
+    /// whose last answer is oldest, so a place Slack refuses keeps no other from its turn.
     pub fn next_ask(&self, pace: &AskPace) -> Option<(Option<Instant>, &str, Option<Ts>)> {
         let due = |thread: bool, p: &Place| {
             let own = p.asked.map(|at| at + if marks(&p.code) == ChatMarks::NoMarker { pace.refused } else { pace.every });
             own.max(self.no_scope[usize::from(thread)].map(|at| at + pace.refused))
         };
         let places = self.channels.iter().flat_map(|(name, c)| c.places().map(move |(root, p)| (name.as_str(), root, p)));
-        let (at, channel, root) = places.filter(|(.., p)| !p.posts.is_empty()).map(|(name, root, p)| (due(root.is_some(), p), name, root)).min()?;
+        let (at, _, channel, root) = places.filter(|(.., p)| !p.posts.is_empty()).map(|(name, root, p)| (due(root.is_some(), p), p.asked, name, root)).min()?;
         Some((at.max(self.asked.map(|at| at + pace.apart)), channel, root.map(ts_of)))
     }
 
@@ -258,14 +259,13 @@ impl Counter {
     }
 
     /// What `c`'s count says of Slack's read markers: the channel's own missing permission or marker first, then the threads'
-    /// missing permission. A thread's marker says for a channel never asked for itself that Slack's are read.
+    /// missing permission.
     fn marks(&self, c: &Chan) -> ChatMarks {
         let [channels, threads] = self.no_scope;
         match marks(&c.top.code) {
             _ if channels.is_some() => ChatMarks::NoScope,
             ChatMarks::NoMarker => ChatMarks::NoMarker,
             _ if threads.is_some() => ChatMarks::NoThreadScope,
-            ChatMarks::Unknown if c.threads.values().any(|t| marks(&t.code) == ChatMarks::Slack) => ChatMarks::Slack,
             own => own,
         }
     }

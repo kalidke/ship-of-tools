@@ -5038,7 +5038,13 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       a mark written into every channel, so a thread counted later waits with the others.
     - The Slack app asks for two more user permissions, so the words that say what the app can read, in the panel's first step
       and in the manual, changed with it. The manual's pictures of the panel's steps 1 and 2 were not taken again.
-    - Product 133 lines in, 70 out, comments included; tests 262 in, 55 out. Each rule's test was seen red with the rule left out.
-    - Checks, none failing: the chat crate's tests, 338; the protocol's, 226; the daemon's chat tests, 273; the window's Chat
-      panel tests, 333; the three lints; the defects check.
+    - Found in review and mended before the landing: the panel went on saying that the threads' permissions are missing after they
+      were added, since the window kept the words and the hub, with the replies read, had nothing left to say of the channel. The
+      window keeps them no more. And a login with one permission of a pair could have one channel refused again and again and
+      another never asked about; of the places due together the one asked longest ago is now first.
+    - Left as it was: the words about a channel's own two permissions are kept, since showing the channel clears its count, so they
+      stay after the permissions are added until a new post of the channel is counted, or the window is started again.
+    - Product 135 lines in, 70 out, comments included; tests 305 in, 53 out. Each rule's test was seen red with the rule left out.
+    - Checks, none failing: the chat crate's tests, 339; the protocol's, 226; the daemon's chat tests, 273; the window's Chat
+      panel tests, 334; the three lints; the defects check.
     - Not run: real Slack with the changed hub, a window on a screen, Windows and macOS.

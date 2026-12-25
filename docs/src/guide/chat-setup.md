@@ -113,7 +113,7 @@ it. You can change it on Slack's page. Slack takes at most 35 characters for the
 and with no login the name is `Ship of Tools`.
 
 ```@raw html
-<DemoShot name="chat-setup-step1" caption="Step 1 in the panel, after Enter on the first screen." />
+<DemoShot name="chat-setup-step1" caption="Step 1 in the panel, after Enter on the first screen. The picture was taken before the app asked to read channels as you: where it says that the app cannot read channels it is not in, the panel now says that with your own Slack code the app can also read what you can read in channels." />
 ```
 
 1. Slack shows the app's description (Slack calls it a manifest) and asks which workspace the app is for. Under
@@ -174,7 +174,7 @@ shows step 3 once both are pasted. A paste that is not a Slack code is dropped, 
 `that is not a Slack code` and how each of the three starts.
 
 ```@raw html
-<DemoShot name="chat-setup-step2" caption="Step 2 in the panel with one of the two codes pasted. The code in this picture is a stand-in, not a Slack code." />
+<DemoShot name="chat-setup-step2" caption="Step 2 in the panel with one of the two codes pasted. The code in this picture is a stand-in, not a Slack code. The picture was taken before two permissions were added: where it names channels:read and groups:read for a later release, the panel now says what they are for and names channels:history and groups:history too." />
 ```
 
 If the page shows no User OAuth Token, your Slack app was made before Ship of Tools posted as you. Click
@@ -350,8 +350,13 @@ panel says that your Slack app lacks two permissions, add them to the app the wo
 3. Click the reinstall button (**Reinstall to** and your workspace's name), then **Allow**.
 
 In the one workspace where this has been done, nothing had to be pasted again: the User OAuth Token that the computer
-running the sessions already held worked with the new permissions. It can take 10 minutes until Slack is asked again. If
-the foot still says it after that, give the workspace the app's codes again ([At any other time](#At-any-other-time)).
+running the sessions already held worked with the new permissions. Ship of Tools asks Slack again about 10 minutes after it
+was last refused, while something is new:
+
+- What the foot says about threads shows only while the channel has new replies in your threads. It goes once Slack has
+  answered, and from then on reading a thread in Slack clears its replies.
+- What the foot says about a channel stays longer. After you have added the permissions it goes when a new post comes in that
+  channel while the panel shows another one, or when you start the window again.
 
 ## Give a connected workspace new Slack codes
 

@@ -44,11 +44,13 @@ impl PostCounts {
     }
 
     /// Why reading `target`'s channel, or a thread of it, in Slack's own app does not clear its count here, as `host` said it; none
-    /// while it does, or while the host has not said.
+    /// while it does, or while the host has not said. Of the channel it is what the host last said, since showing the channel
+    /// takes it out of the state; of its threads, whose replies that clears not, what the state says now, while it counts a reply.
     pub(super) fn why_kept(&self, host: &str, target: &ChatTarget) -> Option<&'static str> {
+        let refused = |c: &ChatCount| c.workspace == target.workspace && c.channel == target.channel && c.replies > 0 && c.marks == ChatMarks::NoThreadScope;
         match self.marks.get(&(host.into(), target.workspace.clone(), target.channel.as_str().into()))? {
             ChatMarks::NoScope => Some("Reading this channel in Slack does not clear its count of new posts here: your Slack app lacks two permissions, channels:read and groups:read. The manual's page Setting up Slack says how to add them."),
-            ChatMarks::NoThreadScope => Some("Reading a thread in Slack does not clear its new replies here: your Slack app lacks two permissions, channels:history and groups:history. The manual's page Setting up Slack says how to add them."),
+            ChatMarks::NoThreadScope if self.hosts.get(host).is_some_and(|cs| cs.iter().any(refused)) => Some("Reading a thread in Slack does not clear its new replies here: your Slack app lacks two permissions, channels:history and groups:history. The manual's page Setting up Slack says how to add them."),
             ChatMarks::NoMarker => Some("Reading this channel in Slack does not clear its count of new posts here: Slack does not say what you have read in it."),
             _ => None,
         }

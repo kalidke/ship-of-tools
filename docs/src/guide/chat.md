@@ -438,10 +438,11 @@ connection was down leaves the count when it is among those 20, and one older th
 the seconds between the count's start and the first connection is not counted, and a read that fails or that Slack's rate
 limit refuses is made again only at the next reconnection.
 
-Reading in Slack's own app clears the number here within about a minute. While a channel has new posts, Ship of Tools asks
+Reading in Slack's own app clears the number here too, a little later. While a channel has new posts, Ship of Tools asks
 Slack every 30 seconds how far you have read in it, and while one of your threads has new replies, how far you have read in that
 thread; reading a channel clears its posts, and reading a thread clears its replies. The questions go out one at a time, three
-seconds apart, so with more than ten channels and threads that have something new each is asked about less often. The question
+seconds apart, so the more channels and threads have something new, the longer the number stays after you have read in Slack: up
+to about half a minute with ten of them or fewer, a minute with 20, three minutes with 60. The question
 about a channel needs two permissions of your Slack app, `channels:read` and `groups:read`, and the one about a thread two
 others, `channels:history` and `groups:history`; an app made before they were asked for does not have them. Without them
 everything else works as before, posting included, and the foot of the Chat panel says what is missing;

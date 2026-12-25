@@ -981,9 +981,8 @@ fn the_thread_view_tells_the_hub_its_newest_reply() {
 }
 
 /// The foot says why reading the channel in Slack does not clear its count, for a login without the two permissions and for a
-/// channel Slack gives no marker of, and why reading a thread does not, for a login without the two others; it goes on saying
-/// it once the count is cleared, and says nothing where Slack's marker clears it, nor of another channel, nor of a hub that
-/// has not said or whose link went.
+/// channel Slack gives no marker of, and goes on saying it once the count is cleared; it says nothing where Slack's marker clears
+/// it, nor of another channel, nor of a hub that has not said or whose link went.
 #[test]
 fn the_foot_says_why_reading_in_slack_does_not_clear_the_count() {
     let mut fonts = FontSystem::new();
@@ -1001,12 +1000,39 @@ fn the_foot_says_why_reading_in_slack_does_not_clear_the_count() {
         let said = foot(&counts);
         assert_eq!((said.contains(kept), words.is_none_or(|w| said.contains(w))), (words.is_some(), true), "{marks}: {said}");
     }
-    counts.told(&host(), state("CH1", "no_thread_scope"));
-    let said = foot(&counts);
-    assert!(said.contains("Reading a thread in Slack does not clear its new replies") && said.contains("channels:history and groups:history") && !said.contains(kept), "{said}");
     counts.told(&host(), state("CH1", "no_scope"));
     counts.told(&host(), state("CH2", "slack"));
     assert!(foot(&counts).contains(kept), "the words went with the count");
     counts.gone(&host());
     assert!(!foot(&counts).contains(kept), "a host that is gone still says it");
+}
+
+/// For a login without the threads' two permissions the foot says so while the hub's state says it of the channel and counts a
+/// reply there, and no longer: not once the replies are read, nor once Slack has answered, whatever it said, nor for a post
+/// alone, which comes and goes as the drawer shows it.
+#[test]
+fn the_foot_says_the_threads_missing_permissions_only_while_the_hub_does() {
+    let mut fonts = FontSystem::new();
+    let (mut d, at) = channel(&[top(1)]);
+    d.layout(&mut fonts, body(), 1.0, body());
+    let mut foot = |counts: &super::PostCounts| {
+        d.seen(counts, at);
+        compose_rows(&d.compose_text(false).unwrap(), 400, 20).join(" ")
+    };
+    let kept = "Reading a thread in Slack does not clear its new replies";
+    let state = |posts: u16, replies: u16, marks: &str| serde_json::json!({ "channels": [{ "workspace": "WS1", "channel": "CH1", "posts": posts, "replies": replies, "rows": ["ROW1"], "marks": marks }] });
+    let refused = state(0, 1, "no_thread_scope");
+    let mut counts = super::PostCounts::default();
+    let say = |counts: &mut super::PostCounts, state: &serde_json::Value| counts.told(&host(), serde_json::from_value(state.clone()).unwrap());
+    for (after, why) in [
+        (serde_json::json!({ "channels": [] }), "the replies are read"),
+        (state(0, 1, "unknown"), "Slack answered for a thread, with no marker"),
+        (state(1, 0, "no_thread_scope"), "a post alone"),
+    ] {
+        say(&mut counts, &refused);
+        let said = foot(&counts);
+        assert!(said.contains(kept) && said.contains("channels:history and groups:history"), "{said}");
+        say(&mut counts, &after);
+        assert!(!foot(&counts).contains(kept), "{why}");
+    }
 }

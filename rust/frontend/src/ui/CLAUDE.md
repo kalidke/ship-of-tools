@@ -3311,7 +3311,10 @@ methods are `pub(super)`, so no other ui code can drop the requests they return.
   (`no_thread_scope`), the foot of an empty draft says so and what
   to do (`PostCounts::why_kept`, read by `ChatDrawer::seen` each frame). A state names a channel only while it has a count, and
   the drawer clears it as it shows it, so what a host last said of each channel is kept until its link goes
-  (`thread_tests::the_foot_says_why_reading_in_slack_does_not_clear_the_count`).
+  (`thread_tests::the_foot_says_why_reading_in_slack_does_not_clear_the_count`). Showing the channel clears no reply, so the threads'
+  words are not kept: they show while the host's state says `no_thread_scope` of the channel and counts a reply in it
+  (`the_foot_says_the_threads_missing_permissions_only_while_the_hub_does`). Limit: a channel's words stay after the permissions are
+  added until a state counts a post of it again and says otherwise, or its host's link goes.
   The State's wiring of all this is held by the native fixture `a_count_is_drawn_apart_from_the_name_and_not_for_the_channel_a_drawer_reads`:
   the count's ink after the name in a frame read back (so a name drawn with the count in its work-state color fails it), no ink after
   a `Disconnected`, the drawer's one seen with the newest post's time, and no ink for the channel read before the hub answers.
