@@ -1,5 +1,6 @@
 //! The row toml store: scan, load and save of `workspaces-<host>/<slug>.toml` and the config-dir rule.
 
+pub(crate) mod chat_record;
 mod codec;
 mod migrate;
 #[cfg(test)]
@@ -68,6 +69,13 @@ pub fn scan_disk(reg: &Workspaces, adopt_legacy_registry: bool) -> Result<usize>
             if let Err(e) = save(ws) {
                 tracing::warn!(error = %e, workspace_id = %ws.workspace_id, "scan_disk: could not save a row whose shared handle was cleared");
             }
+        }
+    }
+    // A chat whose row has no record in its folder (one made before the record was) is saved once, so its folder tells what
+    // it was when its session ends.
+    for ws in reg.list().iter().filter(|ws| ws.project_chat && chat_record::text(&ws.project_root).is_none()) {
+        if let Err(e) = save(ws) {
+            tracing::warn!(error = %e, workspace_id = %ws.workspace_id, "scan_disk: could not save a project's chat that has no record");
         }
     }
     Ok(count)
@@ -167,23 +175,9 @@ fn scan_dir(reg: &Workspaces, dir: &Path, legacy: bool) -> Result<usize> {
     Ok(count)
 }
 
-/// Parse a workspace toml. We handle both shapes:
-///
-///   ADR 0014 (canonical): top-level `workspace_id`, `slug`, `label`,
-///   `project_root`, `session_name` (`tmux_session` before protocol 2),
-///   optional `[kernel]`.
-///
-///   ADR 0013 legacy: `[backend]` section with `session_id`, `label`,
-///   `project_dir`, `session_name`.
-///
-/// Returns `Ok(None)` for files that don't look like either (so we can
-/// skip without erroring).
-fn load_toml(path: &Path, legacy_ok: bool) -> Result<Option<Workspace>> {
-    let text = std::fs::read_to_string(path)
-        .with_context(|| format!("read {path:?}"))?;
-
-    // First pass: top-level (ADR 0014) keys.
-    let kv = parse_kv(&text);
+/// The row that canonical (ADR 0014) keys at the top of `text` name, `None` for a text without them.
+fn row_of(text: &str) -> Option<Workspace> {
+    let kv = parse_kv(text);
     let canonical = kv.get("workspace_id").is_some()
         && kv.get("slug").is_some()
         && kv.get("project_root").is_some();
@@ -259,6 +253,28 @@ fn load_toml(path: &Path, legacy_ok: bool) -> Result<Option<Workspace>> {
                 ws.project = Mutex::new(Some(project));
             }
         }
+        return Some(ws);
+    }
+    None
+}
+
+/// Parse a workspace toml. We handle both shapes:
+///
+///   ADR 0014 (canonical): top-level `workspace_id`, `slug`, `label`,
+///   `project_root`, `session_name` (`tmux_session` before protocol 2),
+///   optional `[kernel]`.
+///
+///   ADR 0013 legacy: `[backend]` section with `session_id`, `label`,
+///   `project_dir`, `session_name`.
+///
+/// Returns `Ok(None)` for files that don't look like either (so we can
+/// skip without erroring).
+fn load_toml(path: &Path, legacy_ok: bool) -> Result<Option<Workspace>> {
+    let text = std::fs::read_to_string(path)
+        .with_context(|| format!("read {path:?}"))?;
+
+    // First pass: top-level (ADR 0014) keys.
+    if let Some(ws) = row_of(&text) {
         return Ok(Some(ws));
     }
 
@@ -314,18 +330,8 @@ fn load_toml(path: &Path, legacy_ok: bool) -> Result<Option<Workspace>> {
     )))
 }
 
-/// Write `~/.config/sot/workspaces/<slug>.toml`. Frontend-managed
-/// sections (`[nav_state]`, `[layout]`, …) that the file already
-/// contains are preserved.
-pub fn save(ws: &Workspace) -> Result<PathBuf> {
-    let target = workspaces_dir().join(format!("{}.toml", ws.slug));
-    if let Some(parent) = target.parent() {
-        std::fs::create_dir_all(parent)
-            .with_context(|| format!("create config dir {parent:?}"))?;
-    }
-    let existing = std::fs::read_to_string(&target).unwrap_or_default();
-    let preserved = strip_canonical_top_and_kernel(&existing);
-
+/// The keys this store writes for a row, one to a line.
+fn canonical_body(ws: &Workspace) -> String {
     let mut body = String::new();
     body.push_str(&format!("workspace_id  = {}\n", toml_quote(&ws.workspace_id)));
     body.push_str(&format!("slug          = {}\n", toml_quote(&ws.slug)));
@@ -366,9 +372,24 @@ pub fn save(ws: &Workspace) -> Result<PathBuf> {
     if ws.project_chat {
         body.push_str("project_chat  = true\n");
     }
+    body
+}
 
+/// Write `~/.config/sot/workspaces/<slug>.toml`. Frontend-managed
+/// sections (`[nav_state]`, `[layout]`, …) that the file already
+/// contains are preserved. A project's chat's record, in the chat's own folder, is written with it (`chat_record`).
+pub fn save(ws: &Workspace) -> Result<PathBuf> {
+    let target = workspaces_dir().join(format!("{}.toml", ws.slug));
+    if let Some(parent) = target.parent() {
+        std::fs::create_dir_all(parent)
+            .with_context(|| format!("create config dir {parent:?}"))?;
+    }
+    let existing = std::fs::read_to_string(&target).unwrap_or_default();
+    let preserved = strip_canonical_top_and_kernel(&existing);
+
+    let body = canonical_body(ws);
     let final_text = if preserved.trim().is_empty() {
-        body
+        body.clone()
     } else if preserved.ends_with('\n') {
         format!("{body}\n{preserved}")
     } else {
@@ -379,6 +400,9 @@ pub fn save(ws: &Workspace) -> Result<PathBuf> {
     // reset must survive a power loss, as the registration delete does.
     sot_platform::host::write_durable(&target, final_text.as_bytes())
         .with_context(|| format!("durable write {target:?}"))?;
+    if ws.project_chat {
+        chat_record::write(ws, &body);
+    }
     Ok(target)
 }
 

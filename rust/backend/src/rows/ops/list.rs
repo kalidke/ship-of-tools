@@ -9,6 +9,7 @@ use sot_protocol::Frame;
 use sot_protocol::reply::HandlerOutput;
 use crate::comm::registry::registry::read_comm_agents;
 use crate::rows::handle::bound_handle;
+use crate::rows::ops::kept_chats;
 use crate::rows::work_state::{project_of, read_clear, shown_of, widget_of, Shown};
 use crate::rows::Workspaces;
 use std::sync::Arc;
@@ -34,11 +35,12 @@ pub async fn handle_workspace_list(
     // One registry snapshot for work-state and mail. Its retry and the state folder reads can block.
     // A failed task (a panic in the read) gives a list with no work-state and no marks, as an absent registry does.
     let rows = ws_list.clone();
-    let work = tokio::task::spawn_blocking(move || {
+    let registry = workspaces.clone();
+    let (work, ended) = tokio::task::spawn_blocking(move || {
         let agents = read_comm_agents();
         let root = sot_platform::host::state_dir::sot_state_dir();
-        listed_work(&rows, root.as_deref(), agents.as_ref(), &host)
-    }).await.unwrap_or_else(|_| ws_list.iter().map(|_| (Shown::default(), None)).collect());
+        (listed_work(&rows, root.as_deref(), agents.as_ref(), &host), kept_chats::ended(&registry))
+    }).await.unwrap_or_else(|_| (ws_list.iter().map(|_| (Shown::default(), None)).collect(), Vec::new()));
     // Pure memory: kept current by the row's lifecycle observer, no lane query.
     let mut entries: Vec<WorkspaceListEntry> = ws_list
         .iter().zip(work)
@@ -110,9 +112,12 @@ pub async fn handle_workspace_list(
     // Stable sort: every other workspace keeps its alphabetical-by-slug order.
     entries.sort_by(|a, b| b.is_default.cmp(&a.is_default));
     tracing::debug!(count = entries.len(), "workspace.list");
+    let mut ended_chats: Vec<_> = ended.into_iter().map(|chat| chat.listed).collect();
+    // A session that ended while the chats were read is still in this list, and its chat ends with the next one.
+    ended_chats.retain(|chat| !entries.iter().any(|row| row.project_root == chat.project_root));
     let res = WorkspaceListRes {
         workspaces: entries,
-        ended_chats: Vec::new(),
+        ended_chats,
         pluto_server_up: pluto.server_up().await,
     };
     Ok(vec![(

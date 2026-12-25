@@ -80,7 +80,7 @@ pub(crate) async fn end_every(
 pub(crate) fn forget(workspaces: &Workspaces, ids: &[String]) -> Vec<String> {
     let mut unremoved = Vec::new();
     for ws in workspaces.list().into_iter().filter(|ws| ids.contains(&ws.workspace_id)) {
-        if !crate::rows::run::end::remove_row_files(&ws.slug) {
+        if !crate::rows::run::end::remove_row_files(&ws) {
             tracing::error!(workspace_id = %ws.workspace_id, "a forgotten row's registration would not go; the next start drops it again");
             unremoved.push(ws.workspace_id.clone());
         }
@@ -178,8 +178,7 @@ async fn end_row(
         tracing::warn!(workspace_id = %ws.workspace_id, "{reason}: the comm prune was still running at the deadline; not ended");
         return Ended::Not;
     }
-    let slug = ws.slug.clone();
-    let ended = forget_unless_removed(ws.workspace_id.clone(), deadline, || crate::rows::run::end::remove_row_files(&slug)).await;
+    let ended = forget_unless_removed(ws.workspace_id.clone(), deadline, || crate::rows::run::end::remove_row_files(ws)).await;
     let _ = workspaces.remove_by_id(&ws.workspace_id);
     drop(held);
     let _ = ws_events.send(WorkspaceChanged {

@@ -9,6 +9,7 @@ use sot_protocol::reply::HandlerOutput;
 use crate::rows::run::end::{CapsuleDestroyOutcome, ALREADY_REMOVED, capsule_end_not_reached_payload, default_row_end_response, destroy_capsule_workspace, remove_row_files};
 use crate::rows::anchor::end_default_row_run;
 use crate::rows::state_folder::close_row_folder;
+use crate::rows::store::chat_record;
 use crate::comm::registry::registry::remove_comm_agents_for_workspace;
 use crate::session::Session;
 use crate::rows::WorkspaceChanged;
@@ -172,7 +173,8 @@ pub async fn handle_workspace_destroy(
 
     // Best-effort: a remove error is logged + reported but doesn't block
     // the in-memory removal.
-    let toml_removed = remove_row_files(&slug);
+    let toml_removed = remove_row_files(&ws);
+    let chat_kept = ws.project_chat && chat_record::read(&ws.project_root).is_some();
 
     // Drop from in-memory registry last. The Arc<Workspace> dropped
     // here is also the one holding the kernel/repl handles; when the
@@ -211,7 +213,7 @@ pub async fn handle_workspace_destroy(
         tmux_killed: false,
         toml_removed,
         kept: None,
-        chat_kept: false,
+        chat_kept,
     };
     Ok(vec![(
         Frame::res(req_id, op::WORKSPACE_DESTROY, serde_json::to_value(res)?).with_rev(rev),

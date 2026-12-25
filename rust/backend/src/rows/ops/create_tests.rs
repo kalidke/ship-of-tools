@@ -455,7 +455,7 @@ mod rollback_tests {
         let held = guard.lock().await;
         let create = spawn_create(&reg, env_dir.path(), "new task");
         until_task(&reg, "new task").await;
-        assert!(crate::rows::run::end::remove_row_files("rb"));
+        assert!(crate::rows::run::end::remove_row_files(&prior));
         reg.remove_by_id(&prior.workspace_id);
         drop(held);
         create.await.unwrap();

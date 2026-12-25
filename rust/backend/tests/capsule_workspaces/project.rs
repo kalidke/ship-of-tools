@@ -91,8 +91,8 @@ fn mode_of(path: &Path) -> u32 {
 
 /// A project with no folder given gets a chat whose folder the daemon makes, owner-only, under the account's home; the
 /// chat is marked in its list entry and in its toml, so it survives a daemon restart; a second create of the project's
-/// chat answers the first's row and makes nothing; a folder that is wide open, a file or a link is refused with words
-/// and makes no row; another project gets a chat of its own. Not on Windows, where no project's chat is made (rows' contract).
+/// chat answers the first's row and makes nothing; a folder that is wide open is refused with words and makes no row, and a
+/// file or a link at a chat's name is passed over for the next name; another project gets a chat of its own. Not on Windows, where no project's chat is made (rows' contract).
 #[cfg(unix)]
 #[tokio::test]
 async fn a_project_chat_is_made_owner_only_once_and_a_second_start_goes_to_it() {
@@ -136,7 +136,8 @@ async fn a_project_chat_is_made_owner_only_once_and_a_second_start_goes_to_it() 
     assert!(!chats.join("renamed-01234567").exists(), "a second start made a folder");
     assert_eq!(listed_chats(&mut conn, &mut next_id).await.len(), 1);
 
-    // A folder that is not a private directory is refused with words; no row, and the folder is as it was.
+    // An open folder is refused with words: no row, and the folder is as it was. A file or a link is passed over: the chat is
+    // made at the next name, and nothing through the link.
     #[cfg(unix)]
     {
         use std::os::unix::fs::{symlink, PermissionsExt};
@@ -148,15 +149,25 @@ async fn a_project_chat_is_made_owner_only_once_and_a_second_start_goes_to_it() 
         let elsewhere = env.home_root.join("elsewhere");
         std::fs::create_dir(&elsewhere).unwrap();
         symlink(&elsewhere, chats.join("link-cccccccc")).unwrap();
-        for (name, node) in [("wide", "aaaaaaaa1"), ("file", "bbbbbbbb1"), ("link", "cccccccc1")] {
-            let refused = call(&mut conn, next_id, op::WORKSPACE_CREATE, chat_request(&other(node), name)).await;
-            next_id += 1;
-            assert_eq!(refused.payload["code"], "chat_folder_refused", "{name}: {:?}", refused.payload);
-            assert!(refused.payload["error"].as_str().unwrap().contains("refusing"), "{name}: {:?}", refused.payload);
-        }
+        let refused = call(&mut conn, next_id, op::WORKSPACE_CREATE, chat_request(&other("aaaaaaaa1"), "wide")).await;
+        next_id += 1;
+        assert_eq!(refused.payload["code"], "chat_folder_refused", "{:?}", refused.payload);
+        assert!(refused.payload["error"].as_str().unwrap().contains("refusing"), "{:?}", refused.payload);
         assert_eq!(mode_of(&wide), 0o755, "a refusal did not change the folder");
-        assert_eq!(std::fs::read_dir(&elsewhere).unwrap().count(), 0, "nothing was made through the link");
         assert_eq!(listed_chats(&mut conn, &mut next_id).await.len(), 1, "a refused create made a row");
+        for (name, node) in [("file", "bbbbbbbb1"), ("link", "cccccccc1")] {
+            let made = call(&mut conn, next_id, op::WORKSPACE_CREATE, chat_request(&other(node), name)).await;
+            let next = chats.join(format!("{name}-{}-2", &node[..8]));
+            assert_eq!(made.payload["project_root"], next.to_string_lossy().as_ref(), "{name}: {:?}", made.payload);
+            assert_eq!(mode_of(&next), 0o700);
+            let id = made.payload["workspace_id"].as_str().expect("workspace_id");
+            let ended = call(&mut conn, next_id + 1, op::WORKSPACE_DESTROY, serde_json::json!({"workspace_id": id})).await;
+            next_id += 2;
+            assert_eq!(ended.payload["chat_kept"], true, "{:?}", ended.payload);
+        }
+        assert_eq!(std::fs::read_to_string(chats.join("file-bbbbbbbb")).unwrap(), "x");
+        assert_eq!(std::fs::read_dir(&elsewhere).unwrap().count(), 0, "nothing was made through the link");
+        assert_eq!(listed_chats(&mut conn, &mut next_id).await.len(), 1, "an ended chat is a session");
     }
 
     // A project with a folder given is an ordinary create: no chat mark, no folder of the daemon's.

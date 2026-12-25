@@ -1,7 +1,7 @@
 //! Ending a row's run: destroy_capsule_workspace under the row's guard, the outcome it reports, and
 //! the durable removal of the row's tomls.
 
-use crate::rows::Workspaces;
+use crate::rows::{Workspace, Workspaces};
 use serde_json::json;
 
 /// ADR 0042 slice L1a (Codex review finding 3): whether a capsule
@@ -322,11 +322,15 @@ pub(crate) fn default_row_end_response(
 /// workspace back on next daemon startup: `scan_disk` reads the modern
 /// workspaces/ toml, and the ADR-0013 migration reads the legacy
 /// sessions/ toml. A missing file is success; `false` means a remove or
-/// its directory sync failed (logged).
-pub(crate) fn remove_row_files(slug: &str) -> bool {
+/// its directory sync failed (logged). Every end of a row comes through here with its run ended, so this is where the
+/// record of a project's chat, which stays, learns what goes with the row (`chat_record::note_end`).
+pub(crate) fn remove_row_files(row: &Workspace) -> bool {
+    if row.project_chat {
+        crate::rows::store::chat_record::note_end(row);
+    }
     remove_registration(&[
-        crate::rows::store::toml_path_for(slug),
-        crate::rows::store::legacy_toml_path_for(slug),
+        crate::rows::store::toml_path_for(&row.slug),
+        crate::rows::store::legacy_toml_path_for(&row.slug),
     ])
 }
 

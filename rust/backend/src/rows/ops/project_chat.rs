@@ -1,5 +1,5 @@
 //! A project's chat, the session `workspace.create` makes for a project with no folder given: where its folder is, how
-//! it is made, which session already is the project's chat on this computer, and the links to the project's places that
+//! it is made, which session already is the project's first chat on this computer, and the links to the project's places that
 //! are made in its folder when a person opens one.
 
 use std::path::{Path, PathBuf};
@@ -10,7 +10,7 @@ use sot_protocol::{ProjectRef, WorkspaceCreateReq};
 use crate::rows::{Workspace, Workspaces};
 
 /// The folder under the person's home that holds every project's chat folder.
-const CHATS_FOLDER: &str = "sot-projects";
+pub(super) const CHATS_FOLDER: &str = "sot-projects";
 /// The longest name part of a chat's folder name, in characters.
 const MAX_NAME_SLUG: usize = 40;
 /// How many characters of the node's or the pointer's id end the name.
@@ -45,14 +45,28 @@ fn folder_name(name: &str, id: &str, or: &str) -> String {
     format!("{}-{}", name_slug(name, or), if prefix.is_empty() { "x" } else { &prefix })
 }
 
-/// The name of a project's chat folder: its name's part, `project` when nothing is left, and its node's.
-pub(crate) fn chat_name(name: &str, project: &ProjectRef) -> String {
+/// The name of a project's first chat folder: its name's part, `project` when nothing is left, and its node's.
+fn chat_name(name: &str, project: &ProjectRef) -> String {
     folder_name(name, &project.node, "project")
 }
 
-/// The chat folder of a project under `home`: `<home>/sot-projects/<name slug>-<node prefix>`.
-pub(crate) fn chat_folder(home: &Path, name: &str, project: &ProjectRef) -> PathBuf {
-    home.join(CHATS_FOLDER).join(chat_name(name, project))
+/// The folder of a project's next chat under `home`: the first of `<home>/sot-projects/<name slug>-<node prefix>`, then the
+/// same with `-2`, `-3` and so on, that is not there or is an empty real directory. Anything else at a name (another chat's
+/// folder, a file, a link) is passed over and left as it is.
+pub(crate) fn next_chat_folder(home: &Path, name: &str, project: &ProjectRef) -> PathBuf {
+    let first = home.join(CHATS_FOLDER).join(chat_name(name, project));
+    // A name whose state cannot be told is not passed over: the making says what is wrong with it.
+    let taken = |folder: &PathBuf| {
+        std::fs::symlink_metadata(folder)
+            .is_ok_and(|m| !m.is_dir() || std::fs::read_dir(folder).map_or(true, |mut entries| entries.next().is_some()))
+    };
+    let mut folder = first.clone();
+    let mut n = 1;
+    while taken(&folder) {
+        n += 1;
+        folder = PathBuf::from(format!("{}-{n}", first.display()));
+    }
+    folder
 }
 
 /// Why this computer makes no project's chat, in words, when it makes none: on Windows the owner-only directory call checks
@@ -61,7 +75,7 @@ pub(crate) fn not_made_here() -> Option<&'static str> {
     cfg!(windows).then_some("a project's chat is not made on Windows until its folder can be made owner-only")
 }
 
-/// Makes `folder` (a chat folder as `chat_folder` names it) and its parent through platform's one owner-only directory
+/// Makes `folder` (a chat folder as `next_chat_folder` names it) and its parent through platform's one owner-only directory
 /// call (`secure_private_dir`). On Unix a folder already there must be a real directory (no link), the account's own,
 /// with no group or other bits, or the call refuses with words; on Windows it would create the folder and check
 /// nothing (platform's guarantee 11), so no create reaches this call there (`not_made_here`). The parent goes first: a parent that is
@@ -72,7 +86,7 @@ pub(crate) fn make_chat_folder(folder: &Path) -> Result<(), String> {
     sot_platform::host::paths::secure_private_dir(folder).map_err(|e| format!("{e:#}"))
 }
 
-/// The row that is `project`'s chat on this computer: the marked row whose project it is.
+/// The row that is `project`'s first running chat on this computer, in the registry's order: a marked row whose project it is.
 pub(crate) fn existing_chat(workspaces: &Workspaces, project: &ProjectRef) -> Option<Arc<Workspace>> {
     workspaces.list().into_iter().find(|w| w.project_chat && w.project().as_ref() == Some(project))
 }
@@ -99,7 +113,7 @@ pub(crate) fn link_place(chat: &Workspace, entry: &str, folder: &Path) -> std::i
     sot_platform::host::link_beneath(files.root_path(), entry, folder).map(|_| ())
 }
 
-/// The key of the claim that makes two creates of one project's chat take turns. It holds a `:`, which no slug does, so
+/// The key of the claim that makes creates of one project's chats take turns. It holds a `:`, which no slug does, so
 /// it never meets a label's claim.
 pub(crate) fn claim_key(project: &ProjectRef) -> String {
     format!("project-chat:{}:{}", project.workspace, project.node)

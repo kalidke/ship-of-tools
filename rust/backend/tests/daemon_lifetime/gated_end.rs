@@ -7,7 +7,8 @@
 //! row unended and keeps it: window_lease's `shutdown_bound_is_end_to_end`.) Real `sotd` and `sot-capsule` (the barrier
 //! build); the held durable parent and the supervisor it forks are watched, never signalled: the supervisor is ended
 //! through the product. And a row's REPL at a row's end (sidecars' R3, a shell stand-in for Julia that keeps a value): a
-//! removal ends a REPL its daemon never attached, the end of the default row's run keeps it, and a close ends it.
+//! removal ends a REPL its daemon never attached, the end of the default row's run keeps it, and a close ends it. And a
+//! project's chat that a close ended is still listed, ended, by the next daemon, which starts no session for it.
 
 use crate::fixture_owner::Fixture;
 use crate::guard::Run;
@@ -16,7 +17,7 @@ use crate::support::repl::{keeping_julia, run_keeping};
 use crate::support::{select_repl_hosts, RealProcFs};
 use crate::observations::{BarrierDir, Report};
 use crate::support::{
-    call, connect_and_hello, find_row, handoff, sot_capsule_exe, Conn, Env, BOUND,
+    call, connect_and_hello, find_row, handoff, poll_for_phase, poll_until, sot_capsule_exe, Conn, Env, BOUND,
 };
 use crate::SERIAL;
 use sot_protocol::ops::{op, FeLeaseReq};
@@ -445,4 +446,40 @@ async fn a_close_ends_the_default_rows_repl() {
     let cleanup = fx.cleanup();
     assert!(cleanup.complete(), "{cleanup:?}");
     assert_eq!(fx.saved("ended"), Some("true"), "the window's close left the default row's REPL running");
+}
+
+/// A project's chat that the last window's close ended keeps its folder and its record, and the next daemon on the same state
+/// lists it as ended, with its project, and starts no session for it.
+#[tokio::test]
+async fn a_chat_the_last_windows_close_ended_is_listed_ended_and_a_start_starts_none() {
+    let _serial = SERIAL.lock().await;
+    let env = Env::new("gchat");
+    env.spawn_sotd();
+    let (mut conn, mut next_id) = connect_and_hello(&env.socket_path).await;
+    let atlas = serde_json::json!({ "workspace": "ws-1", "node": "0123456789abcdef" });
+    let chat = serde_json::json!({ "label": "", "project_root": "", "agent": "none", "project": atlas, "project_name": "Atlas" });
+    let made = call(&mut conn, next_id, op::WORKSPACE_CREATE, chat).await.payload;
+    next_id += 1;
+    let row = made["workspace_id"].as_str().unwrap_or_else(|| panic!("the chat was not made: {made}")).to_string();
+    poll_for_phase(&mut conn, &mut next_id, &row, "ready", BOUND).await;
+    let running = call(&mut conn, next_id, op::WORKSPACE_LIST, serde_json::json!({})).await.payload;
+    assert!(running.get("ended_chats").is_none(), "a running chat is listed ended: {running}");
+    drop(conn);
+
+    let answer = close(env.socket_path.clone()).await;
+    assert_eq!(answer["not_ended"], 0, "{answer}");
+    poll_until(|| async { env.daemon_try_wait() }, BOUND, "the closed daemon's exit").await;
+    env.take_daemon();
+
+    env.spawn_sotd();
+    let (mut conn, next_id) = connect_and_hello(&env.socket_path).await;
+    let listed = call(&mut conn, next_id, op::WORKSPACE_LIST, serde_json::json!({})).await.payload;
+    let ended = listed["ended_chats"].as_array().cloned().unwrap_or_default();
+    assert_eq!(ended.len(), 1, "{listed}");
+    assert_eq!((ended[0]["chat"].as_str(), &ended[0]["project"], &ended[0]["project_root"]), (Some("atlas-01234567"), &atlas, &made["project_root"]));
+    let rows = listed["workspaces"].as_array().expect("workspaces");
+    assert!(rows.iter().all(|w| w["project_chat"] != true && w["project_root"] != made["project_root"]), "the ended chat is a session: {listed}");
+    assert!(sot_capsule_exe().is_file() && crate::support::own_capsule_pids(&env.state_root).is_empty(), "a start began a session for the ended chat");
+    drop(conn);
+    env.kill_daemon_bounded().await;
 }

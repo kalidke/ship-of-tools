@@ -322,10 +322,12 @@ fn check_create_host(req_id: u64, req: &sot_protocol::WorkspaceCreateReq, agent_
     Ok((capsule_argv, capsule_state_root, account))
 }
 
-/// What a create's insert replaced: the same-slug row, and the toml's bytes taken before the insert (`None`: no file).
+/// What a create's insert replaced: the same-slug row, and the toml's bytes and, for a project's chat, its record's text taken
+/// before the insert (`None`: no file).
 struct Prior {
     row: Option<std::sync::Arc<crate::rows::Workspace>>,
     toml: Option<Vec<u8>>,
+    record: Option<String>,
 }
 
 /// The toml's bytes, `None` when there is no file; any other read error is returned.
@@ -352,6 +354,9 @@ impl Prior {
         };
         if let Err(e) = undone {
             tracing::warn!(error = %e, path = ?toml_path, "workspace.create rollback: toml restore failed");
+        }
+        if created.project_chat {
+            crate::rows::store::chat_record::put_back(created, self.record.as_deref());
         }
     }
 }
@@ -497,9 +502,9 @@ pub async fn handle_workspace_create(
         let payload = json!({ "error": words, "code": "bad_project" });
         return Ok(vec![(Frame::res(req_id, op::WORKSPACE_CREATE, payload), None)]);
     }
-    // A project's chat: one per project on this computer, in a folder the daemon makes (rows' contract, Identity).
-    // The claim makes two creates of one project take turns, so the second finds the first's row.
-    let chat = project_chat::is_project_chat(&req);
+    // A project's chat: the first running one of the project, or one more, in a folder the daemon makes (rows' contract,
+    // Identity). The claim makes creates of one project take turns, so the second finds the first's row and folder.
+    let chat = req.reopen.is_some() || project_chat::is_project_chat(&req);
     let mut _chat_claim = None;
     if let Some(words) = project_chat::not_made_here().filter(|_| chat) {
         let payload = json!({ "error": words, "code": "chat_folder_refused" });
@@ -515,7 +520,7 @@ pub async fn handle_workspace_create(
             return Ok(vec![(Frame::res(req_id, op::WORKSPACE_CREATE, payload), None)]);
         }
         sot_platform::hold_point_async!("rows.create.chat", &project.node);
-        if let Some(existing) = project_chat::existing_chat(workspaces, project) {
+        if let Some(existing) = project_chat::existing_chat(workspaces, project).filter(|_| !req.another) {
             let res = WorkspaceCreateRes {
                 workspace_id: existing.workspace_id.clone(),
                 slug: existing.slug.clone(),
@@ -535,13 +540,13 @@ pub async fn handle_workspace_create(
         let Some(home) = crate::agents::accounts::account_home() else {
             return refused("chat_folder_refused", "the account has no home folder to make the project's chat folder in".into());
         };
-        let folder = project_chat::chat_folder(&home, &req.project_name, project);
+        let folder = project_chat::next_chat_folder(&home, &req.project_name, project);
         if let Err(words) = project_chat::make_chat_folder(&folder) {
             return refused("chat_folder_refused", format!("the project's chat folder {} was refused: {words}", folder.display()));
         }
         req.project_root = folder.to_string_lossy().into_owned();
         if req.label.trim().is_empty() {
-            req.label = project_chat::chat_name(&req.project_name, project);
+            req.label = folder.file_name().unwrap_or_default().to_string_lossy().into_owned();
         }
     }
 
@@ -608,7 +613,8 @@ pub async fn handle_workspace_create(
         }
     };
     let (ws_handle, replaced) = workspaces.insert_replacing(ws_seed);
-    let prior = Prior { row: replaced, toml: prior_toml };
+    let record = crate::rows::store::chat_record::text(&project_root).filter(|_| chat);
+    let prior = Prior { row: replaced, toml: prior_toml, record };
     if let Err(e) = crate::rows::store::save(&ws_handle) {
         tracing::warn!(error = %e, "workspace toml persist failed; workspace is in-memory only");
     }

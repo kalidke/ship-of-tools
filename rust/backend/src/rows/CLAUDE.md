@@ -65,27 +65,30 @@ Identity:
   again on the same state, `tests/capsule_workspaces/project.rs::a_session_placed_in_a_project_keeps_it_after_a_daemon_restart`.
 - A project's chat is the session `workspace.create` makes for a project when no folder is given (the request has a
   `project`, an empty `project_root` and `project_chat` not false; wire guarantee 22). `ops/project_chat.rs` owns it.
-  One chat per project per computer: the chat of a project is the row marked `project_chat` (a toml key, written only
-  when set, and `workspace.list`'s `project_chat`) whose project is that project's, so a second create of it answers that
-  row with `existed: true` and makes nothing, whatever name it carries; a claim keyed by the project (`claim_create`,
-  with a `:` no slug holds) makes two creates in flight take turns, the second refused with `chat_being_created`, and `workspace.place` refuses a chat's
-  row with `chat_stays`, whatever project it names. The folder is `<home>/sot-projects/<name>-<node>` under the
+  A project has several chats. A running one is a row marked `project_chat` (a toml key, written only
+  when set, and `workspace.list`'s `project_chat`) whose project is that project's, and a plain create of the project's chat answers the first
+  running one, in the registry's order, with `existed: true` and makes nothing, whatever name it carries; it makes one when none runs, and one with `another` makes
+  one more whatever runs. A claim keyed by the project (`claim_create`,
+  with a `:` no slug holds) makes the creates of one project's chats take turns, a second in flight refused with `chat_being_created`, and `workspace.place` refuses a chat's
+  row with `chat_stays`, whatever project it names. The first chat's folder is `<home>/sot-projects/<name>-<node>` under the
   account's home (`agents::accounts::account_home`): `<name>` is the request's `project_name` (the only use the daemon
   makes of it) reduced to ASCII letters, digits and hyphens, lowercased, at most 40 characters, `project` when nothing
   is left, and `<node>` the first 8 characters of the node's id through the same filter (`x` when none passes), so no
-  other character a name or an id holds reaches the path. It is made, with `sot-projects`, by platform's one owner-only
+  other character a name or an id holds reaches the path. A chat is made at the first of that name, `-2`, `-3` and so on
+  after it that is not there or is an empty real directory, and is named by its folder; another chat's folder, a file or a
+  link at a name is passed over and left as it is (`next_chat_folder`). It is made, with `sot-projects`, by platform's one owner-only
   directory call (`secure_private_dir`): on Unix a folder that is already there must be a real directory, the account's
-  own, with no group or other bits, and the one that is a link, a file or open to the group or others is refused with
+  own, with no group or other bits, and one that is open to the group or others is refused with
   its words (`chat_folder_refused`) before any row is made and with nothing created by the refusal; a folder that is
-  there and private is used again. On Windows, where that call creates the folder and checks nothing (platform's
+  there, private and empty is used again. On Windows, where that call creates the folder and checks nothing (platform's
   guarantee 11), no project's chat is made: the create is refused with `chat_folder_refused` and words saying that a
   project's chat is not made on Windows until its folder can be made owner-only, before any folder or row is made
   (`not_made_here`; the Windows-only test `a_projects_chat_is_refused_on_windows_before_anything_is_made`). Elsewhere the row
   is created in that folder by the ordinary create path, so the ordinary gates apply (the root's one-session rule, the
   label's slug, the agent's folder trust). Not shared, and what that rests on: the folder is in the person's home and,
   on Unix, owner-only; the session runs under the person's own OS account; nothing in the daemon writes a project's
-  chat, its folder or its transcript to the shared workspace (the create reads and writes the registry, the row's toml
-  and the folder, and nothing else), and no code of the daemon passes a row's folder to the shared link (a folder
+  chat, its folder or its transcript to the shared workspace (the create reads and writes the registry, the row's toml,
+  the folder and the chat's record in it, and nothing else), and no code of the daemon passes a row's folder to the shared link (a folder
   reaches the shared workspace only if a person or a session runs a `sot-fe shared` command that names it); and the
   transcript is in the agent's own config folder, which this daemon neither reads nor copies. A chat made and then refused later in the create (no Claude, a refused trust) leaves its empty folder,
   which the next create of the project uses again. The chat's folder also holds the links the hub makes when a person opens
@@ -96,7 +99,31 @@ Identity:
   to the shared workspace. Tests: `ops/project_chat_tests.rs` (the turns:
   `a_second_create_of_a_projects_chat_waits_for_the_first_to_end`, held at the point `rows.create.chat`), `store/tests.rs::
   save_load_round_trips_the_project_chat_mark` and, through a real daemon started again on the same state (not on Windows),
-  `tests/capsule_workspaces/project.rs::a_project_chat_is_made_owner_only_once_and_a_second_start_goes_to_it`.
+  `tests/capsule_workspaces/project.rs::a_project_chat_is_made_owner_only_once_and_a_second_start_goes_to_it`; and
+  `ops/project_chat_tests.rs::another_chat_gets_the_next_free_folder_and_a_plain_create_goes_to_the_first_running_one`.
+- A project's chat is kept when its session ends: its folder stays, and `.sot/chat/record.toml` in it says what it was. The
+  record is written by `store::save` with the row's own file, and holds that file's keys and `host`, this daemon's declared
+  host, since computers that share a home share `sot-projects` (`store/chat_record.rs`). It is written beneath the root the
+  chat's files resolve, following no link (platform's `write_beneath`); one that cannot be written is logged and does not
+  fail the save. Every end of a row comes through `run::end::remove_row_files` with its run ended (a destroy, a window's
+  close, a start's cleanup, the row a past end could not remove), and there `note_end` adds what goes with the row's state
+  folder: `conversation`, the id agents' `conversation::named` answers, and `used_at`, the newest of the row's own activity
+  and the last prompt that named the conversation. A later save, and an end whose session named no conversation, keep the
+  conversation noted before. A create whose start fails makes the record what it was: gone, with the folders made for it, so
+  the chat's folder is empty again. At a daemon's start a chat's row whose folder has no record is saved once.
+  What an ended chat is: one function lists them (`ops/kept_chats.rs`, `ended`), and nothing marks an end. It takes each
+  entry of `<home>/sot-projects` that is a real directory of the account's own, whose record is a regular file of at most
+  64 KiB in real folders that reads as a row marked `project_chat` with a project and this daemon's `host`, and whose folder
+  is no registered row's root. The folder a record is found in is the chat's, and a path in the record is never used.
+  `workspace.list` answers them as `ended_chats` (wire guarantee 22), the last used first, read in the blocking task that
+  reads the registry; `workspace.destroy` says `chat_kept` when the record is there after the end. An ended chat is no
+  row, so no daemon start starts one. None is listed on Windows, where none is made. Limits: an ended chat is listed only
+  by the daemon of the computer it ran on, told by its declared host, so one made under another name of that computer is
+  not listed; a chat that ended before the record was built has none and is not listed; a chat taken out of its project by
+  a hand edit is not listed once it ends. Tests: `store/chat_record_tests.rs` (`a_chats_record_follows_its_row`,
+  `a_sessions_end_notes_its_conversation_in_the_record`),
+  `ops/kept_chats_tests.rs::an_ended_chat_is_a_record_in_its_folder_that_no_session_holds` and
+  `tests/daemon_lifetime/gated_end.rs::a_chat_the_last_windows_close_ended_is_listed_ended_and_a_start_starts_none`.
 
 Supervisor:
 - Windows Codex runs directly in ConPTY. At `workspace.create`, `ops/create.rs::check_create_host`

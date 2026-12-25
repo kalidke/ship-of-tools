@@ -41,7 +41,7 @@ fn a_folder_name_holds_only_letters_digits_and_hyphens() {
         assert!(name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'), "{hostile:?} gave {name:?}");
     }
     let home = Path::new("/home/u");
-    assert_eq!(chat_folder(home, "Atlas", &project("0123456789")), home.join("sot-projects").join("atlas-01234567"));
+    assert_eq!(next_chat_folder(home, "Atlas", &project("0123456789")), home.join("sot-projects").join("atlas-01234567"));
 }
 
 #[cfg(unix)]
@@ -61,7 +61,7 @@ mod folder {
     #[test]
     fn a_chat_folder_is_made_owner_only_and_made_again_is_the_same() {
         let home = scratch();
-        let folder = chat_folder(home.path(), "Atlas", &project("0123456789"));
+        let folder = next_chat_folder(home.path(), "Atlas", &project("0123456789"));
         make_chat_folder(&folder).expect("made");
         assert_eq!((mode(&folder), mode(folder.parent().unwrap())), (0o700, 0o700));
         std::fs::write(folder.join("kept"), "x").unwrap();
@@ -107,8 +107,8 @@ mod folder {
     }
 }
 
-/// On Windows a create of a project's chat is refused with its words before anything is made: no row, no claim left held,
-/// and no folder under the account's home.
+/// On Windows a create of a project's chat, one more of it and an ended one started again are refused with their words before
+/// anything is made: no row, no claim left held, and no folder under the account's home.
 #[cfg(windows)]
 #[tokio::test]
 async fn a_projects_chat_is_refused_on_windows_before_anything_is_made() {
@@ -121,14 +121,19 @@ async fn a_projects_chat_is_refused_on_windows_before_anything_is_made() {
         "account": "no-such-account",
     });
     let session = crate::session::Session::new();
-    let out = crate::rows::ops::create::handle_workspace_create(1, request, &session, &workspaces, &ws_events).await.unwrap();
-    let reply = &out[0].0.payload;
-    assert_eq!(reply["code"], "chat_folder_refused", "{reply}");
-    assert_eq!(reply["error"], "a project's chat is not made on Windows until its folder can be made owner-only");
+    let mut another = request.clone();
+    another["another"] = serde_json::json!(true);
+    let reopen = serde_json::json!({"label": "", "project_root": "", "reopen": chat_name("Atlas", &project(&node))});
+    for request in [request, another, reopen] {
+        let out = crate::rows::ops::create::handle_workspace_create(1, request, &session, &workspaces, &ws_events).await.unwrap();
+        let reply = &out[0].0.payload;
+        assert_eq!(reply["code"], "chat_folder_refused", "{reply}");
+        assert_eq!(reply["error"], "a project's chat is not made on Windows until its folder can be made owner-only");
+    }
     assert!(workspaces.list().is_empty(), "a refused create made a row");
     assert!(workspaces.claim_create(&claim_key(&project(&node))).is_some(), "a refused create left its claim held");
     let home = crate::agents::accounts::account_home().expect("the account has a home folder");
-    assert!(!chat_folder(&home, "Atlas", &project(&node)).exists(), "a refused create made the chat's folder");
+    assert!(!home.join(CHATS_FOLDER).join(chat_name("Atlas", &project(&node))).exists(), "a refused create made the chat's folder");
 }
 
 /// Two creates of one project's chat take turns: while the first is on its way the second is refused in words, whatever name it
@@ -168,7 +173,7 @@ async fn a_second_create_of_a_projects_chat_waits_for_the_first_to_end() {
     assert!(workspaces.list().is_empty());
 }
 
-/// The one chat of a project is the marked row whose project it is: an unmarked row of the project and a marked row of
+/// The running chat of a project is the marked row whose project it is: an unmarked row of the project and a marked row of
 /// another are not it.
 #[test]
 fn the_chat_of_a_project_is_the_marked_row_with_that_project() {
@@ -186,4 +191,69 @@ fn the_chat_of_a_project_is_the_marked_row_with_that_project() {
     assert_eq!(existing_chat(&workspaces, &project("Atlas")).unwrap().workspace_id, chat.workspace_id);
     assert_eq!(claim_key(&project("Atlas")), "project-chat:ws-1:Atlas");
     assert!(claim_key(&project("Atlas")).contains(':'), "a slug holds no colon, so a claim key never meets a label's");
+}
+
+/// A plain create of a project's chat goes to its first running one, in the registry's order, and one that asks for another gets
+/// the next free folder: a name that is not there or an empty real folder, with another chat's folder, a file and a link
+/// passed over and left as they are. Each create here is refused before its row, for an account this computer has not, so the
+/// folder it made is what it chose.
+#[cfg(not(windows))]
+#[tokio::test]
+async fn another_chat_gets_the_next_free_folder_and_a_plain_create_goes_to_the_first_running_one() {
+    let home = tempfile::Builder::new().prefix("sot-chat-folder-").tempdir_in(sot_platform::test_scratch::durable_temp_dir()).unwrap();
+    let _pin = crate::paths::EnvPinned::new(&home.path().join("env"));
+    let _home = crate::paths::EnvGuard::capture("HOME");
+    std::env::set_var("HOME", home.path());
+    let chats = home.path().join("sot-projects");
+    let node = "0123456789";
+    let workspaces = Workspaces::new();
+    let create = |another: bool| {
+        let request = serde_json::json!({
+            "label": "", "project_root": "", "agent": "none", "project": {"workspace": "ws-1", "node": node}, "project_name": "Atlas",
+            "another": another, "account": "no-such-account",
+        });
+        let workspaces = workspaces.clone();
+        async move {
+            let (ws_events, _rx) = tokio::sync::broadcast::channel(16);
+            let session = crate::session::Session::new();
+            crate::rows::ops::create::handle_workspace_create(1, request, &session, &workspaces, &ws_events).await.unwrap()[0].0.payload.clone()
+        }
+    };
+    let names = || {
+        let mut names: Vec<String> = std::fs::read_dir(&chats).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+        names.sort();
+        names
+    };
+    // None runs: a plain create makes the first folder, and the one after it, refused too, uses the empty folder again.
+    for _ in 0..2 {
+        assert_eq!(create(false).await["code"], "unknown_account");
+        assert_eq!(names(), ["atlas-01234567"]);
+    }
+    let running = |name: &str| {
+        let folder = chats.join(name);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("kept"), "x").unwrap();
+        let mut ws = Workspace::from_label(name, folder, false, "none".into(), String::new(), String::new());
+        ws.project = std::sync::Mutex::new(Some(project(node)));
+        ws.project_chat = true;
+        workspaces.insert(ws)
+    };
+    let second = running("atlas-01234567-2");
+    let first = running("atlas-01234567");
+    let answer = create(false).await;
+    assert_eq!((answer["workspace_id"].as_str(), answer["existed"].as_bool()), (Some(first.workspace_id.as_str()), Some(true)), "{answer}");
+    assert_ne!(first.workspace_id, second.workspace_id);
+
+    // `-3` is a file and `-4` a link to a folder elsewhere: both are passed over, and `-5` is made.
+    std::fs::write(chats.join("atlas-01234567-3"), "a file").unwrap();
+    let elsewhere = home.path().join("elsewhere");
+    std::fs::create_dir(&elsewhere).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, chats.join("atlas-01234567-4")).unwrap();
+    assert_eq!(create(true).await["code"], "unknown_account", "one more is made with two running");
+    assert_eq!(names(), ["atlas-01234567", "atlas-01234567-2", "atlas-01234567-3", "atlas-01234567-4", "atlas-01234567-5"]);
+    assert_eq!(std::fs::read_to_string(chats.join("atlas-01234567-3")).unwrap(), "a file");
+    assert_eq!(std::fs::read_dir(&elsewhere).unwrap().count(), 0, "nothing was made through the link");
+    // An empty real folder is used again, before a later name.
+    assert_eq!(create(true).await["code"], "unknown_account");
+    assert_eq!(names().len(), 5, "the empty folder was passed over");
 }
