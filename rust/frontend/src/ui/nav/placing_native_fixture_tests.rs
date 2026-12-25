@@ -724,6 +724,101 @@ impl State {
         })
     }
 
+    /// Whatever gives a session's pane the keys by itself, a create's answer, the list that holds a session the keys waited for and
+    /// the answer to a capture, leaves them to a question that has them, and gives them once it is answered. The question before a
+    /// quit is answered from every pane, so nothing waits for it. An answer that shows another session over the editor's question,
+    /// which is put away with its session, gives no keys, and nothing takes them from the open Queue.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn nothing_takes_the_keys_from_a_question_by_itself(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        use crate::net::transport::CropFor;
+        type Asks = fn(&mut State);
+        let questions: [(&str, Asks); 4] = [
+            ("a file's delete", |s| drop(s.focus_prompts.open_delete("files:a.txt".into(), "a.txt".into()))),
+            ("a new file's name", |s| drop(s.focus_prompts.open_create("files:".into()))),
+            ("an ended chat's delete", |s| drop(s.focus_prompts.open_chat_delete(A.into(), "atlas-1".into(), "delete atlas-1?".into()))),
+            ("a chat's start", |s| {
+                let start = ChatStart { hub: A.into(), project: in_project("atlas").expect("a project"), name: "Atlas".into(), another: false };
+                drop(s.focus_prompts.open_chat_start(start, "start a chat?".into()));
+            }),
+        ];
+        self.placing_wired(|s, _w, _made| {
+            let made = |s: &mut State| s.placing_created("delta", false);
+            let crop = |s: &mut State| {
+                s.preview_requests.arm_crop(A.into());
+                s.on_image_cropped(A.into(), "files:a.png".into(), CropFor::Agent, "/home/u/a-crop.png".into(), 0, 0, 10, 10, 20, 20);
+            };
+            let listed = |s: &mut State| {
+                s.placing_created("delta", false);
+                s.on_workspaces(A.to_string(), vec![session("alpha", None), session("delta", Some("beacon"))]);
+            };
+            let start = |s: &mut State, mode: Mode| -> anyhow::Result<()> {
+                s.on_workspaces(A.to_string(), vec![session("alpha", None)]);
+                s.switch_to_workspace(A.to_string(), Some("alpha".into()), None, false);
+                s.enter_mode(mode);
+                s.set_focus(PaneFocus::NavTree);
+                if mode == Mode::Projects {
+                    s.overview_cursor("projects:t/atlas")?;
+                }
+                s.redraw()
+            };
+            let takers: [(&str, Mode, &dyn Fn(&mut State)); 3] = [("a create's answer", Mode::Files, &made), ("a capture's answer", Mode::Files, &crop), ("the list after a create", Mode::Projects, &listed)];
+            for (taker, mode, takes) in takers {
+                for (question, asks) in &questions {
+                    start(s, mode)?;
+                    let cursor = s.projects_cursor();
+                    asks(s);
+                    takes(s);
+                    s.redraw()?;
+                    ensure!(s.focus_prompts.focus() == PaneFocus::NavTree && s.focus_prompts.prompt().is_some(), "{taker} took the keys from {question}: {:?}", s.focus_prompts.focus());
+                    ensure!(mode != Mode::Projects || s.projects_cursor() == cursor, "{taker} moved the cursor from {cursor} under {question}: {}", s.projects_cursor());
+                    s.cancel_nav_prompt();
+                    s.redraw()?;
+                    ensure!(s.focus_prompts.focus() == PaneFocus::Llm, "{taker}, after {question}: the keys are in {:?}", s.focus_prompts.focus());
+                }
+                start(s, mode)?;
+                ensure!(s.focus_prompts.ask_quit(true), "the quit question was refused");
+                takes(s);
+                s.redraw()?;
+                ensure!(s.focus_prompts.focus() == PaneFocus::Llm && s.focus_prompts.quit_choice().is_some(), "{taker} waited for the quit question: {:?}", s.focus_prompts.focus());
+                s.cancel_nav_prompt();
+
+                // a person who has moved the keys since keeps them there
+                start(s, mode)?;
+                (questions[0].1)(s);
+                takes(s);
+                s.set_focus(PaneFocus::Repl);
+                s.redraw()?;
+                s.cancel_nav_prompt();
+                s.redraw()?;
+                ensure!(s.focus_prompts.focus() == PaneFocus::Repl, "{taker}: the keys left the pane the person moved them to for {:?}", s.focus_prompts.focus());
+            }
+
+            start(s, Mode::Files)?;
+            s.overview_edit("alpha");
+            s.set_focus(PaneFocus::Preview);
+            s.placing_type(event_loop, "x");
+            s.plain_key(event_loop, NamedKey::Escape);
+            ensure!(s.editor.confirming_discard(), "the editor asks nothing");
+            made(s);
+            s.redraw()?;
+            s.redraw()?;
+            ensure!(s.selected.workspace_id().as_deref() == Some("delta") && s.focus_prompts.focus() == PaneFocus::Preview, "over the editor's question: {:?} shown, the keys in {:?}", s.selected.workspace_id(), s.focus_prompts.focus());
+            s.switch_to_workspace(A.to_string(), Some("alpha".into()), None, false);
+            ensure!(s.editor.confirming_discard(), "the editor's question went with the switch");
+            s.plain_key(event_loop, NamedKey::Escape);
+
+            start(s, Mode::Projects)?;
+            s.queue_key();
+            s.redraw()?;
+            ensure!(s.overview.queue_open(), "the Queue does not show: {:?}", s.status.text());
+            listed(s);
+            s.redraw()?;
+            ensure!(s.overview.queue_open() && s.focus_prompts.focus() == PaneFocus::Preview, "the Queue open {}, the keys in {:?}", s.overview.queue_open(), s.focus_prompts.focus());
+            s.close_queue();
+            Ok(())
+        })
+    }
+
     /// A chat's agent takes the keys only where the person left them: one who has moved them to another pane since the start was
     /// asked, before the answer or between it and the list, keeps them there, and the cursor goes to the chat's row all the same.
     #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]

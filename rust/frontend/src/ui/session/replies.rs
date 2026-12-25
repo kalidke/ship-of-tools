@@ -316,6 +316,8 @@ impl State {
         result: Result<crate::net::transport::WorkspaceCreatedInfo, String>,
     ) {
         let started_from = self.projects.start_over(&event_host);
+        // A question of the editor is put away with the session it is in: its keys are given to no other.
+        let question = self.a_question_has_the_keys();
         match result {
             Ok(info) => {
                 self.workspace_picker = None;
@@ -348,7 +350,8 @@ impl State {
                 // part of the restored workspace UI snapshot. A project's
                 // chat takes them only from the pane that had them when its
                 // start was asked: elsewhere the person has moved them since.
-                if shown && started_from.is_none_or(|focus| focus == self.focus_prompts.focus()) {
+                let put_away = question && !self.a_question_has_the_keys();
+                if shown && !put_away && started_from.is_none_or(|focus| focus == self.focus_prompts.focus()) {
                     self.give_shown_agent_the_keys();
                 }
                 self.window.request_redraw();
@@ -362,8 +365,11 @@ impl State {
         }
     }
 
-    /// The agent pane takes the keys, where the layout has one.
+    /// The agent pane takes the keys, where the layout has one; while a question has them, once that has gone.
     pub(in crate::ui) fn reveal_shown_agent(&mut self) {
+        if self.a_question_has_the_keys() {
+            return self.focus_prompts.wait_for_the_question(true);
+        }
         // Wide-preview hides the LLM pane (and blocks
         // focus entry into it) — drop it so the pane
         // and the focus move are actually visible.
@@ -458,6 +464,7 @@ impl State {
                     Gone::Replied(&info.slug),
                 );
                 let cursor_stays = info.chat_kept && self.projects_cursor_on_chat(&event_host, &info.slug).is_some();
+                let row_stays = info.chat_kept && self.projects_lists_chat(&event_host, &info.slug);
                 self.apply_leave(event_host.clone(), leave, cursor_stays);
                 self.forget_destroyed_row_views(&event_host, &info.slug);
                 let toml_note = if info.toml_removed {
@@ -465,8 +472,10 @@ impl State {
                 } else {
                     " (toml remove failed)"
                 };
-                self.status.set(if info.chat_kept {
+                self.status.set(if row_stays {
                     format!("ended {}; {} on its row opens it again", info.label, self.bindings.first_label(Action::NavOpen))
+                } else if info.chat_kept {
+                    format!("ended {}; it stays under its project", info.label)
                 } else {
                     format!("workspace destroyed · '{}'{}", info.label, toml_note)
                 });

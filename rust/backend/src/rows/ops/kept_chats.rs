@@ -56,12 +56,18 @@ fn ended_in(home: &Path, host: &str, workspaces: &Workspaces) -> Vec<Ended> {
         })
         .collect();
     // The rows are read after the records: a row is registered before its record is written, so none is missed.
-    // Each folder found is a real one, so its name in the chats folder, links resolved once, is what a row's root resolves to.
-    let roots: Vec<PathBuf> = workspaces.list().iter().filter_map(|row| row.project_root.canonicalize().ok()).collect();
+    // Each folder found is a real one, so its name in the chats folder, links resolved once, is what a row's root resolved to.
+    let roots: Vec<PathBuf> = workspaces.list().iter().map(|row| held_root(row)).collect();
     let resolved = chats.canonicalize().unwrap_or(chats);
-    found.retain(|chat| !roots.contains(&resolved.join(&chat.listed.chat)));
+    found.retain(|chat| !roots.contains(&resolved.join(&chat.listed.chat)) && !roots.contains(&chat.folder));
     found.sort_by(|a, b| b.listed.used_at.cmp(&a.listed.used_at).then_with(|| a.listed.chat.cmp(&b.listed.chat)));
     found
+}
+
+/// The folder a row is in, as the row holds it: links resolved when it was registered, else as it was given. Memory alone: a
+/// list is answered in the connection's loop, and a row's own folder can be on a drive that has stopped answering.
+fn held_root(row: &Workspace) -> PathBuf {
+    row.canonical_root().unwrap_or(&row.project_root).to_path_buf()
 }
 
 /// Where the chat a request names is.
@@ -79,10 +85,10 @@ pub(crate) fn find(workspaces: &Workspaces, name: &str) -> Found {
     }
     let chats = crate::agents::accounts::account_home().and_then(|home| home.join(CHATS_FOLDER).canonicalize().ok());
     let holds = |row: &Arc<Workspace>| {
-        let root = row.project_root.canonicalize().ok()?;
-        (root.parent() == chats.as_deref() && root.file_name()? == name).then_some(())
+        let root = held_root(row);
+        root.parent() == chats.as_deref() && root.file_name().is_some_and(|last| last == name)
     };
-    workspaces.list().into_iter().find(|row| holds(row).is_some()).map_or(Found::None, Found::Running)
+    workspaces.list().into_iter().find(holds).map_or(Found::None, Found::Running)
 }
 
 const NONE_RECORDED: &str = "no conversation of it was recorded";
@@ -160,13 +166,14 @@ pub(crate) async fn handle_workspace_delete_chat(
 }
 
 /// Moves the folder of the ended chat named `name`, whole, to the trash by `trash`, which is given the folder and the chats
-/// folder, the root its fallback is made in: where the folder went, `None` for the system's. Held under the claim a create of
+/// folder, the root its fallback is made in: where the folder went, `None` for the system's. The folder is named by the chats folder, links
+/// resolved, and the chat's own name, which is never followed, so what a link put in its place leads to is not touched. Held under the claim a create of
 /// the chat's slug takes, so none starts in the folder meanwhile. Refused, with a code and words and nothing moved, when a
 /// session runs in the folder or beneath it, and for a name no ended chat has. Blocking.
 fn delete(workspaces: &Workspaces, name: &str, trash: impl FnOnce(&Path, &Path) -> Result<Option<PathBuf>>) -> std::result::Result<Option<PathBuf>, (&'static str, String)> {
     let running = |row: &Workspace| ("chat_running", format!("the session '{}' runs in the chat's folder: end it first", row.label));
     let Some(_claim) = workspaces.claim_create(&crate::paths::slug(name)) else {
-        return Err(("chat_running", "the chat is being started: wait for that to finish".into()));
+        return Err(("chat_running", format!("the chat '{name}' is being started, ended or deleted: wait for that to finish")));
     };
     let chat = match find(workspaces, name) {
         Found::Ended(chat) => chat,
@@ -174,12 +181,14 @@ fn delete(workspaces: &Workspaces, name: &str, trash: impl FnOnce(&Path, &Path) 
         Found::None => return Err(("no_such_chat", "this computer has no ended chat of that name".into())),
     };
     let failed = |e: String| ("chat_delete_failed", format!("the chat's folder was not moved to the trash: {e}"));
-    let folder = chat.folder.canonicalize().map_err(|e| failed(e.to_string()))?;
-    let beneath = |row: &Arc<Workspace>| row.project_root.canonicalize().is_ok_and(|root| root.starts_with(&folder));
+    sot_platform::hold_point!("rows.chat.delete", name);
+    let chats = chat.folder.parent().unwrap_or(&chat.folder).canonicalize().map_err(|e| failed(e.to_string()))?;
+    let folder = chats.join(&chat.listed.chat);
+    let beneath = |row: &Arc<Workspace>| [&folder, &chat.folder].iter().any(|folder| held_root(row).starts_with(folder));
     if let Some(row) = workspaces.list().iter().find(|row| beneath(row)) {
         return Err(running(row));
     }
-    trash(&folder, folder.parent().unwrap_or(&folder)).map_err(|e| failed(format!("{e:#}")))
+    trash(&folder, &chats).map_err(|e| failed(format!("{e:#}")))
 }
 
 #[cfg(unix)]

@@ -5274,3 +5274,24 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       integration tests `capsule_workspaces`, 70, and `page_channel`, 44; the lints; the Windows and macOS cross-checks; the defects check and
       the gate's scope check.
     - Not run: the built window with both pieces, Windows and macOS.
+- What a review of a project's kept chats found, on the branch `line/0.8`, 2026-12-25, not on `main`.
+    - Each list asked the file system for the folder of every session, in the connection's loop, so one session whose folder is on a drive that has
+      stopped answering took the list from every window, and with it the connection. A chat's session is now told from what the row holds in memory, in
+      the list, in a reopening and in a delete. The test shows it by the shape: the links the rows' folders were given by are removed after the rows
+      were registered, so an answer that asks for them again finds no session.
+    - A chat ended after its computer's restart with nothing typed lost its conversation, since the id came to the chat's record at an end alone, and
+      each agent's new start first removes the file that names the old one. A daemon's start now notes every chat's record before any agent starts. When a
+      chat was last used only goes forward, so neither the start nor the end after it hides the last prompt's time. With 100 chats on a network file
+      system and a debug build, the first such start took 0.9 s for them and each later one, which writes nothing, 0.2 s.
+    - A delete resolved the chat's own name, so a link put in the folder's place at that moment sent the folder it led to to the trash. The name is now
+      never followed. A second delete of one chat is told what else may be going on, not that the chat is being started.
+    - A chat that finished opening took the keys from a question that stood about another. What gives a session's pane the keys by itself was looked for:
+      a create's answer, the list that holds a session the keys waited for, and a capture's answer. Each now waits for a question that has the keys.
+    - The words after an end name Enter only where the chat's row is in the tree. The manual says that a new chat can take a deleted one's name.
+    - Filed: TYPING-GOES-TO-THE-NEXT-SESSIONS-AGENT-AFTER-AN-END, open.
+    - Product 127 lines in, 36 out, comments included; tests 305 in, 4 out. Each rule's test was seen red with the rule left out.
+    - Checks, none failing: the workspace build; the protocol's tests, 228; the shared crate's, 154; the window's unit tests, 1,869, and its State fixtures, 236,
+      the four through the web view helper among them; the daemon's tests of rows, agents, files, the shared workspace, dispatch and pages, 1,129; the
+      integration tests `capsule_workspaces`, 71, and `page_channel`, 44; the daemon lifetime suite, 54; the lints; the Windows and macOS
+      cross-checks; the defects check and the gate's scope check.
+    - Not run: a window on a screen, a real stalled drive, a real restart of a computer, a real Claude Code, Windows and macOS.

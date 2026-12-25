@@ -323,10 +323,10 @@ pub(crate) fn default_row_end_response(
 /// workspaces/ toml, and the ADR-0013 migration reads the legacy
 /// sessions/ toml. A missing file is success; `false` means a remove or
 /// its directory sync failed (logged). Every end of a row comes through here with its run ended, so this is where the
-/// record of a project's chat, which stays, learns what goes with the row (`chat_record::note_end`).
+/// record of a project's chat, which stays, learns what goes with the row (`chat_record::note`).
 pub(crate) fn remove_row_files(row: &Workspace) -> bool {
     if row.project_chat {
-        crate::rows::store::chat_record::note_end(row);
+        crate::rows::store::chat_record::note(row);
     }
     remove_registration(&[
         crate::rows::store::toml_path_for(&row.slug),

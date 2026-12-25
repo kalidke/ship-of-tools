@@ -256,7 +256,8 @@ On an ended chat, `Ctrl+Shift+x` asks whether to delete it, and only `y` does. T
 links to the project's places lead to stays, and so do the agent's own record of the conversation and every other chat. The folder goes to the system's
 trash, or, on a computer that has none, to `sot-projects/.sot-trash` in your home folder, which nothing empties; the status line says
 which. To bring a chat back, restore its folder from the trash, or move it from `.sot-trash` back into `sot-projects` under its own
-name, without the number in front. It is then listed as ended again.
+name, without the number in front. It is then listed as ended again. A new chat can take a deleted one's name, and while it has it the
+deleted one cannot be put back under that name.
 
 The keys are the tree's own: `ArrowUp` and `ArrowDown` move by row, `ArrowRight` opens a row and,
 on an open one, goes in, `ArrowLeft` closes an open row and otherwise goes to its parent, and

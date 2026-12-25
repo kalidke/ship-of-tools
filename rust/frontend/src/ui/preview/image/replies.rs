@@ -239,6 +239,13 @@ impl State {
             // A hidden LLM pane can't show the paste it was just
             // handed — drop wide-preview so the pane (and the
             // focus move) are actually visible.
+            // While a question has the keys the line is pasted all the same and the focus waits: what is typed is its answer.
+            if self.a_question_has_the_keys() {
+                self.send_pane_input(&bytes);
+                self.focus_prompts.wait_for_the_question(true);
+                self.preview_says(said);
+                return self.window.request_redraw();
+            }
             let reveal = self.layout_help.reveal_agent();
             // Focus moves leave an open quit question intact; its next key
             // still answers the dialog before reaching the agent pane.

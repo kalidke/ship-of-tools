@@ -1,6 +1,7 @@
 //! The record of a project's chat, `.sot/chat/record.toml` in the chat's folder: the keys of its row's file, this daemon's
-//! host, and, once its session has ended, the conversation it was in and when it was last used. The folder outlives the
-//! session, so the record is what a chat is when no session runs in it. Written by `save` and at a session's end.
+//! host, and the conversation it was last in with when it was last used, as noted at its session's end and at the daemon's
+//! start. The folder outlives the session, so the record is what a chat is when no session runs in it. Written by `save`, at a
+//! session's end and at the daemon's start.
 
 use std::path::Path;
 
@@ -21,7 +22,7 @@ pub(crate) struct ChatRecord {
     pub row: Workspace,
     pub host: String,
     pub conversation: Option<String>,
-    /// When the chat was last used, in the stamp's form: as noted at its session's end, else when the record was written.
+    /// When the chat was last used, in the stamp's form: as noted, else when the record was written.
     pub used_at: String,
 }
 
@@ -55,7 +56,7 @@ fn written_at(file: &Path) -> u64 {
     modified.and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs())
 }
 
-/// Writes `row`'s record with `body`, the keys its own file holds. What an earlier end noted stays until the next one, so a
+/// Writes `row`'s record with `body`, the keys its own file holds. What was noted stays until the next note, so a
 /// chat reopened and closed with nothing typed keeps its conversation. Beneath the root its files resolve, following no
 /// link; a failure is logged and is nothing to the caller.
 pub(super) fn write(row: &Workspace, body: &str) {
@@ -63,9 +64,10 @@ pub(super) fn write(row: &Workspace, body: &str) {
     put(row, body, noted.get("conversation"), noted.get("used_at"));
 }
 
-/// Notes in the record what is lost with the ended session of `row`: the conversation it last named, in its state folder,
-/// and when it was last used. Called before the row's own file goes.
-pub(crate) fn note_end(row: &Workspace) {
+/// Notes in the record what the state folder of `row`'s session alone holds: the conversation it last named, and when it was
+/// last used, which only goes forward, so an end after a restart with nothing typed says when the chat was used before it.
+/// Called at the session's end, before the row's own file goes, and at the daemon's start, which is no use of the chat.
+pub(crate) fn note(row: &Workspace) {
     let named = sot_platform::host::state_dir::sot_state_dir().and_then(|root| {
         let state = crate::rows::spawn::state_root::state_dir_for(&root, &row.workspace_id);
         let agent = row.agent();
@@ -73,8 +75,10 @@ pub(crate) fn note_end(row: &Workspace) {
         Some((id, written_at(&state.join(crate::agents::conversation::file(&agent)?))))
     });
     let (named, prompted) = named.unzip();
-    let conversation = named.or_else(|| parse_kv(&text(&row.project_root)?).remove("conversation"));
-    let used_at = row.active_at(&iso8601_utc_from_secs(prompted.unwrap_or(0)));
+    let mut noted = text(&row.project_root).map(|text| parse_kv(&text)).unwrap_or_default();
+    let conversation = named.or_else(|| noted.remove("conversation"));
+    let before = noted.get("used_at").and_then(|at| epoch_of(at)).unwrap_or(0);
+    let used_at = row.active_at(&iso8601_utc_from_secs(prompted.unwrap_or(0).max(before)));
     put(row, &super::canonical_body(row), conversation.as_ref(), Some(&used_at));
 }
 
@@ -86,7 +90,10 @@ fn put(row: &Workspace, body: &str, conversation: Option<&String>, used_at: Opti
             record.push_str(&format!("{key} = {}\n", toml_quote(value)));
         }
     }
-    put_back(row, Some(&record));
+    // The same record is not written again: a daemon's start notes every chat, and most have nothing new.
+    if text(&row.project_root).as_deref() != Some(record.as_str()) {
+        put_back(row, Some(&record));
+    }
 }
 
 /// The record of `row`'s folder made `prior` again: its text, or none, and then the folders that held it go too when nothing

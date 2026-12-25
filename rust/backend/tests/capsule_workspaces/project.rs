@@ -350,3 +350,46 @@ async fn an_ended_chat_is_reopened_in_its_conversation_and_a_deleted_one_goes_to
 
     env.kill_daemon_bounded().await;
 }
+
+/// The computer's restart ends the daemon and every agent, and the next daemon starts each chat's agent in a new conversation.
+/// A chat ended then with nothing typed is opened again in the conversation it had before.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn a_chat_ended_after_its_computers_restart_comes_back_in_its_conversation() {
+    let _serial = SERIAL.lock().await;
+    assert!(sot_capsule_exe().is_file(), "{CAPSULE_EXE_NAME} not found next to sotd: build it first");
+    let env = Env::new("reboot");
+    let stand_ins = env._tmp.path().join("stand-ins");
+    write_stand_ins(&stand_ins);
+    env.spawn_sotd_with_prepended_path(&stand_ins);
+    let (mut conn, mut next_id) = connect_and_hello(&env.socket_path).await;
+    let request = serde_json::json!({"label": "", "project_root": "", "agent": "claude", "project": {"workspace": "ws-1", "node": "0123456789abcdef"}, "project_name": "Atlas"});
+    let made = call(&mut conn, next_id, op::WORKSPACE_CREATE, request).await.payload;
+    next_id += 1;
+    let id = made["workspace_id"].as_str().unwrap_or_else(|| panic!("no chat: {made}")).to_string();
+    let folder = env.home_root.join("sot-projects/atlas-01234567");
+    poll_for_phase(&mut conn, &mut next_id, &id, "ready", BOUND.max(Duration::from_secs(60))).await;
+    run_prompt_hook(&env, &stand_ins.join("env"), CHATTED);
+    let kept = env.home_root.join(".claude/projects/as-claude-code-names-it");
+    std::fs::create_dir_all(&kept).unwrap();
+    std::fs::write(kept.join(format!("{CHATTED}.jsonl")), format!("{}\n", serde_json::json!({"type": "user", "cwd": folder}))).unwrap();
+
+    env.kill_daemon_bounded().await;
+    drop(conn);
+    kill_capsule(&env.state_root);
+    let starts = || std::fs::read_to_string(stand_ins.join("starts")).unwrap_or_default().lines().map(str::to_string).collect::<Vec<_>>();
+    assert_eq!(starts().len(), 1);
+    env.spawn_sotd_with_prepended_path(&stand_ins);
+    (conn, next_id) = connect_and_hello(&env.socket_path).await;
+    poll_until(|| async { (starts().len() == 2).then_some(()) }, BOUND.max(Duration::from_secs(60)), "the chat's agent to start after the restart").await;
+    assert!(!starts()[1].contains("--resume"), "the restart resumed the conversation by itself: {:?}", starts());
+    poll_for_phase(&mut conn, &mut next_id, &id, "ready", BOUND.max(Duration::from_secs(60))).await;
+
+    let ended = call(&mut conn, next_id, op::WORKSPACE_DESTROY, serde_json::json!({"workspace_id": id})).await.payload;
+    assert_eq!(ended["chat_kept"], true, "{ended}");
+    let back = call(&mut conn, next_id + 1, op::WORKSPACE_CREATE, serde_json::json!({"label": "", "project_root": "", "reopen": "atlas-01234567"})).await.payload;
+    assert_eq!(back["reopened"], serde_json::json!({"resumed": true}), "{back}");
+    poll_until(|| async { (starts().len() == 3).then_some(()) }, BOUND.max(Duration::from_secs(60)), "the reopened chat's agent to start").await;
+    assert!(starts()[2].contains(&format!("--resume {CHATTED}")), "{:?}", starts());
+    env.kill_daemon_bounded().await;
+}

@@ -88,6 +88,72 @@ async fn a_chats_record_follows_its_row() {
     assert!(folder.is_dir() && entries(&folder).is_empty(), "the folder is empty again: {:?}", entries(&folder));
 }
 
+/// The state folder of `ws`'s session, made.
+#[cfg(unix)]
+fn state_of(ws: &Workspace) -> PathBuf {
+    let state = crate::rows::spawn::state_root::state_dir_for(&sot_platform::host::state_dir::sot_state_dir().unwrap(), &ws.workspace_id);
+    std::fs::create_dir_all(&state).unwrap();
+    state
+}
+
+/// The file in `state` that names the conversation `id`, last written at the Unix second `at`.
+#[cfg(unix)]
+fn name_conversation(state: &Path, id: &str, at: u64) {
+    let file = state.join("claude-session");
+    std::fs::write(&file, format!("{id}\n")).unwrap();
+    std::fs::File::options().write(true).open(file).unwrap().set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(at)).unwrap();
+}
+
+/// After the computer's restart every chat's agent starts in a new conversation, whose leg removes the file that names the old
+/// one: the daemon's start has noted it by then, so an end with nothing typed keeps it, and the start counts as no use of the
+/// chat. A row whose session still runs through a daemon's restart keeps its file, and a start with nothing new to note writes
+/// nothing.
+#[cfg(unix)]
+#[test]
+fn a_start_notes_the_conversation_a_restarted_computers_agents_would_lose() {
+    let home = home();
+    let id = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    let mut chats: Vec<(Workspace, PathBuf)> = Vec::new();
+    for name in ["atlas-01234567", "atlas-01234567-2"] {
+        let mut ws = row(&home, name, true);
+        ws.created = 1_700_000_000;
+        super::super::save(&ws).unwrap();
+        let state = state_of(&ws);
+        name_conversation(&state, id, 1_750_000_000);
+        chats.push((ws, state));
+    }
+    let start = || {
+        let reg = Workspaces::new();
+        super::super::scan_disk(&reg, false).unwrap();
+        reg
+    };
+    let said = |ws: &Workspace| read(&ws.project_root).map(|r| (r.conversation, r.used_at)).unwrap();
+    let last_prompt = (Some(id.to_string()), "2025-06-15T15:06:40Z".to_string());
+
+    let reg = start();
+    for (ws, state) in &chats {
+        assert_eq!(said(ws), last_prompt, "noted at the start");
+        assert!(state.join("claude-session").is_file(), "the start took the file a running agent is resumed by");
+    }
+    // What a new conversation's leg does first, and the end with nothing typed.
+    let (restarted, state) = &chats[0];
+    std::fs::remove_file(state.join("claude-session")).unwrap();
+    assert!(crate::rows::run::end::remove_row_files(&reg.resolve(Some(&restarted.workspace_id)).expect("the row")));
+    assert_eq!(said(restarted), last_prompt, "the end after the restart");
+
+    // The other still runs, and goes on to another conversation.
+    let (running, state) = &chats[1];
+    let record = running.project_root.join(FILE);
+    let old = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_760_000_000);
+    std::fs::File::options().write(true).open(&record).unwrap().set_modified(old).unwrap();
+    start();
+    assert_eq!(std::fs::metadata(&record).unwrap().modified().unwrap(), old, "a start with nothing new wrote the record");
+    let next = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
+    name_conversation(state, next, 1_770_000_000);
+    start();
+    assert_eq!(said(running), (Some(next.to_string()), "2026-02-02T02:40:00Z".to_string()));
+}
+
 /// A session's end notes the conversation its hooks last named and when the chat was last used; a save after it and an end
 /// that names none keep what was noted, and a later conversation replaces it.
 #[cfg(unix)]
@@ -96,8 +162,7 @@ fn a_sessions_end_notes_its_conversation_in_the_record() {
     let home = home();
     let ws = row(&home, "atlas-01234567", true);
     super::super::save(&ws).unwrap();
-    let state = crate::rows::spawn::state_root::state_dir_for(&sot_platform::host::state_dir::sot_state_dir().unwrap(), &ws.workspace_id);
-    std::fs::create_dir_all(&state).unwrap();
+    let state = state_of(&ws);
     let noted = || read(&ws.project_root).unwrap();
     let ends = || assert!(crate::rows::run::end::remove_row_files(&ws));
     ends();
@@ -115,7 +180,7 @@ fn a_sessions_end_notes_its_conversation_in_the_record() {
     assert_eq!((noted().conversation.as_deref(), noted().used_at.as_str()), (Some(ids[0]), "2096-10-02T07:06:40Z"), "a save keeps what the end noted");
     ends();
     assert_eq!(noted().conversation.as_deref(), Some(ids[0]), "an end with nothing typed keeps it");
-    assert_ne!(noted().used_at, "2096-10-02T07:06:40Z", "and says when it was used now");
+    assert_eq!(noted().used_at, "2096-10-02T07:06:40Z", "and when it was last used never goes back");
 
     std::fs::write(state.join("claude-session"), ids[1]).unwrap();
     ends();

@@ -387,6 +387,13 @@ impl State {
             ensure!(s.placing_label(&row(A, FIRST)).is_some_and(|l| l.contains("ended Dec 21")), "its row: {:?}", s.placing_label(&row(A, FIRST)));
             s.chat_ended(w, "golf", false)?;
             ensure!(s.status.text() == "workspace destroyed · 'golf'", "another session's end says {:?}", s.status.text());
+            // Where the tree has no row of it, Enter on one is not named: its project not listed, and another mode.
+            for (chat, node, mode) in [("gone-1a2b3c4d", "gone", Mode::Projects), (SECOND, "atlas", Mode::Sessions)] {
+                s.chats_listed(w, A, vec![session("alpha", None), running(chat, node)], Vec::new())?;
+                s.enter_mode(mode);
+                s.chat_ended(w, chat, true)?;
+                ensure!(s.status.text() == format!("ended {chat}; it stays under its project"), "{chat} in {mode:?}: the end says {:?}", s.status.text());
+            }
             Ok(())
         })
     }
@@ -514,6 +521,38 @@ impl State {
             s.chats_listed(w, A, vec![session("alpha", None)], vec![first()])?;
             s.chats_listed(w, A, vec![session("alpha", None)], Vec::new())?;
             ensure!(s.projects_cursor() == CHATS, "none left, the cursor is on {}", s.projects_cursor());
+            Ok(())
+        })
+    }
+
+    /// A chat that finishes opening while a question stands about another leaves the question its keys and the cursor its row, so
+    /// `y` is the question's answer; once that is given the cursor goes to the opened chat and its agent has the keys.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn a_chat_that_opens_takes_no_keys_from_a_question(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.placing_wired(|s, w, _made| {
+            for yes in [true, false] {
+                let used = "2026-12-21T12:00:00Z";
+                s.chats_listed(w, A, vec![session("alpha", None)], vec![ended(FIRST, "atlas", used), ended(SECOND, "atlas", used)])?;
+                s.switch_to_workspace(A.to_string(), Some("alpha".into()), None, false);
+                s.placing_open(&[ATLAS, CHATS]);
+                s.set_focus(PaneFocus::NavTree);
+                s.overview_cursor(&row(A, FIRST))?;
+                s.plain_key(event_loop, NamedKey::Enter);
+                s.overview_cursor(&row(A, SECOND))?;
+                s.end_key(event_loop, false);
+                ensure!(s.focus_prompts.prompt().is_some(), "the end key asked nothing: {:?}", s.status.text());
+                let _ = (asked(w, 0), asked(w, 1));
+                s.chat_created(w, A, FIRST, "ws-again-0000", Some(Reopened { resumed: true, why: String::new() }))?;
+                s.chats_listed(w, A, vec![session("alpha", None), WorkspaceInfo { workspace_id: "ws-again-0000".into(), ..running(FIRST, "atlas") }], vec![ended(SECOND, "atlas", used)])?;
+                s.redraw()?;
+                ensure!(s.chats_shown() == (A, Some(FIRST)) && s.focus_prompts.prompt().is_some(), "the chat is not shown behind the question: {:?}", s.chats_shown());
+                ensure!(s.focus_prompts.focus() == PaneFocus::NavTree && s.projects_cursor() == row(A, SECOND), "the keys went to {:?}, the cursor to {}", s.focus_prompts.focus(), s.projects_cursor());
+                s.letter_key(event_loop, if yes { "y" } else { "n" }, false);
+                let sent = asked(w, 0);
+                ensure!(sent == if yes { vec![format!("delete {SECOND}")] } else { vec![] }, "the answer sent {sent:?}");
+                s.redraw()?;
+                ensure!(s.focus_prompts.focus() == PaneFocus::Llm && s.projects_cursor() == row(A, FIRST), "answered: the keys are in {:?}, the cursor on {}", s.focus_prompts.focus(), s.projects_cursor());
+            }
             Ok(())
         })
     }

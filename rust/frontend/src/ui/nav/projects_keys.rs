@@ -224,6 +224,16 @@ impl State {
         self.listed_session(&on, &id).filter(|w| on == *host && w.slug == slug).map(|w| w.project_root.clone())
     }
 
+    /// The session `slug` of `host` has a row under its project in the tree that shows, which its chat keeps when it ends. Asked while
+    /// the computer's list still has the session.
+    pub(in crate::ui) fn projects_lists_chat(&self, host: &HostKey, slug: &str) -> bool {
+        let rows = self.nav.tree().rows();
+        let id = self.row_directory.rows(host).into_iter().flatten().find(|w| w.slug == slug).map(|w| w.workspace_id.as_str());
+        let field = |node: &TreeNode, key: &str| node.payload.get(key).and_then(|v| v.as_str()).map(String::from);
+        let its = |node: &TreeNode| node.kind == "session" && field(node, "host").as_deref() == Some(host) && id.is_some() && field(node, "workspace_id").as_deref() == id;
+        rows.iter().enumerate().any(|(at, row)| its(&row.node) && project_node(rows, at).is_some())
+    }
+
     /// The running chat the cursor's row is, by its computer and its workspace id.
     pub(in crate::ui) fn cursored_chat(&self) -> Option<(HostKey, String)> {
         let node = &self.nav.tree().rows().get(self.nav.tree().selected()).filter(|r| r.node.kind == "session")?.node;

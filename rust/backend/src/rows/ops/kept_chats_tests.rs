@@ -98,6 +98,32 @@ fn an_ended_chat_is_a_record_in_its_folder_that_no_session_holds() {
     assert_eq!(moved.folder, home.chats().join("moved"));
 }
 
+/// Whether a session holds a chat's folder is told from what its row holds in memory, for the list, for a chat asked for by its
+/// name and for a delete: here the links the rows' folders were given by are gone, so nothing asked of the file system would
+/// find them.
+#[test]
+fn a_row_is_told_from_an_ended_chat_with_nothing_asked_of_its_folder() {
+    let home = home();
+    let workspaces = Workspaces::new();
+    let above = home.chat("above").project_root;
+    std::fs::create_dir(above.join("code")).unwrap();
+    let held = home.chat("held").project_root;
+    let links = home.dir.path().join("links");
+    std::fs::create_dir(&links).unwrap();
+    for (label, folder) in [("shell", held), ("deep", above.join("code"))] {
+        symlink(folder, links.join(label)).unwrap();
+        workspaces.insert(Workspace::from_label(label, links.join(label), false, "none".into(), String::new(), String::new()));
+    }
+    std::fs::remove_dir_all(&links).unwrap();
+
+    assert_eq!(names(&home, &workspaces), ["above"]);
+    assert!(matches!(find(&workspaces, "held"), Found::Running(row) if row.label == "shell"));
+    for (chat, label) in [("held", "'shell'"), ("above", "'deep'")] {
+        let (code, words) = delete(&workspaces, chat, |_, _| panic!("the trash was asked")).expect_err(chat);
+        assert!(code == "chat_running" && words.contains(label), "{chat}: {code}: {words}");
+    }
+}
+
 /// What a reopened chat's first leg is: the recorded conversation by its id when the account still has it and it was started
 /// in the chat's folder, and otherwise the ordinary leg, with the reason in words.
 #[test]
@@ -206,7 +232,8 @@ fn a_delete_moves_only_an_ended_chats_own_folder_to_the_trash() {
     let (code, words) = refused("above");
     assert!(code == "chat_running" && words.contains("'deep'"), "{code}: {words}");
     let claim = workspaces.claim_create("ended").expect("free");
-    assert_eq!(refused("ended").0, "chat_running", "being created");
+    let (code, words) = refused("ended");
+    assert!(code == "chat_running" && words.contains("is being started, ended or deleted"), "claimed by another: {code}: {words}");
     drop(claim);
     let whole = ended.to_string_lossy().into_owned();
     for none in ["elsewhere", "..", "../x", "../sot-projects/ended", "ended/", "ended/.", whole.as_str(), ".sot-trash", ""] {
@@ -226,4 +253,34 @@ fn a_delete_moves_only_an_ended_chats_own_folder_to_the_trash() {
     // Put back by hand, it is an ended chat again.
     std::fs::rename(&place, &ended).unwrap();
     assert!(names(&home, &workspaces).contains(&"ended".to_string()));
+}
+
+/// A link put in an ended chat's place after the delete found it is what goes to the trash, never the folder it leads to.
+#[test]
+fn a_link_put_in_a_deleted_chats_place_is_not_followed() {
+    let home = home();
+    let workspaces = Workspaces::new();
+    // A name only this test's arrival carries at the hold point.
+    let chat = home.chat("swapped-for-a-link").project_root;
+    let outside = home.dir.path().join("outside");
+    std::fs::create_dir(&outside).unwrap();
+    std::fs::write(outside.join("frames"), "frames").unwrap();
+    let arm = sot_platform::test_hold::Holds::here().arm("rows.chat.delete").key("swapped-for-a-link").hold(1);
+    let given = std::thread::scope(|threads| {
+        let deletes = threads.spawn(|| {
+            let mut given = None;
+            delete(&workspaces, "swapped-for-a-link", |folder, _| {
+                given = Some(folder.to_path_buf());
+                Ok(None)
+            })
+            .expect("deleted");
+            given.expect("the trash was asked")
+        });
+        arm.reached(0);
+        std::fs::rename(&chat, home.dir.path().join("aside")).unwrap();
+        symlink(&outside, &chat).unwrap();
+        arm.release(0);
+        deletes.join().unwrap()
+    });
+    assert_eq!(given, home.chats().canonicalize().unwrap().join("swapped-for-a-link"));
 }

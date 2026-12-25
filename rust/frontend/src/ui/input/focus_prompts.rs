@@ -54,12 +54,23 @@ pub(in crate::ui) struct FocusPrompts {
     nav_prompt: Option<NavPrompt>,
     // Leave retains this even after removing the scale prompt.
     scale_entry_prior_focus: Option<PaneFocus>,
+    /// What an answer or an event would have done with the keys while a question had them (`wait_for_the_question`).
+    waiting: Option<BehindQuestion>,
     relaunch_stayed: bool,
+}
+
+/// A session's pane, or the Projects tree's cursor on its way to that session, waits for a question's end.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::ui) struct BehindQuestion {
+    /// The pane that had the keys: a person who has moved them meanwhile keeps them where they are.
+    pub(in crate::ui) focus: PaneFocus,
+    /// The session's pane was to take the keys by itself; without it only the tree's cursor waits.
+    pub(in crate::ui) keys: bool,
 }
 
 impl FocusPrompts {
     pub(in crate::ui) fn new(focus: PaneFocus) -> Self {
-        Self { focus, nav_prompt: None, scale_entry_prior_focus: None,
+        Self { focus, nav_prompt: None, scale_entry_prior_focus: None, waiting: None,
             relaunch_stayed: false }
     }
     pub(in crate::ui) fn focus(&self) -> PaneFocus { self.focus }
@@ -68,6 +79,13 @@ impl FocusPrompts {
         match self.prompt() { Some(NavPrompt::ConfirmQuit { keep }) => Some(*keep), _ => None }
     }
     pub(in crate::ui) fn stayed(&self) -> bool { self.relaunch_stayed }
+    /// A question has the keys, and what was about to move the cursor, or with `keys` the keys, waits until it has gone.
+    pub(in crate::ui) fn wait_for_the_question(&mut self, keys: bool) {
+        let keys = keys || self.waiting.is_some_and(|waiting| waiting.keys);
+        self.waiting = Some(BehindQuestion { focus: self.focus, keys });
+    }
+    /// The question has gone: what waited for that, once.
+    pub(in crate::ui) fn take_waiting(&mut self) -> Option<BehindQuestion> { self.waiting.take() }
 
     pub(in crate::ui) fn set_focus(&mut self, to: PaneFocus) {
         self.focus = to;

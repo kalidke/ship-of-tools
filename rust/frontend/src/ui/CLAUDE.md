@@ -2609,7 +2609,7 @@ with its test:
   (`Primary+Shift+x`) is the same two presses there: the first says what the second does, any other key lets it go, and the second
   sends the session's own computer the destroy. An end keeps a project's chat, so for one the words are, in either mode, `press <chord> again to end
   <name>; it stays under its project · any other key cancels`, and at a reply with `chat_kept` `ended <name>; Enter on its row opens it
-  again`; every other session keeps the words it had. Where the session the window shows is the chat the cursor is on, the panes go to the next session as at every
+  again` where the tree that shows has its row under its project (`projects_lists_chat`), else `ended <name>; it stays under its project`; every other session keeps the words it had. Where the session the window shows is the chat the cursor is on, the panes go to the next session as at every
   end and the cursor stays on the chat's row, now an ended one, with the overview beside it: at the reply, by its `chat_kept`, and at a
   list that lacks the session, another window's end, by the ended chats told just before it (`projects_cursor_on_chat`, `apply_leave`'s
   `cursor_stays`). It is the one change of the shown session that rule 12 below does not follow. Limit: a daemon that predates kept
@@ -2746,7 +2746,15 @@ with its test:
   Where no computer lists the session yet the cursor stays and goes to its row at the first rebuild that lists it, unless the
   person moves the cursor first, another session is shown or the mode is left (`ProjectsView::owes`); the agent pane's keys, asked
   with the show (a create's, the key to a project's chat, `give_shown_agent_the_keys`), wait the same way and follow the cursor, so the keys never go to an
-  agent pane the overview covers; keys the person moves to another pane meanwhile stay there, and the cursor goes to the row all the same. Rule 13, `sot-fe shown` reports the preview covered while the overview shows (`shown_covered`). Tests (native State
+  agent pane the overview covers; keys the person moves to another pane meanwhile stay there, and the cursor goes to the row all the same.
+  In every mode, what gives a session's agent pane the keys by itself leaves them to a question that has them, since what is typed is its answer
+  (`State::a_question_has_the_keys`: a prompt on the status line, the editor's question or banner, a screen of the Chat drawer that takes every key, the open
+  Queue; the question before a quit is answered from every pane, so nothing waits for it). There are three such places: a create's answer, a list that holds
+  a session the keys waited for, and a capture's answer, whose line is pasted at once. The keys, and in this mode the cursor's move with them, are held
+  (`FocusPrompts::wait_for_the_question`) and given at the first frame after the question has gone (`after_a_question`), where the person has the keys in the pane that had them. An answer that
+  shows another session over the editor's question, which is put away with its session, gives no keys. Tests (native State fixtures):
+  `nothing_takes_the_keys_from_a_question_by_itself` (`nav/placing_native_fixture_tests.rs`; each place against each prompt, the editor's question and the Queue; the Chat
+  drawer's screens are not in it) and `a_chat_that_opens_takes_no_keys_from_a_question` (`nav/chats_native_fixture_tests.rs`). Rule 13, `sot-fe shown` reports the preview covered while the overview shows (`shown_covered`). Tests (native State
   fixtures, in `nav/overview_native_fixture_tests.rs`, and the unit tests of `overview_tests.rs`, `projects_tests.rs` and
   `chrome/view_tests.rs`): `the_overview_follows_the_cursor_and_the_shown_sessions_row_shows_its_panes` (the done test),
   `the_fragment_names_the_rows_path_and_whether_it_is_open` (a table, with the `&keys` leg),

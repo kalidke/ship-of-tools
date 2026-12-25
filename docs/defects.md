@@ -1158,6 +1158,14 @@ owned by `docs/CLAUDE.md`.
   report: a second click in the agent pane repairs it, and Alt+Tab away and back gives the keys to the page, not to the agent. The
   view tells the word at every gain of the focus (`rust/webview/src/windows.rs`), the window's own `focus_view` included; not
   telling that one would remove the race, and needs its red on Windows first.
+- **TYPING-GOES-TO-THE-NEXT-SESSIONS-AGENT-AFTER-AN-END** [session] Seen on 2026-12-25 by a reviewer operating the built window
+  under a virtual display on Linux: when another window ends the session a person is typing in, the window shows the next session and
+  the keys stay in the agent pane, so the rest of the sentence and its Enter go to that session's agent, with only `attached` on the
+  status line. The same happens to a sentence typed fast right after ending a session by its key: the fast-typing rule sends it
+  to the agent pane, which is the next session's by then. Every end of the shown session does it (`State::apply_leave`,
+  `rust/frontend/src/ui/session/switch.rs`; `State::burst_key`, `rust/frontend/src/ui/input/typing_burst.rs`), and did before a
+  project's chats were kept; for one of those the cursor now stays on the ended chat's row, so the tree does not say whose pane
+  it is. No fix is decided.
 - **EDIT-SECOND-SAVE-REFUSED-BY-THE-FIRST** [note] From reading, not seen: a file saved again before its first save is answered
   is sent with the version from before that save, so the daemon refuses the second as a file changed on disk. The words stay
   in the edit, which says `STALE`; keeping it and saving once more goes through, and reloading, which the banner offers,

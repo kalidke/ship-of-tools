@@ -71,12 +71,11 @@ pub fn scan_disk(reg: &Workspaces, adopt_legacy_registry: bool) -> Result<usize>
             }
         }
     }
-    // A chat whose row has no record in its folder (one made before the record was) is saved once, so its folder tells what
-    // it was when its session ends.
-    for ws in reg.list().iter().filter(|ws| ws.project_chat && chat_record::text(&ws.project_root).is_none()) {
-        if let Err(e) = save(ws) {
-            tracing::warn!(error = %e, workspace_id = %ws.workspace_id, "scan_disk: could not save a project's chat that has no record");
-        }
+    // Each project's chat's record notes the conversation its session is in now, before any agent starts: after the computer's
+    // restart each starts in a new one, whose leg first removes the file that names the old. A chat made before the record was
+    // gets one by it too.
+    for ws in reg.list().iter().filter(|ws| ws.project_chat) {
+        chat_record::note(ws);
     }
     Ok(count)
 }

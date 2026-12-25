@@ -90,7 +90,12 @@ impl State {
     /// were asked for.
     pub(in crate::ui) fn rebuild_projects_tree(&mut self) {
         self.rebuild_projects_rows(&[], None);
-        if self.projects_waiting() && self.projects_cursor_on_shown_session() && self.projects.end_wait() {
+        if !self.projects_waiting() {
+            return;
+        }
+        if self.a_question_has_the_keys() {
+            self.focus_prompts.wait_for_the_question(false);
+        } else if self.projects_cursor_on_shown_session() && self.projects.end_wait() {
             self.reveal_shown_agent();
         }
     }
@@ -101,6 +106,27 @@ impl State {
         let tree = self.nav.tree();
         let cursor = tree.rows().get(tree.selected()).map_or("", |r| r.node.id.as_str());
         self.projects.owes(cursor, self.focus_prompts.focus())
+    }
+
+    /// A question has the keys: a prompt on the status line, a question or a banner of the editor, a screen of the Chat drawer
+    /// that takes every key, the open Queue. What a person types is its answer, so no session's pane takes the keys from it by
+    /// itself. The question before a quit is none of these, since it has its answer whichever pane has the keys.
+    pub(in crate::ui) fn a_question_has_the_keys(&self) -> bool {
+        let context = self.help_context();
+        (context.prompt && self.focus_prompts.quit_choice().is_none()) || context.confirmation != help::Confirmation::None || context.chat_picking || context.queue
+    }
+
+    /// Asked at each frame: the question that had the keys has gone, and what waited for that is done, the tree's cursor going to
+    /// the shown session's row and the session's pane taking the keys, where the person has moved neither.
+    pub(in crate::ui) fn after_a_question(&mut self) {
+        if self.a_question_has_the_keys() {
+            return;
+        }
+        let Some(waited) = self.focus_prompts.take_waiting() else { return };
+        self.rebuild_projects_tree();
+        if waited.keys && waited.focus == self.focus_prompts.focus() {
+            self.reveal_shown_agent();
+        }
     }
 
     /// The agent pane of the session just shown takes the keys: at once, or in this mode with the cursor's move to the
@@ -185,15 +211,20 @@ impl State {
 
     /// In this mode the cursor goes to the first row, in the tree's order, of the session the window shows, under its project's
     /// `Chats` or in the Sandbox, with every row above it opened, so its panes show. Where the tree lists no row for the
-    /// session the cursor stays, and goes to it at the first rebuild that lists it (`rebuild_projects_tree`). It also stays
+    /// session the cursor stays, and goes to it at the first rebuild that lists it (`rebuild_projects_tree`), and while a question
+    /// has the keys once that has gone, since the question is about the cursor's row. It also stays
     /// inside a place opened in that session, whose rows show the panes too.
     pub(in crate::ui) fn projects_follow_shown_session(&mut self) {
         if self.nav.mode() != Mode::Projects {
             return;
         }
-        if self.cursor_in_shown_place() || self.projects_cursor_on_shown_session() {
+        let question = self.a_question_has_the_keys();
+        if self.cursor_in_shown_place() || (!question && self.projects_cursor_on_shown_session()) {
             self.projects.end_wait();
         } else {
+            if question {
+                self.focus_prompts.wait_for_the_question(false);
+            }
             self.projects.owe(self.projects_cursor_id());
         }
     }

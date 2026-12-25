@@ -147,6 +147,7 @@ impl State {
         for url in self.drain_overview_view() {
             crate::ui::home_drive::open_outside(&url);
         }
+        self.after_a_question();
         self.sync_pane_web();
         self.sync_overview();
         self.settle_svg_draws();

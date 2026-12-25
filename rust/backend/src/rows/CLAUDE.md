@@ -107,15 +107,19 @@ Identity:
   host, since computers that share a home share `sot-projects` (`store/chat_record.rs`). It is written beneath the root the
   chat's files resolve, following no link (platform's `write_beneath`); one that cannot be written is logged and does not
   fail the save. Every end of a row comes through `run::end::remove_row_files` with its run ended (a destroy, a window's
-  close, a start's cleanup, the row a past end could not remove), and there `note_end` adds what goes with the row's state
+  close, a start's cleanup, the row a past end could not remove), and there `note` adds what goes with the row's state
   folder: `conversation`, the id agents' `conversation::named` answers, and `used_at`, the newest of the row's own activity
-  and the last prompt that named the conversation. A later save, and an end whose session named no conversation, keep the
+  the last prompt that named the conversation and the time noted before. A later save, and an end whose session named no conversation, keep the
   conversation noted before. A create whose start fails makes the record what it was: gone, with the folders made for it, so
-  the chat's folder is empty again. At a daemon's start a chat's row whose folder has no record is saved once.
+  the chat's folder is empty again. A daemon's start notes every chat's row the same way before any agent starts (`scan_disk`), since after the
+  computer's restart each agent starts in a new conversation, whose leg first removes the file that names the old one: a chat ended then with
+  nothing typed comes back in the conversation it had, and a row with no record gets one. The start is no use of the chat, and a record that
+  would say the same is not written again.
   What an ended chat is: one function lists them (`ops/kept_chats.rs`, `ended`), and nothing marks an end. It takes each
   entry of `<home>/sot-projects` that is a real directory of the account's own, whose record is a regular file of at most
   64 KiB in real folders that reads as a row marked `project_chat` with a project and this daemon's `host`, and whose folder
-  is no registered row's root. The folder a record is found in is the chat's, and a path in the record is never used.
+  is no registered row's root, as the row holds it in memory (`Workspace::canonical_root`): the list is answered in the connection's loop, and asks
+  the file system nothing of a row's own folder, which can be on a drive that has stopped answering. The folder a record is found in is the chat's, and a path in the record is never used.
   `workspace.list` answers them as `ended_chats` (wire guarantee 22), the last used first, read in the blocking task that
   reads the registry; `workspace.destroy` says `chat_kept` when the record is there after the end. An ended chat is no
   row, so no daemon start starts one.
@@ -131,9 +135,10 @@ Identity:
   say longer), it was not started in this folder, the chat runs Codex, whose conversation is recorded and not brought back
   yet, or it runs no agent. A reopening that fails leaves the chat ended, with its record as it was.
   Deleting: `workspace.delete_chat` (`kept_chats::delete`, a job) takes the same claim, held until the folder is moved (one
-  held by a create is `chat_running`), finds the chat the same way, and moves its folder whole to the trash with files'
+  held by a create, an end or another delete is `chat_running`), finds the chat the same way, and moves its folder whole to the trash with files'
   `trash_file`, `sot-projects` being the root its fallback is made in: the system's trash, else
-  `<home>/sot-projects/.sot-trash/<time>-<name>`. The links in it to the project's places go with it. A chat that a
+  `<home>/sot-projects/.sot-trash/<time>-<name>`. The links in it to the project's places go with it, and the chat's own
+  name is never followed, so a link put in the folder's place meanwhile is moved itself and what it leads to stays. A chat that a
   registered row runs in, or beneath whose folder one has its root, is `chat_running` with the session named; a name no ended
   chat has, a path among them, is `no_such_chat`; a trash that fails is `chat_delete_failed` and the chat is still listed.
   Every window is told by `workspace.changed`, `action` `chat_deleted` and the chat as `slug`. Never touched: a running chat's
@@ -146,18 +151,22 @@ Identity:
   a hand edit is not listed once it ends; an end whose session's hooks named no conversation (an agent that had no prompt
   since the update that brought the hook, or none at all) records none, and a session reopened, cleared and ended with nothing
   typed after it comes back in the conversation before; a chat whose agent the daemon starts again after its computer's
-  restart, or after a crash that the watchdog does not resume, goes on in a new conversation, which is then the one recorded;
+  restart, or after a crash that the watchdog does not resume, goes on in a new conversation, which is the one recorded once a prompt names it;
   a session outside this daemon (a terminal, another computer that shares the home) working in a chat's folder is not seen
-  by the delete; and Claude Code can ask in the pane whether to resume a long conversation after a long break, which the person answers
+  by the delete, and the claim is on the chat's name, so a session a command line makes in the folder under another label while a slow trash runs
+  is accepted and its folder then moves away under it; a new chat can take a deleted one's name and folder path, with what is kept elsewhere by that path; and Claude Code can ask in the pane whether to resume a long conversation after a long break, which the person answers
   there (its documentation; not seen here). Tests: `store/chat_record_tests.rs` (`a_chats_record_follows_its_row`,
-  `a_sessions_end_notes_its_conversation_in_the_record`),
+  `a_sessions_end_notes_its_conversation_in_the_record`,
+  `a_start_notes_the_conversation_a_restarted_computers_agents_would_lose`),
   `ops/kept_chats_tests.rs` (`an_ended_chat_is_a_record_in_its_folder_that_no_session_holds`,
   `a_reopened_chat_resumes_its_recorded_conversation_or_says_why_not`,
   `a_reopening_finds_its_chat_by_name_and_a_failed_one_leaves_it_ended`,
-  `a_delete_moves_only_an_ended_chats_own_folder_to_the_trash`),
+  `a_row_is_told_from_an_ended_chat_with_nothing_asked_of_its_folder`,
+  `a_delete_moves_only_an_ended_chats_own_folder_to_the_trash`, `a_link_put_in_a_deleted_chats_place_is_not_followed`),
   `tests/daemon_lifetime/gated_end.rs::a_chat_the_last_windows_close_ended_is_listed_ended_and_a_start_starts_none` and, the whole
   life of a chat over a real daemon with a stand-in agent, the installed prompt hook and a stand-in `gio` that fails,
-  `tests/capsule_workspaces/project.rs::an_ended_chat_is_reopened_in_its_conversation_and_a_deleted_one_goes_to_the_trash`.
+  `tests/capsule_workspaces/project.rs::an_ended_chat_is_reopened_in_its_conversation_and_a_deleted_one_goes_to_the_trash`, and there
+  `a_chat_ended_after_its_computers_restart_comes_back_in_its_conversation`.
 
 Supervisor:
 - Windows Codex runs directly in ConPTY. At `workspace.create`, `ops/create.rs::check_create_host`
