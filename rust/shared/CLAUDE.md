@@ -562,7 +562,11 @@ daemon's own.
     title, state, tasks}` and a task `ListedTask {id, title, state}`, a list left out when it is empty. The state is the
     record's own word, so a state added later reads as itself. The title and the state are shown text of at most 100 characters:
     control characters are replaced as in a name, a longer one is its first 99 and `…`, and one that is missing or is not text is empty.
-    `goals_listed` says which of them the tree holds, `all` as it is made. Tests: `src/projects_tests.rs`, over written cases in `src/fixtures/project_tree_cases.json`
+    `goals_listed` says which of them the tree holds, `all` as it is made. `ProjectTree::within(room)` leaves goals and tasks out of
+    a tree longer than `room` bytes, measured as its JSON with the word it then has: first the `done` tasks and the `met` goals left
+    with no task (`unfinished`; a met goal that still holds an unfinished task stays, since the task would otherwise read as of no goal), and, where
+    that is still too long, every goal and task (`none`). Nothing else is ever left out, and a tree that holds no goal and no task
+    is `all` whatever its size. Tests: `src/projects_tests.rs`, over written cases in `src/fixtures/project_tree_cases.json`
     (the rules, one case each) and `src/fixtures/project_tree_vectors.json` (a made-up lab asked as several people),
     both read by `the_written_cases_hold`, which runs every case and names each that fails; `every_node_the_person_sees_is_on_a_row`
     (about 1,500 generated graphs: the list absent, empty, partial and naming ids the copy lacks, the server keeping links and not,
@@ -571,6 +575,7 @@ daemon's own.
     `a_nodes_places_are_its_active_pointers_in_the_first_of_four_groups_they_fit`,
     `a_nodes_goals_come_in_their_order_each_with_its_tasks_and_the_tasks_of_no_goal_apart` (one made-up copy with a case of each),
     `a_goals_and_a_tasks_title_and_state_are_one_short_line_of_text` (100 and 101 characters of 4 bytes),
+    `the_finished_are_left_out_first_then_every_goal_and_task_and_nothing_else` (rooms of the tree's own sizes, exactly enough and one byte too few),
     `the_tree_serializes_as_the_answer_names_it` (`places`, `path`, `goals` and `tasks` left out when there are none), `control_characters_in_a_name_or_type_are_replaced` and
     `the_cost_of_a_tree_grows_no_faster_than_the_copys_size` (the builder takes at most 6 times the steps on 8,000 nodes that it
     takes on 2,000, each with a place, a goal, a task of it and a task of none, by a count that only tests compile (`steps` in `projects.rs`), so no time is measured;
@@ -579,7 +584,7 @@ daemon's own.
     red by a mutant of the finished function (retired, workspace, person type or the person's node kept, an ended link
     counted, a starting set that ignores the server's flag, a list not deduplicated, an empty list not a choice, a sort by id, a walk that
     does not follow parts, goals by title alone or those with no order first, a done task among the unfinished, a dropped goal or task kept, a task of another
-    node's goal put under it, a title not cut, a goal searched for by each task, a starting set of every type, control characters kept, the person's node found by id, case not
+    node's goal put under it, a title not cut, a goal searched for by each task, a met goal that holds a task left out or one that holds none kept, everything left out at once or never, places left out too, a starting set of every type, control characters kept, the person's node found by id, case not
     folded). Limits: the server's own `top_level` is the field revision 11 added and the hub can set, and the function still reads it when present and never requires it; the person's node is found
     by its `member` field alone, so a copy without it has no list and the starting set stands; a person with no right on the
     workspace's node sees no link to it, so on a server that keeps links their starting set is empty; `parts` is one level, a cycle is the caller's to stop.
@@ -589,7 +594,11 @@ daemon's own.
     the name the copy gives the workspace's own node, left out when the copy holds no text name for it (a person with no right on it);
     `server_revision` is the revision the server follows, null until a read has told it, and `connected` is whether the link
     is up. When `after` is the copy's revision the answer is `{ok, revision, unchanged: true, connected, suggested}` and no tree is
-    made (`suggested`, in both, is told below); the copy's revision moves with a change of the link's state, so no read is answered `unchanged` over a `connected` that changed since; between reads a window holds the last one. An
+    made (`suggested`, in both, is told below); the copy's revision moves with a change of the link's state, so no read is answered `unchanged` over a `connected` that changed since; between reads a window holds the last one. The tree is given a room of 983,040 bytes (`TREE_ROOM`, the envelope's 1 MiB less 64 KiB for the frame's own members, the
+    workspace's name and the suggestions), so the answer goes in one message however many goals and tasks the workspace holds. A task takes 68 bytes
+    and its title, a goal 11 more when it has tasks: about 8,300 tasks with titles of 50 letters fill the room, 5,850 with titles of 100 letters
+    and 2,100 with titles of 100 characters of 4 bytes, the longest. The page verb's answer is cut as the window's is, being the same; the page's own
+    reply has no such bound, and the page can read every record with `shared.read`. An
     `after` that is not a whole number is refused `bad_request`, and while nothing is joined or running every answer is the
     page verbs' (`not_joined`, with the words naming `sotd shared join` or why the workspace is not running), each as
     `{error, code}`, the words with control characters replaced; a computer whose daemon has joined nothing answers so, and
@@ -626,15 +635,18 @@ daemon's own.
     Daemon tests (`shared_service_tests.rs`):
     `a_window_reads_the_project_tree_of_the_copy_and_the_revision_it_holds_is_answered_short`,
     `the_persons_own_list_is_the_top_level_in_its_order_and_the_servers_revision_is_carried`,
+    `a_projects_goals_and_tasks_are_in_the_answer_in_their_order` (the exact answer of a made-up copy, none of it in an `unchanged` one, and a
+    read that finishes a task moving the revision and the task),
+    `an_answer_with_more_goals_than_fit_leaves_the_finished_out_and_stays_within_one_envelope` (3,000 done tasks; and only open ones, just within the room and just past it),
     `the_projects_answer_carries_each_nodes_places` (none in an `unchanged` answer, since a pointer moves the copy's revision),
-    `the_page_verb_and_the_windows_op_give_one_answer` (the whole tree, `unchanged`, a later revision, a session's suggestion in each and `not_joined`),
+    `the_page_verb_and_the_windows_op_give_one_answer` (the whole tree with its goals and tasks, `unchanged`, a later revision, a session's suggestion in each and `not_joined`),
     `the_starting_set_follows_whether_the_server_keeps_links_by_the_revision_it_says` (unknown, 8, 9 and 11, each over a copy with its links and one with none) and the store's `the_server_keeps_links_only_when_its_revision_is_known_and_added_them` (unknown, 7 to 11, unknown again),
     `before_a_join_or_while_not_running_the_tree_is_refused_not_joined_with_the_page_verbs_words` and
     `an_after_that_is_not_a_whole_number_is_a_bad_request_and_reads_nothing`, and over a real daemon
     `a_daemon_that_has_joined_nothing_answers_the_shared_verbs_not_joined_naming_the_command` (`tests/page_channel.rs`,
     which proves the op is in the dispatch). Each was seen red by a mutant (the unchanged answer removed, an `after` read as
     none, the code left out of a refusal, `server_revision` left out, a tree of the wrong copy, the op left out of the
-    dispatch).
+    dispatch, a tree given no bound or the whole envelope, a node's tasks of no goal left out).
     **A window is told when that answer may have changed**, by the event `shared.changed`, which carries nothing (wire's
     guarantee 19): the window reads again itself. The answer changes with the copy's revision (a read's records, the server's
     revision becoming known, a change of the link's state, a change of the person's own) and with which workspace runs: one that
@@ -651,7 +663,9 @@ daemon's own.
     `a_join_is_told_and_the_daemons_end_is_not`; and
     `a_join_again_that_an_operation_outlasts_stops_the_workspace_and_a_reader_is_told_why_at_its_end`. Each was seen red before the
     event was sent or by a mutant (every connection told, a start or a failed join not told, the end told).
-    Limits: the tree is the copy's, which can trail the server by the link's delay; the daemon keeps nothing
+    Limits: an answer still too long without its goals and tasks is refused whole, as `envelope_too_large`, since nothing cuts a
+    project's name or a place's address (each up to 4,096 bytes); past about 700 suggestions the 64 KiB kept for the rest can be passed; the tree is read when
+    the window asks, so a task finished since then reads as it was; the tree is the copy's, which can trail the server by the link's delay; the daemon keeps nothing
     for a window between reads but what it has not yet told; until a read has told the server's revision, as while the server is
     away after a start, the starting set is the one of a server that keeps no links.
 23. **A place of a project is opened only as files of that project's chat, through a link the hub makes beneath the chat's

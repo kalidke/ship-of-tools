@@ -5158,3 +5158,21 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       caret in its reply no plain key does anything until Ctrl with the up or down arrow, or Escape. A held key never answers. A click
       acts at once.
     - The rule is in one place, for the Queue alone and for the drawer of the overview's page.
+- A project's goals and tasks are in the hub's project tree, the daemon's half, on the branch `line/0.8`, 2026-12-25, not on
+    `main`, after the maintainer approved a project's goals and tasks in the window's tree that day. Nothing a person meets in the window
+    changes with it: the window reads them and draws none until its own half lands.
+    - They travel in the answer the tree already has, beside each node's places, so there is no new op and no second revision: a
+      goal or a task that changes moved the copy's revision before this.
+    - The record keeps no order for tasks, so the hub gives one, and a task whose goal was dropped is listed as of no goal, since it
+      may still be open.
+    - An answer past one message had been refused whole, which nothing but very many long names could reach. With goals and tasks
+      a workspace used for long would reach it, so the finished are left out first, then every one, and the answer says which. In the
+      test with 3,000 done tasks of the longest title and three open ones the answer is 6,358 bytes; one of 2,100 open tasks of that
+      length is 957,990 bytes and is sent whole.
+    - The growth test's large copy now holds a goal and two tasks for each node, and a search through the goals for each task
+      fails it.
+    - Product 199 lines in, 21 out, comments included; tests 362 in, 17 out. Each rule's test was seen red with the rule left out.
+    - Checks, none failing: the shared crate's tests, 154; the daemon's tests of the shared workspace, 104, and of its page channel, 44;
+      the protocol's, 226; the window's unit tests, 1,849, and its State fixtures, 213, with the web view helper; the lints; the Windows and
+      macOS cross-checks; the defects check.
+    - Not run: a window on a screen, a real shared workspace, Windows and macOS.

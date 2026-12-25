@@ -28,6 +28,33 @@ pub struct ProjectTree {
     pub goals_listed: GoalsListed,
 }
 
+impl ProjectTree {
+    /// This tree, written as JSON in at most `room` bytes as far as leaving goals and tasks out can bring it there. Where it is
+    /// longer the finished go first, and where that is not enough every goal and task; `goals_listed` says which. Nothing else is
+    /// left out, so a tree too long without its goals stays so, and one that holds no goal and no task is as it was.
+    pub fn within(mut self, room: usize) -> ProjectTree {
+        let fits = |tree: &ProjectTree| serde_json::to_vec(tree).is_ok_and(|json| json.len() <= room);
+        if fits(&self) || self.nodes.values().all(|node| node.goals.is_empty() && node.tasks.is_empty()) {
+            return self;
+        }
+        self.goals_listed = GoalsListed::Unfinished;
+        for node in self.nodes.values_mut() {
+            node.tasks.retain(|task| !task.finished());
+            node.goals.iter_mut().for_each(|goal| goal.tasks.retain(|task| !task.finished()));
+            // A met goal that still holds a task stays, since the task would otherwise read as of no goal.
+            node.goals.retain(|goal| goal.state != "met" || !goal.tasks.is_empty());
+        }
+        if !fits(&self) {
+            self.goals_listed = GoalsListed::None;
+            for node in self.nodes.values_mut() {
+                node.goals.clear();
+                node.tasks.clear();
+            }
+        }
+        self
+    }
+}
+
 /// Which goals and tasks a tree holds of those its nodes have. A dropped one is in no tree.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -35,7 +62,7 @@ pub enum GoalsListed {
     /// Every one that is not dropped.
     #[default]
     All,
-    /// The finished were left out.
+    /// The finished were left out (`ProjectTree::within`): the done tasks, and the met goals left with no task.
     Unfinished,
     /// Every goal and task was left out.
     None,

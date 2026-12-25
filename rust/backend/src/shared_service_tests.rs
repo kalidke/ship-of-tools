@@ -1514,7 +1514,7 @@ async fn the_answer_says_whether_the_link_is_up() {
 
 /// The page verb and the window's op are one answer made by one function: for the same `after` the verb's operation gives
 /// the op's reply, the whole tree, `unchanged` and, with nothing joined, the same refusal; the suggestion for a session with
-/// no project is in both.
+/// no project is in both, and so are a project's goals and tasks.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_page_verb_and_the_windows_op_give_one_answer() {
     let widget = checkout("https://forge.example/acme/widget.git");
@@ -1530,11 +1530,16 @@ async fn the_page_verb_and_the_windows_op_give_one_answer() {
     assert_eq!((said.code.code(), op["code"].as_str(), op["error"].as_str()), ("not_joined", Some("not_joined"), Some(said.words.as_str())));
     let mut records = lab(None);
     records.push(record("pointer", POINTER, json!({ "node": NODE_A, "type": "repository", "address": "forge.example/acme/widget" })));
+    records.push(record("goal", GOAL, json!({ "node": NODE_A, "title": "Resolve the drift", "state": "open" })));
+    records.push(record("task", TASK_A, json!({ "node": NODE_A, "title": "Fit the drift data", "state": "open", "goal": GOAL })));
+    records.push(record("task", TASK_B, json!({ "node": NODE_A, "title": "Order a filter", "state": "open" })));
     let server = fake(recording(whole_with(records), Arc::new(AtomicBool::new(true)), None)).await;
     let (_dir, service) = ready(&server).await;
     until("connected", async || tree_of(&service, json!({}), &rows).await["connected"] == json!(true)).await;
     let whole = tree_of(&service, json!({}), &rows).await;
     assert_eq!(projects(&service, None).await.ok(), Some(whole.clone()), "the whole tree");
+    let held = &whole["nodes"][NODE_A];
+    assert_eq!((&held["goals"][0]["tasks"][0]["id"], &held["tasks"][0]["id"], &whole["goals_listed"]), (&json!(TASK_A), &json!(TASK_B), &json!("all")), "{whole}");
     assert_eq!(whole["workspace_name"], json!("Lab"), "the workspace's name is in the one answer, so the page verb gives it too");
     let suggestion = vec![(row.workspace_id.clone(), NODE_A.to_string())];
     assert_eq!(suggested(&whole), suggestion, "the suggestion is in the one answer too");
@@ -1564,6 +1569,132 @@ async fn the_projects_answer_carries_each_nodes_places() {
     assert_eq!((full["nodes"][NODE_B]["name"].as_str(), full["nodes"][NODE_B].get("places")), (Some("Other"), None));
     let short = tree(&service, json!({ "after": full["revision"] })).await;
     assert_eq!((short["unchanged"].clone(), short.get("nodes")), (json!(true), None));
+}
+
+/// The records of the done test of a project's goals and tasks: Atlas with two goals in an order that is not their titles',
+/// a dropped goal that still has an open task, a task of each state and one of no goal, and Beacon with none.
+fn atlas_with_goals() -> Vec<Json> {
+    let goal = |n: u32, title: &str, state: &str, order: i64| record("goal", &gid(n), json!({ "node": NODE_A, "title": title, "state": state, "order": order }));
+    let task = |n: u32, title: &str, state: &str, goal: Option<u32>| {
+        let mut fields = json!({ "node": NODE_A, "title": title, "state": state });
+        if let Some(goal) = goal {
+            fields["goal"] = json!(gid(goal));
+        }
+        record("task", &gid(n), fields)
+    };
+    vec![
+        node(NODE_A, "project", "Atlas", None),
+        node(NODE_B, "project", "Beacon", None),
+        goal(1, "Align the frames", "open", 2),
+        goal(2, "Resolve the drift", "open", 1),
+        goal(3, "Try the old fit", "dropped", 3),
+        task(11, "Fit the drift data", "done", Some(2)),
+        task(12, "Check the fit", "ready", Some(2)),
+        task(13, "Ask for a refund", "dropped", Some(2)),
+        task(14, "Write to person-a", "open", Some(3)),
+        task(15, "Order a filter", "open", None),
+    ]
+}
+
+/// A goal's or a task's id by number.
+fn gid(n: u32) -> String {
+    format!("{n:032x}")
+}
+
+/// A store of the test's own, in a folder of its own, that has read these records.
+fn store_holding(records: Vec<Json>) -> (tempfile::TempDir, Store) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(&dir.path().join("shared"), WS, ME).unwrap();
+    store.apply_read(&serde_json::from_value(json!({ "whole": true, "since": "s1", "records": records })).unwrap());
+    (dir, store)
+}
+
+/// A project's goals are in the answer in the order the record keeps for them, each with its tasks, unfinished first, and the
+/// project's tasks of no goal beside them; a project with none says nothing of them. The revision the answer gave is then
+/// answered with no tree, and a read that finishes a task moves it, so a window that holds the older tree gets the new one.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_projects_goals_and_tasks_are_in_the_answer_in_their_order() {
+    let server = fake(recording(whole_with(atlas_with_goals()), Arc::new(AtomicBool::new(true)), None)).await;
+    let (_dir, service) = ready(&server).await;
+    let full = tree(&service, json!({})).await;
+    assert_eq!(full["nodes"][NODE_A], json!({
+        "name": "Atlas", "type": "project", "parts": [],
+        "goals": [
+            { "id": gid(2), "title": "Resolve the drift", "state": "open", "tasks": [
+                { "id": gid(12), "title": "Check the fit", "state": "ready" },
+                { "id": gid(11), "title": "Fit the drift data", "state": "done" },
+            ] },
+            { "id": gid(1), "title": "Align the frames", "state": "open" },
+        ],
+        "tasks": [
+            { "id": gid(15), "title": "Order a filter", "state": "open" },
+            { "id": gid(14), "title": "Write to person-a", "state": "open" },
+        ],
+    }), "{full}");
+    assert_eq!(full["nodes"][NODE_B], json!({ "name": "Beacon", "type": "project", "parts": [] }));
+    assert_eq!(full["goals_listed"], json!("all"));
+    // The link's coming up moves the revision too, so the answer whose revision is asked after is one given after it.
+    until("connected", async || tree(&service, json!({})).await["connected"] == json!(true)).await;
+    let short = tree(&service, json!({ "after": tree(&service, json!({})).await["revision"] })).await;
+    assert_eq!(short["unchanged"], json!(true), "{short}");
+    assert!(["goals_listed", "nodes", "goals", "tasks"].iter().all(|member| short.get(member).is_none()), "{short}");
+
+    let (_dir, mut store) = store_holding(atlas_with_goals());
+    let answer = |store: &Store, after: Option<u64>| projects_reply(store, after, true, WS, &[]).ok().unwrap();
+    let held = answer(&store, None)["revision"].as_u64();
+    assert_eq!(answer(&store, held)["unchanged"], json!(true));
+    let finished = record("task", &gid(12), json!({ "node": NODE_A, "title": "Check the fit", "state": "done", "goal": gid(2) }));
+    let another = record("task", &gid(16), json!({ "node": NODE_A, "title": "Plot the fit", "state": "open", "goal": gid(2) }));
+    store.apply_read(&serde_json::from_value(json!({ "since": "s2", "records": [another] })).unwrap());
+    let between = answer(&store, held);
+    let tasks = |answer: &Json| answer["nodes"][NODE_A]["goals"][0]["tasks"].as_array().unwrap().iter().map(|t| t["title"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+    assert_eq!(tasks(&between), ["Check the fit", "Plot the fit", "Fit the drift data"]);
+    store.apply_read(&serde_json::from_value(json!({ "since": "s3", "records": [finished] })).unwrap());
+    let after = answer(&store, between["revision"].as_u64());
+    assert_eq!(tasks(&after), ["Plot the fit", "Check the fit", "Fit the drift data"], "a finished task goes behind the unfinished: {after}");
+}
+
+/// An answer that would not go in one message leaves the finished out, says so, and goes in one: 3,000 done tasks with titles
+/// as long as they are ever shown, and a few open ones, which are all there. With only open ones too many, none is sent.
+#[test]
+fn an_answer_with_more_goals_than_fit_leaves_the_finished_out_and_stays_within_one_envelope() {
+    let title = |n: u32| format!("{n:04}{}", "\u{1f52d}".repeat(96));
+    let task = |n: u32, state: &str, goal: Option<u32>| {
+        let mut fields = json!({ "node": NODE_A, "title": title(n), "state": state });
+        if let Some(goal) = goal {
+            fields["goal"] = json!(gid(goal));
+        }
+        record("task", &gid(n), fields)
+    };
+    let mut records = vec![
+        node(WS, "workspace", &"w".repeat(4096), None),
+        node(NODE_A, "project", "Atlas", None),
+        record("goal", &gid(9001), json!({ "node": NODE_A, "title": title(9001), "state": "open", "order": 1 })),
+        record("goal", &gid(9002), json!({ "node": NODE_A, "title": title(9002), "state": "met", "order": 2 })),
+    ];
+    records.extend((0..3000).map(|n| task(n, "done", [Some(9001), Some(9002), None][n as usize % 3])));
+    records.extend([task(5001, "open", Some(9001)), task(5002, "ready", Some(9001)), task(5003, "open", None)]);
+    let (_dir, store) = store_holding(records);
+    let answer = projects_reply(&store, None, true, WS, &[]).ok().unwrap();
+    let ids = |tasks: &Json| tasks.as_array().unwrap().iter().map(|t| t["id"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+    let atlas = &answer["nodes"][NODE_A];
+    assert_eq!(answer["goals_listed"], json!("unfinished"));
+    assert_eq!(atlas["goals"].as_array().unwrap().len(), 1, "the met goal had no unfinished task");
+    assert_eq!((ids(&atlas["goals"][0]["tasks"]), ids(&atlas["tasks"])), (vec![gid(5001), gid(5002)], vec![gid(5003)]));
+    let frame = |answer: Json| serde_json::to_vec(&Frame::res(1, op::SHARED_PROJECTS, answer)).unwrap().len();
+    let bytes = frame(answer);
+    assert!(bytes <= codec::MAX_ENVELOPE_BYTES, "{bytes} bytes");
+    // With nothing finished: 2,100 open tasks fill all but some 20 KB of the tree's room and are all sent, and 2,200, which are
+    // past it and by themselves within the envelope, are not, since the rest of the answer has its own share.
+    for (tasks, listed) in [(2_100, "all"), (2_200, "none")] {
+        let records = [node(NODE_A, "project", "Atlas", None)].into_iter().chain((0..tasks).map(|n| task(n, "open", None))).collect();
+        let (_dir, store) = store_holding(records);
+        let answer = projects_reply(&store, None, true, WS, &[]).ok().unwrap();
+        assert_eq!(answer["goals_listed"], json!(listed), "{tasks} tasks");
+        assert_eq!(answer["nodes"][NODE_A].get("tasks").is_some(), listed == "all", "{tasks} tasks");
+        let bytes = frame(answer);
+        assert!(bytes <= codec::MAX_ENVELOPE_BYTES && (listed == "none" || bytes > codec::MAX_ENVELOPE_BYTES / 10 * 9), "{bytes} bytes with {tasks} tasks");
+    }
 }
 
 /// A checkout in a folder of its own whose `origin` is `url`, made with git itself.

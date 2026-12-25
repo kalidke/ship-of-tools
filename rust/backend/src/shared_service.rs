@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sot_platform::host::{read_regular, write_durable_private};
 use sot_protocol::reply::HandlerOutput;
-use sot_protocol::{op, Frame, ProjectRef};
+use sot_protocol::{codec, op, Frame, ProjectRef};
 use sot_shared::{is_folder_address, is_id, is_repo_path, needs_revision, new_id, owner, project_tree, settable, Owner, Place, Client, Code, Invitation, Joined, Key, Link, LinkState, Offer, Pin, Record, Refusal, Refused, Set, SharedStore, Store, StoreError, Terms};
 use sot_shared::Value as Field;
 use tokio::runtime::Handle;
@@ -646,10 +646,17 @@ fn refusal_words(refused: &Refused, server: Option<u64>) -> String {
     format!("the server may be older than revision {revision} of the protocol, which added {added}, and refuses what it does not know; if its own words name another cause, that is the cause, and if not, ask whoever runs the server to update it. Its own words: {words}")
 }
 
+/// The most bytes the tree of a `shared.projects` answer takes, so that the answer goes in one message. The rest of it is held
+/// by the 64 KiB kept back: the frame's own members, the workspace's name (at most 4,096 bytes) and the suggestions (about 80
+/// bytes each).
+const TREE_ROOM: usize = codec::MAX_ENVELOPE_BYTES - 64 * 1024;
+
 /// The answer of `shared.projects`, for the window's op and for the page verb alike: the project tree of the held store with
 /// the copy's revision, the revision the server follows (none until a read has told it), whether the link is up and the
 /// workspace's id, or `unchanged` when `after` is the copy's revision; either way with `suggested`, the project whose
 /// pointers hold each folder of `found`.
+///
+/// The tree is given `TREE_ROOM`: a longer one loses its finished goals and tasks, and then all of them, and says so.
 fn projects_reply(store: &Store, after: Option<u64>, connected: bool, workspace: &str, found: &[(String, Found)]) -> SharedAnswer {
     let revision = store.revision();
     let suggested: Vec<Value> = found
@@ -662,7 +669,7 @@ fn projects_reply(store: &Store, after: Option<u64>, connected: bool, workspace:
     if after == Some(revision) {
         return Ok(json!({ "ok": true, "revision": revision, "unchanged": true, "connected": connected, "suggested": suggested }));
     }
-    let Ok(Value::Object(mut answer)) = serde_json::to_value(project_tree(store, store.server_keeps_links())) else {
+    let Ok(Value::Object(mut answer)) = serde_json::to_value(project_tree(store, store.server_keeps_links()).within(TREE_ROOM)) else {
         return Err(fault("the project tree could not be written as an answer"));
     };
     answer.extend([

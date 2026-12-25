@@ -431,6 +431,63 @@ fn the_tree_serializes_as_the_answer_names_it() {
     assert_eq!([said(GoalsListed::All), said(GoalsListed::Unfinished), said(GoalsListed::None)], ["all", "unfinished", "none"]);
 }
 
+/// A tree within the room keeps every goal and task. One byte too long, it loses the done tasks and the met goals left with no
+/// task, a met goal that holds an unfinished one staying; one byte too long for that, it loses every goal and task. Its names,
+/// parts and places are the same in all three, and a tree with no goal and no task is `all` in any room.
+#[test]
+fn the_finished_are_left_out_first_then_every_goal_and_task_and_nothing_else() {
+    let whole = tree(&copy(None, vec![
+        node("a", "project", "Atlas"),
+        node("b", "project", "Beacon"),
+        part_of("l1", "a", WS),
+        part_of("l2", "b", "a"),
+        pointer("p1", "a", "folder", "/srv/data/run3", &[("role", "data")]),
+        goal("g1", "a", "Resolve the drift", "open", Some(1)),
+        goal("g2", "a", "Write it up", "met", Some(2)),
+        goal("g3", "a", "Align the frames", "met", Some(3)),
+        goal("g4", "a", "Print it", "met", Some(4)),
+        goal("g5", "a", "Send it", "open", Some(5)),
+        task("t1", "a", "Fit the drift data", "done", Some("g1")),
+        task("t2", "a", "Check the fit", "ready", Some("g1")),
+        task("t3", "a", "Write the methods", "done", Some("g2")),
+        task("t4", "a", "Measure the beads", "open", Some("g3")),
+        task("t5", "a", "Order a filter", "done", None),
+        task("t6", "a", "Order a mirror", "open", None),
+        task("t7", "b", "Clean the lens", "done", None),
+        task("t8", "a", "Address it", "done", Some("g5")),
+    ]));
+    let size = |tree: &ProjectTree| serde_json::to_vec(tree).unwrap().len();
+    // Each goal with its tasks, then the tasks of none.
+    let held = |tree: &ProjectTree, id: &str| {
+        let tasks = |tasks: &[ListedTask]| tasks.iter().map(|t| format!(" {}", t.id)).collect::<String>();
+        let of = &tree.nodes[id];
+        of.goals.iter().map(|g| format!("{}{}", g.id, tasks(&g.tasks))).chain([format!("-{}", tasks(&of.tasks))]).collect::<Vec<_>>().join(", ")
+    };
+    // The tree without its goals and tasks, to which every cut one is equal.
+    let bare = |tree: &ProjectTree| {
+        let mut tree = tree.clone();
+        tree.goals_listed = GoalsListed::All;
+        tree.nodes.values_mut().for_each(|n| (n.goals, n.tasks) = (Vec::new(), Vec::new()));
+        tree
+    };
+    let enough = whole.clone().within(size(&whole));
+    assert_eq!(enough, whole);
+    assert_eq!((held(&whole, "a").as_str(), held(&whole, "b").as_str()), ("g1 t2 t1, g2 t3, g3 t4, g4, g5 t8, - t6 t5", "- t7"));
+
+    let unfinished = whole.clone().within(size(&whole) - 1);
+    assert_eq!((unfinished.goals_listed, held(&unfinished, "a").as_str(), held(&unfinished, "b").as_str()), (GoalsListed::Unfinished, "g1 t2, g3 t4, g5, - t6", "-"));
+    assert_eq!(whole.clone().within(size(&unfinished)), unfinished, "exactly enough for the unfinished");
+
+    let none = whole.clone().within(size(&unfinished) - 1);
+    assert_eq!((none.goals_listed, held(&none, "a").as_str(), held(&none, "b").as_str()), (GoalsListed::None, "-", "-"));
+    assert_eq!(whole.clone().within(0), none, "nothing else is left out, however long the rest is");
+    for cut in [&unfinished, &none] {
+        assert_eq!(bare(cut), bare(&whole));
+    }
+    let without = bare(&whole);
+    assert_eq!(without.clone().within(0), without);
+}
+
 /// A name or a type is another member's text and is drawn in cells: control characters are spaces.
 #[test]
 fn control_characters_in_a_name_or_type_are_replaced() {
