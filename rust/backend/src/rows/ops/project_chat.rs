@@ -91,6 +91,13 @@ pub(crate) fn existing_chat(workspaces: &Workspaces, project: &ProjectRef) -> Op
     workspaces.list().into_iter().find(|w| w.project_chat && w.project().as_ref() == Some(project))
 }
 
+/// The running chat of `project` whose session's id is `asked`, or else, for no id and for one that is no running chat of that
+/// project, its first.
+pub(crate) fn running_chat(workspaces: &Workspaces, project: &ProjectRef, asked: Option<&str>) -> Option<Arc<Workspace>> {
+    let named = asked.and_then(|id| workspaces.resolve(Some(id)));
+    named.filter(|row| row.project_chat && row.project().as_ref() == Some(project)).or_else(|| existing_chat(workspaces, project))
+}
+
 /// The folders a link of a place can stand in, links resolved: the root of every row that is a project's chat, and the
 /// person's folder of chat folders whole, whose links outlive the rows (nothing removes one).
 pub(crate) fn chat_folders(workspaces: &Workspaces) -> Vec<PathBuf> {

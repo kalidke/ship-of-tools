@@ -23,7 +23,7 @@ use crate::lifecycle::retire::Participant;
 use crate::rows::handle::bound_handle;
 use crate::rows::Workspaces;
 use crate::pages::site::verbs::{SharedAnswer, SharedCode, SharedOps, SharedRefusal};
-use crate::rows::ops::project_chat::existing_chat;
+use crate::rows::ops::project_chat::running_chat;
 use crate::shared_place::{listed, opened, Shown, Stop, FOLDER_BOUND};
 use crate::shared_suggest::{Found, Suggest};
 
@@ -381,9 +381,10 @@ impl SharedService {
     }
 
     /// `shared.open_place`'s work: the place `shown`, one the project tree lists at the address its row showed, opened as files
-    /// of its own project's chat among `rows` (`shared_place.rs`), its folder looked at within `bound`; or why it does not open
+    /// of its own project's chat among `rows`, the one whose session is `chat` where that is one (`running_chat`,
+    /// `shared_place.rs`), its folder looked at within `bound`; or why it does not open
     /// on this computer. It reads the copy and writes one link in the chat's folder: nothing is queued for the server.
-    pub(crate) async fn open_place(&self, shown: Shown, rows: &Workspaces, bound: Duration) -> SharedAnswer {
+    pub(crate) async fn open_place(&self, shown: Shown, chat: Option<&str>, rows: &Workspaces, bound: Duration) -> SharedAnswer {
         let (workspace, asked) = {
             let running = self.joined()?;
             let store = timeout(STORE_WAIT, running.link.store().lock()).await.map_err(|_| fault("the store did not answer in time"))?;
@@ -394,7 +395,7 @@ impl SharedService {
             Err(stop) => return stop.answer(),
         };
         let project = ProjectRef { workspace, node: asked.node.clone() };
-        let Some(chat) = existing_chat(rows, &project) else { return Stop::Shut("no_chat").answer() };
+        let Some(chat) = running_chat(rows, &project, chat) else { return Stop::Shut("no_chat").answer() };
         // `git` is asked with nothing of the store held, and only where a checkout is looked for.
         let checkouts = if asked.kind == "repository" { self.suggest.checkouts(rows).await } else { Vec::new() };
         opened(asked, chat, checkouts, bound).await.or_else(Stop::answer)
@@ -882,12 +883,12 @@ pub(crate) async fn projects_op(req_id: u64, payload: Value, service: &SharedSer
     Ok(vec![(Frame::res(req_id, op::SHARED_PROJECTS, told(reply)), None)])
 }
 
-/// `shared.open_place`: `{"place": {"pointer", "address", "path"?}}`, a listed place's id with the address and path its row
-/// showed, and no other member is read; the reply is `service.open_place`'s, or `{"error", "code"}` as `shared.projects`
+/// `shared.open_place`: `{"place": {"pointer", "address", "path"?}, "chat"?}`, a listed place's id with the address and path its
+/// row showed and the session of the chat to open it in, and no other member is read; the reply is `service.open_place`'s, or `{"error", "code"}` as `shared.projects`
 /// answers a refusal.
 pub(crate) async fn open_place_op(req_id: u64, payload: Value, service: &SharedService, rows: &Workspaces) -> Result<HandlerOutput> {
     let reply = match Shown::of(&payload) {
-        Some(shown) => service.open_place(shown, rows, FOLDER_BOUND).await,
+        Some(shown) => service.open_place(shown, payload.get("chat").and_then(Value::as_str), rows, FOLDER_BOUND).await,
         None => Err(refusal(SharedCode::BadRequest, "shared.open_place takes a `place` with its `pointer` and the `address` its row showed, as text")),
     };
     Ok(vec![(Frame::res(req_id, op::SHARED_OPEN_PLACE, told(reply)), None)])

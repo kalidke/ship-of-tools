@@ -171,3 +171,59 @@ async fn a_reopening_finds_its_chat_by_name_and_a_failed_one_leaves_it_ended() {
     assert_eq!(names(&home, &workspaces), ["atlas-ended"]);
     assert_eq!(workspaces.list().len(), 1);
 }
+
+/// A delete moves an ended chat's own folder, whole and with the links in it, by the trash step it is given, and what a link
+/// leads to stays; a chat that runs, is being started or has a session beneath its folder, another computer's, and every name
+/// no ended chat has are refused with nothing asked of the trash, and a trash that fails leaves the chat listed.
+#[test]
+fn a_delete_moves_only_an_ended_chats_own_folder_to_the_trash() {
+    let home = home();
+    let workspaces = Workspaces::new();
+    let outside = home.dir.path().join("outside");
+    std::fs::create_dir(&outside).unwrap();
+    std::fs::write(outside.join("frames"), "frames").unwrap();
+    let ended = home.chat("ended").project_root;
+    symlink(&outside, ended.join("data")).unwrap();
+    let beside = home.chat("ended-2").project_root;
+    let running = workspaces.insert(home.chat("running"));
+    let above = home.chat("above").project_root;
+    std::fs::create_dir(above.join("code")).unwrap();
+    workspaces.insert(Workspace::from_label("deep", above.join("code"), false, "none".into(), String::new(), String::new()));
+    home.edit(&home.chat("elsewhere"), |text| text.replace(HOST, "host-b"));
+    std::fs::create_dir(home.chats().join(".sot-trash")).unwrap();
+
+    let asked = std::cell::Cell::new(0);
+    // The trash step's own fallback, with no program run.
+    let to_trash = |folder: &Path, root: &Path| {
+        asked.set(asked.get() + 1);
+        let place = root.join(".sot-trash").join(folder.file_name().unwrap());
+        std::fs::rename(folder, &place)?;
+        Ok(Some(place))
+    };
+    let refused = |name: &str| delete(&workspaces, name, to_trash).expect_err(name);
+    assert_eq!(refused("running").0, "chat_running");
+    assert!(refused("running").1.contains(&running.label), "{}", refused("running").1);
+    let (code, words) = refused("above");
+    assert!(code == "chat_running" && words.contains("'deep'"), "{code}: {words}");
+    let claim = workspaces.claim_create("ended").expect("free");
+    assert_eq!(refused("ended").0, "chat_running", "being created");
+    drop(claim);
+    let whole = ended.to_string_lossy().into_owned();
+    for none in ["elsewhere", "..", "../x", "../sot-projects/ended", "ended/", "ended/.", whole.as_str(), ".sot-trash", ""] {
+        assert_eq!(refused(none).0, "no_such_chat", "{none:?}");
+    }
+    assert_eq!(asked.get(), 0, "a refusal asked the trash");
+    let (code, words) = delete(&workspaces, "ended", |_, _| anyhow::bail!("no room")).expect_err("a trash that fails");
+    assert!(code == "chat_delete_failed" && words.contains("no room"), "{code}: {words}");
+    assert!(ended.is_dir() && names(&home, &workspaces).contains(&"ended".to_string()));
+
+    let place = delete(&workspaces, "ended", to_trash).expect("deleted").expect("the folder's own trash");
+    assert_eq!((place.parent().unwrap().file_name().unwrap().to_str(), asked.get()), (Some(".sot-trash"), 1));
+    assert!(!ended.exists() && place.join(RECORD).is_file() && place.join("data").is_symlink(), "moved whole");
+    assert_eq!(std::fs::read_to_string(outside.join("frames")).unwrap(), "frames");
+    assert_eq!(names(&home, &workspaces), ["above", "ended-2"]);
+    assert!(beside.join(RECORD).is_file() && running.project_root.join(RECORD).is_file() && above.join(RECORD).is_file());
+    // Put back by hand, it is an ended chat again.
+    std::fs::rename(&place, &ended).unwrap();
+    assert!(names(&home, &workspaces).contains(&"ended".to_string()));
+}

@@ -20,6 +20,8 @@ fn the_lists_are_disjoint_and_reasoned() {
     for name in [op::CHAT_POST, op::CHAT_POST_FILE, op::CHAT_DELETE_POST, op::CHAT_READ, op::CHAT_SEEN, op::CHAT_HISTORY, op::CHAT_RESOLVE, op::CHAT_CONNECT, op::CHAT_CHANNELS, op::CHAT_PAIR, op::CHAT_ROW_PAIR, op::CHAT_WORKSPACES, op::SHARED_JOIN, op::SHARED_STATUS, op::SHARED_NODE, op::SHARED_INVITE, op::SHARED_ROW_READ, op::SHARED_ROW_CHANGE, op::SHARED_PROJECTS, op::SHARED_OPEN_PLACE] {
         assert_eq!(place(name), Place::Job, "{name}");
     }
+    // The trash is waited for.
+    assert_eq!(place(op::WORKSPACE_DELETE_CHAT), Place::Job, "workspace.delete_chat");
     // The release's page is looked for on the disk.
     assert_eq!(place(op::PROJECTS_PAGE), Place::Job, "projects.page");
     // A watch runs in the loop: its reply is written before the loop reads another chat event, and its snapshot is the

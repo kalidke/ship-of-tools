@@ -1,15 +1,18 @@
-//! The projects' chats that no session runs in: which there are, and how one is started again. A chat is its folder, with its record in it
+//! The projects' chats that no session runs in: which there are, how one is started again, and how one is deleted. A chat is its folder, with its record in it
 //! (`store::chat_record`): it runs while a registered row has the folder as its root, and has ended when none does, so nothing
 //! marks an end.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use sot_protocol::{EndedChat, Reopened, WorkspaceCreateReq};
+use anyhow::{Context, Result};
+use sot_protocol::reply::HandlerOutput;
+use sot_protocol::{op, EndedChat, Frame, Reopened, WorkspaceCreateReq, WorkspaceDeleteChatReq, WorkspaceDeleteChatRes};
+use tokio::sync::broadcast;
 
 use super::project_chat::{not_made_here, CHATS_FOLDER};
 use crate::rows::store::chat_record;
-use crate::rows::{Workspace, Workspaces};
+use crate::rows::{Workspace, WorkspaceChanged, Workspaces};
 
 /// An ended chat: what a list says of it, and what its record keeps for a reopening.
 pub(crate) struct Ended {
@@ -130,6 +133,53 @@ impl Ended {
             Err(why) => (ordinary, Reopened { resumed: false, why }),
         }
     }
+}
+
+/// `workspace.delete_chat`: an ended chat's folder to the trash, every window told of it.
+pub(crate) async fn handle_workspace_delete_chat(
+    req_id: u64,
+    payload: serde_json::Value,
+    workspaces: &Workspaces,
+    ws_events: &broadcast::Sender<WorkspaceChanged>,
+) -> Result<HandlerOutput> {
+    let WorkspaceDeleteChatReq { chat } = serde_json::from_value(payload).context("workspace.delete_chat payload")?;
+    let (registry, name) = (workspaces.clone(), chat.clone());
+    let deleted = tokio::task::spawn_blocking(move || delete(&registry, &name, crate::files::io::trash_file)).await?;
+    let answer = match deleted {
+        Ok(place) => {
+            tracing::info!(%chat, ?place, "workspace.delete_chat: the chat's folder is in the trash");
+            let _ = ws_events.send(WorkspaceChanged { action: "chat_deleted".into(), slug: chat.clone(), workspace_id: String::new() });
+            serde_json::to_value(WorkspaceDeleteChatRes { chat, trash_path: place.map(|p| p.to_string_lossy().into_owned()) })?
+        }
+        Err((code, words)) => {
+            tracing::warn!(%chat, code, error = %words, "workspace.delete_chat: refused");
+            serde_json::json!({ "error": words, "code": code })
+        }
+    };
+    Ok(vec![(Frame::res(req_id, op::WORKSPACE_DELETE_CHAT, answer), None)])
+}
+
+/// Moves the folder of the ended chat named `name`, whole, to the trash by `trash`, which is given the folder and the chats
+/// folder, the root its fallback is made in: where the folder went, `None` for the system's. Held under the claim a create of
+/// the chat's slug takes, so none starts in the folder meanwhile. Refused, with a code and words and nothing moved, when a
+/// session runs in the folder or beneath it, and for a name no ended chat has. Blocking.
+fn delete(workspaces: &Workspaces, name: &str, trash: impl FnOnce(&Path, &Path) -> Result<Option<PathBuf>>) -> std::result::Result<Option<PathBuf>, (&'static str, String)> {
+    let running = |row: &Workspace| ("chat_running", format!("the session '{}' runs in the chat's folder: end it first", row.label));
+    let Some(_claim) = workspaces.claim_create(&crate::paths::slug(name)) else {
+        return Err(("chat_running", "the chat is being started: wait for that to finish".into()));
+    };
+    let chat = match find(workspaces, name) {
+        Found::Ended(chat) => chat,
+        Found::Running(row) => return Err(running(&row)),
+        Found::None => return Err(("no_such_chat", "this computer has no ended chat of that name".into())),
+    };
+    let failed = |e: String| ("chat_delete_failed", format!("the chat's folder was not moved to the trash: {e}"));
+    let folder = chat.folder.canonicalize().map_err(|e| failed(e.to_string()))?;
+    let beneath = |row: &Arc<Workspace>| row.project_root.canonicalize().is_ok_and(|root| root.starts_with(&folder));
+    if let Some(row) = workspaces.list().iter().find(|row| beneath(row)) {
+        return Err(running(row));
+    }
+    trash(&folder, folder.parent().unwrap_or(&folder)).map_err(|e| failed(format!("{e:#}")))
 }
 
 #[cfg(unix)]

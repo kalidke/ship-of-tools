@@ -5217,3 +5217,28 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     - The keys start on the recommended answer, where they had started on the first, also under another one marked as recommended. A refused answer leaves
       them on its button, where they had been nowhere. A question that changes under the keys starts the one-second wait and says that it changed.
     - The drawer comes back with its current card where it stood.
+- A project's chats are several and kept, the daemon's half, on the branch `line/0.8`, 2026-12-25, not on `main`, after the
+    maintainer approved that day that a chat which ends stays, to be started again in its conversation or deleted. Nothing of it
+    shows in a window until the window's half is there.
+    - The chats' own folders are the list. A record in each folder says what the chat was, and a chat has ended when no session
+      runs in its folder. The other way, a mark on the session's file, was looked at and left: more than 30 places read the
+      list of sessions, each would need to know the mark, and an older daemon would load the file as an ordinary session.
+    - The conversation's id needed no new hook. Every Claude prompt has named it in the session's state folder since 2026-12-24, and
+      that folder goes with the session, so the one function both kinds of end call to remove a session's file now copies the
+      id into the chat's record first. A chat reopened and closed with nothing typed keeps the id it had.
+    - The delete is an op of its own, since an older daemon would drop a field of the op that ends a session, and that op takes
+      a slug, which a chat's folder's name is.
+    - `gio trash` was measured on a scratch folder first: it moved the folder whole, and what a link in it led to stayed.
+    - Measured with a debug build, the chats' folder on a network file system: a list with no ended chat took 4 to 10 ms, one with
+      100 took 0.62 s the first time and 0.20 to 0.25 s after. A connection answers its list in its loop, so with that many the
+      window's other requests wait as long.
+    - A Codex chat is started again in a new conversation, though its id is recorded, and a conversation Claude Code has deleted
+      is not kept by a copy; both are the maintainer's choices.
+    - Product 676 lines in, 103 out, comments included; tests 812 in, 40 out. Each rule of the daemon was seen red: the whole
+      life of a chat before the delete was served, the others with the rule left out.
+    - Checks, none failing but as told: the protocol's tests, 228; the window's unit tests, 1,850, and its State fixtures, 213; the
+      daemon's unit tests, 2,107, with five that failed for want of the MathJax helper's modules and of a fresh Julia package cache
+      on that computer; the integration tests `capsule_workspaces`, `selection` and `page_channel`, 117; the daemon lifetime
+      suite, 54; the lints; the Windows and macOS cross-checks; the defects check and the gate's scope check.
+    - Not run: a real Claude Code, whose prompt must name the conversation its file is named by, a window on a screen, and
+      Windows, where the refusal of a project's chat has a test that is compiled here and has not run.

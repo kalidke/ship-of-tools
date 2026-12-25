@@ -365,6 +365,7 @@ async fn serve(frame: Frame, shared: &Shared) -> Result<HandlerOutput> {
             crate::rows::ops::destroy::handle_workspace_destroy(req_id, payload, session, workspaces, ws_events_tx)
                 .await
         }
+        op::WORKSPACE_DELETE_CHAT => crate::rows::ops::kept_chats::handle_workspace_delete_chat(req_id, payload, workspaces, ws_events_tx).await,
         op::WORKSPACE_PLACE => crate::rows::ops::place::handle_workspace_place(req_id, payload, workspaces, ws_events_tx).await,
         op::WORKSPACE_RESTART => crate::rows::ops::restart::handle_workspace_restart(req_id, payload, workspaces, &shared.client_id).await,
         op::PTY_INPUT => {

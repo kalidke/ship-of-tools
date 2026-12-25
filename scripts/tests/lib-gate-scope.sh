@@ -81,6 +81,7 @@ gate_tree_tests() {
     echo "stage-bin rust/backend/tests/comm_cli.rs comm_cli"
     echo "stage-bin rust/backend/tests/comm_send.rs comm_send"
     echo "stage-bin rust/backend/tests/comm_file.rs comm_file"
+    echo "stage-bin rust/backend/tests/capsule_workspaces/project.rs capsule_workspaces project::an_ended_chat"
     echo "selection-hook rust/backend/tests/selection.rs selection"
     echo "codex-hooks rust/backend/tests/comm_cli.rs comm_cli the_installed_codex_stop"
     echo "ccx rust/backend/src/agents/env_tests.rs sotd agents::env::tests::ccx_unsets_the_nesting_markers"

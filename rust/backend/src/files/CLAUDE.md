@@ -84,7 +84,8 @@ Per workspace row (built in `rows/workspace.rs`):
 - `preview.get`'s bytes-level reader, which answers what no plugin answered, opens only a regular file and reads it to
   its cap and one byte more; anything else at the path is answered a note, unopened. The rule, its limits and its
   tests are in `preview/CLAUDE.md`.
-- Delete is a trash, never an unlink (`trash_file`: `gio trash`, else `<root>/.sot-trash/`). `gio` runs through
+- Delete is a trash, never an unlink (`trash_file`: `gio trash`, else `<root>/.sot-trash/`). Rows moves a deleted project's
+  chat's folder with the same call, its root the folder that holds the chats (rows' contract, Identity). `gio` runs through
   `Signal::spawn_std` with null standard handles (`trash_command`) and a `ContainedStd::wait_within(TRASH_WAIT)` wait
   budget of 5 s. Only a confirmed zero exit counts as system trash; an unconfirmed one after which the file is already
   gone (the trash may have moved it, or another process removed it) is an error that says so; any other timeout, error

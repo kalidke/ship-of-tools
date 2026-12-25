@@ -1816,7 +1816,7 @@ fn chat_in(rows: &Workspaces, folder: &std::path::Path, node: &str) -> Arc<crate
 /// The place a request names, opened as `shared.open_place` opens it but with patience for its folder: the reply's payload.
 #[cfg(unix)]
 async fn open(service: &Arc<SharedService>, rows: &Workspaces, payload: Json) -> Json {
-    super::told(service.open_place(Shown::of(&payload).expect("a place"), rows, PATIENT).await)
+    super::told(service.open_place(Shown::of(&payload).expect("a place"), payload["chat"].as_str(), rows, PATIENT).await)
 }
 
 /// `shared.open_place` through the op, as a window's request reaches it: the reply's payload.
@@ -1928,6 +1928,33 @@ async fn a_place_opens_as_a_link_in_its_projects_chat_and_is_read_there_as_files
     assert_eq!(standing(&home).into_iter().map(|(path, _)| path).collect::<Vec<_>>(), ["code", "code/widget-00000002", "data", "data/run3-00000001"].map(|p| home.join(p)));
     assert_eq!((standing(&data), standing(&top)), outside, "nothing is written outside the chat's folder");
     assert_eq!(server.count("/v1/change"), 0, "the server is sent no change");
+}
+
+/// A place opens in the running chat the request names when that is a chat of the place's own project, and in the project's
+/// first running one for a request that names none, a session of another project, an unknown one or one that is no chat.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_place_opens_in_the_running_chat_asked_for_and_never_in_another_projects() {
+    let ((_a, home), (_b, data)) = (scratch(), scratch());
+    let (_server, _dir, service) = placed(vec![place(1, NODE_A, "folder", "data", data.to_str().unwrap(), "")]).await;
+    let rows = Workspaces::new();
+    let session = |label: &str, node: &str, chat: bool| {
+        let folder = home.join(label);
+        std::fs::create_dir(&folder).unwrap();
+        let mut row = crate::rows::Workspace::from_label(label, folder, false, "none".into(), String::new(), String::new());
+        row.project_chat = chat;
+        *row.project.lock().unwrap() = Some(sot_protocol::ProjectRef { workspace: WS.into(), node: node.into() });
+        rows.insert(row).workspace_id.clone()
+    };
+    let (first, second) = (session("chat", NODE_A, true), session("chat-2", NODE_A, true));
+    let (other, plain) = (session("other", NODE_B, true), session("plain", NODE_A, false));
+    let named = on_its_row(&service, 1).await;
+    for (chat, opens_in) in [(json!(second), &second), (json!(first), &first), (json!(null), &first), (json!(other), &first), (json!(plain), &first), (json!("ws-gone"), &first), (json!(7), &first)] {
+        let said = open_op(&service, &rows, json!({ "place": named, "chat": chat })).await;
+        assert_eq!((said["opened"].as_bool(), said["workspace_id"].as_str()), (Some(true), Some(opens_in.as_str())), "{chat}: {said}");
+    }
+    let linked = |label: &str| home.join(label).join("data").is_dir();
+    assert_eq!([linked("chat"), linked("chat-2"), linked("other"), linked("plain")], [true, true, false, false]);
 }
 
 /// A request that does not say which place at which address, both as text, is a bad request, among them the pointer alone that
@@ -2171,7 +2198,7 @@ async fn a_folder_that_does_not_answer_within_its_bound_is_slow() {
     chat_in(&rows, &home, NODE_A);
     let arm = sot_platform::test_hold::Holds::here().arm("shared.open_place.folder").key(pid(id)).hold(1);
     let shown = Shown::of(&json!({ "place": on_its_row(&service, id).await })).unwrap();
-    let said = service.open_place(shown, &rows, Duration::from_millis(50)).await.ok();
+    let said = service.open_place(shown, None, &rows, Duration::from_millis(50)).await.ok();
     assert_eq!(said, Some(shut("slow")));
     arm.reached_async(0).await;
     assert_eq!(standing(&home), vec![], "nothing was made while the folder did not answer");

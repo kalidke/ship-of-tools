@@ -1,4 +1,5 @@
-//! A session's project, the person's word kept on its row, across a daemon restart, and a project's chat.
+//! A session's project, the person's word kept on its row, across a daemon restart, and a project's chats: made, kept, started
+//! again and deleted.
 
 use super::*;
 
@@ -197,6 +198,155 @@ async fn a_project_chat_is_made_owner_only_once_and_a_second_start_goes_to_it() 
     assert_eq!(listed.len(), 2, "{listed:?}");
     let again = call(&mut conn, next_id, op::WORKSPACE_CREATE, chat_request(&atlas, "Atlas Run!")).await;
     assert_eq!((again.payload["workspace_id"].as_str(), again.payload["existed"].as_bool()), (Some(workspace_id.as_str()), Some(true)));
+
+    env.kill_daemon_bounded().await;
+}
+
+/// The conversation the stand-in agent of the test below is in.
+#[cfg(target_os = "linux")]
+const CHATTED: &str = "0f0e0d0c-aaaa-4bbb-8ccc-000000000007";
+
+/// Stand-ins in `dir`, first on the daemon's `PATH`: a `claude` that writes the folder and the arguments of each start as a
+/// line of `starts`, and its environment to `env`, and waits; and a `gio` that writes its arguments to `gio-asked` and fails.
+#[cfg(target_os = "linux")]
+fn write_stand_ins(dir: &Path) {
+    std::fs::create_dir_all(dir).expect("mkdir stand-ins");
+    let at = dir.display();
+    let claude = format!("#!/bin/sh\nenv -0 > '{at}/env'\nprintf '%s\\n' \"$PWD $(echo \"$*\" | tr '\\n' ' ')\" >> '{at}/starts'\nwhile :; do sleep 1; done\n");
+    sot_platform::test_exec::write_executable(&dir.join("claude"), claude);
+    sot_platform::test_exec::write_executable(&dir.join("gio"), format!("#!/bin/sh\necho \"$*\" >> '{at}/gio-asked'\nexit 1\n"));
+}
+
+/// The installed prompt hook run as Claude Code runs it, in the environment the agent of the last start was given, with a
+/// prompt's event of the conversation `id`. The script it calls for the work-state is a stand-in.
+#[cfg(target_os = "linux")]
+fn run_prompt_hook(env: &Env, agent_env: &Path, id: &str) {
+    use std::io::Write as _;
+    use std::os::unix::ffi::OsStrExt as _;
+    std::fs::create_dir_all(env.comm_root.join("bin")).expect("mkdir comm bin");
+    sot_platform::test_exec::write_executable(&env.comm_root.join("bin/comm-status.sh"), "#!/bin/sh\nexit 0\n");
+    let hook = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../comm/work_state/hooks/comm-status-working.sh");
+    let given = std::fs::read(agent_env).expect("the agent's environment");
+    let pairs = given.split(|b| *b == 0).filter_map(|pair| {
+        let cut = pair.iter().position(|b| *b == b'=')?;
+        Some((std::ffi::OsStr::from_bytes(&pair[..cut]), std::ffi::OsStr::from_bytes(&pair[cut + 1..])))
+    });
+    let mut run = std::process::Command::new("bash")
+        .arg(hook)
+        .env_clear()
+        .envs(pairs)
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .expect("run the hook");
+    let event = serde_json::json!({ "hook_event_name": "UserPromptSubmit", "session_id": id, "prompt": "a made-up prompt" });
+    run.stdin.take().unwrap().write_all(event.to_string().as_bytes()).unwrap();
+    assert!(run.wait().expect("the hook ends").success());
+}
+
+/// The whole life of a kept chat over a real daemon: ended, it stays with its folder and its record and is listed, before and
+/// after a daemon restart that starts no agent for it; started again it is a new session in the same folder whose agent
+/// resumes the conversation the prompt hook named; deleted, its folder goes whole to the chats' own trash where the system's
+/// fails, and what a link in it leads to and the project's other chat are untouched; put back by hand, it is listed again.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+#[allow(clippy::too_many_lines, reason = "one test scenario: a project's chat ended, reopened, deleted and put back")]
+async fn an_ended_chat_is_reopened_in_its_conversation_and_a_deleted_one_goes_to_the_trash() {
+    let _serial = SERIAL.lock().await;
+    assert!(sot_capsule_exe().is_file(), "{CAPSULE_EXE_NAME} not found next to sotd: build it first");
+    let env = Env::new("kept");
+    let stand_ins = env._tmp.path().join("stand-ins");
+    write_stand_ins(&stand_ins);
+    env.spawn_sotd_with_prepended_path(&stand_ins);
+    let (mut conn, mut next_id) = connect_and_hello(&env.socket_path).await;
+    let atlas = serde_json::json!({"workspace": "ws-1", "node": "0123456789abcdef"});
+    let chats = env.home_root.join("sot-projects");
+    let folder = chats.join("atlas-01234567");
+    let started = || -> Vec<String> {
+        let starts = std::fs::read_to_string(stand_ins.join("starts")).unwrap_or_default();
+        starts.lines().filter(|line| line.starts_with(&format!("{} ", folder.display()))).map(str::to_string).collect()
+    };
+    macro_rules! ask {
+        ($op:expr, $payload:tt) => {{
+            next_id += 1;
+            call(&mut conn, next_id - 1, $op, serde_json::json!($payload)).await.payload
+        }};
+    }
+
+    // The first chat, in a conversation its prompt hook names and Claude Code would have on disk.
+    let first = ask!(op::WORKSPACE_CREATE, {"label": "", "project_root": "", "agent": "claude", "project": atlas, "project_name": "Atlas"});
+    let first_id = first["workspace_id"].as_str().unwrap_or_else(|| panic!("no chat: {first}")).to_string();
+    assert_eq!(first["project_root"], folder.to_string_lossy().as_ref());
+    poll_for_phase(&mut conn, &mut next_id, &first_id, "ready", BOUND.max(Duration::from_secs(60))).await;
+    run_prompt_hook(&env, &stand_ins.join("env"), CHATTED);
+    let kept = env.home_root.join(".claude/projects/as-claude-code-names-it");
+    std::fs::create_dir_all(&kept).unwrap();
+    std::fs::write(kept.join(format!("{CHATTED}.jsonl")), format!("{}\n", serde_json::json!({"type": "user", "cwd": folder}))).unwrap();
+
+    // Another chat of the project beside it, in the next folder.
+    let second = ask!(op::WORKSPACE_CREATE, {"label": "", "project_root": "", "agent": "claude", "project": atlas, "project_name": "Atlas", "another": true});
+    assert_eq!(second["project_root"], chats.join("atlas-01234567-2").to_string_lossy().as_ref(), "{second}");
+    let second_id = second["workspace_id"].as_str().expect("workspace_id").to_string();
+    poll_for_phase(&mut conn, &mut next_id, &second_id, "ready", BOUND.max(Duration::from_secs(60))).await;
+
+    let outside = env.home_root.join("outside");
+    std::fs::create_dir(&outside).unwrap();
+    std::fs::write(outside.join("frames"), "frames").unwrap();
+    std::os::unix::fs::symlink(&outside, folder.join("data")).unwrap();
+
+    // Ended, the chat stays.
+    let state_dir = state_dir_from_list(&mut conn, &mut next_id, &first_id).await;
+    let running = ask!(op::WORKSPACE_DELETE_CHAT, {"chat": "atlas-01234567"});
+    assert_eq!(running["code"], "chat_running", "{running}");
+    let ended = ask!(op::WORKSPACE_DESTROY, {"workspace_id": first_id});
+    assert_eq!(ended["chat_kept"], true, "{ended}");
+    poll_until(|| async { (!state_dir.exists()).then_some(()) }, BOUND, "the ended session's state folder to go").await;
+    let listed = ask!(op::WORKSPACE_LIST, {});
+    let chat = listed["ended_chats"].clone();
+    assert_eq!(chat.as_array().map(Vec::len), Some(1), "{listed}");
+    assert_eq!((chat[0]["chat"].as_str(), chat[0]["agent"].as_str(), &chat[0]["project"]), (Some("atlas-01234567"), Some("claude"), &atlas));
+    assert!(find_row(&listed, &first_id).is_none() && find_row(&listed, &second_id).is_some(), "{listed}");
+
+    // A daemon started again on the same state lists the same and starts nothing for it.
+    let before = started();
+    env.kill_daemon_bounded().await;
+    drop(conn);
+    env.spawn_sotd_with_prepended_path(&stand_ins);
+    (conn, next_id) = connect_and_hello(&env.socket_path).await;
+    poll_for_phase(&mut conn, &mut next_id, &second_id, "ready", BOUND.max(Duration::from_secs(60))).await;
+    let again = ask!(op::WORKSPACE_LIST, {});
+    assert_eq!(again["ended_chats"], chat, "{again}");
+    assert_eq!((started(), before.len()), (before.clone(), 1), "a daemon's start began the ended chat's agent");
+
+    // Started again: a new session in the old folder, its agent in the conversation it had.
+    let back = ask!(op::WORKSPACE_CREATE, {"label": "", "project_root": "", "reopen": "atlas-01234567"});
+    assert_eq!((&back["project_root"], &back["reopened"]), (&first["project_root"], &serde_json::json!({"resumed": true})), "{back}");
+    let back_id = back["workspace_id"].as_str().expect("workspace_id").to_string();
+    assert_ne!(back_id, first_id, "the reopened chat has the ended session's id");
+    poll_for_phase(&mut conn, &mut next_id, &back_id, "ready", BOUND.max(Duration::from_secs(60))).await;
+    let starts = started();
+    assert_eq!(starts.len(), 2, "{starts:?}");
+    assert!(!starts[0].contains("--resume") && starts[1].contains(&format!("--resume {CHATTED}")), "{starts:?}");
+    let listed = ask!(op::WORKSPACE_LIST, {});
+    assert!(listed.get("ended_chats").is_none(), "a running chat is listed ended: {listed}");
+
+    // Ended and deleted: the folder is moved whole, and nothing else.
+    let ended = ask!(op::WORKSPACE_DESTROY, {"workspace_id": back_id});
+    assert_eq!(ended["chat_kept"], true, "{ended}");
+    let deleted = ask!(op::WORKSPACE_DELETE_CHAT, {"chat": "atlas-01234567"});
+    let trashed = PathBuf::from(deleted["trash_path"].as_str().unwrap_or_else(|| panic!("no trash path: {deleted}")));
+    assert_eq!(deleted["chat"], "atlas-01234567");
+    assert_eq!(trashed.parent(), Some(chats.canonicalize().unwrap().join(".sot-trash").as_path()));
+    assert_eq!(std::fs::read_to_string(stand_ins.join("gio-asked")).unwrap(), format!("trash {}\n", folder.canonicalize().unwrap_or(folder.clone()).display()));
+    assert!(!folder.exists() && std::fs::symlink_metadata(trashed.join("data")).unwrap().file_type().is_symlink());
+    assert_eq!(std::fs::read_to_string(outside.join("frames")).unwrap(), "frames");
+    assert!(chats.join("atlas-01234567-2/.sot/chat/record.toml").is_file());
+    let listed = ask!(op::WORKSPACE_LIST, {});
+    assert!(listed.get("ended_chats").is_none() && find_row(&listed, &second_id).is_some(), "{listed}");
+
+    // Put back by hand, it is an ended chat again.
+    std::fs::rename(&trashed, &folder).unwrap();
+    let listed = ask!(op::WORKSPACE_LIST, {});
+    assert_eq!(listed["ended_chats"][0]["chat"], "atlas-01234567", "{listed}");
 
     env.kill_daemon_bounded().await;
 }
