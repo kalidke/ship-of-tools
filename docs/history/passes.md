@@ -5149,3 +5149,12 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       the shipped page: the click on the tree and fast typing, with the agent's prompt empty after it; F1 then Escape; the help box, Escape at it, and
       Escape again.
     - Not run: Windows and macOS.
+- The Queue's keys wait after the Queue has moved them, on the branch `line/0.8`, 2026-12-25, not on `main`: the page's half after the
+  same review.
+    - Each time the Queue put the keys on a card by itself they stood on its first answer, and D dismisses, so keys meant for something
+      else answered a question: the old quit keys sent the first answer to a session, and typing that went on after its card had gone
+      dismissed one question and answered another. The last is older than the key.
+    - Now Enter, Space, D and Tab do nothing there until a second has gone by with no key pressed, and after a card has gone with the
+      caret in its reply no plain key does anything until Ctrl with the up or down arrow, or Escape. A held key never answers. A click
+      acts at once.
+    - The rule is in one place, for the Queue alone and for the drawer of the overview's page.

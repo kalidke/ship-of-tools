@@ -156,7 +156,7 @@ async function mount(o) {
   });
   document.addEventListener('focusout', () => setTimeout(sayKeys, 0));
   // the keys to where they were on the current card, else to the card
-  const giveKeys = () => { if (last && now && now.node.contains(last) && !last.disabled && last.getClientRects().length) last.focus({ preventScroll: true }); else list.focusCurrent(); };
+  const giveKeys = () => list.focusCurrent(last);
   const letGo = () => { if (holds()) document.activeElement.blur(); };
   // a click into the framed page takes the keys to its document, where none reaches this one: they go back to where they were
   // on the card. The mouse still scrolls the framed page and selects in it.
@@ -262,7 +262,7 @@ async function mount(o) {
       if (now) now.node.scrollIntoView({ block: 'nearest' });
       ask();
     }
-    if (!keys) letGo(); else if (!holds()) giveKeys();
+    if (!keys) letGo(); else if (came || !holds()) giveKeys();   // each opening gives them, so that a stray key after it answers nothing
     sayKeys();
   }
   button.addEventListener('click', () => open(drawer.hidden));

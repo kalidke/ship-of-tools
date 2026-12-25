@@ -72,6 +72,13 @@ does no scrolling itself, since it cannot reach into the frame: what the host pu
 `open` answered takes the message, from `window.parent` alone, and scrolls. A decision page that is a picture or plain text
 holds nothing that takes it, so these keys do not scroll it; the mouse wheel does.
 
+**Stray keys.** A person may still be typing for somewhere else when the Queue itself puts the keys on a card: it opened, alone or
+as the drawer, the page loaded, or the card that had the keys went. Enter, Space, D and Tab then do nothing until a second has
+gone by with no key pressed. Words typed in a reply go in, and Enter there waits in the same way. Where the caret was in the
+reply of the card that went, no plain key does anything until the person presses Ctrl with the up or down arrow, or Escape, and
+the next card says so. A click always acts at once, and so do the keys after Ctrl with the up or down arrow. Enter, Space and D
+held down answer, tick, send and dismiss nothing. The rule is in `queue-common.js`, for every way the Queue is shown.
+
 ## Its two rights
 
 - **The shared right** answers the `shared.*` verbs and `select`. Without it the page says that it shows no shared records.

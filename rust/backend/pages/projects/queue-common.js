@@ -131,7 +131,39 @@ const createList = ({ openPage, onCurrent = () => {}, blocked: blockedGroup, pro
   const cardControls = (card) => Array.from(card.node.querySelectorAll('button, input, textarea, select, a[href], [tabindex]'))
     .filter((node) => node.tabIndex >= 0 && !node.matches(':disabled') && node.getClientRects().length &&
       getComputedStyle(node).visibility === 'visible');
-  const focusCurrent = () => {
+  // Stray keys. A person may still be typing for somewhere else when the Queue itself puts the keys on a card: it opened, the page
+  // loaded, or the card that had them went. hold: null, or what the keys wait for before they can answer, tick, send or dismiss:
+  //   { at }           a second with no key pressed; at, when the last one was, or when the Queue put the keys there
+  //   { typed: true }  the person's own word that they are done, since the caret was in the reply of the card that went: Ctrl with
+  //                    the up or down arrow, or Escape. told: the card that says so
+  // A press of the pointer, and a move along the cards with Ctrl, end either; opening the Queue again ends the second and starts the
+  // first. The Queue gives the keys to the current card with focusCurrent, which holds them; focusCard, which does not, is for what the
+  // person's own key does.
+  let hold = null;
+  const PAUSE = 1000, GONE = 'The question you were answering is gone: press Ctrl+\u2191 or Ctrl+\u2193 to go on.';
+  const setHold = (next) => {
+    if (hold && hold.told && hold.told.result.textContent === GONE) hold.told.result.textContent = '';
+    hold = next;
+    if (hold && hold.typed && current) { hold.told = current; current.result.textContent = GONE; }
+  };
+  const focusCurrent = (to = null, typed = false) => { focusCard(to); setHold({ at: performance.now(), typed: typed || !!hold && hold.typed }); };
+  window.addEventListener('pointerdown', () => setHold(null), true);
+  window.addEventListener('keydown', (event) => {
+    const key = event.key, chord = event.ctrlKey || event.altKey || event.metaKey, writes = editable(event.target);
+    if (!isActive() || event.isComposing || ['Control', 'Shift', 'Alt', 'Meta'].includes(key)) return;
+    const acts = !!current && (key === 'Enter' || !writes && (key === ' ' || !chord && key.toLowerCase() === 'd'));
+    // a key held down never acts, whoever put the keys where they are
+    let stop = event.repeat && acts && (key.toLowerCase() === 'd' || !!event.target.closest('.q'));
+    if (hold && hold.typed) {
+      if (key === 'Escape') setHold(null);
+      else stop = stop || ['Enter', 'Tab', ' ', 'Backspace', 'Delete'].includes(key) || !chord && key.length === 1;
+    } else if (hold && performance.now() - hold.at < PAUSE) { hold.at = performance.now(); stop = stop || acts || !!current && key === 'Tab'; }
+    else setHold(null);
+    if (stop) { event.preventDefault(); event.stopImmediatePropagation(); }
+  }, true);
+  // to: the control of the current card to put them on, where it can have them; else its first
+  const focusCard = (to = null) => {
+    if (to && current && current.node.contains(to) && !to.disabled && to.getClientRects().length) { to.focus({ preventScroll: true }); return; }
     const target = current ? cardControls(current)[0] || current.node : empty;
     target.focus({ preventScroll: true });
     (current ? current.node : empty).scrollIntoView({ block: 'nearest' });
@@ -142,10 +174,11 @@ const createList = ({ openPage, onCurrent = () => {}, blocked: blockedGroup, pro
     onCurrent(current);
     if (focus && isActive()) focusCurrent();
   };
-  const activate = (focus = true) => selectCurrent(visible[0], focus);
+  const activate = (focus = true) => { setHold(null); selectCurrent(visible[0], focus); };
   const move = (step) => {
     if (!current) return activate();
     selectCurrent(visible[Math.max(0, Math.min(visible.length - 1, visible.indexOf(current) + step))]);
+    setHold(null);
   };
   const confineTab = (event) => {
     if (event.key !== 'Tab' || event.ctrlKey || event.altKey || event.metaKey || event.isComposing || !isActive()) return false;
@@ -153,7 +186,7 @@ const createList = ({ openPage, onCurrent = () => {}, blocked: blockedGroup, pro
     if (!current) { activate(); return true; }
     const items = cardControls(current), index = items.indexOf(event.target);
     if (items.length) items[index < 0 ? 0 : (index + (event.shiftKey ? items.length - 1 : 1)) % items.length].focus();
-    else focusCurrent();
+    else focusCard();
     return true;
   };
   empty.tabIndex = -1;
@@ -171,7 +204,7 @@ const createList = ({ openPage, onCurrent = () => {}, blocked: blockedGroup, pro
     }
     if (!current || event.ctrlKey || event.altKey || event.metaKey) return;
     if (event.key === 'Escape' && inReply) {
-      event.preventDefault(); event.stopPropagation(); focusCurrent();
+      event.preventDefault(); event.stopPropagation(); focusCard();
     } else if (event.key === 'Enter' && target === current.check && !current.check.disabled) {
       event.preventDefault(); clearNotice(current); current.check.checked = !current.check.checked; controls(current);
     } else if (event.key.toLowerCase() === 'd' && !inReply && !event.repeat) {
@@ -507,10 +540,12 @@ const createList = ({ openPage, onCurrent = () => {}, blocked: blockedGroup, pro
     }
     visible = shown.map((row) => cards.get(row.handle));
     const lostCurrent = !visible.includes(previous);
+    // the caret was in the reply of a card that is gone (not one hidden, nor one just answered): what is typed on was meant for it
+    const typed = !!previous && !cards.has(previous.handle) && focused === previous.input && !focused.disabled;
     const successor = previousOrder.slice(previousIndex + 1).find((card) => visible.includes(card)) ||
       previousOrder.slice(0, previousIndex).reverse().find((card) => visible.includes(card)) || visible[0];
     selectCurrent(lostCurrent ? successor : previous, false);
-    if (isActive() && (lostCurrent || (current && focused === current.node))) focusCurrent();
+    if (isActive() && (lostCurrent || (current && focused === current.node))) focusCurrent(null, typed);
     return shown.length;
   };
   return { render, activate, say: showResult, focusCurrent };
