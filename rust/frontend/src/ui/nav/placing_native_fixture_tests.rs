@@ -173,6 +173,7 @@ impl State {
             project_root: format!("/home/u/{slug}"),
             session_name: format!("{slug}-session"),
             existed,
+            reopened: None,
         };
         self.on_workspace_created(A.to_string(), Ok(info));
     }
@@ -543,7 +544,7 @@ impl State {
             let want = |agent: &str, node: &str, name: &str| {
                 format!("{:?}", OutgoingReq::WorkspaceCreate {
                     label: String::new(), project_root: String::new(), autostart_claude: agent == "claude", agent: agent.into(), account: None,
-                    project: in_project(node), project_chat: true, project_name: name.into(),
+                    project: in_project(node), project_chat: true, project_name: name.into(), another: false,
                 })
             };
             let mut nameless = answer();
@@ -829,7 +830,7 @@ impl State {
             s.overview_cursor("projects:t/beacon")?;
             s.chat_key(event_loop, false);
             stays(s, "the key")?;
-            let info = WorkspaceCreatedInfo { workspace_id: "ws-echo-0000".into(), slug: "echo".into(), label: "echo".into(), project_root: "/home/u/echo".into(), session_name: String::new(), existed: false };
+            let info = WorkspaceCreatedInfo { workspace_id: "ws-echo-0000".into(), slug: "echo".into(), label: "echo".into(), project_root: "/home/u/echo".into(), session_name: String::new(), existed: false, reopened: None };
             s.on_workspace_created(A.to_string(), Ok(info));
             stays(s, "a create")
         })

@@ -112,6 +112,7 @@ pub async fn handle_workspace_list(
     tracing::debug!(count = entries.len(), "workspace.list");
     let res = WorkspaceListRes {
         workspaces: entries,
+        ended_chats: Vec::new(),
         pluto_server_up: pluto.server_up().await,
     };
     Ok(vec![(

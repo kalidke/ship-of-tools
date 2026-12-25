@@ -339,7 +339,17 @@ pub enum OutgoingReq {
         project_chat: bool,
         /// The project's name, for the chat's folder name only.
         project_name: String,
+        /// With a project's chat asked for: one more chat, whatever runs already; `false` goes to the first running one.
+        another: bool,
     },
+    /// Start an ended chat again, by its name in the last `IncomingEvt::EndedChats`: a `workspace.create` that names it and
+    /// nothing else, answered as `IncomingEvt::WorkspaceCreated` with `reopened`. Sent again on the next connection it finds
+    /// the chat running and answers its session.
+    #[allow(dead_code)] // no view sends it yet
+    ReopenChat { chat: String },
+    /// Move an ended chat's folder to the trash (`workspace.delete_chat`). The reply is `IncomingEvt::ChatDeleted`.
+    #[allow(dead_code)] // no view sends it yet
+    DeleteChat { chat: String },
     /// Set or clear the project a session works for (`workspace.place`, wire guarantee 22). Set only for a daemon
     /// whose hello said `keeps_projects`. Response surfaces as `IncomingEvt::WorkspacePlaced`.
     WorkspacePlace {
@@ -424,8 +434,9 @@ pub enum OutgoingReq {
     /// Open one place of a project (`shared.open_place`, wire's guarantee 19), named by its pointer's id with the address and
     /// path its row showed, as files of the project's chat: the reply is `IncomingEvt::SharedOpenPlace`. The daemon opens it
     /// only at that address, so opening again opens the same place and it is replayable; a connection that ends before the
-    /// reply yields no event.
-    SharedOpenPlace { pointer: String, address: String, path: Option<String> },
+    /// reply yields no event. `chat` is the running chat's session to open it in; none, or one that is no running chat of the
+    /// place's project, is the project's first running one.
+    SharedOpenPlace { pointer: String, address: String, path: Option<String>, chat: Option<String> },
     /// List one folder of an opened place: an ordinary `tree.children` of the chat's row `workspace_id` on the wire, under a
     /// pending kind of its own, so its reply is `IncomingEvt::PlaceChildren` and never reaches the Files tree. A read:
     /// replayable, and a connection that ends first gives no event.
@@ -514,7 +525,7 @@ impl OutgoingReq {
     /// ended, or (`ChatWatch`, `ChatHistory`, `ChatFile`, `SharedProjects`) are asked again by their owner on the next connection. The other writes stay replayable
     /// because a connection's end gives their callers no outcome yet, so ending one unsent would leave its caller
     /// waiting; they are queued with their owners (`ConceptWrite`, `FileWrite`, `FileDelete`, `DirCreate`,
-    /// `FileUpload`, `WorkspaceCreate`, `WorkspacePlace`, `WorkspaceDestroy`, `ToggleHidden`, `AgentSend`, `ReplInterrupt`).
+    /// `FileUpload`, `WorkspaceCreate`, `ReopenChat`, `DeleteChat`, `WorkspacePlace`, `WorkspaceDestroy`, `ToggleHidden`, `AgentSend`, `ReplInterrupt`).
     pub(crate) fn replayable(&self) -> bool {
         match self {
             OutgoingReq::DocsOpen { slot: sot_protocol::PageSlot::Preview, .. } | OutgoingReq::ReturnPreview { .. } | OutgoingReq::PageWords { .. } | OutgoingReq::PageReply { .. } | OutgoingReq::SelectionSet { .. } | OutgoingReq::FeShown(_) | OutgoingReq::ChatPost { .. } | OutgoingReq::ChatPostFile { .. } | OutgoingReq::ChatConnect { .. } | OutgoingReq::ChatPair { .. } | OutgoingReq::ChatWatch { .. } | OutgoingReq::ChatHistory { .. } | OutgoingReq::ChatFile { .. } | OutgoingReq::SharedProjects { .. } | OutgoingReq::ReplEval { .. } | OutgoingReq::ReplRunFile { .. } => false,
@@ -544,6 +555,8 @@ impl OutgoingReq {
             | OutgoingReq::PtyOpen { .. }
             | OutgoingReq::DirectoryList { .. }
             | OutgoingReq::WorkspaceCreate { .. }
+            | OutgoingReq::ReopenChat { .. }
+            | OutgoingReq::DeleteChat { .. }
             | OutgoingReq::WorkspacePlace { .. }
             | OutgoingReq::WorkspaceList
             | OutgoingReq::VersionQuery
@@ -614,7 +627,9 @@ pub(super) async fn send_request<W: AsyncWrite + Unpin>(
         OutgoingReq::ReplInterrupt { workspace_id, eval_ids, force } => send_repl_interrupt(&mut tx, id, workspace_id, eval_ids, force).await?,
         OutgoingReq::PtyOpen { cols, rows, target, user_switch } => send_pty_open(&mut tx, pending, id, cols, rows, target, user_switch).await?,
         OutgoingReq::DirectoryList { path, include_hidden } => send_directory_list(&mut tx, pending, id, path, include_hidden).await?,
-        OutgoingReq::WorkspaceCreate { label, project_root, autostart_claude, agent, account, project, project_chat, project_name } => send_workspace_create(&mut tx, pending, id, label, project_root, autostart_claude, agent, account, project, project_chat, project_name).await?,
+        OutgoingReq::WorkspaceCreate { label, project_root, autostart_claude, agent, account, project, project_chat, project_name, another } => send_workspace_create(&mut tx, pending, id, label, project_root, autostart_claude, agent, account, project, project_chat, project_name, another).await?,
+        OutgoingReq::ReopenChat { chat } => send_reopen_chat(&mut tx, pending, id, chat).await?,
+        OutgoingReq::DeleteChat { chat } => send_delete_chat(&mut tx, pending, id, chat).await?,
         OutgoingReq::WorkspacePlace { workspace_id, project } => send_workspace_place(&mut tx, pending, id, workspace_id, project).await?,
         OutgoingReq::WorkspaceList => send_workspace_list(&mut tx, pending, id).await?,
         OutgoingReq::VersionQuery => send_version_query(&mut tx, pending, id).await?,
@@ -670,7 +685,7 @@ pub(super) async fn send_request<W: AsyncWrite + Unpin>(
             send_chat(&mut tx, pending, id, op::CHAT_PAIR, sot_protocol::ops::ChatPairReq { row, workspace, channel }, Some(kind)).await?
         }
         OutgoingReq::SharedProjects { after } => send_shared_projects(&mut tx, pending, id, after).await?,
-        OutgoingReq::SharedOpenPlace { pointer, address, path } => send_shared_open_place(&mut tx, pending, id, pointer, address, path).await?,
+        OutgoingReq::SharedOpenPlace { pointer, address, path, chat } => send_shared_open_place(&mut tx, pending, id, pointer, address, path, chat).await?,
         OutgoingReq::PlaceChildren { workspace_id, node_id } => send_place_children(&mut tx, pending, id, workspace_id, node_id).await?,
         OutgoingReq::QuartoOpen { path, execute } => send_quarto_open(&mut tx, pending, id, path, execute).await?,
         OutgoingReq::ReplRunFile { eval_id, path, fresh, workspace_id } => send_repl_run_file(&mut tx, pending, id, eval_id, path, fresh, workspace_id).await?,

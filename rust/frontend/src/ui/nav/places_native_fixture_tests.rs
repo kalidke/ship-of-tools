@@ -55,7 +55,7 @@ fn entries(node_id: &str) -> Vec<TreeNode> {
 /// `list <row id> <node id>`; the rest is left out.
 fn asked(w: &mut Wired, host: usize) -> Vec<String> {
     let place = |request| match request {
-        OutgoingReq::SharedOpenPlace { pointer, address, path } => Some(format!("open {pointer} {}", At { address, path }.shown())),
+        OutgoingReq::SharedOpenPlace { pointer, address, path, chat: _ } => Some(format!("open {pointer} {}", At { address, path }.shown())),
         OutgoingReq::PlaceChildren { workspace_id, node_id } => Some(format!("list {workspace_id} {node_id}")),
         _ => None,
     };
@@ -165,7 +165,7 @@ impl State {
             s.places_chord(event_loop, true)?;
             s.places_chord(event_loop, false)?;
             let sent: Vec<String> = Self::projects_requests(&mut w.sent[0]).iter().map(|r| format!("{r:?}")).collect();
-            ensure!(sent == [r#"SharedOpenPlace { pointer: "run3", address: "/srv/data/run3", path: None }"#], "the hub was sent {sent:?}");
+            ensure!(sent == [r#"SharedOpenPlace { pointer: "run3", address: "/srv/data/run3", path: None, chat: None }"#], "the hub was sent {sent:?}");
             ensure!(Self::projects_requests(&mut w.sent[1]).is_empty(), "another computer was asked");
             ensure!(s.places_label(RUN3) == "/srv/data/run3 · opening", "while the open is out the place says {:?}", s.places_label(RUN3));
             ensure!(s.selected.workspace_id().as_deref() == Some("alpha"), "the ask switched the window");

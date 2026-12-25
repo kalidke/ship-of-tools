@@ -523,6 +523,7 @@ pub async fn handle_workspace_create(
                 project_root: existing.project_root.to_string_lossy().into_owned(),
                 session_name: existing.session_name.clone(),
                 existed: true,
+                reopened: None,
             };
             tracing::info!(workspace_id = %existing.workspace_id, "workspace.create: the project's chat exists; nothing made");
             return Ok(vec![(Frame::res(req_id, op::WORKSPACE_CREATE, serde_json::to_value(res)?), None)]);
@@ -634,6 +635,7 @@ pub async fn handle_workspace_create(
         project_root: ws_handle.project_root.to_string_lossy().into_owned(),
         session_name: ws_handle.session_name.clone(),
         existed: false,
+        reopened: None,
     };
     let rev = session
         .bump(

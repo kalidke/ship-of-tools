@@ -102,7 +102,7 @@ impl State {
         let Ok(hub) = self.hub_host() else { return };
         self.place_words_over();
         if self.projects.places().ask(&pointer, At { address: address.clone(), path: path.clone() }, &row) {
-            if let Err(e) = self.send_to(&hub, OutgoingReq::SharedOpenPlace { pointer, address, path }) {
+            if let Err(e) = self.send_to(&hub, OutgoingReq::SharedOpenPlace { pointer, address, path, chat: None }) {
                 tracing::warn!(target: "sot::ui::nav::projects", error = %e, "drop shared.open_place request; channel closed");
             }
             self.rebuild_projects_tree();

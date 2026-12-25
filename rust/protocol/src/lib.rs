@@ -25,7 +25,7 @@ pub use ir::{BlobDescriptor, PreviewPayload, TreeNode};
 pub use ops::{
     op, AccountEntry, AccountsListReq, AccountsListRes,
     AgentJoinReq, AgentJoinRes, AgentSendReq, AgentSendRes, ClientVersion, CommFileReq, CommFileRes, ConceptListRes, ConceptReadReq, ConceptReadRes,
-    ConceptWriteReq, ConceptWriteRes, DaemonVersion, DeclaredSession, DisconnectedBox, DirCreateReq, DirCreateRes, DirectoryEntry,
+    ConceptWriteReq, ConceptWriteRes, DaemonVersion, DeclaredSession, DisconnectedBox, DirCreateReq, DirCreateRes, DirectoryEntry, EndedChat, Reopened,
     DirectoryListReq, DirectoryListRes, DocsOpenReq, DocsOpenRes, FeCommandEvt, FeCommandSendReq,
     FeCommandSendRes, PageReplyReq, PageReplyRes, PageSlot, ReplyScope,
     selection_digest, FePresenceReq, FePresenceRes, FeSessionsReq, FeSessionsRes, FileChunk, FileDeleteReq, FileDeleteRes, FileDownloadReq,
@@ -43,7 +43,7 @@ pub use ops::{
     ToggleHiddenReq, ToggleHiddenRes, TreeChildrenReq, TreeChildrenRes, TreeRootReq, TreeRootRes,
     HubLink, LinkDown, Unlinked, Mark, MarkKind, UpdateApplyReq, UpdateApplyRes, UpdateCheckReq, UpdateCheckRes, UpdatePhase, UpdateState, VersionQueryReq,
     VersionQueryRes, VideoOpenReq, VideoOpenRes, WorkspaceActivateReq, WorkspaceActivateRes,
-    WorkspaceCreateReq, WorkspaceCreateRes, WorkspaceDestroyReq, WorkspaceDestroyRes,
+    WorkspaceCreateReq, WorkspaceCreateRes, WorkspaceDeleteChatReq, WorkspaceDeleteChatRes, WorkspaceDestroyReq, WorkspaceDestroyRes,
     WorkspaceListEntry, WorkspaceListReq, WorkspaceListRes, WorkspacePlaceReq, WorkspacePlaceRes, WorkspaceReauthReq,
     WorkspaceReauthRes, WorkspaceRestartReq, WorkspaceRestartRes,
 };

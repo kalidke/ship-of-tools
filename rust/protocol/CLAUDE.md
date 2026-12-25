@@ -480,8 +480,9 @@ name is in this crate's one op table.
     and the state are shown text, and the state is the record's own word, `open` or `met` for a goal and `open`, `ready` or `done` for a task, a reader keeping one it
     does not know as it is; a dropped one is never sent. `goals_listed` says which of them the answer holds: `all`; `unfinished`, the finished were left out of an answer
     that would else be too long; or `none`, every goal and task was. An older daemon's answer has none of the three members, and one
-    without `goals_listed` says nothing of goals, which is not that there are none) and `shared.open_place` (`{place: {pointer, address, path?}}`, a listed place's pointer id with the address and path
-    its row showed, as the tree gave them; the reply `{ok, opened: true, workspace_id, node_id, folder}`, the session that is the project's chat, the node its files
+    without `goals_listed` says nothing of goals, which is not that there are none) and `shared.open_place` (`{place: {pointer, address, path?}, chat?}`, a listed place's pointer id with the address and path
+    its row showed, as the tree gave them, and in `chat` the row id of the running chat to open it in; without it, from a daemon that
+    predates it, or where it names no running chat of the place's project, the place opens in the project's first running chat; the reply `{ok, opened: true, workspace_id, node_id, folder}`, the session of the chat it opened in, the node its files
     list with an ordinary `tree.children`, and the folder of the daemon's computer it leads to; `{ok, opened: false, why,
     words?}` for a place that does not open there, `why` one of `not_listed`, `changed` (the record's address or path is no longer the
     one the request names; the answer carries `address` and `path?` as they are now), `no_chat`, `not_a_folder`, `no_folder`,
@@ -553,13 +554,30 @@ name is in this crate's one op table.
     false); `project_name` (defaulted empty) names the chat's folder and nothing else; the answer is `WorkspaceCreateRes`
     with `existed: true` (defaulted, left out when false) when this computer already had the project's chat, and
     `WorkspaceListEntry.project_chat` (the same) marks the session. A refusal of the folder is `chat_folder_refused`, of a
-    second create of the same chat in flight `chat_being_created`. All of it is defaulted, so `PROTOCOL_VERSION` stays 4
+    second create of the same chat in flight `chat_being_created`. A project's chats are several and kept. `another: true` on
+    that create makes one more chat whatever runs; without it the project's first running chat answers. `workspace.list`'s
+    answer has `ended_chats` beside `workspaces`, the last used first: `EndedChat {chat, project_root, agent, project,
+    used_at}` for each chat of this computer that no session runs in, `chat` being its folder's name and its name in the two
+    requests that follow, and `project_root` spelled as a running session's entry spells it; one that a reader cannot read
+    is left out and never fails the list. `workspace.create` with `reopen: "<chat>"`, an empty `label` and an empty
+    `project_root` starts that chat again and reads no other field: the answer has `reopened`, `{resumed: true}` or
+    `{resumed: false, why}` with words, and one whose chat was found running `existed: true` instead; a name no ended chat
+    has is `no_such_chat`. `workspace.destroy`'s answer says `chat_kept: true` when the session was a project's chat and the
+    chat stays, ended. `workspace.delete_chat` (`{chat}`) moves an ended chat's folder to the trash and answers `{chat,
+    trash_path?}`, the path only when the folder went to its own trash and not to the system's, or `{error, code}` with
+    `no_such_chat`, `chat_running` or `chat_delete_failed`; the push that follows is `workspace.changed` with `action`
+    `chat_deleted` and the chat as `slug`. It is an op and not a field of `workspace.destroy`, which takes a slug: a chat's
+    slug is its folder's name, so an older daemon that dropped the field would end a running session. With an older daemon:
+    it lists no `ended_chats`, ignores `another` and answers the chat it has with `existed: true`, refuses `reopen` as a
+    create with no folder, and answers `workspace.delete_chat` as an unknown op. An older window ignores all of it. Every
+    field is defaulted and left out when it says nothing, so `PROTOCOL_VERSION` stays 4
     (guarantee 3). Tests: `ops/project_widget_tests.rs`:
     `a_project_with_an_empty_or_overlong_id_is_refused_in_words`,
-    `place_and_create_requests_carry_the_project_defaulted`, `the_chat_fields_default_and_are_written_only_when_they_differ`;
+    `place_and_create_requests_carry_the_project_defaulted`, `the_chat_fields_default_and_are_written_only_when_they_differ`,
+    `the_kept_chat_fields_default_and_are_written_only_when_they_say_something`;
     `ops/session_tests.rs`:
     `a_hello_reply_without_keeps_projects_reads_false`; `ops/op_table_tests.rs`:
-    `the_place_of_a_session_in_a_project_is_an_op_of_the_table`.
+    `the_place_of_a_session_in_a_project_is_an_op_of_the_table`, `the_delete_of_a_chat_is_an_op_of_the_table`.
 
 ## Owns
 The frame, `Kind` and `PROTOCOL_VERSION` (`lib.rs`); the codec (`codec.rs`); child lines (`child_lines.rs`); the op

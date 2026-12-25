@@ -88,6 +88,18 @@ through the channel types below.
   them false. Tests: `a_create_reply_says_whether_the_projects_chat_existed`, `a_hello_says_whether_the_daemon_keeps_projects_and_an_old_daemon_does_not`,
   `a_place_reply_is_the_row_and_its_project_or_the_daemons_words`, and the golden's `workspace.create` and
   `workspace.place` lines (`golden_tests.rs`).
+- A project's kept chats (the same guarantee): `WorkspaceCreate`'s `another` asks for one more chat;
+  `OutgoingReq::ReopenChat { chat }` starts an ended one again, by a `workspace.create` that names it and nothing else, and
+  is answered as any create, `WorkspaceCreatedInfo.reopened` saying whether its conversation came back and why not;
+  `WorkspaceDestroyedInfo.chat_kept` says that the ended session's chat stays; and `OutgoingReq::DeleteChat { chat }`
+  (`workspace.delete_chat`) is answered `IncomingEvt::ChatDeleted { chat, result }`, the `Ok` being the folder's place in its
+  own trash or none for the system's, the `Err` the daemon's words, an older daemon's unknown-op error among them. Both
+  requests are replayable, as the create and the destroy are, and a connection that ends first gives no event: the next
+  one's list says what holds. Each `workspace.list` reply is two events in one order: `IncomingEvt::EndedChats { chats }`
+  first, an empty one included, then `Workspaces`, so a view makes its rows once, at the second; a chat that does not read
+  is left out and its neighbors are read. No view sends or reads any of them yet. Tests:
+  `a_lists_ended_chats_come_before_its_sessions_and_a_bad_one_is_skipped`,
+  `a_chats_reopening_end_and_delete_are_told_as_the_daemon_says`, and the golden's `reopen` and `workspace.delete_chat` lines.
 - The hub's project tree is read with `OutgoingReq::SharedProjects { after }` (`shared.projects`, wire's guarantee 19; the
   raw JSON answer is read only in `ops/shared.rs`, which says each member is optional and ignores a member it does not
   know). `after` is the copy's revision the window holds, left out when it holds none. The reply is one
@@ -115,8 +127,9 @@ through the channel types below.
   `a_place_that_does_not_read_is_skipped_and_its_neighbors_are_read`,
   `a_goal_or_a_task_that_does_not_read_is_skipped_and_its_neighbors_are_read`,
   and the golden's `shared.projects` row in `every_request_kind_and_its_error_reply_match_the_golden`.
-- One place of a project is opened with `OutgoingReq::SharedOpenPlace { pointer, address, path }` (`shared.open_place`, the same
-  guarantee): the pointer's id with the address and path its row showed, sent as the request's `place`. The reply is one `IncomingEvt::SharedOpenPlace { pointer, reply }` naming the pointer
+- One place of a project is opened with `OutgoingReq::SharedOpenPlace { pointer, address, path, chat }` (`shared.open_place`, the same
+  guarantee): the pointer's id with the address and path its row showed, sent as the request's `place`, and the running chat's
+  session to open it in, sent as its `chat` and left out when none. The reply is one `IncomingEvt::SharedOpenPlace { pointer, reply }` naming the pointer
   asked: `Opened { workspace_id, node_id, folder }`, `Shut { why, words }` (`why` as the daemon sent it, so a later daemon's
   reason reads as itself; `words` empty when the answer has none), `Changed { address, path }` (nothing opened, since the record's
   are no longer the ones named: the ones it has now), `Unsupported` (a daemon without the op, and one that answers `bad_request`,

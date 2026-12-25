@@ -306,6 +306,7 @@ pub(crate) fn default_row_end_response(
                 tmux_killed: false,
                 toml_removed: false,
                 kept: Some(format!("ended run of '{label}' ({detail})")),
+                chat_kept: false,
             };
             (
                 serde_json::to_value(res).expect("WorkspaceDestroyRes always serializes"),

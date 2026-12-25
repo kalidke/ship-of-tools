@@ -25,7 +25,7 @@
 > {"v":4,"id":26,"kind":"req","op":"repl.interrupt","payload":{"eval_ids":[205,1099511627776],"workspace_id":"ri.ws"}}
 > {"v":4,"id":27,"kind":"req","op":"pty.open","payload":{"cols":114,"rows":115,"target":"po.target","user_switch":true}}
 > {"v":4,"id":28,"kind":"req","op":"directory.list","payload":{"include_hidden":true,"path":"dl.path"}}
-> {"v":4,"id":29,"kind":"req","op":"workspace.create","payload":{"account":"wc.account","agent":"wc.agent","agent_name":"","autostart_claude":true,"label":"wc.label","project":{"node":"wc.project.node","workspace":"wc.project.ws"},"project_chat":false,"project_name":"wc.project.name","project_root":"wc.root","runtime":"","task":""}}
+> {"v":4,"id":29,"kind":"req","op":"workspace.create","payload":{"account":"wc.account","agent":"wc.agent","agent_name":"","another":true,"autostart_claude":true,"label":"wc.label","project":{"node":"wc.project.node","workspace":"wc.project.ws"},"project_chat":false,"project_name":"wc.project.name","project_root":"wc.root","runtime":"","task":""}}
 > {"v":4,"id":30,"kind":"req","op":"workspace.place","payload":{"project":{"node":"wp.project.node","workspace":"wp.project.ws"},"workspace_id":"wp.ws"}}
 > {"v":4,"id":31,"kind":"req","op":"workspace.list","payload":{}}
 > {"v":4,"id":32,"kind":"req","op":"accounts.list","payload":{}}
@@ -58,9 +58,11 @@
 > {"v":4,"id":59,"kind":"req","op":"preview.get","payload":{"fit_h":480,"fit_w":640,"node_id":"return.node","workspace_id":"return.ws"}}
 > {"v":4,"id":60,"kind":"req","op":"fe.shown","payload":{"row":{"covered":true,"preview":{"kind":"file","node_id":"files:sh.node","pinned":true,"view":{"kind":"page","page":2,"pages":3,"region":{"h":200,"height":600,"w":300,"width":800,"x":10,"y":20},"zoom":1.5}},"workspace_id":"sh.ws"}}}
 > {"v":4,"id":61,"kind":"req","op":"shared.projects","payload":{"after":120}}
-> {"v":4,"id":62,"kind":"req","op":"shared.open_place","payload":{"place":{"address":"sop.address","path":"sop.path","pointer":"sop.pointer"}}}
+> {"v":4,"id":62,"kind":"req","op":"shared.open_place","payload":{"chat":"sop.chat","place":{"address":"sop.address","path":"sop.path","pointer":"sop.pointer"}}}
 > {"v":4,"id":63,"kind":"req","op":"tree.children","payload":{"node_id":"plc.node","workspace_id":"plc.ws"}}
 > {"v":4,"id":64,"kind":"req","op":"projects.page","payload":{}}
+> {"v":4,"id":65,"kind":"req","op":"workspace.create","payload":{"label":"","project_root":"","reopen":"roc.chat"}}
+> {"v":4,"id":66,"kind":"req","op":"workspace.delete_chat","payload":{"chat":"dch.chat"}}
 < golden Connected { session_id: "sess-1", revision: 0, host: None, project_root: None, proxy: false, resolved: Local, backend_version: "", repl_running: [], repl_text: [], posts_as_person: false, keeps_page_slots: true, keeps_projects: false }
 < golden TreeChildrenFailed { workspace_id: Some("tc.ws"), parent_id: "tc.parent", error: "err-tree.children" }
 < golden Event { op: "nav.toggle_hidden", payload: Object {"code": String("code-nav.toggle_hidden"), "error": String("err-nav.toggle_hidden")} }
@@ -116,3 +118,5 @@
 < golden SharedOpenPlace { pointer: "sop.pointer", reply: Refused("err-shared.open_place [code-shared.open_place]") }
 < golden PlaceChildren { workspace_id: "plc.ws", node_id: "plc.node", reply: Err("err-tree.children") }
 < golden ProjectsPage { reply: Refused("err-projects.page") }
+< golden WorkspaceCreated { result: Err("err-workspace.create") }
+< golden ChatDeleted { chat: "dch.chat", result: Err("err-workspace.delete_chat") }

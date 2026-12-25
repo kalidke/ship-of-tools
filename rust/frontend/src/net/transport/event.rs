@@ -495,6 +495,21 @@ pub enum IncomingEvt {
     Workspaces {
         workspaces: Vec<WorkspaceInfo>,
     },
+    /// The same reply's ended chats, the last used first: the projects' chats of that computer that no session runs in.
+    /// Sent just before the reply's `Workspaces`, an empty list included, so what a view makes of the two is made once, at
+    /// the second. A daemon that predates them has none.
+    EndedChats {
+        #[allow(dead_code)] // no view reads it yet
+        chats: Vec<sot_protocol::EndedChat>,
+    },
+    /// `workspace.delete_chat` reply, for the chat that was asked: where its folder is in its own trash, none when the
+    /// system's took it, or the daemon's refusal in words (an older daemon's unknown-op error included).
+    ChatDeleted {
+        #[allow(dead_code)] // no view reads it yet
+        chat: String,
+        #[allow(dead_code)]
+        result: Result<Option<String>, String>,
+    },
     /// `accounts.list` reply. Empty
     /// on an old daemon (no handler for the op) or a daemon reporting only
     /// "default" — either way the new-session prompt hides the account

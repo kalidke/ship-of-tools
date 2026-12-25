@@ -194,6 +194,7 @@ impl State {
                 project: Some(project),
                 project_chat: true,
                 project_name: name,
+                another: false,
             },
         );
         if let Err(e) = sent {

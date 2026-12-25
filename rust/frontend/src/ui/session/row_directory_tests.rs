@@ -329,6 +329,7 @@ fn destroyed(slug: &str, kept: bool) -> Result<WorkspaceDestroyedInfo, String> {
         label: slug.into(),
         toml_removed: true,
         kept: kept.then(|| "run ended".to_string()),
+        chat_kept: false,
     })
 }
 

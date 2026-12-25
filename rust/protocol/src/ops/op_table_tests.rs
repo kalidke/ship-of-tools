@@ -38,3 +38,9 @@ fn the_place_of_a_session_in_a_project_is_an_op_of_the_table() {
     assert_eq!(op::WORKSPACE_PLACE, "workspace.place");
     assert!(op::ALL.contains(&op::WORKSPACE_PLACE));
 }
+
+#[test]
+fn the_delete_of_a_chat_is_an_op_of_the_table() {
+    assert_eq!(op::WORKSPACE_DELETE_CHAT, "workspace.delete_chat");
+    assert!(op::ALL.contains(&op::WORKSPACE_DELETE_CHAT));
+}

@@ -255,7 +255,7 @@ impl State {
                 slug: "created".into(),
                 label: "created".into(),
                 project_root: "<root>".into(),
-                session_name: "created-target".into(), existed: false,
+                session_name: "created-target".into(), existed: false, reopened: None,
             }),
         );
         anyhow::ensure!(std::iter::from_fn(|| a_rx.try_recv().ok()).any(|r|
@@ -568,6 +568,7 @@ fn destroyed_info(id: &str) -> crate::net::transport::WorkspaceDestroyedInfo {
         label: "project".into(),
         toml_removed: true,
         kept: None,
+        chat_kept: false,
     }
 }
 
@@ -1377,6 +1378,7 @@ impl State {
             label: "base".into(),
             toml_removed: false,
             kept: Some("run ended".into()),
+            chat_kept: false,
         }));
         anyhow::ensure!(
             self.result_ledger == owed
@@ -1466,7 +1468,7 @@ impl State {
             std::iter::once(default).chain(slugs.iter().map(|s| probe_row(s, &format!("id-{s}"), false))).collect::<Vec<_>>()
         };
         let destroyed = |slug: &str| crate::net::transport::WorkspaceDestroyedInfo {
-            workspace_id: format!("id-{slug}"), slug: slug.into(), label: slug.into(), toml_removed: true, kept: None,
+            workspace_id: format!("id-{slug}"), slug: slug.into(), label: slug.into(), toml_removed: true, kept: None, chat_kept: false,
         };
         self.on_workspaces(a.clone(), list(&["s1", "s2", "s3"]));
         self.on_workspaces(b.clone(), list(&["t1"]));
@@ -1543,7 +1545,7 @@ impl State {
                 slug: "n".into(),
                 label: "n".into(),
                 project_root: "/projects/n".into(),
-                session_name: "n-session".into(), existed: false,
+                session_name: "n-session".into(), existed: false, reopened: None,
             }),
         );
         let at_reply = keys(self);
@@ -1583,7 +1585,7 @@ impl State {
             std::iter::once(default).chain(slugs.iter().map(|s| probe_row(s, &format!("id-{s}"), false))).collect::<Vec<_>>()
         };
         let destroyed = |slug: &str| crate::net::transport::WorkspaceDestroyedInfo {
-            workspace_id: format!("id-{slug}"), slug: slug.into(), label: slug.into(), toml_removed: true, kept: None,
+            workspace_id: format!("id-{slug}"), slug: slug.into(), label: slug.into(), toml_removed: true, kept: None, chat_kept: false,
         };
         let at = |state: &Self, host: &HostKey, slug: Option<&str>| *state.selected.host() == *host && state.selected.workspace_id().as_deref() == slug;
         self.on_workspaces(a.clone(), list("base-a", &["s1", "s2", "s3"]));
@@ -1669,7 +1671,7 @@ impl State {
         self.switch_to_workspace(a.clone(), Some("s2".into()), None, false);
         anyhow::ensure!(self.ink.strokes().len() == 2 && !self.ink.is_on(), "the other return did not bring its own");
         let destroyed = crate::net::transport::WorkspaceDestroyedInfo {
-            workspace_id: "id-s1".into(), slug: "s1".into(), label: "s1".into(), toml_removed: true, kept: None,
+            workspace_id: "id-s1".into(), slug: "s1".into(), label: "s1".into(), toml_removed: true, kept: None, chat_kept: false,
         };
         self.switch_to_workspace(a.clone(), Some("s1".into()), None, false);
         self.on_workspace_destroyed(a.clone(), Ok(destroyed));
@@ -1761,7 +1763,7 @@ impl State {
         anyhow::ensure!(self.layout_help.drawer() == DrawerContent::Repl, "a return to the start row lost the drawer it had");
         self.switch_to_workspace(a.clone(), Some("s1".into()), None, false);
         let destroyed = crate::net::transport::WorkspaceDestroyedInfo {
-            workspace_id: "id-s1".into(), slug: "s1".into(), label: "s1".into(), toml_removed: true, kept: None,
+            workspace_id: "id-s1".into(), slug: "s1".into(), label: "s1".into(), toml_removed: true, kept: None, chat_kept: false,
         };
         self.on_workspace_destroyed(a.clone(), Ok(destroyed));
         let mut next = rows;
@@ -1901,7 +1903,7 @@ impl State {
         go(self, "s1");
         self.on_workspace_created(a.clone(), Ok(crate::net::transport::WorkspaceCreatedInfo {
             workspace_id: "id-s3".into(), slug: "s3".into(), label: "s3".into(), project_root: "/tmp/s3".into(),
-            session_name: "s3-session".into(), existed: false,
+            session_name: "s3-session".into(), existed: false, reopened: None,
         }));
         self.probe_expect_frame(own(DrawerContent::Closed), "the row just created")?;
         go(self, "s1");

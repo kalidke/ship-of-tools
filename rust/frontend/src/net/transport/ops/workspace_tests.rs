@@ -130,3 +130,59 @@ fn a_listing_carries_each_rows_project_and_widget() {
     assert!(matches!(seen[0].2, Some(sot_protocol::Widget { at: 5, .. })));
     assert_eq!((seen[1].1.clone(), seen[1].2.clone()), (None, None));
 }
+
+/// A list's ended chats are one event just before its sessions, an empty one from a daemon that lists none; a chat that does
+/// not read is left out and its neighbors are read.
+#[test]
+fn a_lists_ended_chats_come_before_its_sessions_and_a_bad_one_is_skipped() {
+    let told = |payload: serde_json::Value| {
+        let seen = std::cell::RefCell::new(Vec::new());
+        on_workspace_list(Frame::res(1, op::WORKSPACE_LIST, payload), &|evt| {
+            seen.borrow_mut().push(match evt {
+                IncomingEvt::EndedChats { chats } => format!("ended {}", chats.iter().map(|c| c.chat.as_str()).collect::<Vec<_>>().join(" ")),
+                IncomingEvt::Workspaces { workspaces } => format!("sessions {}", workspaces.len()),
+                other => panic!("unexpected {other:?}"),
+            });
+        });
+        seen.into_inner()
+    };
+    let chat = |name: &str| serde_json::json!({"chat": name, "project_root": format!("/home/u/sot-projects/{name}"), "agent": "claude",
+        "project": {"workspace": "ws-1", "node": "Atlas"}, "used_at": "2026-12-21T21:05:00Z"});
+    let mut bad = chat("atlas-1a2b3c4d-2");
+    bad["project"] = serde_json::json!("Atlas");
+    let list = serde_json::json!({"workspaces": [], "ended_chats": [chat("atlas-1a2b3c4d-3"), bad, chat("atlas-1a2b3c4d")]});
+    assert_eq!(told(list), ["ended atlas-1a2b3c4d-3 atlas-1a2b3c4d", "sessions 0"]);
+    assert_eq!(told(serde_json::json!({"workspaces": []})), ["ended ", "sessions 0"], "an older daemon's list");
+}
+
+/// A reopening's answer says whether the conversation came back, an end's that the chat stays, and a delete's where the folder
+/// went, or the daemon's words, an older daemon's unknown op among them.
+#[test]
+fn a_chats_reopening_end_and_delete_are_told_as_the_daemon_says() {
+    let one = |answer: &dyn Fn(&dyn Fn(IncomingEvt))| {
+        let seen = std::cell::RefCell::new(Vec::new());
+        answer(&|evt| seen.borrow_mut().push(evt));
+        assert_eq!(seen.borrow().len(), 1);
+        seen.into_inner().remove(0)
+    };
+    let mut row = serde_json::json!({"workspace_id": "w", "slug": "s", "label": "s", "project_root": "/p", "session_name": "n",
+        "tmux_killed": false, "toml_removed": true, "chat_kept": true, "reopened": {"resumed": false, "why": "it runs no agent"}});
+    let created = |row: &serde_json::Value| one(&|emit| on_workspace_create(Frame::res(1, op::WORKSPACE_CREATE, row.clone()), &emit));
+    let IncomingEvt::WorkspaceCreated { result: Ok(info) } = created(&row) else { panic!("created") };
+    assert_eq!(info.reopened, Some(sot_protocol::Reopened { resumed: false, why: "it runs no agent".into() }));
+    let IncomingEvt::WorkspaceDestroyed { result: Ok(info) } = one(&|emit| on_workspace_destroy(Frame::res(1, op::WORKSPACE_DESTROY, row.clone()), &emit)) else { panic!("destroyed") };
+    assert!(info.chat_kept);
+    row.as_object_mut().unwrap().remove("reopened");
+    let IncomingEvt::WorkspaceCreated { result: Ok(info) } = created(&row) else { panic!("created") };
+    assert_eq!(info.reopened, None);
+
+    let deleted = |payload: serde_json::Value| match one(&|emit| on_delete_chat(Frame::res(1, op::WORKSPACE_DELETE_CHAT, payload.clone()), &emit, "atlas-1a2b3c4d".into())) {
+        IncomingEvt::ChatDeleted { chat, result } if chat == "atlas-1a2b3c4d" => result,
+        other => panic!("unexpected {other:?}"),
+    };
+    assert_eq!(deleted(serde_json::json!({"chat": "atlas-1a2b3c4d"})), Ok(None));
+    assert_eq!(deleted(serde_json::json!({"chat": "atlas-1a2b3c4d", "trash_path": "/t"})), Ok(Some("/t".into())));
+    assert_eq!(deleted(serde_json::json!({"error": "a session runs in it", "code": "chat_running"})), Err("a session runs in it".into()));
+    assert_eq!(deleted(serde_json::json!({"error": "unknown op: workspace.delete_chat"})), Err("unknown op: workspace.delete_chat".into()));
+    assert!(deleted(serde_json::json!({})).unwrap_err().contains("parse"));
+}

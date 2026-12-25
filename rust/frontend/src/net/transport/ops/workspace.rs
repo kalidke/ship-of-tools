@@ -1,4 +1,4 @@
-//! workspace.activate, .create, .list, .destroy, accounts.list, fe.presence, fe.sessions, fe.shown, pty.open, agent.send: the requests (send_<op>: write the frame, then record its PendingKind).
+//! workspace.activate, .create, .list, .destroy, .delete_chat, accounts.list, fe.presence, fe.sessions, fe.shown, pty.open, agent.send: the requests (send_<op>: write the frame, then record its PendingKind).
 //! Their replies (on_<op>: the reply frame becomes an IncomingEvt).
 
 use super::*;
@@ -158,6 +158,9 @@ pub struct WorkspaceCreatedInfo {
     /// The create was a project's chat and this computer already had one: this is that session and nothing was made
     /// (wire guarantee 22).
     pub existed: bool,
+    /// Only for an ended chat that was started again: whether its conversation came back, and why not.
+    #[allow(dead_code)] // no view reads it yet
+    pub reopened: Option<sot_protocol::Reopened>,
 }
 
 /// `workspace.place` reply payload: the row and the project it now has.
@@ -186,6 +189,9 @@ pub struct WorkspaceDestroyedInfo {
     /// `sot_protocol::ops::WorkspaceDestroyRes::kept`); `None` for an
     /// ordinary destroy where the row is actually gone.
     pub kept: Option<String>,
+    /// The session was a project's chat and the chat stays, ended, in the next list's `EndedChats`.
+    #[allow(dead_code)] // no view reads it yet
+    pub chat_kept: bool,
 }
 
 pub(crate) async fn send_workspace_activate<W: AsyncWrite + Unpin>(
@@ -304,8 +310,9 @@ pub(crate) async fn send_workspace_create<W: AsyncWrite + Unpin>(
     project: Option<sot_protocol::ProjectRef>,
     project_chat: bool,
     project_name: String,
+    another: bool,
 ) -> Result<()> {
-    tracing::info!(%label, %project_root, autostart_claude, %agent, account = account.as_deref().unwrap_or(""), placed = project.is_some(), project_chat, id, "→ workspace.create");
+    tracing::info!(%label, %project_root, autostart_claude, %agent, account = account.as_deref().unwrap_or(""), placed = project.is_some(), project_chat, another, id, "→ workspace.create");
     codec::write_frame(
         &mut tx,
         &Frame::req(
@@ -333,12 +340,31 @@ pub(crate) async fn send_workspace_create<W: AsyncWrite + Unpin>(
                 project,
                 project_chat,
                 project_name,
+                another,
+                reopen: None,
             })?,
         ),
         None,
     )
     .await?;
     pending.insert(id, PendingKind::WorkspaceCreate);
+    Ok(())
+}
+
+/// An ended chat started again: a `workspace.create` whose one word is the chat's name.
+pub(crate) async fn send_reopen_chat<W: AsyncWrite + Unpin>(mut tx: W, pending: &mut HashMap<u64, PendingKind>, id: u64, chat: String) -> Result<()> {
+    tracing::info!(%chat, id, "→ workspace.create (reopen)");
+    let payload = serde_json::json!({ "label": "", "project_root": "", "reopen": chat });
+    codec::write_frame(&mut tx, &Frame::req(id, op::WORKSPACE_CREATE, payload), None).await?;
+    pending.insert(id, PendingKind::WorkspaceCreate);
+    Ok(())
+}
+
+pub(crate) async fn send_delete_chat<W: AsyncWrite + Unpin>(mut tx: W, pending: &mut HashMap<u64, PendingKind>, id: u64, chat: String) -> Result<()> {
+    tracing::info!(%chat, id, "→ workspace.delete_chat");
+    let payload = serde_json::to_value(sot_protocol::WorkspaceDeleteChatReq { chat: chat.clone() })?;
+    codec::write_frame(&mut tx, &Frame::req(id, op::WORKSPACE_DELETE_CHAT, payload), None).await?;
+    pending.insert(id, PendingKind::DeleteChat { chat });
     Ok(())
 }
 
@@ -499,6 +525,7 @@ pub(crate) fn on_workspace_create(
                 project_root: r.project_root,
                 session_name: r.session_name,
                 existed: r.existed,
+                reopened: r.reopened,
             }),
             Err(e) => Err(format!("workspace.create res parse: {e}")),
         }
@@ -566,6 +593,7 @@ pub(crate) fn on_workspace_list(
                     project_chat: w.project_chat,
                 })
                 .collect();
+            emit(IncomingEvt::EndedChats { chats: res.ended_chats });
             emit(IncomingEvt::Workspaces { workspaces });
         }
         Err(e) => {
@@ -614,6 +642,7 @@ pub(crate) fn on_workspace_destroy(
                 label: r.label,
                 toml_removed: r.toml_removed,
                 kept: r.kept,
+                chat_kept: r.chat_kept,
             }),
             Err(e) => Err(format!("workspace.destroy res parse: {e}")),
         }
@@ -626,6 +655,18 @@ pub(crate) fn on_workspace_destroy(
         Err(msg)
     };
     emit(IncomingEvt::WorkspaceDestroyed { result });
+}
+
+/// `workspace.delete_chat`'s reply: where the folder is in its own trash, none for the system's, or the daemon's words.
+pub(crate) fn on_delete_chat(frame: Frame, emit: &impl Fn(IncomingEvt), chat: String) {
+    let payload = frame.payload;
+    let result = match payload.get("error").and_then(|v| v.as_str()) {
+        Some(words) => Err(words.to_string()),
+        None => serde_json::from_value::<sot_protocol::WorkspaceDeleteChatRes>(payload)
+            .map(|r| r.trash_path)
+            .map_err(|e| format!("workspace.delete_chat res parse: {e}")),
+    };
+    emit(IncomingEvt::ChatDeleted { chat, result });
 }
 
 /// ADR 0042 slice L1b, revised by ADR 0045 decision 1: is `payload` a

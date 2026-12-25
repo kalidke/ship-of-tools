@@ -78,6 +78,7 @@ fn every_request_kind(download_dest: &std::path::Path) -> Vec<OutgoingReq> {
             project: Some(sot_protocol::ProjectRef { workspace: s("wc.project.ws"), node: s("wc.project.node") }),
             project_chat: false,
             project_name: s("wc.project.name"),
+            another: true,
         },
         OutgoingReq::WorkspacePlace {
             workspace_id: s("wp.ws"),
@@ -157,9 +158,11 @@ fn every_request_kind(download_dest: &std::path::Path) -> Vec<OutgoingReq> {
             .unwrap(),
         ),
         OutgoingReq::SharedProjects { after: Some(120) },
-        OutgoingReq::SharedOpenPlace { pointer: s("sop.pointer"), address: s("sop.address"), path: Some(s("sop.path")) },
+        OutgoingReq::SharedOpenPlace { pointer: s("sop.pointer"), address: s("sop.address"), path: Some(s("sop.path")), chat: Some(s("sop.chat")) },
         OutgoingReq::PlaceChildren { workspace_id: s("plc.ws"), node_id: s("plc.node") },
         OutgoingReq::ProjectsPage,
+        OutgoingReq::ReopenChat { chat: s("roc.chat") },
+        OutgoingReq::DeleteChat { chat: s("dch.chat") },
     ]
 }
 

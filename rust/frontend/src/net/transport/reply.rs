@@ -126,6 +126,8 @@ pub(super) enum PendingKind {
     VersionQuery,
     AccountsList,
     WorkspaceDestroy,
+    /// A `workspace.delete_chat`, with the chat it asked. No event when its connection ends: the next connection's list says.
+    DeleteChat { chat: String },
     PlutoOpen,
     VideoOpen,
     /// A `docs.open`: the reply frame does not echo the slot, so the pending entry keeps the one the request named.
@@ -423,6 +425,7 @@ pub(super) fn handle_response_frame(
             PendingKind::VersionQuery => on_version_query(frame, &emit),
             PendingKind::AccountsList => on_accounts_list(frame, &emit),
             PendingKind::WorkspaceDestroy => on_workspace_destroy(frame, &emit),
+            PendingKind::DeleteChat { chat } => on_delete_chat(frame, &emit, chat),
             PendingKind::PlutoOpen => on_pluto_open(frame, &emit),
             PendingKind::VideoOpen => on_video_open(frame, &emit),
             PendingKind::DocsOpen { slot } => on_docs_open(frame, &emit, slot),

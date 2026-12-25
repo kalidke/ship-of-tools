@@ -211,6 +211,7 @@ pub async fn handle_workspace_destroy(
         tmux_killed: false,
         toml_removed,
         kept: None,
+        chat_kept: false,
     };
     Ok(vec![(
         Frame::res(req_id, op::WORKSPACE_DESTROY, serde_json::to_value(res)?).with_rev(rev),

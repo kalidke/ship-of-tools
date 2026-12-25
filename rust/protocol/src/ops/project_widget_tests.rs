@@ -293,3 +293,52 @@ fn the_chat_fields_default_and_are_written_only_when_they_differ() {
     assert_eq!(wire["project_chat"], json!(true));
     assert!(serde_json::from_value::<WorkspaceListEntry>(wire).unwrap().project_chat);
 }
+
+/// A project's kept chats travel in defaulted fields: an older peer's JSON reads with the defaults, a field that says nothing
+/// is not written, and an ended chat this build cannot read is left out of its list and never fails it.
+#[test]
+fn the_kept_chat_fields_default_and_are_written_only_when_they_say_something() {
+    let older: WorkspaceCreateReq = serde_json::from_value(json!({"label": "l", "project_root": ""})).unwrap();
+    assert!(!older.another && older.reopen.is_none());
+    let wire = serde_json::to_value(&older).unwrap();
+    assert!(wire.get("another").is_none() && wire.get("reopen").is_none(), "{wire}");
+    let asked = WorkspaceCreateReq { another: true, reopen: Some("atlas-1a2b3c4d-2".into()), ..older };
+    let wire = serde_json::to_value(&asked).unwrap();
+    assert_eq!((wire["another"].clone(), wire["reopen"].clone()), (json!(true), json!("atlas-1a2b3c4d-2")));
+    let back: WorkspaceCreateReq = serde_json::from_value(wire).unwrap();
+    assert!(back.another && back.reopen == asked.reopen);
+
+    let created = json!({"workspace_id": "w", "slug": "s", "label": "l", "project_root": "/p", "session_name": "n"});
+    let plain: WorkspaceCreateRes = serde_json::from_value(created.clone()).unwrap();
+    assert!(plain.reopened.is_none() && serde_json::to_value(&plain).unwrap().get("reopened").is_none());
+    for (reopened, wire) in [
+        (Reopened { resumed: true, why: String::new() }, json!({"resumed": true})),
+        (Reopened { resumed: false, why: "it runs no agent".into() }, json!({"resumed": false, "why": "it runs no agent"})),
+    ] {
+        let res = WorkspaceCreateRes { reopened: Some(reopened.clone()), ..plain.clone() };
+        assert_eq!(serde_json::to_value(&res).unwrap()["reopened"], wire);
+        let mut told = created.clone();
+        told["reopened"] = wire;
+        assert_eq!(serde_json::from_value::<WorkspaceCreateRes>(told).unwrap().reopened, Some(reopened));
+    }
+
+    let destroyed = json!({"workspace_id": "w", "slug": "s", "label": "l", "tmux_killed": false, "toml_removed": true});
+    let gone: WorkspaceDestroyRes = serde_json::from_value(destroyed).unwrap();
+    assert!(!gone.chat_kept && serde_json::to_value(&gone).unwrap().get("chat_kept").is_none());
+    assert_eq!(serde_json::to_value(WorkspaceDestroyRes { chat_kept: true, ..gone }).unwrap()["chat_kept"], json!(true));
+
+    let older: WorkspaceListRes = serde_json::from_value(json!({"workspaces": []})).unwrap();
+    assert!(older.ended_chats.is_empty() && serde_json::to_value(&older).unwrap().get("ended_chats").is_none());
+    let chat = json!({"chat": "atlas-1a2b3c4d-2", "project_root": "/home/u/sot-projects/atlas-1a2b3c4d-2", "agent": "claude",
+        "project": {"workspace": "ws-1", "node": "Atlas"}, "used_at": "2026-12-21T21:05:00Z"});
+    let list: WorkspaceListRes = serde_json::from_value(json!({"workspaces": [], "ended_chats": [
+        {"chat": "beacon-1", "project_root": "/p", "project": "Beacon"}, chat, 7, {"chat": 7},
+    ]}))
+    .expect("a chat that does not read never fails the list");
+    assert_eq!(serde_json::to_value(&list).unwrap()["ended_chats"], json!([chat]));
+    let odd: WorkspaceListRes = serde_json::from_value(json!({"workspaces": [], "ended_chats": "later"})).unwrap();
+    assert!(odd.ended_chats.is_empty(), "a member of another shape is no chats");
+
+    let trashed = |path: Option<&str>| serde_json::to_value(WorkspaceDeleteChatRes { chat: "c".into(), trash_path: path.map(String::from) }).unwrap();
+    assert_eq!((trashed(None), trashed(Some("/t"))), (json!({"chat": "c"}), json!({"chat": "c", "trash_path": "/t"})));
+}

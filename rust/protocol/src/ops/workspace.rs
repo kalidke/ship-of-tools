@@ -74,6 +74,14 @@ pub struct WorkspaceCreateReq {
     /// when empty (the folder is then named for `project`).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub project_name: String,
+    /// With a project's chat asked for: make one more chat of the project, whatever runs already. Defaulted and left out
+    /// when false, when the project's first running chat answers; a daemon that predates it answers so too.
+    #[serde(default, skip_serializing_if = "crate::chat::is_false")]
+    pub another: bool,
+    /// Start this ended chat again (`EndedChat::chat`), in its folder and with its project, agent and account; `label` and
+    /// `project_root` are empty and no other field is read. Defaulted and left out when none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reopen: Option<String>,
     // NOTE (ADR 0023 §3): the daemon-boot trigger travels as an extra wire field
     // `boot: bool` on this op's payload, but is intentionally NOT a struct field
     // here — `handle_workspace_create` reads it straight off the raw JSON. Adding
@@ -102,6 +110,18 @@ pub struct WorkspaceCreateRes {
     /// nothing was made (wire guarantee 22). Defaulted and left out when false.
     #[serde(default, skip_serializing_if = "crate::chat::is_false")]
     pub existed: bool,
+    /// Only for an ended chat that this create started again: whether its conversation came back. Defaulted and left out
+    /// when none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reopened: Option<Reopened>,
+}
+
+/// What became of a reopened chat's conversation: resumed, or a new one begun in the same folder and `why`, in words.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Reopened {
+    pub resumed: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub why: String,
 }
 
 /// `workspace.place`: set or clear the project a session works for (wire guarantee 22). `project` absent or null clears.
@@ -344,9 +364,36 @@ pub struct WorkspaceListEntry {
     pub project_chat: bool,
 }
 
+/// A project's chat that no session runs in: its folder, which stays, and what it was. `chat`, the folder's name, names it
+/// in a reopening (`WorkspaceCreateReq::reopen`) and in a delete (`WorkspaceDeleteChatReq`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EndedChat {
+    pub chat: String,
+    /// The folder, spelled as the running session's list entry spells it, so a reader can tell that the two are one chat.
+    pub project_root: String,
+    #[serde(default)]
+    pub agent: String,
+    pub project: ProjectRef,
+    /// When the chat was last used, `YYYY-MM-DDTHH:MM:SSZ` UTC.
+    #[serde(default)]
+    pub used_at: String,
+}
+
+/// `deserialize_with` for a list's ended chats: one this build cannot read is left out, and never fails the list or the
+/// chats beside it.
+fn lenient_ended_chats<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<EndedChat>, D::Error> {
+    let raw = serde_json::Value::deserialize(d)?;
+    let chats = raw.as_array().map(Vec::as_slice).unwrap_or_default();
+    Ok(chats.iter().filter_map(|chat| EndedChat::deserialize(chat).ok()).collect())
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WorkspaceListRes {
     pub workspaces: Vec<WorkspaceListEntry>,
+    /// The projects' chats of this computer that no session runs in, the last used first (wire guarantee 22). Defaulted
+    /// and left out when there is none; a daemon that predates it lists none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty", deserialize_with = "lenient_ended_chats")]
+    pub ended_chats: Vec<EndedChat>,
     /// Whether the daemon's one Pluto server is running (started and not ended): a restart of the daemon ends it and
     /// every notebook open in it, however each was opened. Absent from a daemon that predates the field, which `sotd
     /// update repls` reads as "cannot say".
@@ -442,6 +489,25 @@ pub struct WorkspaceDestroyRes {
     /// "run of 'local' was not running").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kept: Option<String>,
+    /// The session was a project's chat and the chat stays, ended: its folder and its record are there, and the next list
+    /// has it among `ended_chats`. Defaulted and left out when false.
+    #[serde(default, skip_serializing_if = "crate::chat::is_false")]
+    pub chat_kept: bool,
+}
+
+/// `workspace.delete_chat`: the ended chat to delete, by its folder's name as `EndedChat::chat` gives it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkspaceDeleteChatReq {
+    pub chat: String,
+}
+
+/// The answer to `workspace.delete_chat`: the folder went whole to the system's trash, or to `trash_path` when the system
+/// has none. A refusal is the ordinary `{error, code}` payload (`no_such_chat`, `chat_running`, `chat_delete_failed`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkspaceDeleteChatRes {
+    pub chat: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trash_path: Option<String>,
 }
 
 #[cfg(test)]

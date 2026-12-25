@@ -237,11 +237,17 @@ pub mod op {
     /// changes nothing. The default workspace's row is never removed: its
     /// run ends and the row stays.
     pub const WORKSPACE_DESTROY: &str = "workspace.destroy";
+    /// Move an ended project's chat's folder, whole, to the trash (wire guarantee 22). Request is
+    /// `WorkspaceDeleteChatReq {chat}`, the chat's name as a list's `ended_chats` gives it; the answer is
+    /// `WorkspaceDeleteChatRes {chat, trash_path?}`, a refusal the ordinary `{error, code}` payload (`no_such_chat`,
+    /// `chat_running`, `chat_delete_failed`). An op of its own: a daemon that predates it answers its unknown-op error and
+    /// ends nothing.
+    pub const WORKSPACE_DELETE_CHAT: &str = "workspace.delete_chat";
     /// Server→client push fired when a workspace is created or destroyed
     /// (ADR 0014). Mirrors `preview.changed`: the daemon broadcasts to every
     /// connection so the Sessions strip refreshes live instead of waiting for
     /// a manual `workspace.list` poll. Payload carries `action`
-    /// ("created" | "destroyed"), `slug`, and `workspace_id`; the frontend
+    /// ("created" | "destroyed", and "chat_deleted" with the chat as `slug`), `slug`, and `workspace_id`; the frontend
     /// reacts by re-issuing `workspace.list`.
     pub const WORKSPACE_CHANGED: &str = "workspace.changed";
     /// Client→daemon request: one UI notification (the nav envelope, the ROI echo). The daemon stamps a `ts` and
@@ -612,7 +618,8 @@ pub mod op {
     /// before a connection's next frame are one. A window that does not know the op ignores it like any unknown evt.
     pub const SHARED_CHANGED: &str = "shared.changed";
     /// A window opens one place of a project, a pointer that `shared.projects` listed, as files of the project's chat:
-    /// payload `{"pointer"}`, the pointer's id. Reply `{"ok": true, "opened": true, "workspace_id", "node_id", "folder"}`,
+    /// payload `{"place": {"pointer", "address", "path"?}, "chat"?}`, the pointer's id with the address its row showed, and
+    /// the running chat's session to open it in (the project's first running one when left out). Reply `{"ok": true, "opened": true, "workspace_id", "node_id", "folder"}`,
     /// the chat's session and the node its files list; `{"ok": true, "opened": false, "why", "words"?}` for a place that
     /// does not open on this computer; or `{"error": <words>, "code"}` with the page verbs' codes.
     pub const SHARED_OPEN_PLACE: &str = "shared.open_place";

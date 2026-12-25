@@ -221,13 +221,17 @@ pub(crate) async fn send_shared_open_place<W: AsyncWrite + Unpin>(
     pointer: String,
     address: String,
     path: Option<String>,
+    chat: Option<String>,
 ) -> Result<()> {
     tracing::debug!(id, %pointer, "→ shared.open_place");
     let mut place = serde_json::json!({ "pointer": pointer, "address": address });
     if let Some(path) = path {
         place["path"] = path.into();
     }
-    let payload = serde_json::json!({ "place": place });
+    let mut payload = serde_json::json!({ "place": place });
+    if let Some(chat) = chat {
+        payload["chat"] = chat.into();
+    }
     pending.insert(id, PendingKind::SharedOpenPlace { pointer });
     codec::write_frame(&mut tx, &Frame::req(id, op::SHARED_OPEN_PLACE, payload), None).await?;
     Ok(())
