@@ -1572,7 +1572,8 @@ async fn the_projects_answer_carries_each_nodes_places() {
 }
 
 /// The records of the done test of a project's goals and tasks: Atlas with two goals in an order that is not their titles',
-/// a dropped goal that still has an open task, a task of each state and one of no goal, and Beacon with none.
+/// a dropped goal that still has an open task, a task of each state and one of no goal, and Beacon with none. The tasks were made
+/// in the order of their numbers, which is not that of their titles.
 fn atlas_with_goals() -> Vec<Json> {
     let goal = |n: u32, title: &str, state: &str, order: i64| record("goal", &gid(n), json!({ "node": NODE_A, "title": title, "state": state, "order": order }));
     let task = |n: u32, title: &str, state: &str, goal: Option<u32>| {
@@ -1580,7 +1581,7 @@ fn atlas_with_goals() -> Vec<Json> {
         if let Some(goal) = goal {
             fields["goal"] = json!(gid(goal));
         }
-        record("task", &gid(n), fields)
+        made_and_changed(record("task", &gid(n), fields), n, n)
     };
     vec![
         node(NODE_A, "project", "Atlas", None),
@@ -1594,6 +1595,12 @@ fn atlas_with_goals() -> Vec<Json> {
         task(14, "Write to person-a", "open", Some(3)),
         task(15, "Order a filter", "open", None),
     ]
+}
+
+/// `record` with the positions of the change that made it and of its last one, as a read gives them.
+fn made_and_changed(mut record: Json, made: u32, changed: u32) -> Json {
+    (record["made"], record["changed"]) = (json!({ "position": made }), json!({ "position": changed }));
+    record
 }
 
 /// A goal's or a task's id by number.
@@ -1627,8 +1634,8 @@ async fn a_projects_goals_and_tasks_are_in_the_answer_in_their_order() {
             { "id": gid(1), "title": "Align the frames", "state": "open" },
         ],
         "tasks": [
-            { "id": gid(15), "title": "Order a filter", "state": "open" },
             { "id": gid(14), "title": "Write to person-a", "state": "open" },
+            { "id": gid(15), "title": "Order a filter", "state": "open" },
         ],
     }), "{full}");
     assert_eq!(full["nodes"][NODE_B], json!({ "name": "Beacon", "type": "project", "parts": [] }));
@@ -1643,15 +1650,15 @@ async fn a_projects_goals_and_tasks_are_in_the_answer_in_their_order() {
     let answer = |store: &Store, after: Option<u64>| projects_reply(store, after, true, WS, &[]).ok().unwrap();
     let held = answer(&store, None)["revision"].as_u64();
     assert_eq!(answer(&store, held)["unchanged"], json!(true));
-    let finished = record("task", &gid(12), json!({ "node": NODE_A, "title": "Check the fit", "state": "done", "goal": gid(2) }));
-    let another = record("task", &gid(16), json!({ "node": NODE_A, "title": "Plot the fit", "state": "open", "goal": gid(2) }));
+    let plot = |state: &str, changed: u32| made_and_changed(record("task", &gid(16), json!({ "node": NODE_A, "title": "Plot the fit", "state": state, "goal": gid(2) })), 10, changed);
+    let (another, finished) = (plot("open", 10), plot("done", 20));
     store.apply_read(&serde_json::from_value(json!({ "since": "s2", "records": [another] })).unwrap());
     let between = answer(&store, held);
     let tasks = |answer: &Json| answer["nodes"][NODE_A]["goals"][0]["tasks"].as_array().unwrap().iter().map(|t| t["title"].as_str().unwrap().to_string()).collect::<Vec<_>>();
-    assert_eq!(tasks(&between), ["Check the fit", "Plot the fit", "Fit the drift data"]);
+    assert_eq!(tasks(&between), ["Plot the fit", "Check the fit", "Fit the drift data"]);
     store.apply_read(&serde_json::from_value(json!({ "since": "s3", "records": [finished] })).unwrap());
     let after = answer(&store, between["revision"].as_u64());
-    assert_eq!(tasks(&after), ["Plot the fit", "Check the fit", "Fit the drift data"], "a finished task goes behind the unfinished: {after}");
+    assert_eq!(tasks(&after), ["Check the fit", "Plot the fit", "Fit the drift data"], "a finished task goes behind the unfinished and before the one finished earlier: {after}");
 }
 
 /// An answer that would not go in one message leaves the finished out, says so, and goes in one: 3,000 done tasks with titles

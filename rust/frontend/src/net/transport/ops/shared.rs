@@ -63,10 +63,11 @@ pub(crate) struct ProjectNode {
     /// Its places, in the order the daemon lists them; none from an older daemon.
     #[serde(deserialize_with = "lenient_list")]
     pub(crate) places: Vec<ProjectPlace>,
-    /// Its goals, in the order the daemon lists them; none from an older daemon.
+    /// Its goals, in the order the daemon lists them (their own `order`, and then as they were made); none from an older daemon.
     #[serde(deserialize_with = "lenient_list")]
     pub(crate) goals: Vec<ProjectGoal>,
-    /// Its tasks of no goal, in the order the daemon lists them.
+    /// Its tasks of no goal, in the order the daemon lists them: the unfinished as they were made, then the finished, the last
+    /// changed first.
     #[serde(deserialize_with = "lenient_list")]
     pub(crate) tasks: Vec<ProjectTask>,
 }
@@ -80,7 +81,7 @@ pub(crate) struct ProjectGoal {
     /// The record's own word, such as `open` or `met`; kept as sent, so a later one reads as itself.
     #[serde(default)]
     pub(crate) state: String,
-    /// Its tasks, in the order the daemon lists them.
+    /// Its tasks, in the order of a node's.
     #[serde(default, deserialize_with = "lenient_list")]
     pub(crate) tasks: Vec<ProjectTask>,
 }

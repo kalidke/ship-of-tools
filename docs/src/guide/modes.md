@@ -299,10 +299,10 @@ reads the workspace; a session reads and changes it with the commands described 
 
 #### [A project's goals and tasks](@id projects-goals)
 
-`Goals and tasks`, first under an open project, opens onto the project's goals in the order the shared workspace keeps for them, and
-each goal onto its tasks. The number it shows is that of the goals and of the tasks that belong to no goal, which are together under `No goal`, the first
-row of the group. Of the tasks beneath one row the hub lists the unfinished first and then the finished, each in order of
-title, since the workspace keeps no order for tasks.
+`Goals and tasks`, first under an open project, opens onto the project's goals in the order the shared workspace keeps for them (those
+without a place in it come last, and those of one place are as they were made), and each goal onto its tasks. The number it shows is that of the goals and of the tasks that belong to no goal, which are together under `No goal`, the first
+row of the group. Of the tasks beneath one row the hub lists the unfinished first, in the order they were made, and then the
+finished, the last changed first. Tasks made in one change are in order of title. The overview's page lists them in the same order.
 
 A line through the title says that a goal is met or a task done. A task that was handed over and waits for someone's check says `ready` before its title. An open
 goal or task has its title alone, and a dropped one is not listed. A title longer than 100 characters is cut; the overview's page has it whole.

@@ -2565,7 +2565,7 @@ with its test:
   - Their keys are the tree's: Right opens the group, `No goal` and a goal and goes in, Left closes, Enter is Right, and on a task and on a goal with no tasks
     Right and Enter say on the status line that nothing opens. No key on these rows sends a daemon anything that it would not send on the project's row. Test
     (native State fixture, `nav/goals_native_fixture_tests.rs`): `the_keys_open_a_goal_and_ask_no_daemon`.
-  - The cursor stays on the goal or the task it was on when the hub's answer is read again, found by its row's id, also where the task has moved to the end because
+  - The cursor stays on the goal or the task it was on when the hub's answer is read again, found by its row's id, also where the task has moved behind the unfinished because
     it is finished. Where the row is gone, dropped or of another goal now, the cursor never leaves the project it was in because an answer came, on these rows as on every
     row inside a project: it keeps its place in the innermost project it was in that the answer still lists, at the farthest that project's last row, since a goal goes with all its
     tasks and the page would else be told another project, also while the page has the keys (`install_projects`; the rows beneath a place and an ended chat's row have their own rules, below, and a row in no
@@ -2576,7 +2576,7 @@ with its test:
     file): `the_cursor_stays_on_a_task_a_read_finds_finished` and `a_goals_row_tells_the_overview_its_goal_and_a_tasks_row_its_task` (the done test: the rows opened by keys, the
     lines through the finished titles, each address once, the overview on each row, no request, `&keys` last, the select).
   - Limits. The tree is read at the moments named above and at no other, and a hub whose daemon tells no change leaves a task finished since then as it was. A title
-    is cut at 100 characters by the hub, and the page has it whole. The record keeps no order for tasks, so theirs is the hub's, and the page may list them otherwise. The
+    is cut at 100 characters by the hub, and the page has it whole. The record has no field for the order of tasks, so theirs is the hub's (the shared contract's guarantee 22), and the page lists them by the same rule. The
     floating copy of the long rows in view (`NavSpill`), drawn over the preview for a time after a move of the cursor wherever the panes stand, on every system, has no line
     through a finished title, so each reads as unfinished meanwhile; nor has the copy under the status in a narrow pane. A page that has gone to another goal by itself is told the cursor's again when the keys
     come back to the tree. No person has used it.

@@ -114,6 +114,7 @@ through the channel types below.
   node and the tree read as before; an older daemon's node has none. A node's `goals` are `ProjectGoal {id, title, state, tasks}`, and its `tasks`,
   those of no goal, and a goal's are `ProjectTask {id, title, state}`, each list read in the same way by the same function
   (`lenient_list`): one with no `id`, or with a member of the wrong type, is skipped, and a title or a state that is missing is empty.
+  Each list is kept in the order it came in, which is the daemon's (goals by their order, tasks as they were made and the finished last).
   `goals_listed` is the daemon's word for which of them the answer holds (`all`, `unfinished` or `none`), kept as sent, and empty
   when the answer has none, which is an older daemon that says nothing of goals and not a project without any. A connection that ends first gives no event: the owner asks again at
   `Connected`, so the request is not replayable, or two reads would be out on the next connection. The daemon's telling that the answer may have changed

@@ -55,6 +55,12 @@ fn task(id: &str, of: &str, title: &str, state: &str, goal: Option<&str>) -> Rec
     r
 }
 
+/// `record` as the change at `made` made it and the one at `changed` last changed it.
+fn at(mut record: Record, made: u64, changed: u64) -> Record {
+    (record.made.position, record.changed.position) = (made, changed);
+    record
+}
+
 /// A member's own node: a node of type `person` that names the member in its `member` field.
 fn own_node(id: &str, member: &str) -> Record {
     let mut r = node(id, "person", member);
@@ -315,9 +321,9 @@ fn a_nodes_places_are_its_active_pointers_in_the_first_of_four_groups_they_fit()
     assert_eq!(got.nodes.len(), 2);
 }
 
-/// A node's goals are those that are not dropped, by their order and then by title, those without an order last and a met one
-/// where its order puts it, each with its tasks that are not dropped, the unfinished first and each part by title. Every other
-/// task of the node is of no goal: one that names none, one whose goal was dropped, is another node's or is not in the copy.
+/// A node's goals are those that are not dropped, by their order and within one order by title, those without an order last and a met one
+/// where its order puts it, each with its tasks that are not dropped, the unfinished first. No record here has a position, so
+/// each part is by title. Every other task of the node is of no goal: one that names none, one whose goal was dropped, is another node's or is not in the copy.
 #[test]
 fn a_nodes_goals_come_in_their_order_each_with_its_tasks_and_the_tasks_of_no_goal_apart() {
     let mut odd = goal("g-odd", "a", "An order that is no number", "open", None);
@@ -369,6 +375,59 @@ fn a_nodes_goals_come_in_their_order_each_with_its_tasks_and_the_tasks_of_no_goa
     assert_eq!(ids(&got.nodes["a"].tasks), "u1 u3 u2 t9");
     assert_eq!(got.nodes["b"].goals.iter().map(|g| (g.id.as_str(), g.tasks.len())).collect::<Vec<_>>(), [("g-other", 0)]);
     assert_eq!((got.nodes["b"].tasks.as_slice(), got.nodes.len(), got.goals_listed), ([].as_slice(), 2, GoalsListed::All));
+}
+
+/// Unfinished tasks are in the order they were made, whatever their state and whatever has changed since, those of one change by
+/// title and then by id. The finished are behind them, the one changed last first. A record with no position is behind those of
+/// its part that have one. A goal's tasks and those of no goal are in one order.
+#[test]
+fn unfinished_tasks_come_as_they_were_made_and_then_the_finished_the_last_changed_first() {
+    let tasks = |goal: Option<&str>| {
+        let task = |id: &str, title: &str, state: &str| task(&format!("{}{id}", goal.unwrap_or("none")), "a", title, state, goal);
+        vec![
+            task("-u-no-place-b", "B, with no place", "open"),
+            task("-u-no-place-a", "a, with no place", "open"),
+            at(task("-u5", "Analyze the weights", "open"), 5, 5),
+            at(task("-u4", "Weigh the samples", "ready"), 4, 30),
+            at(task("-u7-2", "beta, of the same change", "open"), 7, 7),
+            at(task("-u7-3", "beta, of the same change", "open"), 7, 7),
+            at(task("-u7-1", "Gamma, of the same change", "open"), 7, 7),
+            task("-d-no-place", "A, done, with no place", "done"),
+            at(task("-d20", "A, done first", "done"), 3, 20),
+            at(task("-d21-b", "c, done last", "done"), 1, 21),
+            at(task("-d21-a", "B, done last", "done"), 2, 21),
+        ]
+    };
+    let records = [vec![node("a", "project", "Atlas"), goal("g", "a", "Weigh and analyze", "open", None)], tasks(Some("g")), tasks(None)].concat();
+    let want = ["-u4", "-u5", "-u7-2", "-u7-3", "-u7-1", "-u-no-place-a", "-u-no-place-b", "-d21-a", "-d21-b", "-d20", "-d-no-place"];
+    // As the copy holds them, in id order, and the other way round: the order they are read in decides nothing.
+    for records in [records.clone(), records.into_iter().rev().collect()] {
+        let got = tree(&copy(None, records));
+        let ids = |tasks: &[ListedTask], goal: &str| tasks.iter().map(|t| t.id.strip_prefix(goal).unwrap().to_string()).collect::<Vec<_>>();
+        assert_eq!(ids(&got.nodes["a"].goals[0].tasks, "g"), want);
+        assert_eq!(ids(&got.nodes["a"].tasks, "none"), want);
+    }
+}
+
+/// Goals with an order are by it, whenever they were made, and those with none come after them. Goals of one order, and those with
+/// none, are in the order they were made: of one change by title and then by id, and those with no position last.
+#[test]
+fn goals_with_no_order_come_after_the_others_as_they_were_made() {
+    let got = tree(&copy(None, vec![
+        node("a", "project", "Atlas"),
+        goal("no-place", "a", "A goal with no place", "open", None),
+        at(goal("made-6-b", "a", "beta", "open", None), 6, 6),
+        at(goal("made-6-a", "a", "Alpha", "met", None), 6, 6),
+        at(goal("made-6-c", "a", "beta", "open", None), 6, 6),
+        at(goal("made-5", "a", "Zeta", "open", None), 5, 40),
+        at(goal("order-2", "a", "Order two", "open", Some(2)), 1, 1),
+        at(goal("order-1-b", "a", "Order one, b", "open", Some(1)), 2, 2),
+        goal("order-1-no-place", "a", "A, order one, with no place", "open", Some(1)),
+        at(goal("order-1-d", "a", "Order one, d", "open", Some(1)), 9, 9),
+        at(goal("order-1-a", "a", "Order one, a", "open", Some(1)), 9, 9),
+    ]));
+    let ids: Vec<&str> = got.nodes["a"].goals.iter().map(|g| g.id.as_str()).collect();
+    assert_eq!(ids, ["order-1-b", "order-1-a", "order-1-d", "order-1-no-place", "order-2", "made-5", "made-6-a", "made-6-b", "made-6-c", "no-place"]);
 }
 
 /// A goal's and a task's title and state are other members' text and short: control characters are spaces, 100 characters

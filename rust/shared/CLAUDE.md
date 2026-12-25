@@ -553,9 +553,14 @@ daemon's own.
     out when the pointer has none, `opens` is true for the types `folder` and `repository`, which can be opened as a folder at
     all (whether one opens on a computer is not looked at here), and the type, address and path are shown text, control
     characters replaced as in a name. A listed node's `goals` are the goals whose `node` it is and whose state is not `dropped`, by the
-    record's own `order`, those with none (or one that is no whole number) last and those of one order by title; a met goal keeps
-    its place. A goal's `tasks` are the tasks of the same node that name it in their `goal` and whose state is not `dropped`, the
-    unfinished first and then the `done`, each part by title: the record keeps no order for tasks, so this one is the hub's.
+    record's own `order`, those with none (or one that is no whole number) last, and within one order as they were made: by the position of
+    the change that made them, smallest first, and then by title; a met goal keeps its place. A goal's `tasks` are the tasks of the same node that name it in their `goal` and whose state is not `dropped`, the
+    unfinished first, whatever their state, by the position of the change that made them (`made.position`), smallest first, and then the `done`
+    by the position of their last change (`changed.position`), largest first; those of one position are by title. The record has no field for the order of
+    tasks, so this one is the hub's: they are mostly entered in the order they are to be done, and the page's rule is the same. A later change of a finished
+    task, a corrected title for one, moves it to the front of the finished. Every record of the copy came from a read, with the positions the
+    server gave it: a change of the person's own is in the outbox until a read brings its record, so a task or a goal made by one is not in the tree before that
+    and one changed by it stands where it stood. A read that gave a record no position leaves 0 in the copy, and such a record comes after those of its part that have one.
     A node's own `tasks`, in the same order, are its other tasks that are not `dropped`: those of no goal, and those whose goal
     was dropped, is another node's or is not in the copy, since open work under such a goal would else be on no row. Goals and
     tasks of a node that is not listed are not listed. By title is the order names sort by, over the title as shown. A goal is `ListedGoal {id,
@@ -574,6 +579,8 @@ daemon's own.
     `a_stores_tree_is_made_for_the_member_it_was_opened_for`,
     `a_nodes_places_are_its_active_pointers_in_the_first_of_four_groups_they_fit`,
     `a_nodes_goals_come_in_their_order_each_with_its_tasks_and_the_tasks_of_no_goal_apart` (one made-up copy with a case of each),
+    `unfinished_tasks_come_as_they_were_made_and_then_the_finished_the_last_changed_first`,
+    `goals_with_no_order_come_after_the_others_as_they_were_made`,
     `a_goals_and_a_tasks_title_and_state_are_one_short_line_of_text` (100 and 101 characters of 4 bytes),
     `the_finished_are_left_out_first_then_every_goal_and_task_and_nothing_else` (rooms of the tree's own sizes, exactly enough and one byte too few),
     `the_tree_serializes_as_the_answer_names_it` (`places`, `path`, `goals` and `tasks` left out when there are none), `control_characters_in_a_name_or_type_are_replaced` and
@@ -583,7 +590,7 @@ daemon's own.
     field, orders nothing and walks nothing is seen only if it counts its own turns). Each rule was seen
     red by a mutant of the finished function (retired, workspace, person type or the person's node kept, an ended link
     counted, a starting set that ignores the server's flag, a list not deduplicated, an empty list not a choice, a sort by id, a walk that
-    does not follow parts, goals by title alone or those with no order first, a done task among the unfinished, a dropped goal or task kept, a task of another
+    does not follow parts, goals by title alone or those with no order first, a done task among the unfinished, tasks or goals with no order by title instead of by when they were made, goals of one order by title, the finished by when they were made or the first changed first, a record with no position before the others, a dropped goal or task kept, a task of another
     node's goal put under it, a title not cut, a goal searched for by each task, a met goal that holds a task left out or one that holds none kept, everything left out at once or never, places left out too, a starting set of every type, control characters kept, the person's node found by id, case not
     folded). Limits: the server's own `top_level` is the field revision 11 added and the hub can set, and the function still reads it when present and never requires it; the person's node is found
     by its `member` field alone, so a copy without it has no list and the starting set stands; a person with no right on the

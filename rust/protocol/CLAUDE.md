@@ -476,7 +476,8 @@ name is in this crate's one op table.
     last three left out when it has none. Each place is `{pointer, group, type, address, path?, opens}`: the pointer's id, the group `code`, `data`, `results` or
     `references`, the pointer's type, address and path as shown text, and whether a pointer of that type can open as a folder at
     all. Each goal is `{id, title, state, tasks?}` and each task `{id, title, state}`, a goal's `tasks` left out when it has none and a
-    node's `tasks` being its tasks of no goal; each list is in the order to show, so a goal's own `order` does not travel, the title
+    node's `tasks` being its tasks of no goal; each list is in the order to show (goals by their `order` and then as they were made, tasks the unfinished as they were made and then the finished, the last
+    changed first; the shared contract's guarantee 22 has the rule), so neither a goal's own `order` nor a position travels, the title
     and the state are shown text, and the state is the record's own word, `open` or `met` for a goal and `open`, `ready` or `done` for a task, a reader keeping one it
     does not know as it is; a dropped one is never sent. `goals_listed` says which of them the answer holds: `all`; `unfinished`, the finished were left out of an answer
     that would else be too long; or `none`, every goal and task was. An older daemon's answer has none of the three members, and one

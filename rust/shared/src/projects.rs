@@ -81,7 +81,7 @@ pub struct ListedNode {
     /// Its places, group by group in the order of `GROUPS` and by address within a group; left out of the answer when none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub places: Vec<ListedPlace>,
-    /// Its goals that are not dropped, by the record's own `order`, those without one last; left out of the answer when none.
+    /// Its goals that are not dropped, by the record's own `order`, those without one last, and within one order as they were made; left out of the answer when none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub goals: Vec<ListedGoal>,
     /// Its tasks that are under none of `goals`, in the order of a goal's tasks; left out of the answer when none.
@@ -96,8 +96,7 @@ pub struct ListedGoal {
     pub title: String,
     /// The record's own word (`open` or `met`), so one added later reads as itself.
     pub state: String,
-    /// Its tasks that are not dropped, the unfinished first, each part by title: the record keeps no order for them. Left out
-    /// of the answer when none.
+    /// Its tasks that are not dropped, in the order of `task_order`. Left out of the answer when none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub tasks: Vec<ListedTask>,
 }
@@ -111,9 +110,12 @@ pub struct ListedTask {
     pub state: String,
 }
 
+/// The state of a finished task.
+const DONE: &str = "done";
+
 impl ListedTask {
     fn finished(&self) -> bool {
-        self.state == "done"
+        self.state == DONE
     }
 }
 
@@ -201,6 +203,24 @@ fn as_names_sort(shown: &str, id: &str) -> (String, String, String) {
     (shown.to_lowercase(), shown.to_string(), id.to_string())
 }
 
+/// The position of the change that made `record`, for an order with the earliest first. A record whose read gave none is held
+/// with 0, and comes after every other.
+fn made_at(record: &Record) -> u64 {
+    match record.made.position {
+        0 => u64::MAX,
+        position => position,
+    }
+}
+
+/// Where a task comes among the others. The record has no field for it, and tasks are mostly entered in the order they are to be
+/// done, so the unfinished come first, as they were made; the finished come after them, the last changed first, one with no
+/// position last. Tasks of one change are by title.
+fn task_order(task: &Record) -> (bool, u64, (String, String, String)) {
+    let finished = text(task, "state") == Some(DONE);
+    let place = if finished { u64::MAX - task.changed.position } else { made_at(task) };
+    (finished, place, as_names_sort(&short(task, "title"), &task.id))
+}
+
 /// `pointer` as a place, in the first of `GROUPS` it fits: a repository is `code` whatever its role, and anything else goes
 /// by its role, which names one of the other three groups. `None` for one that fits none.
 fn place_of(pointer: &Record) -> Option<ListedPlace> {
@@ -223,10 +243,11 @@ struct Listed {
     is_project: bool,
 }
 
-/// A goal while the tree is made: the listed node it is of, and its place among that node's goals.
+/// A goal while the tree is made: the listed node it is of, and its place among that node's goals before their titles: by
+/// `order`, those without one last, and within one order as they were made.
 struct HeldGoal<'a> {
     node: &'a str,
-    order: Option<i64>,
+    place: (bool, i64, u64),
     goal: ListedGoal,
 }
 
@@ -341,20 +362,20 @@ pub(crate) fn tree_of<'a>(
     for goal in goals {
         let Some(node) = text(goal, "node").filter(|node| listed.contains_key(node)) else { continue };
         if text(goal, "state") != Some("dropped") {
-            let order = match goal.fields.get("order") {
-                Some(Value::Int(order)) => Some(*order),
-                _ => None,
+            let place = match goal.fields.get("order") {
+                Some(Value::Int(order)) => (false, *order, made_at(goal)),
+                _ => (true, 0, made_at(goal)),
             };
             let entry = ListedGoal { id: goal.id.clone(), title: short(goal, "title"), state: short(goal, "state"), tasks: Vec::new() };
-            held.insert(&goal.id, HeldGoal { node, order, goal: entry });
+            held.insert(&goal.id, HeldGoal { node, place, goal: entry });
         }
     }
+    // Put in order once, before they are given to their goals and nodes, so each of their lists is in order.
+    let mut tasks: Vec<&Record> = tasks.filter(|task| text(task, "state") != Some("dropped")).collect();
+    tasks.sort_by_cached_key(|task| task_order(task));
     for task in tasks {
         let Some(node) = text(task, "node") else { continue };
         let Some(of) = listed.get_mut(node) else { continue };
-        if text(task, "state") == Some("dropped") {
-            continue;
-        }
         let entry = ListedTask { id: task.id.clone(), title: short(task, "title"), state: short(task, "state") };
         // A goal that is not listed, or is another node's, may still have open work under it, which is then of no goal.
         match text(task, "goal").and_then(|goal| held.get_mut(goal)).filter(|goal| goal.node == node) {
@@ -362,16 +383,13 @@ pub(crate) fn tree_of<'a>(
             None => of.node.tasks.push(entry),
         }
     }
-    let in_task_order = |tasks: &mut Vec<ListedTask>| tasks.sort_by_cached_key(|t| (t.finished(), as_names_sort(&t.title, &t.id)));
     let mut held: Vec<HeldGoal> = held.into_values().collect();
-    held.sort_by_cached_key(|g| (g.order.is_none(), g.order, as_names_sort(&g.goal.title, &g.goal.id)));
-    for HeldGoal { node, mut goal, .. } in held {
-        in_task_order(&mut goal.tasks);
+    held.sort_by_cached_key(|g| (g.place, as_names_sort(&g.goal.title, &g.goal.id)));
+    for HeldGoal { node, goal, .. } in held {
         listed.get_mut(node).expect("a goal's node is listed").node.goals.push(goal);
     }
     for of in listed.values_mut() {
         of.node.places.sort_by_cached_key(|p| (GROUPS.iter().position(|g| *g == p.group), as_names_sort(&p.address, &p.pointer)));
-        in_task_order(&mut of.node.tasks);
     }
     let own = |ids: Vec<&str>| ids.into_iter().map(String::from).collect();
     ProjectTree { chosen, top: own(top), others: own(others), nodes: listed.into_iter().map(|(id, l)| (id.to_string(), l.node)).collect(), goals_listed: GoalsListed::All }

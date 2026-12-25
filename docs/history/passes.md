@@ -5329,3 +5329,14 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     - Checks, none failing: the window's unit tests, 1,869, and its State fixtures, 239, those through the web view helper among them; the lints; the
       Windows and macOS cross-checks; the defects check.
     - Not run: the built window with an agent, Windows and macOS.
+- Tasks in the project tree come as they were made, the daemon's part, on the branch `line/0.8`, 2026-12-25, not on `main`. By title, a task to
+    analyze the weights stood before the one to weigh the samples, and tasks are mostly entered in the order they are to be done.
+    - The unfinished come by the position of the change that made them, then the finished, the last changed first; goals of one order, and
+      those with none, which stay last, come as they were made. Title and then id decide only between records of one position. The page's part, the same rule, is its author's.
+    - The hub's copy holds only what reads gave, so a person's own change that the server has not answered is not in the tree and needs no place in it. A record
+      with no position, which a read that leaves it out would give, comes after those that have one.
+    - The tasks are put in order once, before they are given to their goals and nodes, in place of a sort of each list. The answer's form is unchanged.
+    - Product 40 lines in, 21 out, comments included; tests 76 in, 10 out. Each rule's test was seen red with the old order.
+    - Checks, none failing: the shared crate's tests, 156; the daemon's tests of the shared workspace, 104; the window's unit tests, 1,866; its State
+      fixtures, 224, with the web view helper; the lints; the Windows and macOS cross-checks; the defects check.
+    - Not run: a real shared workspace, a window on a screen, Windows and macOS.
