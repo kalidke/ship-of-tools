@@ -309,7 +309,7 @@ impl Places {
     }
 }
 
-type Payload = serde_json::Map<String, serde_json::Value>;
+pub(super) type Payload = serde_json::Map<String, serde_json::Value>;
 
 /// A row of a place or beneath one: its name, then the words it says.
 fn said(id: &str, kind: &str, name: String, words: Option<String>, has_children: bool, inside: &Payload) -> TreeNode {

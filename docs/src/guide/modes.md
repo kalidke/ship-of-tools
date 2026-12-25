@@ -176,8 +176,8 @@ shown in its order; this window only reads it and cannot change it yet. `Others`
 other node you can see, of any type (a paper or an instrument as well as a project), that is not
 under a top-level project, which is why it is not called projects.
 
-A project opens onto six rows, each with the number of rows it holds; one that holds none says 0 and does not
-open. The last four, `Code`, `Data`, `Results` and `References`, hold its [places](@ref projects-places), below. `Subprojects` opens onto the projects that are part of it; a project that is part of two is
+A project opens onto seven rows, each with the number of rows it holds; one that holds none says 0 and does not
+open. The first, `Goals and tasks`, holds the project's [goals and tasks](@ref projects-goals), below. The last four, `Code`, `Data`, `Results` and `References`, hold its [places](@ref projects-places), below. `Subprojects` opens onto the projects that are part of it; a project that is part of two is
 listed under each. `Chats` opens onto your sessions that are placed in the project, of every computer
 this window is connected to: first the project's own chat (marked `chat`), then the others. It says
 `only you` because only you see them: which project a session works for is kept by the computer that runs
@@ -263,6 +263,22 @@ overview (below), after a selection the page makes, and when a place you open tu
 another address by then. With a hub's daemon older than this, those are the only times. The mode only
 reads the workspace; a session reads and changes it with the commands described in
 [Shared workspace](shared-workspace.md).
+
+#### [A project's goals and tasks](@id projects-goals)
+
+`Goals and tasks`, first under an open project, opens onto the project's goals in the order the shared workspace keeps for them, and
+each goal onto its tasks. The number it shows is that of the goals and of the tasks that belong to no goal, which are together under `No goal`, the first
+row of the group. Of the tasks beneath one row the hub lists the unfinished first and then the finished, each in order of
+title, since the workspace keeps no order for tasks.
+
+A line through the title says that a goal is met or a task done. A task that was handed over and waits for someone's check says `ready` before its title. An open
+goal or task has its title alone, and a dropped one is not listed. A title longer than 100 characters is cut; the overview's page has it whole.
+
+The tree shows goals and tasks and changes none. You change them in the page beside it, or ask a session to
+([Shared workspace](shared-workspace.md)).
+
+When a workspace holds more goals and tasks than the hub can send at once, it leaves out the finished ones, and the row says `finished ones left out`; when
+that is not enough it sends none, and the row says `too many to list`. With a hub's daemon older than this there is no `Goals and tasks` row at all.
 
 #### [A project's places](@id projects-places)
 

@@ -5,7 +5,7 @@
 
 use super::native_fixture_tests::{Wired, A, B};
 use super::*;
-use crate::net::transport::{IncomingEvt, OpenPlaceReply, ProjectNode, ProjectPlace, ProjectsRead, SharedProjectsReply};
+use crate::net::transport::{IncomingEvt, OpenPlaceReply, ProjectGoal, ProjectNode, ProjectPlace, ProjectTask, ProjectsRead, SharedProjectsReply};
 use crate::ui::input::keybindings::Modifiers;
 use crate::ui::input::keypress::send_key;
 use anyhow::ensure;
@@ -557,9 +557,15 @@ impl State {
         use crate::ui::input::keybindings::{Action, ACTIONS};
         let mut places = Self::three_places();
         places[0].path = Some("src".into());
-        self.places_wired(places, |s, w| {
+        self.places_wired(places.clone(), |s, w| {
+            let mut goals = tree(places);
+            goals.goals_listed = "all".into();
+            let task = ProjectTask { id: "fit".into(), title: "Check the fit".into(), state: "ready".into() };
+            let drift = ProjectGoal { id: "drift".into(), title: "Resolve the drift".into(), state: "open".into(), tasks: vec![task] };
+            goals.nodes.get_mut("atlas").expect("Atlas").goals = vec![drift, ProjectGoal { id: "write".into(), title: "Write it up".into(), state: "met".into(), tasks: vec![] }];
+            s.projects_told(w, A, SharedProjectsReply::Tree(goals))?;
             s.on_workspaces(B.to_string(), vec![crate::ui::nav::ws_info("echo", "echo-session")]);
-            for id in ["projects:t/atlas#chats", "projects:sandbox"] {
+            for id in ["projects:t/atlas#goals", "projects:t/atlas#goals/drift", "projects:t/atlas#chats", "projects:sandbox"] {
                 s.nav.mark_expanded(id);
                 s.rebuild_projects_tree();
             }
@@ -582,7 +588,7 @@ impl State {
             ensure!([Action::NewFile, Action::DeleteFile, Action::Upload, Action::Download, Action::CopyPath, Action::SessionDestroy, Action::RunFresh].iter().all(|a| others.contains(a)), "the keys of other modes: {others:?}");
             let rows: Vec<(String, String, String, bool)> = s.nav.tree().rows().iter().map(|r| (r.node.id.clone(), r.node.kind.clone(), r.node.label.clone(), r.node.has_children)).collect();
             let kinds: HashSet<&str> = rows.iter().map(|r| r.1.as_str()).collect();
-            ensure!(kinds.len() == 8, "the tree has rows of {kinds:?} alone");
+            ensure!(kinds.len() == 10, "the tree has rows of {kinds:?} alone");
             for sent in &mut w.sent {
                 let _ = Self::projects_requests(sent);
             }

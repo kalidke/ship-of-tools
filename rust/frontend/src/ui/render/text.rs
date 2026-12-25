@@ -371,12 +371,8 @@ impl TextLayer {
             // fatiguing in long sessions; reserve that for explicit ANSI
             // 15 / Color::White from the chrome. DIM ≈ 65% gets you
             // ~133-grey, still above the contrast cliff at 14px mono.
-            let (mut r, mut g, mut b) = line.color.unwrap_or(super::cells::DEFAULT_FG);
-            if line.dim {
-                r = ((r as u16 * 65) / 100) as u8;
-                g = ((g as u16 * 65) / 100) as u8;
-                b = ((b as u16 * 65) / 100) as u8;
-            }
+            let color = line.color.unwrap_or(super::cells::DEFAULT_FG);
+            let (r, g, b) = if line.dim { super::cells::dimmed(color) } else { color };
             TextArea {
                 buffer: buf,
                 left: line.x,
@@ -478,12 +474,8 @@ impl TextLayer {
                 // Same default-fg / DIM conventions as the main chrome
                 // areas so an overlay row is colour-identical to the
                 // underlying row it covers.
-                let (mut r, mut g, mut b) = line.color.unwrap_or(super::cells::DEFAULT_FG);
-                if line.dim {
-                    r = ((r as u16 * 65) / 100) as u8;
-                    g = ((g as u16 * 65) / 100) as u8;
-                    b = ((b as u16 * 65) / 100) as u8;
-                }
+                let color = line.color.unwrap_or(super::cells::DEFAULT_FG);
+                let (r, g, b) = if line.dim { super::cells::dimmed(color) } else { color };
                 TextArea {
                     buffer: buf,
                     left: line.x,

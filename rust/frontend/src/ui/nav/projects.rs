@@ -1,5 +1,5 @@
 //! The Projects mode's owner: what the hub last said of the shared workspace's project tree, and the rows that answer
-//! makes (a node's places and what was opened of them are `places.rs`'s). It holds no `impl State`; `projects_tree.rs` is the glue that asks the hub, installs the rows and reads the keys.
+//! makes (a node's places and what was opened of them are `places.rs`'s, its goals' rows `goals.rs`'s). It holds no `impl State`; `projects_tree.rs` is the glue that asks the hub, installs the rows and reads the keys.
 
 use super::*;
 use crate::net::transport::{ProjectPlace, ProjectsRead, SharedProjectsReply};
@@ -551,12 +551,18 @@ fn first_path<'a>(tree: &'a ProjectsRead, target: &str, path: &mut Vec<&'a str>,
     None
 }
 
-/// The row that names the project the row at `at` is inside: a node's row, its group rows and its places' rows themselves, and for a session
+/// The row is a node's own or one inside it, a session's apart, which is found by the row it is beneath (`project_row`): the one
+/// list of the kinds.
+pub(in crate::ui) fn is_of_project(node: &TreeNode) -> bool {
+    matches!(node.kind.as_str(), "project" | "project_group" | "project_goal" | "project_task" | "place" | "place_entry")
+}
+
+/// The row that names the project the row at `at` is inside: a node's row and the rows inside it themselves (`is_of_project`), and for a session
 /// beneath a group the group's row. `None` on the root, `Others` and the Sandbox and what is beneath it.
 pub(in crate::ui) fn project_row(rows: &[TreeRow], at: usize) -> Option<&TreeRow> {
     let row = rows.get(at)?;
     let named = if row.node.kind == "session" { rows[..at].iter().rfind(|r| r.depth < row.depth)? } else { row };
-    matches!(named.node.kind.as_str(), "project" | "project_group" | "place" | "place_entry").then_some(named)
+    is_of_project(&named.node).then_some(named)
 }
 
 /// The id of the node the row at `at` is, or is inside (`project_row`).
@@ -573,7 +579,7 @@ pub(in crate::ui) fn project_node(rows: &[TreeRow], at: usize) -> Option<String>
 /// the node before and the one after it.
 pub(in crate::ui) fn project_step(rows: &[TreeRow], at: usize, forward: bool) -> Option<Option<usize>> {
     let scope = |r: &TreeRow| r.node.payload.get("scope").and_then(|v| v.as_str()).unwrap_or_default().to_string();
-    rows.get(at).filter(|r| matches!(r.node.kind.as_str(), "project" | "project_group" | "place" | "place_entry"))?;
+    rows.get(at).filter(|r| is_of_project(&r.node))?;
     let heads: Vec<usize> = rows
         .iter()
         .enumerate()
@@ -595,7 +601,7 @@ struct Walk<'a> {
 
 impl<'a> Walk<'a> {
     /// The row of the node `path` ends at, `depth` deep, and, while it is open, its groups' rows, each with its count and
-    /// opening onto its parts, its sessions or its places. A node the answer does not hold has no row, and a part it does not
+    /// opening onto its goals and tasks, its parts, its sessions or its places. A node the answer does not hold has no row, and a part it does not
     /// hold is not counted.
     fn node(&mut self, scope: &str, path: &mut Vec<&'a str>, depth: usize) {
         let tree: &'a ProjectsRead = self.tree;
@@ -616,6 +622,7 @@ impl<'a> Walk<'a> {
         if !opened {
             return;
         }
+        goals::rows(&row_id, node, &tree.goals_listed, &inside, depth + 1, self.open, self.rows);
         if self.group(format!("{row_id}{SUBPROJECTS}"), format!("Subprojects ({})", parts.len()), !parts.is_empty(), scope, path, depth + 1) {
             for part in parts {
                 path.push(part);

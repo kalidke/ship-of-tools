@@ -35,6 +35,7 @@ use super::border_row::{self, Cut, Title};
 // The 9th is a Sessions row's count of new chat posts: the byte offset in the
 // row's text where the session's name ends, and the count's text (`strip_count`),
 // drawn as its own span there in `STRIP_COUNT_RGB`, so it never takes the row's color.
+// The 10th is a finished goal's or task's row in Projects mode: a line goes through its title.
 pub(super) type NavRow = (
     String,
     bool,
@@ -45,6 +46,7 @@ pub(super) type NavRow = (
     bool,
     bool,
     Option<(usize, String)>,
+    bool,
 );
 
 /// What one frame's chrome draw reads and writes. The ratatui draw closure

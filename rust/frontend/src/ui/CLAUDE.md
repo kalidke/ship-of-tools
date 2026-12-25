@@ -2373,7 +2373,8 @@ with its test:
   holding the answer's `others` (absent when there are none); the `Sandbox`. The group is named `Others`, not for projects: it
   holds every node the person sees that is at no top level, of any type, and the overview page's own group of them is headed
   `Other projects you can see` for the same set, so the window does not use that word for rows that may be papers or
-  instruments. A node's row opens onto its group rows, in this order: `Subprojects (n)`, which opens onto the answer's `parts` in
+  instruments. A node's row opens onto its group rows, in this order: `Goals and tasks (n)` (below; none from a hub that says nothing
+  of goals), `Subprojects (n)`, which opens onto the answer's `parts` in
   its order, and `Chats (n) · only you`, which opens onto the project's sessions (below), then the four groups of its places (below), `n` being the number of rows the group holds;
   a group with nothing in it is drawn with 0 and does not open. So every node's row opens, whatever it holds: its open state is the
   person's to set and the overview page is told it (the `&open` of the fragment below). A node of another type
@@ -2495,15 +2496,43 @@ with its test:
   into an open one, Left closes an open row and else goes to the parent, and Enter on a row that is not a session is Right.
   `Shift+Left` and `Shift+Right` stay the one binding `workspace.cycle_prev` and `_next`; in the navigation pane in Projects mode
   (`State::projects_cycle_key`, called by `navigation_chords` before the cycle) its act is chosen by the cursor's row
-  (`projects::project_step`): on a node's row, its group rows, a place, a row beneath one or a node's row inside a node it moves the cursor over one
+  (`projects::project_step`): on a node's row, its group rows, a goal, a task, a place, a row beneath one or a node's row inside a node it moves the cursor over one
   sequence in the tree's order, the node rows at the top level and then, while `Others` is open, the node rows under it, of
   whatever type; a row inside a node counts as that node, so from there the keys go to the node before and the one after it,
   and at either end of the sequence the cursor stays; on a session's row, under a project as in the Sandbox, and on the root, `Others` and `Sandbox` rows it is the
-  session cycle. Outside
+  session cycle. The kinds of a node's own row and of the rows inside it are written once (`projects::is_of_project`), and `project_step`,
+  `project_row` and the overview's `fragment` read them there, so a goal's and a task's row is inside its project for each key that acts
+  for one, the project's chat and a held session's place among them (`a_goal_and_a_task_name_the_project_they_are_in`). Outside
   Projects mode, or with another pane holding the keys, nothing changes. Tests:
   `p_is_the_projects_mode_and_shift_p_is_the_pin`, `p_enters_the_projects_mode_and_shift_p_pins`,
   `shift_arrows_move_over_the_top_level_then_others_and_decline_on_the_rest`,
   `shift_arrows_choose_a_top_level_project_in_the_projects_tree` (the fixture keeps its name). A typed key is never logged (`enter_mode`'s one line names the mode).
+- A project's goals and tasks, shown and never changed from the tree. The rows are made by one pure function (`nav/goals.rs`, which
+  holds nothing) from the answer's `goals`, `tasks` and `goals_listed` (wire's guarantee 19).
+  - An open node's row has first beneath it `Goals and tasks (n)` (kind `project_group`, id the node row's and `#goals`), `n` the number of
+    its goals, met ones included, and of its tasks of no goal; with neither it says 0 and does not open. Open, it lists first `No goal (n)` where the
+    node has tasks of no goal (kind `project_group`, id the group's and `#none`), which opens onto them, then a row for each goal (kind
+    `project_goal`, id the group's, `/` and the goal's id escaped), which opens onto its tasks where it has some (kind `project_task`, id
+    the goal row's or `No goal`'s, `/` and the task's id escaped); a task never opens. Every order is the answer's. Each row carries the payload of every row inside a
+    node, `scope` and `path`, a goal's its id in `goal` and a task's in `task`, and none of the fields other rows are found by. A node listed in two places has
+    its goals at both. Test: `an_open_project_lists_its_own_tasks_then_its_goals_in_order_with_theirs` (`goals_tests.rs`).
+  - `goals_listed` decides the group's row: empty, an older hub's, no group, since a 0 would be false; `unfinished`, `Goals and tasks (n) ·
+    finished ones left out`; `none`, `Goals and tasks · too many to list`, which does not open; any other word is `all`. Test:
+    `the_goals_row_says_what_the_hub_left_out_and_an_older_hub_has_none`.
+  - A row reads `<state> · <title>`, its record's id where the title is empty. An open one, or one with no state, says no state, and a goal `met` or a task
+    `done` has a line through its title instead; any other word is shown as the record has it. The payload's `finished` says it (`is_finished`), the draw's row takes it as
+    a flag (`NavRow`) and crosses out the title's cells and not the signs before it (`nav_tree_rows`), and `WgpuBackend::project_strikes` makes one rectangle of each run of
+    crossed-out cells, at their middle, as thick as a pane's border, in the letters' ink, which `State::project_border_quads` draws with the
+    borders, under the text. Tests: `a_goals_and_a_tasks_state_is_said_before_its_title_and_an_open_one_says_none`,
+    `a_finished_rows_title_is_crossed_out_and_its_signs_are_not` and `a_long_projects_row_ends_at_the_panes_edge_with_the_mark` (`chrome/view_tests.rs`: the
+    state whole before a cut title wherever the pane has 20 cells) and `a_crossed_out_run_is_one_line_at_its_middle_in_its_letters_color` (`render/cells_tests.rs`).
+  - Their keys are the tree's: Right opens the group, `No goal` and a goal and goes in, Left closes, Enter is Right, and on a task and on a goal with no tasks
+    Right and Enter say on the status line that nothing opens. No key on these rows sends a daemon anything that it would not send on the project's row. Test
+    (native State fixture, `nav/goals_native_fixture_tests.rs`): `the_keys_open_a_goal_and_ask_no_daemon`.
+  - Limits. The tree is read at the moments named above and at no other, and a hub whose daemon tells no change leaves a task finished since then as it was. A title
+    is cut at 100 characters by the hub, and the page has it whole. The record keeps no order for tasks, so theirs is the hub's, and the page may list them otherwise. The
+    floating copy of a long row the cursor is on, which shows where the panes stand in place of an overview (macOS, Wayland), has no line
+    through a finished title, nor has the copy under the status in a narrow pane. No person has used it.
 - Placing a session (`projects.place`, `Primary+Shift+p`; `State::projects_place_key`). On a session's row, in the Sandbox or under
   a project, the key holds the session (`ProjectsView::held`): the cursor goes to the first row of the project it is suggested,
   as its row shows it, else of its own project, else stays; the navigation pane's title on its top border says `placing <name>`

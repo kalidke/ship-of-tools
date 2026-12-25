@@ -121,3 +121,36 @@ fn spaces_are_not_text() {
     let lines = backend.project_lines(0.0, 0.0, 1.0, 1.0);
     assert_eq!(lines.iter().map(|l| (l.text.as_str(), l.x)).collect::<Vec<_>>(), [("a", 0.0), ("b", 3.0)]);
 }
+
+/// Each run of crossed-out cells of one ink is one line across it, its spaces included, at the cells' middle and never thinner than a
+/// pixel: in the default letters' color, in a cell's own, and dimmed where the letters are dim, as they are drawn. A double-width
+/// letter's second cell has it too; a cell that is not crossed out has none; and the text itself is as without it.
+#[test]
+fn a_crossed_out_run_is_one_line_at_its_middle_in_its_letters_color() {
+    let out = Style::default().add_modifier(Modifier::CROSSED_OUT);
+    let dim = out.add_modifier(Modifier::DIM);
+    let yellow = out.fg(Color::LightYellow);
+    let backend = backend_with(&[
+        (0, ">", Style::default()),
+        (1, "a", out),
+        (2, " ", out),
+        (3, "b", out.add_modifier(Modifier::BOLD)),
+        (4, "c", dim),
+        (5, "d", Style::default()),
+        (6, "\u{754c}", yellow),
+        (8, "e", yellow),
+        (9, "f", yellow.add_modifier(Modifier::DIM)),
+    ]);
+    let line = |x: f32, w: f32, color| CellQuad { x: 100.0 + x * 10.0, y: 50.0 + 10.0 - 1.0, w: w * 10.0, h: 2.0, color };
+    let bright = ratatui_color_to_rgb(Some(Color::LightYellow)).expect("a color");
+    let want = vec![line(1.0, 3.0, DEFAULT_FG), line(4.0, 1.0, (132, 132, 132)), line(6.0, 3.0, bright), line(9.0, 1.0, dimmed(bright))];
+    assert_eq!(backend.project_strikes(100.0, 50.0, 10.0, 20.0, 2.0), want);
+    assert!(backend.project_strikes(0.0, 0.0, 1.0, 1.0, 0.2).iter().all(|l| l.h == 1.0));
+    let mut two = WgpuBackend::new(2, 2);
+    let mut cell = Cell::default();
+    cell.set_symbol("x").set_style(out);
+    two.draw([(1, 0, &cell), (0, 1, &cell)].into_iter()).unwrap();
+    assert_eq!(two.project_strikes(0.0, 0.0, 10.0, 20.0, 2.0).iter().map(|l| (l.x, l.y, l.w)).collect::<Vec<_>>(), [(10.0, 9.0, 10.0), (0.0, 29.0, 10.0)], "no run goes on in the next row");
+    let plain = backend_with(&[(0, "a", Style::default()), (1, "b", out)]);
+    assert_eq!(plain.project_lines(0.0, 0.0, 1.0, 1.0).iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["ab"]);
+}

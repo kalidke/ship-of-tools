@@ -197,6 +197,7 @@ impl ChromeView<'_> {
             is_pending,
             is_attention,
             count,
+            is_finished,
         ) in
             &tree_lines
         {
@@ -231,6 +232,13 @@ impl ChromeView<'_> {
                     spans.push(Span::styled(gap.to_string(), style));
                     spans.push(Span::styled(badge.to_string(), count_style(count)));
                     spans.push(Span::styled(cell_row(rest).into_owned(), style));
+                }
+                // The line goes through the title alone: the signs before it are the tree's (each one byte
+                // and one cell).
+                None if *is_finished => {
+                    let (marks, title) = text.split_at(row_marks(text));
+                    spans.push(Span::styled(marks.to_string(), style));
+                    spans.push(Span::styled(cell_row(title).into_owned(), style.add_modifier(Modifier::CROSSED_OUT)));
                 }
                 None => spans.push(Span::styled(cell_row(text).into_owned(), style)),
             }

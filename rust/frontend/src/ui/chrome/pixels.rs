@@ -47,11 +47,19 @@ impl State {
             self.canvas.cell_h(),
             border_thickness,
         );
+        // The lines through crossed-out text, drawn as the borders are, as thick and under the text.
+        let strikes = self.canvas.chrome().project_strikes(
+            self.canvas.origin_x(),
+            self.canvas.origin_y(),
+            self.canvas.cell_w(),
+            self.canvas.cell_h(),
+            border_thickness,
+        );
         // Group rects by colour (1–2 colours typical): `Quad::render_many` is
         // one colour per Quad, so the pass does one batched draw per
         // colour.
         let mut border_rects_by_color: HashMap<(u8, u8, u8), Vec<ScreenRect>> = HashMap::new();
-        for bq in &border_quads_raw {
+        for bq in border_quads_raw.iter().chain(&strikes) {
             border_rects_by_color
                 .entry(bq.color)
                 .or_default()

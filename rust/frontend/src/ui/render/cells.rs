@@ -457,11 +457,56 @@ impl WgpuBackend {
         }
         out
     }
+
+    /// Project every crossed-out cell onto the line through it, one rectangle per run of adjacent cells in a row whose
+    /// letters are of one colour (dimmed where they are), a run's spaces included, at the cells' middle and `thickness` high,
+    /// at the same origin and cell size as `project_lines`. They are painted under the text, as the borders are.
+    pub fn project_strikes(
+        &self,
+        origin_x: f32,
+        origin_y: f32,
+        cell_w: f32,
+        cell_h: f32,
+        thickness: f32,
+    ) -> Vec<CellQuad> {
+        let t = thickness.max(1.0);
+        let ink = |cell: &Cell| {
+            cell.modifier.contains(Modifier::CROSSED_OUT).then(|| {
+                let (color, _, _, dim) = run_signature(cell);
+                let color = color.unwrap_or(DEFAULT_FG);
+                if dim { dimmed(color) } else { color }
+            })
+        };
+        let mut out = Vec::new();
+        for (row, cells) in self.cells.chunks(self.cols as usize).enumerate() {
+            let mut col = 0;
+            for run in cells.chunk_by(|a, b| ink(a) == ink(b)) {
+                if let Some(color) = ink(&run[0]) {
+                    out.push(CellQuad {
+                        x: origin_x + col as f32 * cell_w,
+                        y: origin_y + (row as f32 + 0.5) * cell_h - t * 0.5,
+                        w: run.len() as f32 * cell_w,
+                        h: t,
+                        color,
+                    });
+                }
+                col += run.len();
+            }
+        }
+        out
+    }
+}
+
+/// A dim cell's ink: 65% of its colour, as its letters are drawn.
+pub fn dimmed((r, g, b): Rgb) -> Rgb {
+    let part = |c: u8| (c as u16 * 65 / 100) as u8;
+    (part(r), part(g), part(b))
 }
 
 /// `(glyph colour, bold, italic, dim)` tuple — what defines a `Line` run
-/// boundary. We don't include underline/strikethrough yet because
-/// cosmic-text's Attrs doesn't expose them; add when needed. The colour is
+/// boundary. We don't include underline yet because
+/// cosmic-text's Attrs doesn't expose it; add when needed. A line through the
+/// text is `project_strikes`'s and does not split a run. The colour is
 /// the resolved glyph colour (`cell_colors`), so an inverse cell's letter is
 /// drawn in its background; the background itself is `project_backs`'s and
 /// does not split a run.

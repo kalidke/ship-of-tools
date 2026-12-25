@@ -330,6 +330,7 @@ impl State {
             false,
             false,
             None,
+            false,
         ));
         // Two footer rows: NAVIGATION first (→ is how you descend into
         // a folder — Enter does NOT, it creates), then the create keys.
@@ -347,6 +348,7 @@ impl State {
             false,
             false,
             None,
+            false,
         ));
         rows.push((
             format!("  {} Claude · {} bare · {} Codex", self.bindings.first_label(Action::SessionCreate),
@@ -359,6 +361,7 @@ impl State {
             false,
             false,
             None,
+            false,
         ));
         // Per-session accounts:
         // hidden entirely when the daemon reports only "default" (or
@@ -385,6 +388,7 @@ impl State {
                 // past — reported from the field, 2026-09-15.
                 true,
                 None,
+                false,
             ));
         }
         for (i, e) in p.entries().iter().enumerate() {
@@ -401,6 +405,7 @@ impl State {
                 false,
                 false,
                 None,
+                false,
             ));
         }
         let empty = p.entries().is_empty();
@@ -476,6 +481,7 @@ impl State {
                     // exists for picker affordances, not for content.
                     false,
                     count,
+                    is_finished(&r.node),
                 )
             })
             .collect();

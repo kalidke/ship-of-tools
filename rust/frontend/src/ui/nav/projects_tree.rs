@@ -335,3 +335,8 @@ mod placing_fixture_tests;
 #[cfg(all(test, feature = "test-window-progress"))]
 #[path = "places_native_fixture_tests.rs"]
 mod places_fixture_tests;
+
+/// The goals and tasks of a project, on the overview's wiring.
+#[cfg(all(test, feature = "test-window-progress"))]
+#[path = "goals_native_fixture_tests.rs"]
+mod goals_fixture_tests;

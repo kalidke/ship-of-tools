@@ -412,7 +412,7 @@ fn untrusted_lines_stay_apart_in_the_chrome() {
     let rows = paint_chrome(
         (200, 60),
         status,
-        vec![(row, true, false, false, None, 0.0, false, false, None)],
+        vec![(row, true, false, false, None, 0.0, false, false, None, false)],
     );
     let mut failures: Vec<String> = rows
         .iter()
@@ -507,7 +507,7 @@ fn the_chat_drawer_draws_its_body_and_no_other_drawer_does() {
 fn the_channel_lists_rows_take_the_nav_trees_cursor_and_plain_styles() {
     use crate::ui::drawer::chat::Body;
     let body = Body::listing("these are the channels", &["> . #cursored", "  . #plainrow"], 0);
-    let nav = |text: &str, selected| (text.to_string(), selected, false, false, None, 0.0, false, false, None);
+    let nav = |text: &str, selected| (text.to_string(), selected, false, false, None, 0.0, false, false, None, false);
     let tree = vec![nav("> navcursor", true), nav("  navplain", false)];
     let kept = std::cell::RefCell::new(None);
     let frame = NavFrame { body: Some(&body), keep: Some(&kept), ..NavFrame::default() };
@@ -906,7 +906,7 @@ fn file_rows(n: usize, cursor: usize, pad: usize) -> Vec<NavRow> {
     (0..n)
         .map(|i| {
             let caret = if i == cursor { ">" } else { " " };
-            (format!("{caret} · file{i:03}{}.jl", "x".repeat(pad)), i == cursor, false, false, None, 0.0, false, false, None)
+            (format!("{caret} · file{i:03}{}.jl", "x".repeat(pad)), i == cursor, false, false, None, 0.0, false, false, None, false)
         })
         .collect()
 }
@@ -966,7 +966,7 @@ fn the_spill_names_the_tree_rows_drawn_where_they_are_drawn() {
 fn a_row_longer_than_the_pane_ends_at_its_edge_with_the_mark() {
     let latin = format!("{}_long_name_here.txt", "abcdefghij".repeat(8));
     let japanese = "日本語のとても長いファイル名のテスト用ファイルですよ.txt";
-    let row = |text: String, selected, count| (text, selected, false, false, None, 0.0, false, false, count);
+    let row = |text: String, selected, count| (text, selected, false, false, None, 0.0, false, false, count, false);
     let began = std::time::Instant::now();
     for size in [(200, 60), (120, 40), (80, 30), (50, 30), (30, 30)] {
         let named = format!("  . {latin}");
@@ -1026,48 +1026,84 @@ fn a_row_longer_than_the_pane_ends_at_its_edge_with_the_mark() {
 }
 
 /// The Projects tree's own rows, made from an answer with a long workspace name, a long status sentence on the root and long
-/// project and part names, end at the pane's edge with the mark in every pane width, and a row that fits is not cut.
+/// project, part, goal and task names, end at the pane's edge with the mark in every pane width, and a row that fits is not cut. A
+/// task's state is whole before its cut title wherever the pane has 20 cells or more.
 #[test]
 fn a_long_projects_row_ends_at_the_panes_edge_with_the_mark() {
-    use crate::net::transport::{ProjectNode, ProjectsRead, SharedProjectsReply};
-    use crate::ui::nav::{format_tree_row, Hub, ProjectsView};
+    use crate::net::transport::{ProjectGoal, ProjectNode, ProjectTask, ProjectsRead, SharedProjectsReply};
+    use crate::ui::nav::{format_tree_row, is_finished, Hub, ProjectsView};
     let long = |what: &str| format!("{what} {}", "with a name far longer than any pane of the window is wide ".repeat(2));
     let node = |name: String, parts: &[&str]| ProjectNode { name, kind: "project".into(), parts: parts.iter().map(|p| p.to_string()).collect(), ..ProjectNode::default() };
+    let task = |id: &str, state: &str| ProjectTask { id: id.into(), title: long("A task"), state: state.into() };
+    let goal = ProjectGoal { id: "g".into(), title: long("A goal"), state: "met".into(), tasks: vec![task("t", "ready"), task("u", "done")] };
     let mut view = ProjectsView::default();
     view.told(SharedProjectsReply::Tree(ProjectsRead {
         revision: 1,
         connected: false,
+        goals_listed: "all".into(),
         workspace: "7f3a9c01d5e24b68a0c3f1e9b2d47a56".into(),
         workspace_name: long("A workspace"),
         chosen: true,
         top: vec!["a".into()],
-        nodes: [("a", node(long("A project"), &["b"])), ("b", node(long("A part"), &[]))].into_iter().map(|(id, n)| (id.to_string(), n)).collect(),
+        nodes: [("a", ProjectNode { goals: vec![goal], ..node(long("A project"), &["b"]) }), ("b", node(long("A part"), &[]))].into_iter().map(|(id, n)| (id.to_string(), n)).collect(),
         ..ProjectsRead::default()
     }));
     let open: std::collections::HashSet<String> =
-        ["projects:", "projects:t/a", "projects:t/a#subprojects"].into_iter().map(String::from).collect();
+        ["projects:", "projects:t/a", "projects:t/a#goals", "projects:t/a#goals/g", "projects:t/a#subprojects"].into_iter().map(String::from).collect();
     let rows = view.rows(&Hub::Up, &open, Vec::new());
     let texts: Vec<String> = rows.iter().enumerate().map(|(i, r)| format_tree_row(r, i == 0, false)).collect();
-    // The root, the project, its group of parts, the part, its groups of chats and of places and the Sandbox.
-    assert_eq!(texts.len(), 10, "{texts:#?}");
+    // The root, the project, its group of goals, the goal, its two tasks, its group of parts, the part, its groups of chats and of
+    // places and the Sandbox.
+    assert_eq!(texts.len(), 14, "{texts:#?}");
     for size in [(200, 60), (120, 40), (80, 40), (50, 40), (30, 40)] {
-        let tree: Vec<NavRow> = texts.iter().enumerate().map(|(i, t)| (t.clone(), i == 0, false, false, None, 0.0, false, false, None)).collect();
+        let tree: Vec<NavRow> = texts.iter().enumerate().map(|(i, t)| (t.clone(), i == 0, false, false, None, 0.0, false, false, None, is_finished(&rows[i].node))).collect();
         let (painted, nav, ..) = paint_nav(size, "ready", tree, NavFrame::default());
         let shown = nav_cells(&painted, nav);
         let edge = nav.width as usize;
         let first = shown.iter().position(|r| r.starts_with("> v")).unwrap_or_else(|| panic!("{size:?}: no root row in {shown:#?}"));
         let width_of = |r: &str| unicode_width::UnicodeWidthStr::width(r);
-        for (at, what) in [(0, "the root row's status sentence"), (1, "the project's name"), (3, "the part's name")] {
+        for (at, what) in [(0, "the root row's status sentence"), (1, "the project's name"), (3, "the goal's title"), (4, "the task's title"), (5, "the done task's title"), (7, "the part's name")] {
             let r = shown[first + at].trim_end();
             assert!(r.ends_with('\u{2026}'), "{size:?}: {what}, {r:?}, is not cut with the mark in {edge} cells");
             assert!(width_of(r) <= edge, "{size:?}: {r:?} passes the pane's {edge} cells");
         }
         // The groups' rows and the Sandbox's fit a pane of this width or are cut the same way, and never pass it.
-        for at in [2, 4, 5, 6, 7, 8, 9] {
+        for at in [2, 6, 8, 9, 10, 11, 12, 13] {
             let r = shown[first + at].trim_end();
             assert!(width_of(r) <= edge && (width_of(&texts[at]) <= edge) == !r.ends_with('\u{2026}'), "{size:?}: {r:?}");
         }
+        assert!(edge < 20 || shown[first + 4].starts_with("          . ready · "), "{size:?}: {:?} lost its state", shown[first + 4]);
     }
+}
+
+/// A finished row's title is crossed out, to the mark that cuts it where the pane is too narrow for it, and the cursor's caret, the
+/// indent and the sign before it are not; the letters keep the row's color. A row that is not finished has no cell crossed out.
+#[test]
+fn a_finished_rows_title_is_crossed_out_and_its_signs_are_not() {
+    let row = |text: String, cursor, finished| -> NavRow { (text, cursor, false, false, None, 0.0, false, false, None, finished) };
+    let long = "Fit the drift data ".repeat(4);
+    let title = "a b c"; // read by its spaces alone it would begin as a row's signs do
+    let kept = std::cell::RefCell::new(None);
+    let tree = vec![
+        row(format!(">       > {title}"), true, true),
+        row(format!("        . {title}"), false, true),
+        row(format!("        . {title}"), false, false),
+        row(format!("          . {long}"), false, true),
+    ];
+    let (_, nav, ..) = paint_nav((0, 0), "ready", tree, NavFrame { alone: Some(30), keep: Some(&kept), ..NavFrame::default() });
+    let buf = kept.borrow().clone().expect("the painted buffer");
+    let line = |y: u16| (nav.x..nav.right()).map(|x| buf[(x, y)].clone()).collect::<Vec<_>>();
+    let text = |cells: &[ratatui::buffer::Cell]| cells.iter().map(|c| c.symbol()).collect::<String>().trim_end().to_string();
+    let first = (nav.y..nav.bottom()).find(|&y| text(&line(y)).starts_with('>')).expect("the cursor's row");
+    let struck = |y: u16| text(&line(y).into_iter().skip_while(|c| !c.modifier.contains(Modifier::CROSSED_OUT)).take_while(|c| c.modifier.contains(Modifier::CROSSED_OUT)).collect::<Vec<_>>());
+    let count = |y: u16| line(y).iter().filter(|c| c.modifier.contains(Modifier::CROSSED_OUT)).count();
+    assert_eq!((struck(first), count(first)), (title.to_string(), title.len()));
+    assert_eq!((struck(first + 1), count(first + 1)), (title.to_string(), title.len()));
+    assert_eq!(count(first + 2), 0, "a row that is not finished");
+    let cut = text(&line(first + 3));
+    assert!(cut.ends_with('\u{2026}') && struck(first + 3) == cut.trim_start_matches(['.', ' ']), "{cut:?}: {:?}", struck(first + 3));
+    assert_eq!(count(first + 3), nav.width as usize - 12, "the line ends with the text");
+    assert!(line(first)[10..15].iter().all(|c| c.fg == Color::LightYellow) && line(first + 1)[10..15].iter().all(|c| c.modifier.contains(Modifier::DIM)));
 }
 
 /// A tree that fits sits where it sat when the status scrolled with it: the status (an empty one is its label
@@ -1132,7 +1168,7 @@ fn the_cursor_is_drawn_every_frame_and_the_scroll_settles() {
 /// one row up, frame to frame.
 #[test]
 fn the_pickers_cursor_is_drawn_under_its_own_header_rows() {
-    let row = |text: String, selected: bool, attention: bool| -> NavRow { (text, selected, false, false, None, 0.0, false, attention, None) };
+    let row = |text: String, selected: bool, attention: bool| -> NavRow { (text, selected, false, false, None, 0.0, false, attention, None, false) };
     let picker = |cursor: usize, account: bool| -> Vec<NavRow> {
         let mut rows = vec![
             row("workspace picker · /home/dir".into(), false, false),
@@ -1220,7 +1256,7 @@ fn the_mark_is_on_the_bottom_border_after_the_stamp_and_moves_no_pane() {
 /// strip's ink in every row (the cursor's too), and the glance follows it in the row's color again.
 #[test]
 fn a_sessions_row_shows_its_count_after_its_name() {
-    let row = |text: &str, selected: bool, count: Option<(usize, String)>| (text.to_string(), selected, false, false, None, 0.0, false, false, count);
+    let row = |text: &str, selected: bool, count: Option<(usize, String)>| (text.to_string(), selected, false, false, None, 0.0, false, false, count, false);
     let tree = vec![
         row("  . alpha · idle", false, Some((9, " #3".to_string()))),
         row("> . bravo · idle", true, Some((9, " #99+".to_string()))),
@@ -1286,7 +1322,7 @@ fn the_total_follows_the_version_and_the_update_mark_follows_it() {
 #[test]
 fn a_mention_fills_the_rows_and_the_totals_badge() {
     use crate::ui::drawer::chat::NewPosts;
-    let row = |text: &str, count: Option<(usize, String)>| (text.to_string(), false, false, false, None, 0.0, false, false, count);
+    let row = |text: &str, count: Option<(usize, String)>| (text.to_string(), false, false, false, None, 0.0, false, false, count, false);
     let tree = vec![
         row("  . alpha · idle", Some((9, " @2".to_string()))),
         row("  . bravo · idle", Some((9, " #5".to_string()))),
@@ -1386,7 +1422,7 @@ fn a_cut_row_of_the_mode_is_read_whole_under_the_status_and_the_frame_says_what_
         let lines = paint_nav((0, 0), "ready", rows, frame).0;
         (lines.iter().map(|l| l.trim_end().to_string()).collect::<Vec<_>>(), drawn.into_inner())
     };
-    let row = |text: &str, cursor: bool| -> NavRow { (text.to_string(), cursor, false, false, None, 0.0, false, false, None) };
+    let row = |text: &str, cursor: bool| -> NavRow { (text.to_string(), cursor, false, false, None, 0.0, false, false, None, false) };
     let whole = |lines: &[String]| lines.join(" ").split_whitespace().collect::<Vec<_>>().join(" ");
 
     let cut = format!(">       . {says}");

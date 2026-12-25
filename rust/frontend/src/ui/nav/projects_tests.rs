@@ -279,6 +279,34 @@ fn an_unchanged_answer_keeps_the_rows_and_the_revision() {
     assert!(!ProjectsView::default().told(SharedProjectsReply::Unchanged { revision: 3, suggested: vec![] }), "nothing held, nothing to keep");
 }
 
+/// The answer with a goal of one task and a task of no goal in Atlas.
+fn with_goals(mut answer: ProjectsRead) -> ProjectsRead {
+    use crate::net::transport::{ProjectGoal, ProjectTask};
+    let task = |id: &str| ProjectTask { id: id.to_string(), title: String::new(), state: "open".to_string() };
+    let atlas = answer.nodes.get_mut("atlas").expect("Atlas");
+    atlas.goals = vec![ProjectGoal { id: "drift".to_string(), title: "Resolve the drift".to_string(), state: "open".to_string(), tasks: vec![task("fit")] }];
+    atlas.tasks = vec![task("filter")];
+    answer.goals_listed = "all".to_string();
+    answer
+}
+
+/// The rows of a project's goals and tasks are inside it, so the keys that act for a project (its chat, a held session's place) act
+/// for that one: for the project the row is under, where the project is a part of another.
+#[test]
+fn a_goal_and_a_task_name_the_project_they_are_in() {
+    let view = held(with_goals(answer()));
+    let goals = |atlas: &str| ["", "#none", "#none/filter", "/drift", "/drift/fit"].map(|row| format!("{atlas}#goals{row}"));
+    let deep = "projects:t/atlas/beacon/atlas";
+    let mut all = open(&["projects:t/atlas", "projects:t/atlas#subprojects", "projects:t/atlas/beacon", "projects:t/atlas/beacon#subprojects", deep]);
+    all.extend([goals("projects:t/atlas"), goals(deep)].concat());
+    let rows = view.rows(&Hub::Up, &all, Vec::new());
+    for id in [goals("projects:t/atlas"), goals(deep)].concat() {
+        let at = rows.iter().position(|r| r.node.id == id).unwrap_or_else(|| panic!("no row {id}: {:?}", ids(&rows)));
+        assert_eq!(project_node(&rows, at).as_deref(), Some("atlas"), "{id}");
+        assert_eq!(project_row(&rows, at).map(|r| r.node.id.as_str()), Some(id.as_str()));
+    }
+}
+
 /// Shift+ArrowLeft and Shift+ArrowRight on each kind of row of the opened tree: they move over one sequence in the tree's
 /// order, the top level's rows and then, while `Others` is open, its rows, of whatever type; a row inside a node counts as the
 /// node; at either end the cursor stays; on the root, `Others`, the Sandbox and a session they are not taken.
@@ -291,6 +319,7 @@ fn shift_arrows_move_over_the_top_level_then_others_and_decline_on_the_rest() {
     // Atlas has a place, opened, holding one file.
     let run3 = crate::net::transport::ProjectPlace { pointer: "run3".to_string(), group: "data".to_string(), kind: "folder".to_string(), address: "/srv/data/run3".to_string(), path: None, opens: true };
     two.nodes.get_mut("atlas").unwrap().places.push(run3);
+    let two = with_goals(two);
     let mut view = held(two);
     view.places().see(HubFacts { connected: true, ..HubFacts::default() });
     view.places().ask("run3", At { address: "/srv/data/run3".to_string(), path: None }, "");
@@ -305,6 +334,9 @@ fn shift_arrows_move_over_the_top_level_then_others_and_decline_on_the_rest() {
         "projects:t/atlas#subprojects",
         "projects:t/atlas#data",
         "projects:t/atlas#data/run3",
+        "projects:t/atlas#goals",
+        "projects:t/atlas#goals#none",
+        "projects:t/atlas#goals/drift",
         "projects:t/atlas/beacon",
         "projects:t/atlas/beacon#subprojects",
         "projects:others",
@@ -333,6 +365,12 @@ fn shift_arrows_move_over_the_top_level_then_others_and_decline_on_the_rest() {
         ("projects:t/atlas#references", Some(Some(delta)), Some(Some(ember))),
         ("projects:t/atlas#data/run3", Some(Some(delta)), Some(Some(ember))),
         ("projects:t/atlas#data/run3/files:data%2Frun3%2Fa.txt", Some(Some(delta)), Some(Some(ember))),
+        // So are its goals and tasks.
+        ("projects:t/atlas#goals", Some(Some(delta)), Some(Some(ember))),
+        ("projects:t/atlas#goals#none", Some(Some(delta)), Some(Some(ember))),
+        ("projects:t/atlas#goals#none/filter", Some(Some(delta)), Some(Some(ember))),
+        ("projects:t/atlas#goals/drift", Some(Some(delta)), Some(Some(ember))),
+        ("projects:t/atlas#goals/drift/fit", Some(Some(delta)), Some(Some(ember))),
         // The last top-level row goes on to the first row under Others, and back.
         ("projects:t/ember", Some(Some(atlas)), Some(Some(flint))),
         ("projects:o/flint", Some(Some(ember)), Some(Some(gamma))),

@@ -4,6 +4,7 @@ use super::*;
 
 pub(in crate::ui) mod files;
 mod cursor;
+mod goals;
 mod hosts_tree;
 pub(in crate::ui) mod keys;
 mod modules;
@@ -21,6 +22,7 @@ mod support_tests;
 
 pub(in crate::ui) use files::*;
 pub(in crate::ui) use cursor::NavCursor;
+pub(in crate::ui) use goals::is_finished;
 pub(in crate::ui) use hosts_tree::*;
 pub(in crate::ui) use modules::*;
 pub(in crate::ui) use places::*;
