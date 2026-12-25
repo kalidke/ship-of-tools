@@ -129,7 +129,7 @@ fn the_goals_row_says_what_the_hub_left_out_and_an_older_hub_has_none() {
 
 /// A row says its record's state before its title, but for an open one, whose title stands alone, and for a finished one, a goal
 /// met or a task done, whose title has a line through it instead. Any other word is the record's own, a later one too. A record
-/// with no title is said by its id.
+/// with no title, or one of spaces alone, is said by its id.
 #[test]
 fn a_goals_and_a_tasks_state_is_said_before_its_title_and_an_open_one_says_none() {
     for (state, goals, tasks) in [
@@ -140,7 +140,7 @@ fn a_goals_and_a_tasks_state_is_said_before_its_title_and_an_open_one_says_none(
         ("met", ("Fit", true), ("met · Fit", false)),
         ("waiting on parts", ("waiting on parts · Fit", false), ("waiting on parts · Fit", false)),
     ] {
-        for (title, id) in [("Fit", "x1"), ("", "Fit")] {
+        for (title, id) in [("Fit", "x1"), ("", "Fit"), ("  ", "Fit")] {
             let mut answer = answer("all");
             let node = answer.nodes.get_mut("atlas").expect("Atlas");
             (node.goals, node.tasks) = (vec![goal(id, title, state, vec![])], vec![task(id, title, state)]);

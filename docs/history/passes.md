@@ -5194,3 +5194,15 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       window half as wide, where a long title is cut; a project with neither goals nor tasks; and a copy with 3,000 finished tasks, whose row says that
       the finished ones are left out.
     - Not run: a real shared workspace, Windows and macOS.
+- What a review of a project's goals and tasks found, on the branch `line/0.8`, 2026-12-25, not on `main`. A goal dropped by somebody else took
+    its tasks' rows with it, and a cursor on a late one kept its number in the whole list, which was in another project or in the Sandbox, and the
+    page was told that, also while it had the keys.
+    - The cursor now keeps its place in the innermost project it was in that the answer still lists, never past that project's last row. The
+      place is counted from the project's own row, so rows that come or go above it move nothing. That holds for each row inside a project;
+      the rows beneath a place keep their own rule, and a cursor whose projects are all gone keeps its place in the list.
+    - A title of spaces alone is said by the record's id, as an empty one is. The contract said that only the cursor's row, on two systems, was
+      without its line in the floating copy: it is each long row in view, on every system. The manual called the group's count a number of rows.
+    - Product 21 lines in, 6 out, comments included; tests 106 in, 3 out. Each rule's test was seen red with the rule left out.
+    - Checks, none failing: the window's unit tests, 1,866; its State fixtures, 224, with the web view helper; the lints; the Windows and
+      macOS cross-checks; the defects check.
+    - Not run: a window on a screen, Windows and macOS.

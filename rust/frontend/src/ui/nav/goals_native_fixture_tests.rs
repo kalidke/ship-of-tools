@@ -229,4 +229,55 @@ impl State {
             Ok(())
         })
     }
+
+    /// A goal goes with all its tasks, dropped by somebody or left out of an answer too long for any: the cursor on one of them stays
+    /// in Atlas and the page is told Atlas, whichever task it was, and with the keys in the overview too, where the page would act for
+    /// another project.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn a_goal_that_goes_leaves_the_cursor_and_the_page_in_its_project(&mut self) -> anyhow::Result<()> {
+        self.goals_wired(|s, w, made| {
+            s.overview_settle()?;
+            let probe = made.borrow()[0].probe.clone();
+            let nine: Vec<ProjectTask> = (1..=9).map(|n| ProjectTask { id: format!("t{n}"), title: format!("Task {n}"), state: "open".into() }).collect();
+            // Atlas with one goal of nine tasks; the goal dropped, its tasks of no goal; and none of them sent.
+            let answers = |listed: &str, goal: bool, revision: u64| {
+                let mut answer = tree(revision, &[]);
+                answer.goals_listed = listed.into();
+                let atlas = answer.nodes.get_mut("atlas").expect("Atlas");
+                (atlas.goals, atlas.tasks) = (vec![], vec![]);
+                if goal {
+                    atlas.goals = vec![ProjectGoal { id: "drift".into(), title: "Resolve the drift".into(), state: "open".into(), tasks: nine.clone() }];
+                } else if listed == "all" {
+                    atlas.tasks = nine.clone();
+                }
+                SharedProjectsReply::Tree(answer)
+            };
+            let mut revision = 20;
+            for (what, listed) in [("the goal dropped", "all"), ("too many to list", "none")] {
+                for (task, keys) in [(1, false), (4, false), (6, false), (7, false), (8, false), (9, false), (8, true), (9, true)] {
+                    s.projects_told(w, A, answers("all", true, revision))?;
+                    for id in [ATLAS, GOALS, DRIFT] {
+                        s.nav.mark_expanded(id);
+                        s.rebuild_projects_tree();
+                    }
+                    s.overview_cursor(&format!("{DRIFT}/t{task}"))?;
+                    s.set_focus(if keys { PaneFocus::Preview } else { PaneFocus::NavTree });
+                    s.overview_settle()?;
+                    let suffix = if keys { "&keys" } else { "" };
+                    ensure!(navigations(&probe).last() == Some(&at(&format!("project=atlas&open&task=t{task}{suffix}"))), "task {task} before: {:?}", navigations(&probe).last());
+                    let before = navigations(&probe).len();
+                    s.projects_told(w, A, answers(listed, false, revision + 1))?;
+                    s.overview_settle()?;
+                    s.overview_settle()?;
+                    ensure!(s.projects_cursor().starts_with(&format!("{ATLAS}#")), "{what}, from task {task}: the cursor is on {}", s.projects_cursor());
+                    let told = navigations(&probe)[before..].to_vec();
+                    ensure!(told == [at(&format!("project=atlas&open{suffix}"))], "{what}, from task {task}, the keys in the overview {keys}: the page was told {told:?}");
+                    s.set_focus(PaneFocus::NavTree);
+                    s.redraw()?;
+                    revision += 2;
+                }
+            }
+            Ok(())
+        })
+    }
 }

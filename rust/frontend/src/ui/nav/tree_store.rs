@@ -263,17 +263,32 @@ impl Navigation {
     pub(in crate::ui) fn mark_all_expanded(&mut self, ids: &[String]) -> bool { self.tree.mark_all_expanded(ids) }
 
     /// The active Projects tree replaced by rows made whole from the hub's answer and the ids the person has open. The
-    /// cursor stays on its row by id, and when that row has gone it takes the place the row held; one that was beneath a
-    /// project's place goes to the nearest row above it there, since every row beneath a place goes at once when the hub's
-    /// link ends.
+    /// cursor stays on its row by id. When that row has gone, one that was beneath a project's place goes to the nearest row
+    /// above it there, since every row beneath a place goes at once when the hub's link ends. Any other that was inside a
+    /// project never leaves it: a goal goes with all its tasks, and by its place in the whole list the cursor, and the page
+    /// that is told its row, would be in another project. It keeps its place in the innermost project it was in that is still
+    /// listed, at the farthest that project's last row. A row that was in no listed project keeps its place in the list.
     pub(in crate::ui) fn install_projects(&mut self, rows: Vec<TreeRow>) {
         let at = self.tree.selected();
         let id = self.tree.rows().get(at).map(|r| r.node.id.clone());
+        // The rows of the projects the cursor is in, the innermost first, each with its place in the list.
+        let (mut projects, mut depth) = (Vec::new(), usize::MAX);
+        for (i, r) in self.tree.rows().iter().enumerate().take(at + 1).rev() {
+            if r.depth < depth {
+                depth = r.depth;
+                projects.extend((r.node.kind == "project").then(|| (i, r.node.id.clone())));
+            }
+        }
         self.tree.set_flat(rows);
         let rows = self.tree.rows();
         if let Some(id) = id.filter(|id| !rows.iter().any(|r| r.node.id == *id)) {
             let above = |r: &TreeRow| matches!(r.node.kind.as_str(), "place" | "place_entry") && id.strip_prefix(&r.node.id).is_some_and(|rest| rest.starts_with('/'));
-            let at = rows.iter().rposition(above).unwrap_or(at);
+            let in_project = projects.iter().find_map(|(was, project)| {
+                let now = rows.iter().position(|r| r.node.id == *project)?;
+                let beneath = rows[now + 1..].iter().take_while(|r| r.depth > rows[now].depth).count();
+                Some(now + beneath.min(at - was))
+            });
+            let at = rows.iter().rposition(above).or(in_project).unwrap_or(at);
             self.tree.select_clamped(at);
         }
     }

@@ -45,11 +45,11 @@ pub(super) fn rows(row_id: &str, node: &ProjectNode, listed: &str, inside: &Payl
     }
 }
 
-/// The row of one goal or task (`what`) beneath the row `beneath`: its title, its id where it has none, after its state's own
+/// The row of one goal or task (`what`) beneath the row `beneath`: its title, its id where it has no word, after its state's own
 /// word. An open one says no word, and a finished one, a goal met or a task done, has a line through its title instead
 /// (`is_finished`); any other word is the record's, so a later one reads as itself.
 fn record(what: &str, beneath: &str, [id, title, state]: [&str; 3], opens: bool, inside: &Payload) -> TreeNode {
-    let title = if title.is_empty() { id } else { title };
+    let title = if title.trim().is_empty() { id } else { title };
     let finished = matches!((what, state), ("goal", "met") | ("task", "done"));
     let label = if finished || matches!(state, "" | "open") { title.to_string() } else { format!("{state} · {title}") };
     let mut node = TreeNode { payload: inside.clone(), ..plain(&format!("{beneath}/{}", segment(id)), &format!("project_{what}"), label, opens) };

@@ -176,7 +176,7 @@ shown in its order; this window only reads it and cannot change it yet. `Others`
 other node you can see, of any type (a paper or an instrument as well as a project), that is not
 under a top-level project, which is why it is not called projects.
 
-A project opens onto seven rows, each with the number of rows it holds; one that holds none says 0 and does not
+A project opens onto seven rows, each with a count of what is in it; one with nothing in it says 0 and does not
 open. The first, `Goals and tasks`, holds the project's [goals and tasks](@ref projects-goals), below. The last four, `Code`, `Data`, `Results` and `References`, hold its [places](@ref projects-places), below. `Subprojects` opens onto the projects that are part of it; a project that is part of two is
 listed under each. `Chats` opens onto your sessions that are placed in the project, of every computer
 this window is connected to: first the project's own chat (marked `chat`), then the others. It says

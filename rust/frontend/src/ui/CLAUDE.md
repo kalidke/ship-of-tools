@@ -2519,7 +2519,7 @@ with its test:
   - `goals_listed` decides the group's row: empty, an older hub's, no group, since a 0 would be false; `unfinished`, `Goals and tasks (n) ·
     finished ones left out`; `none`, `Goals and tasks · too many to list`, which does not open; any other word is `all`. Test:
     `the_goals_row_says_what_the_hub_left_out_and_an_older_hub_has_none`.
-  - A row reads `<state> · <title>`, its record's id where the title is empty. An open one, or one with no state, says no state, and a goal `met` or a task
+  - A row reads `<state> · <title>`, its record's id where the title is empty or spaces alone. An open one, or one with no state, says no state, and a goal `met` or a task
     `done` has a line through its title instead; any other word is shown as the record has it. The payload's `finished` says it (`is_finished`), the draw's row takes it as
     a flag (`NavRow`) and crosses out the title's cells and not the signs before it (`nav_tree_rows`), and `WgpuBackend::project_strikes` makes one rectangle of each run of
     crossed-out cells, at their middle, as thick as a pane's border, in the letters' ink, which `State::project_border_quads` draws with the
@@ -2530,15 +2530,19 @@ with its test:
     Right and Enter say on the status line that nothing opens. No key on these rows sends a daemon anything that it would not send on the project's row. Test
     (native State fixture, `nav/goals_native_fixture_tests.rs`): `the_keys_open_a_goal_and_ask_no_daemon`.
   - The cursor stays on the goal or the task it was on when the hub's answer is read again, found by its row's id, also where the task has moved to the end because
-    it is finished; where the row is gone, dropped or of another goal now, it keeps its place in the list, as on the tree's other rows. The page is told the goal or
+    it is finished. Where the row is gone, dropped or of another goal now, the cursor never leaves the project it was in because an answer came, on these rows as on every
+    row inside a project: it keeps its place in the innermost project it was in that the answer still lists, at the farthest that project's last row, since a goal goes with all its
+    tasks and the page would else be told another project, also while the page has the keys (`install_projects`; the rows beneath a place have their own rule, below, and a row in no
+    listed project keeps its place in the list). Tests: `a_cursor_whose_row_is_gone_stays_in_its_project` (`tree_store_tests.rs`: a project listed twice, one that is
+    gone, a part taken out of its project, rows added above, a place) and the State fixture `a_goal_that_goes_leaves_the_cursor_and_the_page_in_its_project`. The page is told the goal or
     the task the cursor has settled on (the overview's rule 4 below), and a page's select names a project alone, so it takes the cursor from a goal to its project's row. The overview shows on these rows as on any that is not the shown session's or in an opened
     place, the preview does not follow the cursor onto them, and a session that asks what the window shows is told that the preview is covered and no goal. Tests (native State fixtures, the same
     file): `the_cursor_stays_on_a_task_a_read_finds_finished` and `a_goals_row_tells_the_overview_its_goal_and_a_tasks_row_its_task` (the done test: the rows opened by keys, the
     lines through the finished titles, each address once, the overview on each row, no request, `&keys` last, the select).
   - Limits. The tree is read at the moments named above and at no other, and a hub whose daemon tells no change leaves a task finished since then as it was. A title
     is cut at 100 characters by the hub, and the page has it whole. The record keeps no order for tasks, so theirs is the hub's, and the page may list them otherwise. The
-    floating copy of a long row the cursor is on, which shows where the panes stand in place of an overview (macOS, Wayland), has no line
-    through a finished title, nor has the copy under the status in a narrow pane. A page that has gone to another goal by itself is told the cursor's again when the keys
+    floating copy of the long rows in view (`NavSpill`), drawn over the preview for a time after a move of the cursor wherever the panes stand, on every system, has no line
+    through a finished title, so each reads as unfinished meanwhile; nor has the copy under the status in a narrow pane. A page that has gone to another goal by itself is told the cursor's again when the keys
     come back to the tree. No person has used it.
 - Placing a session (`projects.place`, `Primary+Shift+p`; `State::projects_place_key`). On a session's row, in the Sandbox or under
   a project, the key holds the session (`ProjectsView::held`): the cursor goes to the first row of the project it is suggested,

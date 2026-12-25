@@ -388,7 +388,7 @@ fn a_close_request_cuts_in_first(
 }
 
 fn run_state_fixtures(state: &mut State) -> Result<()> {
-    let fixtures: [(&str, fn(&mut State) -> Result<()>); 129] = [
+    let fixtures: [(&str, fn(&mut State) -> Result<()>); 130] = [
         // First: the window's start-up picture is still the preview's.
         (
             "primary_u_over_the_start_picture_says_the_preview_shows_no_file",
@@ -599,6 +599,7 @@ fn run_state_fixtures(state: &mut State) -> Result<()> {
         ("a_click_into_the_home_page_moves_no_focus", State::a_click_into_the_home_page_moves_no_focus),
         ("under_a_project_the_overview_names_the_project_open_and_the_shown_sessions_row_shows_its_panes", State::under_a_project_the_overview_names_the_project_open_and_the_shown_sessions_row_shows_its_panes),
         ("a_chat_that_existed_is_shown_and_the_status_line_says_it_was_there", State::a_chat_that_existed_is_shown_and_the_status_line_says_it_was_there),
+        ("a_goal_that_goes_leaves_the_cursor_and_the_page_in_its_project", State::a_goal_that_goes_leaves_the_cursor_and_the_page_in_its_project),
         ("the_cursor_stays_on_a_task_a_read_finds_finished", State::the_cursor_stays_on_a_task_a_read_finds_finished),
         ("the_terminal_drawer_says_only_that_its_shell_has_ended", State::the_terminal_drawer_says_only_that_its_shell_has_ended),
         ("an_ended_shell_gives_way_to_a_new_one_at_the_next_opening", State::an_ended_shell_gives_way_to_a_new_one_at_the_next_opening),

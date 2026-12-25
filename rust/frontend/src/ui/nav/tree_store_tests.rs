@@ -158,3 +158,54 @@ fn tree_store_isolates_slots_and_round_trips() {
         .all(|r| r.node.id.starts_with("modules:")));
     assert!(store.take(&key_sessions).is_some());
 }
+
+/// The hub's answer takes the cursor's row away: the cursor stays in the innermost project it was in that is still listed, at its
+/// place there or on that project's last row, whatever else came or went in the list. Where that project is gone too, and on a row
+/// in no project, it keeps its place in the list; and beneath a project's place it goes to the nearest row above it there.
+#[test]
+fn a_cursor_whose_row_is_gone_stays_in_its_project() {
+    // Each row its depth, its kind's first letters and its name, which is its identity.
+    let rows = |list: &str| -> Vec<TreeRow> {
+        let row = |spec: &str| {
+            let (kind, id) = spec.trim_start().split_once(' ').expect("a kind and a name");
+            let kind = match kind {
+                "p" => "project",
+                "g" => "project_group",
+                "t" => "project_task",
+                "l" => "place",
+                "e" => "place_entry",
+                _ => "other",
+            };
+            let depth = (spec.len() - spec.trim_start().len()) / 2;
+            TreeRow { node: TreeNode { kind: kind.into(), ..node(id, id, false) }, depth, expanded: false }
+        };
+        list.split('\n').filter(|spec| !spec.trim().is_empty()).map(row).collect()
+    };
+    let atlas = "p atlas\n  g goals\n    t t1\n    t t2\n    t t3\n    t t4\n  g chats\n  g last\n";
+    let short = "p atlas\n  g goals\n  g chats\n  g last\n";
+    let twice = "p atlas\n  g goals\n  g last\np beacon\n  p beacon/atlas\n    g b-goals\n      t b1\n      t b2\n    g b-last\n  g beacon-last\np delta\n";
+    let twice_short = "p atlas\n  g goals\n  g last\np beacon\n  p beacon/atlas\n    g b-goals\n    g b-last\n  g beacon-last\np delta\n";
+    let table = [
+        ("its place, still in the project", format!("{atlas}p beacon\no sandbox"), "t1", format!("{short}p beacon\no sandbox"), "chats"),
+        ("past the project's end", format!("{atlas}p beacon\no sandbox"), "t2", format!("{short}p beacon\no sandbox"), "last"),
+        ("far past it", format!("{atlas}p beacon\no sandbox"), "t4", format!("{short}p beacon\no sandbox"), "last"),
+        ("rows came above the project", format!("p ahead\n{atlas}o sandbox"), "t1", format!("p ahead\n  g a1\n  g a2\n  g a3\n  g a4\n{short}o sandbox"), "chats"),
+        ("rows went above the project", format!("p ahead\n  g a1\n  g a2\n{atlas}o sandbox"), "t4", format!("p ahead\n{short}p beacon\no sandbox"), "last"),
+        ("the project is closed", format!("{atlas}p beacon"), "t2", "p atlas\np beacon".into(), "atlas"),
+        ("a project listed twice, in its second place", twice.into(), "b2", twice_short.into(), "b-last"),
+        ("a part taken out of its project", twice.into(), "b1", "p atlas\n  g goals\n  g last\np beacon\n  g beacon-last\np delta".into(), "beacon-last"),
+        ("the project is gone too", format!("{atlas}p beacon\n  g b1\n  g b2\no sandbox"), "t1", "p beacon\n  g b1\n  g b2\no sandbox".into(), "b2"),
+        ("gone with everything beneath", format!("{atlas}o sandbox"), "t4", "o sandbox".into(), "sandbox"),
+        ("in no project", "o others\no one\no two\no three".into(), "one", "o others\no two\no three".into(), "two"),
+        ("beneath a place", "p atlas\n  g data\n    l run\n      e run/a\n        e run/a/b\n  g last\np beacon".into(), "run/a/b", "p atlas\n  g data\n    l run\n  g last\np beacon".into(), "run"),
+        ("beneath a place that is gone", "p atlas\n  g data\n    l run\n      e run/a\n  g last\np beacon".into(), "run/a", "p atlas\n  g data\n  g last\np beacon".into(), "last"),
+    ];
+    for (what, before, cursor, after, want) in table {
+        let mut nav = Navigation::new(Mode::Projects);
+        nav.install_projects(rows(&before));
+        let at = nav.tree().rows().iter().position(|r| r.node.id == cursor).unwrap_or_else(|| panic!("{what}: no row {cursor}"));
+        nav.select(at);
+        nav.install_projects(rows(&after));
+        assert_eq!(nav.tree().rows()[nav.tree().selected()].node.id, want, "{what}");
+    }
+}
