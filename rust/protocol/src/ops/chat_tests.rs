@@ -1145,7 +1145,7 @@ fn the_counts_stop_at_their_bounds() {
 
 #[test]
 fn a_marks_state_added_later_reads_as_other() {
-    for (word, marks) in [("unknown", ChatMarks::Unknown), ("slack", ChatMarks::Slack), ("no_scope", ChatMarks::NoScope), ("no_marker", ChatMarks::NoMarker), ("polled", ChatMarks::Other)] {
+    for (word, marks) in [("unknown", ChatMarks::Unknown), ("slack", ChatMarks::Slack), ("no_scope", ChatMarks::NoScope), ("no_thread_scope", ChatMarks::NoThreadScope), ("no_marker", ChatMarks::NoMarker), ("polled", ChatMarks::Other)] {
         let c: ChatCount = serde_json::from_value(json!({"workspace": "T1", "channel": "C1", "posts": 1, "marks": word})).unwrap();
         assert_eq!(c.marks, marks, "{word}");
     }

@@ -19,15 +19,16 @@ pub const MAX_POSTS: usize = sot_protocol::ops::MAX_COUNT_POSTS as usize;
 /// The person's threads kept per channel; past it the one read longest ago leaves with its replies.
 pub const MAX_THREADS: usize = 64;
 
-/// How often Slack is asked for the person's read marker of a channel that has a count.
+/// How often Slack is asked for the person's read marker of a place that has a count: a channel's top level, or a thread.
 #[derive(Clone, Copy, Debug)]
 pub struct AskPace {
-    /// The least time between two asks of one channel.
+    /// The least time between two asks of one place.
     pub every: Duration,
     /// The least time between two asks of one workspace: 20 a minute, under the 50 or so Slack allows.
     pub apart: Duration,
-    /// The time between two asks of a channel Slack gave no marker for. It is asked again, since a person who adds the two
-    /// permissions may keep the same token, and a connect with the same tokens restarts nothing.
+    /// The time between two asks of a place Slack gave no marker for, and of any place of a kind it refused for want of its two
+    /// permissions. It is asked again, since a person who adds them may keep the same token, and a connect with the same
+    /// tokens restarts nothing.
     pub refused: Duration,
 }
 
@@ -49,20 +50,23 @@ pub struct Count {
     pub reply_mentions: usize,
     /// Older posts or replies after a mark than those counted were dropped at a bound.
     pub more: bool,
-    /// Whether Slack gives the person's read marker of the channel.
+    /// Whether Slack gives the person's read markers of the channel and its threads.
     pub marks: ChatMarks,
 }
 
 /// Posts read together, under one mark: a channel's top level, or one thread.
 #[derive(Default)]
 struct Place {
-    /// A post at or before this is read: the later of the person's own newest post here and the newest `seen`.
+    /// A post at or before this is read: the latest of the person's own newest post here, the newest `seen` and Slack's marker.
     mark: Key,
     /// The counted posts after the mark, at most `MAX_POSTS` of them, the oldest leaving first, each with whether it mentions
     /// the person.
     posts: BTreeMap<Key, bool>,
     /// The newest counted post dropped at the bound; it is still unread while it is after the mark.
     dropped: Key,
+    /// The fixed code of Slack's last answer of the person's read marker of this place, empty before the first, and when it came.
+    code: String,
+    asked: Option<Instant>,
 }
 
 #[derive(Default)]
@@ -74,10 +78,6 @@ struct Chan {
     /// The last posts deleted, at most `MAX_POSTS` of them, the oldest leaving first: a record of one that comes
     /// later (a pass's, a catch-up read's page that was asked before the delete) is refused, so a delete is never undone.
     gone: BTreeSet<Key>,
-    /// What Slack's last answer of the read marker was, the fixed code of it, and when it came.
-    marks: ChatMarks,
-    code: String,
-    asked: Option<Instant>,
 }
 
 impl Place {
@@ -110,6 +110,11 @@ impl Chan {
             self.threads.remove(&oldest.unwrap_or_default());
         }
     }
+
+    /// Every place of the channel: its top level, then each thread with its first message's time.
+    fn places(&self) -> impl Iterator<Item = (Option<Key>, &Place)> {
+        std::iter::once((None, &self.top)).chain(self.threads.iter().map(|(root, t)| (Some(*root), t)))
+    }
 }
 
 /// The counted channels of one workspace and its person.
@@ -120,12 +125,15 @@ pub struct Counter {
     channels: HashMap<String, Chan>,
     /// When Slack last answered a read marker of the workspace.
     asked: Option<Instant>,
+    /// When Slack refused the last ask for a channel's marker, and the last for a thread's, for want of a permission; `None` where
+    /// it did not. The two need different permissions, and a refusal is the login's: every place's of the kind, a later one's too.
+    no_scope: [Option<Instant>; 2],
 }
 
 impl Counter {
     /// Counts `channels` from here on.
     pub fn new<'a>(person: Option<&str>, channels: impl IntoIterator<Item = &'a str>) -> Counter {
-        Counter { person: person.filter(|p| !p.is_empty()).map(String::from), channels: channels.into_iter().map(|c| (c.into(), Chan::default())).collect(), asked: None }
+        Counter { person: person.filter(|p| !p.is_empty()).map(String::from), channels: channels.into_iter().map(|c| (c.into(), Chan::default())).collect(), asked: None, no_scope: [None; 2] }
     }
 
     /// One record received. Idempotent by `ts`: a record handed over twice (the socket's, then a pass's) counts once, and
@@ -205,44 +213,61 @@ impl Counter {
     /// The newest post a drawer showed at the channel's top level, or in `thread`: that place's mark moves to `ts`, and never
     /// back. Every post at or before `ts` is one the drawer showed or an older one. A thread not kept has nothing to read.
     pub fn seen(&mut self, channel: &str, thread: Option<&Ts>, ts: &Ts) {
-        let Some(chan) = self.channels.get_mut(channel) else { return };
-        let place = thread.map_or(Some(&mut chan.top), |root| chan.threads.get_mut(&ts_key(root)));
-        if let Some(place) = place {
+        if let Some(place) = self.place(channel, thread) {
             place.read_to(ts_key(ts));
         }
     }
 
-    /// The channel whose read marker Slack is asked for next, and when (`None`: at once): only a channel with counted posts, since
-    /// the marker reads no reply, the one asked longest ago first.
-    pub fn next_ask(&self, pace: &AskPace) -> Option<(Option<Instant>, &str)> {
-        let due = |c: &Chan| c.asked.map(|at| at + if matches!(c.marks, ChatMarks::NoScope | ChatMarks::NoMarker) { pace.refused } else { pace.every });
-        let next = self.channels.iter().filter(|(_, c)| !c.top.posts.is_empty()).map(|(name, c)| (due(c), name.as_str())).min()?;
-        Some((next.0.max(self.asked.map(|at| at + pace.apart)), next.1))
+    /// The channel's top level, or its `thread` while it is kept.
+    fn place(&mut self, channel: &str, thread: Option<&Ts>) -> Option<&mut Place> {
+        let chan = self.channels.get_mut(channel)?;
+        thread.map_or(Some(&mut chan.top), |root| chan.threads.get_mut(&ts_key(root)))
     }
 
-    /// Slack's answer of the person's read marker of `channel`, come at `now`: a marker reads the channel's top level up to
-    /// it, and no reply (Slack documents no marker of a thread); it never moves a mark back. `missing_scope` is the login's,
-    /// so every channel's. The answer's fixed code, when it is not the channel's last one, for the caller to log.
-    pub fn answered(&mut self, channel: &str, answer: &Result<Option<Ts>, ApiError>, now: Instant) -> Option<String> {
-        let (marks, code) = match answer {
-            Ok(Some(_)) => (ChatMarks::Slack, "slack"),
-            Ok(None) => (ChatMarks::NoMarker, "no_marker"),
-            Err(ApiError::Slack(code)) => match code.as_str() {
-                "channel_not_found" => (ChatMarks::NoMarker, code.as_str()),
-                "missing_scope" => (ChatMarks::NoScope, code.as_str()),
-                _ => (ChatMarks::Unknown, code.as_str()),
-            },
-            Err(e) => (ChatMarks::Unknown, e.code()),
+    /// The place whose read marker Slack is asked for next, a channel's top level or its thread, and when (`None`: at once): only
+    /// one with counted posts, the one that has waited longest first.
+    pub fn next_ask(&self, pace: &AskPace) -> Option<(Option<Instant>, &str, Option<Ts>)> {
+        let due = |thread: bool, p: &Place| {
+            let own = p.asked.map(|at| at + if marks(&p.code) == ChatMarks::NoMarker { pace.refused } else { pace.every });
+            own.max(self.no_scope[usize::from(thread)].map(|at| at + pace.refused))
+        };
+        let places = self.channels.iter().flat_map(|(name, c)| c.places().map(move |(root, p)| (name.as_str(), root, p)));
+        let (at, channel, root) = places.filter(|(.., p)| !p.posts.is_empty()).map(|(name, root, p)| (due(root.is_some(), p), name, root)).min()?;
+        Some((at.max(self.asked.map(|at| at + pace.apart)), channel, root.map(ts_of)))
+    }
+
+    /// Slack's answer of the person's read marker of `channel`, or of its `thread`, come at `now`: a marker reads that place up
+    /// to it and no other place, and never moves a mark back. `missing_scope` is the login's, so every place's of the kind. The
+    /// answer's fixed code, when it is not the place's last one, for the caller to log.
+    pub fn answered(&mut self, channel: &str, thread: Option<&Ts>, answer: &Result<Option<Ts>, ApiError>, now: Instant) -> Option<String> {
+        let code = match answer {
+            Ok(Some(_)) => "slack",
+            Ok(None) => "no_marker",
+            Err(ApiError::Slack(code)) => code.as_str(),
+            Err(e) => e.code(),
         };
         self.asked = Some(now);
-        let changed = self.channels.get(channel)?.code != code;
-        for (_, chan) in self.channels.iter_mut().filter(|(name, _)| *name == channel || marks == ChatMarks::NoScope) {
-            (chan.marks, chan.code, chan.asked) = (marks, code.into(), Some(now));
-        }
+        let refused = std::mem::replace(&mut self.no_scope[usize::from(thread.is_some())], (code == NO_SCOPE).then_some(now));
+        let place = self.place(channel, thread)?;
+        let last = std::mem::replace(&mut place.code, code.into());
+        place.asked = Some(now);
         if let Ok(Some(ts)) = answer {
-            self.seen(channel, None, ts);
+            place.read_to(ts_key(ts));
         }
-        changed.then(|| code.into())
+        (code != if refused.is_some() { NO_SCOPE } else { last.as_str() }).then(|| code.into())
+    }
+
+    /// What `c`'s count says of Slack's read markers: the channel's own missing permission or marker first, then the threads'
+    /// missing permission. A thread's marker says for a channel never asked for itself that Slack's are read.
+    fn marks(&self, c: &Chan) -> ChatMarks {
+        let [channels, threads] = self.no_scope;
+        match marks(&c.top.code) {
+            _ if channels.is_some() => ChatMarks::NoScope,
+            ChatMarks::NoMarker => ChatMarks::NoMarker,
+            _ if threads.is_some() => ChatMarks::NoThreadScope,
+            ChatMarks::Unknown if c.threads.values().any(|t| marks(&t.code) == ChatMarks::Slack) => ChatMarks::Slack,
+            own => own,
+        }
     }
 
     /// Every channel that has a count now, with it, in channel order.
@@ -262,10 +287,27 @@ impl Counter {
             mentions: c.top.mentions(),
             replies: replies.min(MAX_POSTS),
             reply_mentions: reply_mentions.min(MAX_POSTS),
-            more: replies > MAX_POSTS || std::iter::once(&c.top).chain(c.threads.values()).any(|p| p.dropped > p.mark),
-            marks: c.marks,
+            more: replies > MAX_POSTS || c.places().any(|(_, p)| p.dropped > p.mark),
+            marks: self.marks(c),
         }
     }
+}
+
+/// Slack's code for a permission the login lacks.
+const NO_SCOPE: &str = "missing_scope";
+
+/// What a place's last answer, by its fixed code, says of the person's read marker there.
+fn marks(code: &str) -> ChatMarks {
+    match code {
+        "slack" => ChatMarks::Slack,
+        "no_marker" | "channel_not_found" | "thread_not_found" => ChatMarks::NoMarker,
+        _ => ChatMarks::Unknown,
+    }
+}
+
+/// The time a thread's key was read from.
+fn ts_of((secs, frac): Key) -> Ts {
+    Ts::parse(&format!("{secs}.{frac:06}")).expect("a key is a timestamp's seconds and six digits")
 }
 
 /// Whether `text` holds a mention token of `person`: Slack's `<@id>` or `<@id|label>`, read as wire's one text grammar reads

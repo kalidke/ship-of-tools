@@ -124,9 +124,9 @@ and with no login the name is `Ship of Tools`.
 4. Slack asks you to allow the app in your workspace. Click **Allow**.
 5. Press Enter in the panel: it shows step 2.
 
-![Slack's dialog Create from a manifest: the app's description, the Workspace menu and the Next button. The picture was taken before the description added the user scopes channels:read and groups:read, so it lists two user scopes where the description now lists four](../assets/chat-setup/slack-1-manifest.png)
+![Slack's dialog Create from a manifest: the app's description, the Workspace menu and the Next button. The picture was taken before the description added the user scopes channels:read, groups:read, channels:history and groups:history, so it lists two user scopes where the description now lists six](../assets/chat-setup/slack-1-manifest.png)
 
-*Item 1. The workspace's name is covered in this picture. The picture was taken before the description added two user scopes, `channels:read` and `groups:read`, so it lists two user scopes where the description now lists four.*
+*Item 1. The workspace's name is covered in this picture. The picture was taken before the description added four user scopes, `channels:read`, `groups:read`, `channels:history` and `groups:history`, so it lists two user scopes where the description now lists six.*
 
 ![Slack's dialog Review your app, with the Create button](../assets/chat-setup/slack-2-review.png)
 
@@ -144,7 +144,8 @@ If Slack's page shows errors in place of your Slack app, press Left in the panel
 second opening has worked where the first showed errors.
 
 Your Slack app can list your workspace's channels, read and post in the ones it is in, and, with the User OAuth Token,
-post your messages as you. It cannot read direct messages or channels it is not in.
+post your messages as you and read what you can read in channels. Ship of Tools uses that reading only to ask Slack how
+far you have read. The app cannot read direct messages.
 
 If Slack says the app needs an administrator's approval, send the request and wait for Slack's message that it is
 approved; then, on the app's **Install App** page in Slack, click the install button and **Allow**. If you closed the panel
@@ -179,7 +180,8 @@ shows step 3 once both are pasted. A paste that is not a Slack code is dropped, 
 If the page shows no User OAuth Token, your Slack app was made before Ship of Tools posted as you. Click
 **OAuth & Permissions** in the menu on the left, and under **User Token Scopes** click **Add an OAuth Scope** and
 choose `chat:write` (post as you), then again for `files:write` (post a file as you), `channels:read` and `groups:read`
-(see how far you have read in a channel, so that reading it in Slack clears its count of new posts in Ship of Tools). Then click the reinstall button
+(see how far you have read in a channel, so that reading it in Slack clears its count of new posts in Ship of Tools),
+`channels:history` and `groups:history` (the same of a thread, so that reading it in Slack clears its new replies). Then click the reinstall button
 (**Reinstall to** and your workspace's name) and **Allow**; the User OAuth Token then shows on the **Install App**
 page.
 
@@ -335,6 +337,22 @@ Move to a workspace and press Right (or Enter) to open it and see its channels, 
 list opens with the workspace of the project's channel open; for a project with no channel, the workspace connected
 first; and after you connect one, that one.
 
+## Add permissions to a connected Slack app
+
+A Slack app keeps the permissions it was made with, and Ship of Tools has asked for more since. When the foot of the Chat
+panel says that your Slack app lacks two permissions, add them to the app the workspace is connected to:
+
+1. At [api.slack.com/apps](https://api.slack.com/apps) click that app, then **OAuth & Permissions** in the menu on the
+   left.
+2. Under **User Token Scopes** click **Add an OAuth Scope** and choose, one after the other, those of these four that are
+   not there: `channels:read` and `groups:read`, for reading a channel, and `channels:history` and `groups:history`, for
+   reading a thread.
+3. Click the reinstall button (**Reinstall to** and your workspace's name), then **Allow**.
+
+In the one workspace where this has been done, nothing had to be pasted again: the User OAuth Token that the computer
+running the sessions already held worked with the new permissions. It can take 10 minutes until Slack is asked again. If
+the foot still says it after that, give the workspace the app's codes again ([At any other time](#At-any-other-time)).
+
 ## Give a connected workspace new Slack codes
 
 You give a workspace new codes when the panel asks for them (the post-as-you screen, or the first screen saying Slack
@@ -355,8 +373,8 @@ connected this workspace with before, whatever its name.
 
 Then, on the app's page:
 
-1. Under **User Token Scopes**, on its **OAuth & Permissions** page, add `chat:write`, `files:write`, `channels:read`
-   and `groups:read`, as step 2 describes, if they are not there.
+1. Under **User Token Scopes**, on its **OAuth & Permissions** page, add `chat:write`, `files:write`, `channels:read`,
+   `groups:read`, `channels:history` and `groups:history`, as step 2 describes, if they are not there.
 2. Click the reinstall button (**Reinstall to** and your workspace's name), then **Allow**.
 3. Paste the User OAuth Token and the Bot User OAuth Token (step 2), then an App-Level Token of the same app (step 3).
 
@@ -477,6 +495,8 @@ These are the two files that connecting and picking from the panel write. To wri
          - files:write
          - channels:read
          - groups:read
+         - channels:history
+         - groups:history
        bot:
          - channels:history
          - channels:read

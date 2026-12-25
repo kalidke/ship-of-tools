@@ -5027,3 +5027,18 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       with a marked short reply at the prompt, by a draft of three lines and by larger text; after it in none of these.
     - Checks, none failing: the window's unit tests, 1,847; the State fixtures, 209, without the web view helper, whose four
       fixtures were skipped; the three lints; the defects check. Not run: Windows and macOS.
+- Reading a thread in Slack clears its new replies, on the branch `line/0.8`, 2026-12-25, not on `main`
+    (CHAT-COUNT-KEPT-A-THREAD-READ-IN-SLACK, Closed), after the maintainer reported that day that the counts do not go down when
+    messages are read elsewhere. The hub's question to Slack of how far the person has read, asked of a channel since 2026-12-23,
+    is asked of a thread too.
+    - The premise was measured against real Slack before the build: a thread's first message, read under the person's token,
+      carries the time they have read to, and reading alone moves it. The contract had said that Slack documents no such marker.
+    - No second mechanism: what was kept of a channel's last answer is kept of each place the counter already has, and one
+      function chooses the next to ask. A missing permission is kept once for each of the two kinds of question, in place of
+      a mark written into every channel, so a thread counted later waits with the others.
+    - The Slack app asks for two more user permissions, so the words that say what the app can read, in the panel's first step
+      and in the manual, changed with it. The manual's pictures of the panel's steps 1 and 2 were not taken again.
+    - Product 133 lines in, 70 out, comments included; tests 262 in, 55 out. Each rule's test was seen red with the rule left out.
+    - Checks, none failing: the chat crate's tests, 338; the protocol's, 226; the daemon's chat tests, 273; the window's Chat
+      panel tests, 333; the three lints; the defects check.
+    - Not run: real Slack with the changed hub, a window on a screen, Windows and macOS.

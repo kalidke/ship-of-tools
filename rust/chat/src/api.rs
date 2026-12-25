@@ -1372,18 +1372,34 @@ impl Api {
         channel_facts(raw, id.into()).ok_or(ApiError::Malformed)
     }
 
-    /// The person's read marker of `channel`: `conversations.info`'s `channel.last_read` as a `Ts`, asked under the person's
-    /// own user token, never the bot's; `None` when the answer has none (or none that is a time). A channel that is no
-    /// channel's id is `Err` unsent, and so is a client with no person token (`NoPersonToken`). The call keeps its own
-    /// rule for Slack's codes: `missing_scope` (a login made before the two read scopes) names a scope and leaves the token,
-    /// so the posts it makes still go out; a code of `TOKEN_REFUSALS` names the token and drops it, as a refused post does.
-    pub async fn last_read(&self, channel: &str) -> Result<Option<Ts>, ApiError> {
+    /// The person's read marker of `channel`, or of its `thread`, as a `Ts`: `conversations.info`'s `channel.last_read`, or the
+    /// `last_read` of the thread's first message, which `conversations.replies` gives alone at a limit of one. Asked under the
+    /// person's own user token, never the bot's; `None` when the answer has none (or none that is a time), and for a thread the
+    /// person does not follow or whose first message is another. A channel that is no channel's id is `Err` unsent, and so is
+    /// a client with no person token (`NoPersonToken`). The call keeps its own rule for Slack's codes: `missing_scope` (a login
+    /// made before the scopes these reads need) names a scope and leaves the token, so the posts it makes still go out; a code
+    /// of `TOKEN_REFUSALS` names the token and drops it, as a refused post does.
+    pub async fn last_read(&self, channel: &str, thread: Option<&Ts>) -> Result<Option<Ts>, ApiError> {
         if !valid_id(channel) || !is_channel_id(channel) {
             return Err(ApiError::BadRequest);
         }
         let token = self.poster(PostKind::Person)?;
-        match self.read_as(token, "conversations.info", &[("channel", channel.into())], MAX_BODY).await {
-            Ok(v) => Ok(v.pointer("/channel/last_read").and_then(Value::as_str).and_then(|t| Ts::parse(t).ok())),
+        let mut params = vec![("channel", channel.to_string())];
+        let method = match thread {
+            None => "conversations.info",
+            Some(root) => {
+                params.extend([("ts", root.as_str().into()), ("limit", "1".into())]);
+                "conversations.replies"
+            }
+        };
+        match self.read_as(token, method, &params, MAX_BODY).await {
+            Ok(v) => {
+                let place = match thread {
+                    None => v.get("channel"),
+                    Some(root) => v.pointer("/messages/0").filter(|m| m["ts"] == root.as_str() && m["subscribed"] == true),
+                };
+                Ok(place.and_then(|p| p.get("last_read")).and_then(Value::as_str).and_then(|t| Ts::parse(t).ok()))
+            }
             Err(ApiError::Slack(code)) => {
                 if TOKEN_REFUSALS.contains(&code.as_str()) {
                     *self.person.lock().unwrap() = None;

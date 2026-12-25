@@ -485,8 +485,8 @@ struct Own {
     ask_at: Option<tokio::time::Instant>,
 }
 
-/// Slack's answer of the person's read marker of one channel.
-type Marker = (String, Result<Option<Ts>, ApiError>);
+/// Slack's answer of the person's read marker of one channel, or of one of its threads.
+type Marker = (String, Option<Ts>, Result<Option<Ts>, ApiError>);
 
 /// What an owner keeps to catch its counts up: the channels it reads (every mapped one, each once: a delivering channel's pass
 /// hands over mail alone, never a session's post), the highest gap number it has seen, the instant it started, and the read in
@@ -794,33 +794,33 @@ impl Own {
         self.hub.count_with(&self.workspace, |counter| counter.catch_up(&c.channel, &c.page, &started));
     }
 
-    /// Asks Slack for the person's read marker of the channel due now (`Counter::next_ask`), on a task of its own, one in flight;
-    /// else keeps the instant of the next. A channel with no count is never asked for, and neither is any while no ask is due.
+    /// Asks Slack for the person's read marker of the channel or thread due now (`Counter::next_ask`), on a task of its own, one in
+    /// flight; else keeps the instant of the next. One with no count is never asked for, and neither is any while no ask is due.
     fn ask_marker(&mut self, tx: &mpsc::Sender<Marker>) {
         if self.asking.is_some() {
             return;
         }
         let pace = lock(&self.hub.timing).marks;
-        let next = lock(&self.hub.counters).get(&self.workspace).and_then(|c| c.next_ask(&pace).map(|(at, channel)| (at, channel.to_string())));
-        let later = next.as_ref().and_then(|(at, _)| *at).filter(|at| *at > std::time::Instant::now());
+        let next = lock(&self.hub.counters).get(&self.workspace).and_then(|c| c.next_ask(&pace).map(|(at, channel, thread)| (at, channel.to_string(), thread)));
+        let later = next.as_ref().and_then(|(at, ..)| *at).filter(|at| *at > std::time::Instant::now());
         self.ask_at = later.map(tokio::time::Instant::from_std);
-        if let (None, Some((_, channel)), Ok(api)) = (later, next, self.service.api()) {
+        if let (None, Some((_, channel, thread)), Ok(api)) = (later, next, self.service.api()) {
             let tx = tx.clone();
             let ask = tokio::spawn(async move {
-                let answer = api.last_read(&channel).await;
-                drop(tx.send((channel, answer)).await)
+                let answer = api.last_read(&channel, thread.as_ref()).await;
+                drop(tx.send((channel, thread, answer)).await)
             });
             self.asking = Some(AbortOnDrop(ask.abort_handle()));
         }
     }
 
-    /// Slack's answer to the counter, and one line when it is another than the channel's last: a fixed code, no time.
-    fn marker(&mut self, (channel, answer): Marker) {
+    /// Slack's answer to the counter, and one line when it is another than the channel's or the thread's last: a fixed code, no time.
+    fn marker(&mut self, (channel, thread, answer): Marker) {
         self.asking = None;
         let mut code = None;
-        self.hub.count_with(&self.workspace, |c| code = c.answered(&channel, &answer, std::time::Instant::now()));
+        self.hub.count_with(&self.workspace, |c| code = c.answered(&channel, thread.as_ref(), &answer, std::time::Instant::now()));
         if let Some(code) = code {
-            tracing::info!(workspace = %self.workspace, channel, code, "project chat: the person's read marker");
+            tracing::info!(workspace = %self.workspace, channel, thread = thread.is_some(), code, "project chat: the person's read marker");
         }
     }
 

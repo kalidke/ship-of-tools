@@ -71,6 +71,8 @@ pub(super) struct Levers {
     /// What Slack answers the person's ask of a channel's read marker (`conversations.info` under the user token): the marker, or
     /// a refusal's code; unset, the call is unknown.
     pub(super) marker: Arc<Mutex<Option<Result<String, &'static str>>>>,
+    /// The same of a thread's read marker (`conversations.replies` under the user token), whichever thread is asked for.
+    pub(super) thread_marker: Arc<Mutex<Option<Result<String, &'static str>>>>,
 }
 
 /// A fake Slack with a live socket: `auth.test` names the workspace, history answers an empty page, a file's upload is
@@ -95,11 +97,12 @@ pub(super) async fn live() -> (FakeSlack, Levers) {
         no_share_ts: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         posts: Arc::new(Mutex::new(None)),
         marker: Arc::new(Mutex::new(None)),
+        thread_marker: Arc::new(Mutex::new(None)),
     };
     let (mode, gate, acked, histories, hello, channel) = (lv.mode.clone(), lv.gate.clone(), lv.acked.clone(), lv.histories.clone(), lv.hello.clone(), lv.channel.clone());
     let (replies_fail, replies_failed, names_hang) = (lv.replies_fail.clone(), lv.replies_failed.clone(), lv.names_hang.clone());
     let (bot_app, hello_app, channel_name, no_share_ts) = (lv.bot_app.clone(), lv.hello_app.clone(), lv.channel_name.clone(), lv.no_share_ts.clone());
-    let marker = lv.marker.clone();
+    let (marker, thread_marker) = (lv.marker.clone(), lv.thread_marker.clone());
     let (upload, upload_no_ts, posts) = (Upload::new(), Upload::new().no_ts(), lv.posts.clone());
     let fake = FakeSlack::start(Identity::Trusted, move |seen, port| {
         let path = seen.path();
@@ -107,6 +110,12 @@ pub(super) async fn live() -> (FakeSlack, Levers) {
         if person && path.ends_with("/conversations.info") {
             return Reply::json(&match marker.lock().unwrap().clone().unwrap_or(Err("unknown_method")) {
                 Ok(ts) => json!({"ok": true, "channel": {"id": seen.param("channel"), "last_read": ts}}),
+                Err(code) => json!({"ok": false, "error": code}),
+            });
+        }
+        if person && path.ends_with("/conversations.replies") {
+            return Reply::json(&match thread_marker.lock().unwrap().clone().unwrap_or(Err("unknown_method")) {
+                Ok(ts) => json!({"ok": true, "messages": [{"ts": seen.param("ts"), "thread_ts": seen.param("ts"), "subscribed": true, "last_read": ts}], "has_more": true}),
                 Err(code) => json!({"ok": false, "error": code}),
             });
         }

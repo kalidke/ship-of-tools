@@ -981,8 +981,9 @@ fn the_thread_view_tells_the_hub_its_newest_reply() {
 }
 
 /// The foot says why reading the channel in Slack does not clear its count, for a login without the two permissions and for a
-/// channel Slack gives no marker of, and goes on saying it once the count is cleared; it says nothing where Slack's marker clears
-/// it, nor of another channel, nor of a hub that has not said or whose link went.
+/// channel Slack gives no marker of, and why reading a thread does not, for a login without the two others; it goes on saying
+/// it once the count is cleared, and says nothing where Slack's marker clears it, nor of another channel, nor of a hub that
+/// has not said or whose link went.
 #[test]
 fn the_foot_says_why_reading_in_slack_does_not_clear_the_count() {
     let mut fonts = FontSystem::new();
@@ -1000,6 +1001,9 @@ fn the_foot_says_why_reading_in_slack_does_not_clear_the_count() {
         let said = foot(&counts);
         assert_eq!((said.contains(kept), words.is_none_or(|w| said.contains(w))), (words.is_some(), true), "{marks}: {said}");
     }
+    counts.told(&host(), state("CH1", "no_thread_scope"));
+    let said = foot(&counts);
+    assert!(said.contains("Reading a thread in Slack does not clear its new replies") && said.contains("channels:history and groups:history") && !said.contains(kept), "{said}");
     counts.told(&host(), state("CH1", "no_scope"));
     counts.told(&host(), state("CH2", "slack"));
     assert!(foot(&counts).contains(kept), "the words went with the count");

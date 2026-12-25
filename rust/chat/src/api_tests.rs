@@ -3484,22 +3484,66 @@ async fn the_read_marker_is_asked_under_the_persons_token() {
         })
         .await;
         let api = new_api(&fake);
-        assert_eq!(api.last_read("C0READ").await, Ok(Some(ts("1700000123.000400"))));
-        assert_eq!(api.last_read("C0NONE").await, Ok(None), "a channel with no marker");
-        assert_eq!(api.last_read("C0ODD").await, Ok(None), "a marker that is no time");
+        assert_eq!(api.last_read("C0READ", None).await, Ok(Some(ts("1700000123.000400"))));
+        assert_eq!(api.last_read("C0NONE", None).await, Ok(None), "a channel with no marker");
+        assert_eq!(api.last_read("C0ODD", None).await, Ok(None), "a marker that is no time");
         assert_eq!(calls(&fake, "conversations.info"), 3);
         for bad in ["U0PERSON", "bad id", ""] {
-            assert_eq!(api.last_read(bad).await, Err(ApiError::BadRequest), "{bad:?}");
+            assert_eq!(api.last_read(bad, None).await, Err(ApiError::BadRequest), "{bad:?}");
         }
-        assert_eq!(new_api_with(&fake, None).last_read("C0READ").await, Err(ApiError::NoPersonToken));
+        assert_eq!(new_api_with(&fake, None).last_read("C0READ", None).await, Err(ApiError::NoPersonToken));
         assert_eq!(calls(&fake, "conversations.info"), 3, "a refusal before the call sends nothing");
         fake.shutdown().await;
     })
     .await;
 }
 
-/// A read marker refused `missing_scope` (a login made before the two read scopes) keeps the person's token, so the posts
-/// it makes still go out; a code that names the token drops it, as a refused post does; any other refusal leaves it.
+/// The person's read marker of a thread is on its first message, which one `conversations.replies` at a limit of one gives under
+/// their user token and never the bot's: none for a thread they do not follow, whatever time it carries, for one with no
+/// time, and where the first message is another or none is left.
+#[tokio::test]
+async fn the_read_marker_of_a_thread_is_on_its_first_message() {
+    bounded(async {
+        let fake = FakeSlack::start(Identity::Trusted, |seen, _| {
+            if seen.authorization.as_deref() != Some(&*format!("Bearer {PERSON}")) {
+                return Reply::json(&json!({"ok": false, "error": "not_allowed_token_type"}));
+            }
+            assert_eq!((seen.param("channel").as_deref(), seen.param("limit").as_deref()), (Some("C0READ"), Some("1")));
+            let root = seen.param("ts").unwrap();
+            let said = |ts: &str, more: Value| {
+                let mut m = json!({"ts": ts, "thread_ts": root, "last_read": "1700000123.000400", "subscribed": true});
+                m.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+                json!([m])
+            };
+            let messages = match root.as_str() {
+                "1700000001.000000" => said(&root, json!({})),
+                "1700000002.000000" => said(&root, json!({"subscribed": false})),
+                "1700000003.000000" => said(&root, json!({"last_read": null})),
+                "1700000004.000000" => said("1700000099.000000", json!({})),
+                _ => json!([]),
+            };
+            Reply::json(&json!({"ok": true, "messages": messages, "has_more": true}))
+        })
+        .await;
+        let api = new_api(&fake);
+        for (n, marker, why) in [
+            (1, Some(ts("1700000123.000400")), "a thread the person follows"),
+            (2, None, "one they do not follow"),
+            (3, None, "one with no time"),
+            (4, None, "another message first"),
+            (5, None, "no message"),
+        ] {
+            assert_eq!(api.last_read("C0READ", Some(&ts(&format!("170000000{n}.000000")))).await, Ok(marker), "{why}");
+        }
+        assert_eq!((calls(&fake, "conversations.replies"), calls(&fake, "conversations.info")), (5, 0));
+        fake.shutdown().await;
+    })
+    .await;
+}
+
+/// A read marker, a channel's or a thread's, refused `missing_scope` (a login made before the scopes it needs) keeps the
+/// person's token, so the posts it makes still go out; a code that names the token drops it, as a refused post does; any
+/// other refusal leaves it.
 #[tokio::test]
 async fn a_read_marker_refused_for_its_scope_keeps_the_persons_token() {
     bounded(async {
@@ -3509,14 +3553,16 @@ async fn a_read_marker_refused_for_its_scope_keeps_the_persons_token() {
             _ => Reply::json(&json!({"ok": false, "error": "channel_not_found"})),
         })
         .await;
-        for (channel, code, kept) in [("C0SCOPE", "missing_scope", true), ("C0TOKEN", "invalid_auth", false), ("C0GONE", "channel_not_found", true)] {
-            let api = new_api(&fake);
-            assert_eq!(api.last_read(channel).await, Err(ApiError::Slack(code.into())), "{channel}");
-            assert_eq!(api.holds_person_token(), kept, "{channel}: the token after {code}");
+        for thread in [None, Some(ts("1700000001.000000"))] {
+            for (channel, code, kept) in [("C0SCOPE", "missing_scope", true), ("C0TOKEN", "invalid_auth", false), ("C0GONE", "channel_not_found", true)] {
+                let api = new_api(&fake);
+                assert_eq!(api.last_read(channel, thread.as_ref()).await, Err(ApiError::Slack(code.into())), "{channel} {thread:?}");
+                assert_eq!(api.holds_person_token(), kept, "{channel} {thread:?}: the token after {code}");
+            }
         }
         // The kept token still posts: the person's post under it is asked of Slack, not refused unsent.
         let api = new_api(&fake);
-        let _ = api.last_read("C0SCOPE").await;
+        let _ = api.last_read("C0SCOPE", None).await;
         assert_ne!(api.post("C0CHAN", None, PostKind::Person, "tester", "hi").await, Err(ApiError::NoPersonToken));
         fake.shutdown().await;
     })

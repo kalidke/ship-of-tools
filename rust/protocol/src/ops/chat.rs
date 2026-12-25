@@ -1069,6 +1069,9 @@ pub enum ChatMarks {
     Slack,
     /// Slack refused the question for want of the two read permissions: only the window's record clears the count.
     NoScope,
+    /// The channel's marker is not refused, and Slack refused that of a thread for want of two other permissions: only the
+    /// window's record clears a reply.
+    NoThreadScope,
     /// Slack gave no marker for this channel (a channel the person is not in).
     NoMarker,
     /// A source added later: a reader takes it as no better than the window's record.

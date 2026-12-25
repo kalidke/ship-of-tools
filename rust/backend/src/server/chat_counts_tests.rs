@@ -202,6 +202,16 @@ async fn the_persons_own_post_clears_what_came_before_it() {
     told(&mut window, empty).await;
 }
 
+/// A post in C0AAAA by `user`, or a reply in `thread`.
+fn say(lv: &Levers, n: u32, user: &str, thread: Option<u32>) {
+    let mut m = message("C0AAAA", n);
+    m["payload"]["event"]["user"] = json!(user);
+    if let Some(t) = thread {
+        m["payload"]["event"]["thread_ts"] = json!(stamp(t));
+    }
+    lv.feed.send(m).unwrap();
+}
+
 /// Another member's reply in the thread of the person's own post is told apart from the channel's posts, is not read with the
 /// channel, and is cleared in every window by one window's seen of the thread, or by the person's own reply.
 #[tokio::test(flavor = "multi_thread")]
@@ -209,26 +219,18 @@ async fn a_reply_in_the_persons_thread_is_counted_until_the_thread_is_seen() {
     let (fake, lv) = live().await;
     let rig = counting(&fake).await;
     let (mut a, mut b) = (connect_counting(rig.services.clone()).await, connect_counting(rig.services.clone()).await);
-    let say = |n: u32, user: &str, thread: Option<u32>| {
-        let mut m = message("C0AAAA", n);
-        m["payload"]["event"]["user"] = json!(user);
-        if let Some(t) = thread {
-            m["payload"]["event"]["thread_ts"] = json!(stamp(t));
-        }
-        lv.feed.send(m).unwrap();
-    };
     let replies = |c: &ChatCounts, n: u16| c.channels.first().is_some_and(|c| (c.posts, c.replies) == (0, n));
-    say(1, "U0OWNER", None);
-    say(2, "U0MEMBER", Some(1));
+    say(&lv, 1, "U0OWNER", None);
+    say(&lv, 2, "U0MEMBER", Some(1));
     told(&mut a, |c| replies(c, 1)).await;
     assert_eq!(code(&seen(&mut a, 7, &rig.alpha, "C0AAAA", &stamp(9)).await), "none");
     assert_eq!(rig.services.chat.hub().count_of("T0AAAA", "C0AAAA").unwrap().replies, 1, "the channel's seen read the reply");
     let thread = a.ask(8, op::CHAT_SEEN, json!({"target": target(&rig.alpha, "C0AAAA"), "thread": stamp(1), "ts": stamp(2)})).await;
     assert_eq!(code(&thread), "none");
     told(&mut a, empty).await;
-    say(3, "U0MEMBER", Some(1));
+    say(&lv, 3, "U0MEMBER", Some(1));
     told(&mut b, |c| replies(c, 1)).await;
-    say(4, "U0OWNER", Some(1));
+    say(&lv, 4, "U0OWNER", Some(1));
     told(&mut b, empty).await;
 }
 
@@ -412,9 +414,10 @@ async fn asking(fake: &FakeSlack) -> Rig {
     rig
 }
 
-/// The channels whose read marker was asked for under the person's token.
+/// The channels whose read marker, or a thread's of theirs, was asked for under the person's token.
 fn markers(fake: &FakeSlack) -> Vec<String> {
-    fake.seen().iter().filter(|s| s.path().ends_with("/conversations.info") && asks_as_person(s)).filter_map(|s| s.param("channel")).collect()
+    let asks = |path: &str| path.ends_with("/conversations.info") || path.ends_with("/conversations.replies");
+    fake.seen().iter().filter(|s| asks(&s.path()) && asks_as_person(s)).filter_map(|s| s.param("channel")).collect()
 }
 
 fn marks(c: &ChatCounts) -> Option<ChatMarks> {
@@ -434,6 +437,47 @@ async fn reading_in_slack_clears_the_count_at_the_next_ask() {
     *lv.marker.lock().unwrap() = Some(Ok(stamp(1)));
     told(&mut window, |c| c.channels.first().is_some_and(|c| c.posts == 1)).await;
     *lv.marker.lock().unwrap() = Some(Ok(stamp(2)));
+    told(&mut window, empty).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn reading_a_thread_in_slack_clears_its_replies_at_the_next_ask() {
+    let (fake, lv) = live().await;
+    *lv.marker.lock().unwrap() = Some(Ok(stamp(0)));
+    *lv.thread_marker.lock().unwrap() = Some(Ok(stamp(0)));
+    let rig = asking(&fake).await;
+    let mut window = connect_counting(rig.services.clone()).await;
+    say(&lv, 1, "U0OWNER", None);
+    say(&lv, 2, "U0MEMBER", Some(1));
+    say(&lv, 3, "U0MEMBER", Some(1));
+    post(&lv, "C0AAAA", 4);
+    let counted = |posts: u16, replies: u16| move |c: &ChatCounts| c.channels.first().is_some_and(|c| (c.posts, c.replies) == (posts, replies));
+    told(&mut window, counted(1, 2)).await;
+    // The person reads the first reply in Slack's own app, then the thread to its end; the channel's post stays.
+    *lv.thread_marker.lock().unwrap() = Some(Ok(stamp(2)));
+    told(&mut window, counted(1, 1)).await;
+    *lv.thread_marker.lock().unwrap() = Some(Ok(stamp(9)));
+    told(&mut window, counted(1, 0)).await;
+}
+
+/// A login made before the two history permissions: the threads' ask says so and keeps their replies, and the channel's own ask
+/// goes on clearing its posts, whichever Slack refuses first.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_login_without_the_history_scopes_still_clears_top_level_posts() {
+    let (fake, lv) = live().await;
+    *lv.marker.lock().unwrap() = Some(Ok(stamp(0)));
+    *lv.thread_marker.lock().unwrap() = Some(Err("missing_scope"));
+    let rig = asking(&fake).await;
+    let mut window = connect_counting(rig.services.clone()).await;
+    say(&lv, 1, "U0OWNER", None);
+    say(&lv, 2, "U0MEMBER", Some(1));
+    post(&lv, "C0AAAA", 3);
+    told(&mut window, |c| marks(c) == Some(ChatMarks::NoThreadScope) && (c.channels[0].posts, c.channels[0].replies) == (1, 1)).await;
+    *lv.marker.lock().unwrap() = Some(Ok(stamp(3)));
+    let now = told(&mut window, |c| c.channels.first().is_some_and(|c| c.posts == 0)).await;
+    assert_eq!((now.channels[0].replies, now.channels[0].marks), (1, ChatMarks::NoThreadScope));
+    // The permissions are added in Slack, and the hub's token is the same.
+    *lv.thread_marker.lock().unwrap() = Some(Ok(stamp(2)));
     told(&mut window, empty).await;
 }
 

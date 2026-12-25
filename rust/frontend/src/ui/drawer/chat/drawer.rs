@@ -90,7 +90,7 @@ pub(in crate::ui) struct ChatDrawer {
     compose: Compose,
     /// How many compose rows the last frame drew at the drawer's foot: the records' body is that much shorter.
     foot: u16,
-    /// Why reading the shown channel in Slack does not clear its count, for the foot (`PostCounts::why_kept`).
+    /// Why reading the shown channel or its threads in Slack does not clear its count, for the foot (`PostCounts::why_kept`).
     kept: Option<&'static str>,
     /// The tile a left press landed on, and where: its release there opens the picture.
     tile_pressed: Option<((f32, f32), super::view::Tile)>,

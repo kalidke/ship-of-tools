@@ -211,13 +211,13 @@ fn unescaped(s: &str) -> String {
     String::from_utf8(out).unwrap()
 }
 
-/// The user scopes are exactly the four the person's own token needs (two to post and share files, two to read
-/// the person's read marker); the bot scopes, events and settings are the ones the test below pins.
+/// The user scopes are exactly the six the person's own token needs (two to post and share files, two to read
+/// the person's read marker of a channel, two that of a thread); the bot scopes, events and settings are the ones the test below pins.
 #[test]
 fn the_manifest_asks_to_post_and_share_files_as_the_installer() {
     let m: serde_json::Value = serde_json::from_str(&slack_app_manifest("Ship of Tools (lab-user)")).unwrap();
     let user: Vec<&str> = m["oauth_config"]["scopes"]["user"].as_array().unwrap().iter().map(|s| s.as_str().unwrap()).collect();
-    assert_eq!(user, ["chat:write", "files:write", "channels:read", "groups:read"]);
+    assert_eq!(user, ["chat:write", "files:write", "channels:read", "groups:read", "channels:history", "groups:history"]);
     assert_eq!(m["oauth_config"]["scopes"].as_object().unwrap().len(), 2, "the bot and the user scopes, nothing else");
 }
 

@@ -423,10 +423,10 @@ clears what came before it.
 A reply in a thread counts too, a session's as anyone's, but only in a thread that has become yours since the count last
 started (below): one you started, one you replied in, or one where a reply names you, from that reply on. A reply that names
 you is counted after `@`, as a post that names you is. To clear a thread's replies, open the thread in the Chat panel (Up to
-its first message, then Right) with its newest reply showing, or reply there yourself. Looking at the channel does not clear
-them, and neither does reading the thread in Slack's own app. With the thread left open, a new reply shows
+its first message, then Right) with its newest reply showing, reply there yourself, or read the thread in Slack's own app
+(below). Looking at the channel does not clear them. With the thread left open, a new reply shows
 in it within about 5 seconds and clears itself. In a thread of more than 155 replies the panel shows the oldest ones, so a
-newer reply stays counted until you reply there.
+newer reply stays counted until you read it in Slack or reply there.
 
 The count comes from the posts the computer that runs your sessions receives while it runs: it starts at zero when
 that computer's Ship of Tools daemon starts and again when any project's channel is paired or unpaired, and a post made
@@ -438,13 +438,17 @@ connection was down leaves the count when it is among those 20, and one older th
 the seconds between the count's start and the first connection is not counted, and a read that fails or that Slack's rate
 limit refuses is made again only at the next reconnection.
 
-Reading a channel in Slack's own app clears the number here within about a minute: while a channel shows new posts, Ship of
-Tools asks Slack every 30 seconds how far you have read in it (less often when more than ten channels show a number). It clears
-the channel's posts and no reply in a thread. It needs two permissions of your Slack app, `channels:read` and `groups:read`,
-which an app made before they were asked for does not have. Without them everything else works as before, posting included, and
-the foot of the Chat panel says what is missing; [Setting up Slack](chat-setup.md) says how to add them (step 2, under the User
-OAuth Token). After you have added them it can take 10 minutes until Slack is asked again. For a channel Slack does not answer
-for, such as one you are not in, the foot says that too.
+Reading in Slack's own app clears the number here within about a minute. While a channel has new posts, Ship of Tools asks
+Slack every 30 seconds how far you have read in it, and while one of your threads has new replies, how far you have read in that
+thread; reading a channel clears its posts, and reading a thread clears its replies. The questions go out one at a time, three
+seconds apart, so with more than ten channels and threads that have something new each is asked about less often. The question
+about a channel needs two permissions of your Slack app, `channels:read` and `groups:read`, and the one about a thread two
+others, `channels:history` and `groups:history`; an app made before they were asked for does not have them. Without them
+everything else works as before, posting included, and the foot of the Chat panel says what is missing;
+[Setting up Slack](chat-setup.md#Add-permissions-to-a-connected-Slack-app) says how to add them. After you have added them it can
+take 10 minutes until Slack is asked again. For a channel Slack does not answer for, such as one you are not in, the foot says
+that too. For a thread Slack does not answer for, such as one you do not follow there, nothing says so: its replies stay counted
+until you open the thread in the Chat panel or reply there.
 
 ## Mail to the session
 
