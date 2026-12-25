@@ -1,11 +1,14 @@
 // watcher.rs — notify-backed file watcher → broadcast of preview.changed
 // events.
 //
-// One Watcher PER WORKSPACE (since 2026-07-10; previously one per backend,
-// which watched only the default workspace root — the documented KNOWN GAP
-// where every other workspace's nav never live-refreshed). All watchers
-// publish into ONE shared broadcast channel created by `server::run` (the
-// repl_frame_tx fan-in pattern); events carry the owning workspace's slug so
+// One Watcher for each workspace that a connection SHOWS (its active workspace,
+// `workspace.activate`), however many connections show it, and none for any
+// other: an event reaches only a connection whose active workspace can use it,
+// and the system allows one account few watchers (Linux: 128 inotify instances
+// by default, which every other program of the account draws on too). The
+// connections hold it (`Workspace::watch`); the last one's drop ends it. All
+// watchers publish into ONE shared broadcast channel created by `server::run`
+// (the repl_frame_tx fan-in pattern); events carry the owning workspace's slug so
 // the FE can ignore other workspaces' traffic (node ids like
 // `files:README.md` collide across repos). notify reports raw OS events; a
 // small async dispatcher gathers each path's burst (editors typically save 2–4
@@ -37,8 +40,8 @@
 // `--project-root $HOME` walk marched straight into a mounted NFS data share
 // (`~/shares`) and exhausted `fs.inotify.max_user_watches` (~65k watches pinned
 // for the daemon's life; every other inotify user starved). Instead a dedicated
-// management thread (`run_watch_manager`) owns the notify::Watcher and walks the
-// tree itself, adding a NON-recursive watch per KEPT directory:
+// management thread (`run_watch_manager`) walks the tree itself, adding a
+// NON-recursive watch per KEPT directory, a batch at a time (`WALK_BATCH`):
 //   - `should_skip` applied at registration (not just events);
 //   - symlinked dirs never followed (loop / boundary-bypass hazard);
 //   - never crossing a filesystem boundary (a dir whose st_dev differs from the
@@ -50,21 +53,27 @@
 //   - a watch-count budget (`watch_budget`) with graceful degrade past the cap;
 //   - newly created directories get their (possibly already-populated) subtree
 //     walked and watched, since NonRecursive doesn't auto-cover new subdirs.
-// Registration mutations happen ONLY on that thread — never from notify's event
-// callback (which would risk re-entrancy) — via a control channel the async
-// dispatcher feeds directory add/remove hints into. Watcher events are treated
-// as invalidation HINTS for preview refresh, not a complete change journal, so
+// Registration never happens from notify's event callback (which would risk
+// re-entrancy): that thread does it, told of new and removed directories over a
+// control channel by the async dispatcher, and so does a read for a window,
+// for the one directory it is about to read (`Watcher::watch_ahead`). The walk
+// begins when a workspace is first shown, while the window is already asking
+// for its tree and its file, and takes seconds on a network drive; with the
+// directory watched before it is read, a change after the read is told
+// wherever the walk is, but for the cases files' contract names. Beyond what
+// a window reads, watcher events are
+// invalidation HINTS for preview refresh, not a complete change journal, so
 // the small walk-vs-watch gaps are acceptable by design (reactive-over-eager).
 //
 // What we don't watch: high-churn build / VCS directories (`.git`, `target`,
 // `node_modules`, …) — skipped at registration now, so they never consume a
 // watch descriptor OR fire preview events during a rust build / git op.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::{future::Future, io};
+use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
 use std::time::Duration;
 
 use anyhow::{Context, Result};
@@ -122,26 +131,26 @@ pub struct PreviewChanged {
     pub workspace_id: Option<String>,
 }
 
-/// Live watcher handle. The notify::Watcher itself is owned by the management
-/// thread (`run_watch_manager`), not by this struct — so dropping the struct
-/// signals that thread to release the watcher (and every inotify watch) and
-/// exit. `Arc<AtomicBool>` keeps `Watcher` `Send + Sync` (it is held as
-/// `Arc<Watcher>`, one per workspace).
+/// The live watcher of one workspace's folder. It lasts as long as it is held: by each connection that shows the
+/// workspace (`Workspace::watch`), for one directory or one batch at a time by the walk, and by a read (`watch_ahead`). The
+/// last holder's drop drops the notify::Watcher, which closes the inotify fd with every watch in it and, through the
+/// raw-event channel's close, ends the dispatcher and then the management thread.
 pub struct Watcher {
-    shutdown: Arc<AtomicBool>,
+    root: PathBuf,
+    /// The device the root lives on, read with the first directory and not where a connection starts the watcher.
+    root_dev: OnceLock<u64>,
+    self_roots: Vec<PathBuf>,
+    cap: usize,
+    watches: Mutex<Watches>,
 }
 
-impl Drop for Watcher {
-    fn drop(&mut self) {
-        // The management thread polls this (`recv_timeout`) and, when set,
-        // releases the notify::Watcher — closing the inotify fd, dropping every
-        // watch, and ending the dispatcher via the raw-event channel close.
-        self.shutdown.store(true, Ordering::SeqCst);
-    }
+struct Watches {
+    notify: Box<dyn NotifyWatcher + Send>,
+    /// Every watched directory, and whether the walk has gone into it: not yet, for one `watch_ahead` watched first.
+    dirs: HashMap<PathBuf, bool>,
 }
 
-/// Directory lifecycle hint from the async dispatcher to the management thread,
-/// which owns the watcher and is the sole caller of `watch()`/`unwatch()`.
+/// Directory lifecycle hint from the async dispatcher to the management thread.
 enum WatchCtrl {
     /// A path was created — if it is a directory on our filesystem, walk and
     /// watch its (possibly already-populated) subtree.
@@ -159,12 +168,13 @@ impl Watcher {
         files_mode: Arc<FilesMode>,
         broadcast_tx: broadcast::Sender<PreviewChanged>,
         workspace_slug: Option<String>,
-    ) -> Result<Self> {
+    ) -> Result<Arc<Self>> {
 
-        // The daemon's own state/install trees, resolved ONCE here and handed
-        // to both skip sites (the notify callback below and the management
-        // thread's registration walk) — never re-derived per path.
-        let self_roots = self_owned_roots();
+        // The daemon's own state/install trees, the same for its whole life, so
+        // resolved ONCE and handed to both skip sites (the notify callback below
+        // and the registration walk) — never re-derived per watcher or per path.
+        static OWN: OnceLock<Vec<PathBuf>> = OnceLock::new();
+        let self_roots = OWN.get_or_init(self_owned_roots).clone();
         let cb_self_roots = self_roots.clone();
 
         // notify's callback is sync; bridge to async via an unbounded mpsc.
@@ -200,27 +210,22 @@ impl Watcher {
         .context("create notify watcher")?;
 
         // Control channel: the async dispatcher forwards directory add/remove
-        // hints to the management thread, which OWNS the watcher and is the sole
-        // caller of `watch()`. std mpsc because that thread is sync.
+        // hints to the management thread. std mpsc because that thread is sync.
         let (ctrl_tx, ctrl_rx) = std::sync::mpsc::channel::<WatchCtrl>();
-        let shutdown = Arc::new(AtomicBool::new(false));
+        let watcher = Watcher::over(root, Box::new(notify_watcher), self_roots, watch_budget());
 
-        // Management thread: owns the watcher, does the initial FILTERED walk OFF
-        // the startup path (a slow / transiently-stalled NFS mount can wedge the
-        // walk for minutes — seen in the wild — and it must NEVER hold up the
-        // caller: the daemon binds its protocol listener AFTER `spawn` returns,
-        // so a blocking walk here once left sotd listening on the HTTP ports but
-        // never on the main socket, and the app looked dead), then serves control
-        // requests for the watcher's lifetime. Previews begin auto-refreshing
-        // once the background registration lands.
+        // Management thread: does the initial FILTERED walk OFF the caller's path
+        // (a slow / transiently-stalled NFS mount can wedge the walk for minutes —
+        // seen in the wild — and it must NEVER hold up the caller, a connection's
+        // loop), then serves control requests for the watcher's lifetime. It holds
+        // the watcher weakly, so it keeps none alive. Previews begin
+        // auto-refreshing as the background registration lands.
         {
             let root = root.to_path_buf();
-            let shutdown = shutdown.clone();
+            let watcher = Arc::downgrade(&watcher);
             std::thread::Builder::new()
                 .name("watch-manage".into())
-                .spawn(move || {
-                    run_watch_manager(notify_watcher, root, self_roots, ctrl_rx, shutdown)
-                })
+                .spawn(move || run_watch_manager(watcher, root, ctrl_rx))
                 .context("spawn watch-manage thread")?;
         }
 
@@ -230,7 +235,30 @@ impl Watcher {
         // first processed change. Presence when the metadata lookup runs
         // and the kinds observed decide the notification.
         tokio::spawn(dispatch_changes(raw_rx, ctrl_tx, files_mode, broadcast_tx, workspace_slug, probe_path));
-        Ok(Self { shutdown })
+        Ok(watcher)
+    }
+
+    /// A watcher of `root` that watches nothing yet.
+    fn over(root: &Path, notify: Box<dyn NotifyWatcher + Send>, self_roots: Vec<PathBuf>, cap: usize) -> Arc<Self> {
+        let watches = Mutex::new(Watches { notify, dirs: HashMap::new() });
+        Arc::new(Watcher { root: root.to_path_buf(), root_dev: OnceLock::new(), self_roots, cap, watches })
+    }
+
+    fn watches(&self) -> MutexGuard<'_, Watches> {
+        self.watches.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Watches the directory `dir`, before the caller reads it for a window, so a change after that read is told however
+    /// far the walk has come. The walk's own filters and budget hold, and a directory the walk never comes to is not
+    /// watched: one outside the root, or behind a link. One made again at the path of a directory the watcher still
+    /// counts is taken for that one and not watched. It touches the disk.
+    pub fn watch_ahead(&self, dir: &Path) {
+        if !dir.starts_with(&self.root) || self.watches().dirs.contains_key(dir) {
+            return;
+        }
+        if std::fs::canonicalize(dir).is_ok_and(|real| sot_platform::host::paths::simplify_verbatim(real) == dir) && self.takes(dir) {
+            let _ = self.watch_dirs(vec![dir.to_path_buf()], false);
+        }
     }
 }
 
@@ -346,144 +374,186 @@ async fn probe_path(path: PathBuf) -> io::Result<()> {
     }).await?
 }
 
-/// Management thread body: owns the notify::Watcher for the workspace's lifetime,
-/// registers the initial filtered/non-recursive/fs-bounded watch set, then serves
-/// directory add/remove hints until the `Watcher` handle is dropped (`shutdown`)
-/// or every control sender is gone. When it returns, `watcher` drops here —
-/// closing the inotify fd, releasing every watch, and (via the raw-event channel
-/// close) ending the async dispatcher.
-fn run_watch_manager(
-    mut watcher: notify::RecommendedWatcher,
-    root: PathBuf,
-    self_roots: Vec<PathBuf>,
-    ctrl_rx: std::sync::mpsc::Receiver<WatchCtrl>,
-    shutdown: Arc<AtomicBool>,
-) {
-    let cap = watch_budget();
-    // The device the root lives on. Directories on a DIFFERENT device (a mount
-    // point — NFS `~/shares`, a bind mount, an external disk) are not descended,
-    // which is the primary guard against the watch-table exhaustion. `0` (the
-    // failure fallback, and the non-unix value) matches nothing to a real dev, so
-    // the boundary check simply never fires — safe, just unbounded by device.
-    let root_dev = std::fs::symlink_metadata(&root)
-        .map(|m| device_of(&m))
-        .unwrap_or(0);
-    let mut watched: HashSet<PathBuf> = HashSet::new();
-    register_subtree(&mut watcher, &root, root_dev, &self_roots, &mut watched, cap);
-    tracing::info!(
-        root = ?root, watched = watched.len(), cap, root_dev, excluded = ?self_roots,
-        "file watcher registered (filtered, non-recursive, filesystem-bounded)"
-    );
+/// Management thread body: registers the initial filtered/non-recursive/fs-bounded watch set, then serves directory
+/// add/remove hints until the watcher's end ends the dispatcher and with it the last control sender.
+fn run_watch_manager(watcher: Weak<Watcher>, root: PathBuf, ctrl_rx: std::sync::mpsc::Receiver<WatchCtrl>) {
+    register_subtree(&watcher, &root);
+    if let Some(w) = watcher.upgrade() {
+        tracing::info!(
+            root = ?root, watched = w.watches().dirs.len(), cap = w.cap, root_dev = w.root_dev(), excluded = ?w.self_roots,
+            "file watcher registered (filtered, non-recursive, filesystem-bounded)"
+        );
+    }
 
-    loop {
-        if shutdown.load(Ordering::SeqCst) {
-            break;
-        }
-        match ctrl_rx.recv_timeout(Duration::from_millis(500)) {
-            Ok(WatchCtrl::MaybeAdd(p)) => {
+    for hint in ctrl_rx {
+        match hint {
+            WatchCtrl::MaybeAdd(p) => {
                 // Walk the new path's subtree — a plain mkdir adds one dir, but a
                 // `git clone` / `tar x` / atomic rename-into-place lands a whole
                 // populated tree, and NonRecursive won't cover it otherwise.
-                register_subtree(&mut watcher, &p, root_dev, &self_roots, &mut watched, cap);
+                register_subtree(&watcher, &p);
             }
-            Ok(WatchCtrl::MaybeRemove(p)) => {
+            WatchCtrl::MaybeRemove(p) => {
                 // inotify auto-frees a watch when its dir is deleted; we only keep
                 // the budget accounting honest. Prune the path AND anything under
                 // it (an `rm -rf` frees the whole subtree's descriptors at once).
-                let before = watched.len();
-                watched.retain(|w| !w.starts_with(&p));
-                let pruned = before - watched.len();
+                let Some(w) = watcher.upgrade() else { continue };
+                let mut watches = w.watches();
+                let before = watches.dirs.len();
+                watches.dirs.retain(|d, _| !d.starts_with(&p));
+                let pruned = before - watches.dirs.len();
                 if pruned > 0 {
                     tracing::debug!(removed = ?p, pruned, "watcher: pruned watches under removed path");
                 }
             }
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
-            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
         }
     }
-    tracing::debug!(root = ?root, "file watcher manager exiting; releasing watches");
+    tracing::debug!(root = ?root, "file watcher manager exiting; its watcher is gone");
 }
 
 /// One-time warning that we stopped short of full coverage at the budget cap.
 static BUDGET_WARNED: std::sync::Once = std::sync::Once::new();
 
-/// Depth-first, iterative walk from `start`, adding a NON-recursive inotify watch
-/// on every directory that passes the filters, up to the remaining `cap`.
-///
-/// Filters (all at REGISTRATION, which is the fix — the event-time `should_skip`
-/// alone never refunds a watch descriptor):
-///   - `should_skip` — build/VCS dirs we never preview;
-///   - symlinked dirs — never followed (loop + filesystem-boundary-bypass hazard);
-///   - a different filesystem than `root_dev` — skipped, so a `$HOME` walk never
-///     marches into a mounted NFS data share (the exact 2026-07-11 trigger);
-///   - the watch budget — past it we stop and log once, degrading to "deeper
-///     subtrees don't auto-refresh" rather than exhausting the inotify table.
-fn register_subtree(
-    watcher: &mut notify::RecommendedWatcher,
-    start: &Path,
-    root_dev: u64,
-    self_roots: &[PathBuf],
-    watched: &mut HashSet<PathBuf>,
-    cap: usize,
-) {
+/// How many directories the walk adds to the system's watcher at a time. On macOS each addition stops the one event stream
+/// and starts another from that moment, in which a change anywhere under the root is lost, so the walk does it once a batch
+/// and not once a directory. On Linux and Windows a batch is one watch after another, as without it.
+const WALK_BATCH: usize = 512;
+
+/// Iterative walk from `start`, watching every directory it comes to that `Watcher::takes`, up to `WALK_BATCH` of those it
+/// knows at a time. Each is watched before it is read, so a subdirectory made meanwhile is either read or told. The walk
+/// holds the watcher for one directory, or for one batch's watches, so once nobody else holds it the walk stops there.
+fn register_subtree(watcher: &Weak<Watcher>, start: &Path) {
     let mut stack = vec![start.to_path_buf()];
-    while let Some(dir) = stack.pop() {
-        if watched.len() >= cap {
+    while !stack.is_empty() {
+        let mut batch = Vec::new();
+        for dir in stack.split_off(stack.len().saturating_sub(WALK_BATCH)) {
+            sot_platform::hold_point!("files.watch.walk", start.display());
+            let Some(w) = watcher.upgrade() else { return };
+            if w.takes(&dir) {
+                batch.push(dir);
+            }
+        }
+        let Some(ControlFlow::Continue(into)) = watcher.upgrade().map(|w| w.watch_dirs(batch, true)) else { return };
+        for dir in into {
+            if watcher.strong_count() == 0 {
+                return;
+            }
+            // Enqueue child directories. `read_dir` + `entry.file_type()` uses d_type
+            // on Linux (no extra stat), and a symlink-to-dir reports is_symlink (not
+            // is_dir), so it is naturally not descended here.
+            if let Ok(rd) = std::fs::read_dir(&dir) {
+                for entry in rd.flatten() {
+                    if let Ok(ft) = entry.file_type() {
+                        if ft.is_dir() {
+                            stack.push(entry.path());
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+impl Watcher {
+    /// The device the root lives on. Directories on a DIFFERENT device (a mount
+    /// point — NFS `~/shares`, a bind mount, an external disk) are not descended,
+    /// which is the primary guard against the watch-table exhaustion. `0` (the
+    /// failure fallback, and the non-unix value) matches nothing to a real dev, so
+    /// the boundary check simply never fires — safe, just unbounded by device.
+    fn root_dev(&self) -> u64 {
+        *self.root_dev.get_or_init(|| std::fs::symlink_metadata(&self.root).map(|m| device_of(&m)).unwrap_or(0))
+    }
+
+    /// Whether `dir` is a directory this watcher watches, the budget aside (`watch_dirs`). It touches the disk.
+    ///
+    /// Filters (all at REGISTRATION, which is the fix — the event-time `should_skip`
+    /// alone never refunds a watch descriptor):
+    ///   - `should_skip` — build/VCS dirs we never preview;
+    ///   - symlinked dirs — never followed (loop + filesystem-boundary-bypass hazard);
+    ///   - a different filesystem than `root_dev` — skipped, so a `$HOME` walk never
+    ///     marches into a mounted NFS data share (the exact 2026-07-11 trigger).
+    fn takes(&self, dir: &Path) -> bool {
+        if should_skip(dir, &self.self_roots) {
+            return false;
+        }
+        // symlink_metadata does NOT follow the final component, so a symlinked
+        // directory is caught here (is_symlink) and skipped instead of followed.
+        let md = match std::fs::symlink_metadata(dir) {
+            Ok(m) => m,
+            Err(_) => return false, // vanished between enqueue and now — skip
+        };
+        if md.file_type().is_symlink() || !md.is_dir() {
+            return false;
+        }
+        let (dir_dev, root_dev) = (device_of(&md), self.root_dev());
+        if root_dev != 0 && dir_dev != root_dev {
+            tracing::debug!(dir = ?dir, dev = dir_dev, root_dev, "watcher: skipping cross-filesystem subtree (e.g. NFS mount)");
+            return false;
+        }
+        true
+    }
+
+    /// Adds a NON-recursive watch on each of `dirs`, all in one step of the system's watcher (`WALK_BATCH`), up to the
+    /// watch budget — past it we stop and log once, degrading to "deeper subtrees don't auto-refresh" rather than
+    /// exhausting the inotify table. `Continue`: the directories the walk goes on into; `Break`: no watch can be added any
+    /// more. `by_walk` is false for a directory watched ahead of the walk, which the walk still goes into when it comes to it.
+    fn watch_dirs(&self, dirs: Vec<PathBuf>, by_walk: bool) -> ControlFlow<(), Vec<PathBuf>> {
+        let mut watches = self.watches();
+        let Watches { notify, dirs: watched } = &mut *watches;
+        let (mut into, mut new) = (Vec::new(), Vec::new());
+        for dir in dirs {
+            let Some(walked) = watched.get_mut(&dir) else {
+                new.push(dir);
+                continue;
+            };
+            // Already watching: a duplicate create or a racing walk, or a read came first and left its subdirectories.
+            if by_walk && !*walked {
+                *walked = true;
+                into.push(dir);
+            }
+        }
+        let cap = self.cap;
+        let room = cap.saturating_sub(watched.len());
+        let mut full = new.len() > room;
+        if full {
+            new.truncate(room);
             BUDGET_WARNED.call_once(|| {
                 tracing::warn!(
                     cap,
                     "watcher: reached the watch budget — deeper subtrees won't auto-refresh previews (nav still refreshes reactively on navigate). Tune SOT_WATCH_BUDGET or fs.inotify.max_user_watches to cover more."
                 );
             });
-            return;
         }
-        if should_skip(&dir, self_roots) {
-            continue;
-        }
-        // symlink_metadata does NOT follow the final component, so a symlinked
-        // directory is caught here (is_symlink) and skipped instead of followed.
-        let md = match std::fs::symlink_metadata(&dir) {
-            Ok(m) => m,
-            Err(_) => continue, // vanished between enqueue and now — skip
-        };
-        if md.file_type().is_symlink() || !md.is_dir() {
-            continue;
-        }
-        let dir_dev = device_of(&md);
-        if root_dev != 0 && dir_dev != root_dev {
-            tracing::debug!(dir = ?dir, dev = dir_dev, root_dev, "watcher: skipping cross-filesystem subtree (e.g. NFS mount)");
-            continue;
-        }
-        if !watched.insert(dir.clone()) {
-            continue; // already watching (duplicate create / racing walk)
-        }
-        if let Err(e) = watcher.watch(&dir, RecursiveMode::NonRecursive) {
-            watched.remove(&dir);
-            if is_watch_limit(&e) {
-                tracing::warn!(
-                    watched = watched.len(),
-                    error = %e,
-                    "watcher: hit the OS inotify watch/instance limit — stopping registration here. Deeper/other subtrees won't auto-refresh previews until restart (reactive nav refresh still works); raise fs.inotify.max_user_watches to cover more."
-                );
-                return;
-            }
-            // A transient per-dir failure (racing removal, permissions) — skip it,
-            // keep walking the rest.
-            tracing::debug!(dir = ?dir, error = %e, "watcher: watch() failed for dir; skipping");
-            continue;
-        }
-        // Enqueue child directories. `read_dir` + `entry.file_type()` uses d_type
-        // on Linux (no extra stat), and a symlink-to-dir reports is_symlink (not
-        // is_dir), so it is naturally not descended here.
-        if let Ok(rd) = std::fs::read_dir(&dir) {
-            for entry in rd.flatten() {
-                if let Ok(ft) = entry.file_type() {
-                    if ft.is_dir() {
-                        stack.push(entry.path());
+        // Nothing to add leaves the system's watcher alone: on macOS an empty batch would restart its stream too.
+        if !new.is_empty() {
+            let mut paths = notify.paths_mut();
+            for dir in new {
+                if let Err(e) = paths.add(&dir, RecursiveMode::NonRecursive) {
+                    if is_watch_limit(&e) {
+                        tracing::warn!(
+                            watched = watched.len(),
+                            error = %e,
+                            "watcher: hit the OS inotify watch/instance limit — stopping registration here. Deeper/other subtrees won't auto-refresh previews until the workspace is shown again (reactive nav refresh still works); raise fs.inotify.max_user_watches to cover more."
+                        );
+                        full = true;
+                        break;
                     }
+                    // A transient per-dir failure (racing removal, permissions) — skip it,
+                    // keep adding the rest.
+                    tracing::debug!(dir = ?dir, error = %e, "watcher: watch() failed for dir; skipping");
+                    continue;
+                }
+                watched.insert(dir.clone(), by_walk);
+                if by_walk {
+                    into.push(dir);
                 }
             }
+            // On every way out of the loop: on macOS nothing is told until it.
+            if let Err(e) = paths.commit() {
+                tracing::warn!(error = %e, "watcher: the system took none of a batch's watches");
+            }
         }
+        if full { ControlFlow::Break(()) } else { ControlFlow::Continue(into) }
     }
 }
 
@@ -560,8 +630,8 @@ fn map_kind(k: &notify::EventKind) -> Option<ChangeKind> {
 }
 
 /// The trees the daemon OWNS and must never watch: its per-machine state
-/// directory and, on a release install, the install prefix. Resolved once per
-/// watcher (never per path) from the same helpers the rest of the backend
+/// directory and, on a release install, the install prefix. Resolved once
+/// (never per path) from the same helpers the rest of the backend
 /// uses, so there is no platform branch and no hardcoded location here —
 /// `sot_state_dir` already answers per platform.
 ///

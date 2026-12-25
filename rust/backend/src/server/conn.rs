@@ -298,6 +298,10 @@ where
     // it was viewing a specific workspace, so there is no view left to serve
     // traffic to until the next successful activate.
     let mut active_workspace: Option<String> = None;
+    // The watcher of the active workspace's folder. Held here, so the folder
+    // is watched while this connection (or another) shows the workspace and no
+    // longer: the next activate replaces it and the connection's end drops it.
+    let mut watching: Option<Arc<Watcher>> = None;
 
     // One file-watcher subscription per connection. Each connection writes
     // its own preview.changed evt frame; the broadcast channel's per-
@@ -446,7 +450,15 @@ where
                     }
                 }
             }
-            Woke::Again => continue,
+            Woke::Again => {
+                // The active workspace may be gone since, or made again under its name with another folder (its
+                // `workspace.changed` wakes this loop): the folder watched is the one it has now, or none.
+                if watching.is_some() {
+                    let shown = services.workspaces.resolve(active_workspace.as_deref());
+                    watching = shown.and_then(|ws| ws.watch(&services.preview_changed_tx));
+                }
+                continue;
+            }
             Woke::Reap => return Ok(()),
         };
 
@@ -476,7 +488,7 @@ where
         }
 
         dispatch(
-            tx, frame, &shared, &mut deadline_armed, &mut read_deadline, &mut active_workspace,
+            tx, frame, &shared, &mut deadline_armed, &mut read_deadline, &mut active_workspace, &mut watching,
             &mut monitor_subscribed, &mut jobs, &job_sem, &out_tx,
         )
         .await?;
@@ -631,3 +643,7 @@ mod shared_tests;
 #[cfg(test)]
 #[path = "conn_update_tests.rs"]
 mod update_tests;
+
+#[cfg(test)]
+#[path = "conn_watch_tests.rs"]
+mod watch_tests;

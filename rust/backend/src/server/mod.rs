@@ -28,7 +28,7 @@ use crate::pages::start_page_servers;
 use crate::sidecars::pluto::Pluto;
 use crate::sidecars::repl::ReplFrameMsg;
 use crate::session::Session;
-use crate::files::watcher::PreviewChanged;
+use crate::files::watcher::{PreviewChanged, Watcher};
 use crate::comm::mail::bus::AgentMessage;
 use crate::rows::WorkspaceChanged;
 use crate::rows::store;
@@ -140,18 +140,14 @@ pub async fn run(opts: Opts) -> Result<()> {
     workspaces.set_repl_frame_tx(repl_frame_tx.clone());
 
     // Shared preview.changed bus (2026-07-10 multiwatch): ONE broadcast
-    // channel every connection subscribes to, fed by ONE file watcher PER
-    // WORKSPACE (spawned at registration — Workspaces::set_watch_bus also
-    // catches up any workspace registered before this line). Previously a
-    // single watcher covered only the default workspace root, so no other
-    // workspace's nav ever live-refreshed (the documented KNOWN GAP).
+    // channel every connection subscribes to, fed by ONE file watcher for each
+    // workspace that a connection shows (`Workspace::watch`, at its activate).
     // Events carry the workspace slug; each connection filters on it (and on
     // path-under-root) at write time — `preview_changed_visible` below. Not
     // paired with `session` (the ring handle): `preview.changed` no longer
     // touches the session ring at all — see `watcher.rs`'s header comment.
     let (preview_changed_tx, _preview_changed_rx) =
         broadcast::channel::<PreviewChanged>(256);
-    workspaces.set_watch_bus(preview_changed_tx.clone());
 
     // Workspace lifecycle bus: parallel to the file watcher's broadcast, but
     // typed `WorkspaceChanged`. Handlers publish on a successful create/

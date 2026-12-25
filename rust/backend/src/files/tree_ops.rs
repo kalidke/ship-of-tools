@@ -28,7 +28,11 @@ const LISTING_BOUND: Duration = Duration::from_secs(10);
 async fn listed(ws: Arc<Workspace>, node_id: String, bound: Duration) -> Result<Vec<TreeNode>> {
     let reading = tokio::task::spawn_blocking(move || {
         sot_platform::hold_point!("files.listing", ws.workspace_id.as_str());
-        ws.files_mode()?.children_of(&node_id)
+        let files = ws.files_mode()?;
+        if let Some(watcher) = ws.watcher() {
+            watcher.watch_ahead(&files.node_id_to_path(&node_id)?);
+        }
+        files.children_of(&node_id)
     });
     match tokio::time::timeout(bound, reading).await {
         Err(_) => anyhow::bail!("the folder did not answer within {} s", bound.as_secs()),

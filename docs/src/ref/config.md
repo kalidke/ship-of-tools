@@ -217,8 +217,12 @@ handles register on.
 
 ### File-watcher budget
 
-`sotd` watches each workspace's tree to refresh previews on disk changes,
-registering one (non-recursive) inotify watch per kept directory. It skips
+`sotd` watches the tree of each workspace a window is showing, and of no other,
+to refresh the file tree and the preview on disk changes. That takes one of the
+inotify instances Linux allows an account (`fs.inotify.max_user_instances`, 128
+by default) for each workspace shown. When the system allows no more, the
+workspace shows without live refresh, and `sotd` tries again the next time it is
+shown. It registers one (non-recursive) inotify watch per kept directory. It skips
 build/VCS directories and never crosses a filesystem boundary (so a project root
 over a mounted data share doesn't pull the share in), and it caps the watches
 per workspace at `min(8192, ¼ of fs.inotify.max_user_watches)` so it can't

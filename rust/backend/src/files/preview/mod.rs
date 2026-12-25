@@ -234,6 +234,9 @@ async fn build_preview_payload(
         Ok(p) => p,
         Err(e) => return Ok(Err(("bad_node_id".to_string(), format!("{e:#}")))),
     };
+    if let (Some(watcher), Some(folder)) = (ws.watcher(), path.parent()) {
+        watcher.watch_ahead(folder);
+    }
 
     // A words request is answered with words or refused: never the page's picture, a folder's page, the file's bytes,
     // and never a scale sidecar's merge, which is for pictures.

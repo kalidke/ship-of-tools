@@ -194,7 +194,7 @@ impl Workspace {
             concept: OnceLock::new(),
             kernel: OnceLock::new(),
             repl: OnceLock::new(),
-            watcher: OnceLock::new(),
+            watcher: Mutex::new(Weak::new()),
         }
     }
 
@@ -603,9 +603,37 @@ impl Workspace {
     }
 
     /// The root as this row's `FilesMode` resolved it, the spelling of every path its watcher reports; `None` until
-    /// `files_mode` has succeeded (`Workspaces::insert` calls it to start the row's watcher). Memory only.
+    /// `files_mode` has succeeded (`Workspaces::insert` calls it). Memory only.
     pub fn canonical_root(&self) -> Option<&std::path::Path> {
         self.files_mode.get().map(|fm| fm.root_path())
+    }
+
+    /// The watcher of this row's folder, for a connection that shows the row and holds it for as long as it does: the
+    /// one another connection holds, else a new one publishing on `bus`. `None` when it cannot be started (the system
+    /// allows no more, or the folder is not there): the row shows without live refresh, and the next activation tries
+    /// again.
+    pub(crate) fn watch(&self, bus: &broadcast::Sender<PreviewChanged>) -> Option<Arc<Watcher>> {
+        let mut held = self.watcher.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(watcher) = held.upgrade() {
+            return Some(watcher);
+        }
+        let started = self.files_mode().and_then(|fm| Watcher::spawn(fm.root_path(), fm.clone(), bus.clone(), Some(self.slug.clone())));
+        match started {
+            Ok(watcher) => {
+                *held = Arc::downgrade(&watcher);
+                Some(watcher)
+            }
+            Err(e) => {
+                tracing::warn!(slug = %self.slug, error = %format!("{e:#}"),
+                    "workspace watcher spawn failed; nav will not live-refresh here until it is shown again");
+                None
+            }
+        }
+    }
+
+    /// The live watcher of this row's folder, if a connection shows the row.
+    pub(crate) fn watcher(&self) -> Option<Arc<Watcher>> {
+        self.watcher.lock().unwrap_or_else(|e| e.into_inner()).upgrade()
     }
 
     /// Lazily get this workspace's `ConceptStore`. Rooted at the

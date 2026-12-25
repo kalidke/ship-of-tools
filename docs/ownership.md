@@ -202,7 +202,7 @@ to route it. A shell, PowerShell or Julia twin of a Rust rule is owned by the ru
 | `tree.root`, `tree.children`, `nav.toggle_hidden` | op | files | `rust/backend/src/files/tree_ops.rs` `handle_tree_root`, `handle_tree_children`, `handle_nav_toggle_hidden` |
 | `preview.get`, `preview.set_scale`, `image.crop` | op | files | `rust/backend/src/files/preview/mod.rs` `handle_preview_get`; `rust/backend/src/files/preview/scale.rs` `handle_preview_set_scale`; `rust/backend/src/files/preview/crop.rs` `handle_image_crop` |
 | `preview.changed` | event, bus | files | `rust/backend/src/files/watcher.rs` `PreviewChanged`; `rust/backend/src/server/events.rs` `write_preview_changed` |
-| watch bus on `Workspaces` | bus | files | `rust/backend/src/rows/registry.rs` `set_watch_bus`, `spawn_workspace_watcher` |
+| a row's live `Watcher` | handle | files | `rust/backend/src/files/watcher.rs` `Watcher`; held by each connection that shows the row (`rust/backend/src/server/conn.rs` `serve_control`), known weakly to the row (`rust/backend/src/rows/workspace.rs` `Workspace::watch`) |
 | `concept.read`, `concept.write` | op | files | `rust/backend/src/files/concept_ops.rs` `handle_concept_read`, `handle_concept_write` |
 | `concept.list` | op | files | `rust/backend/src/files/concept_ops.rs` `handle_concept_list` |
 | `file.read`, `file.write`, `file.delete`, `dir.create` | op | files | `rust/backend/src/files/io_ops.rs` `handle_file_read`, `handle_file_write`, `handle_file_delete`, `handle_dir_create` |

@@ -299,7 +299,7 @@ of each.
   notifications), frontend commands and the monitor tick; their payloads belong to their owners. `run` also creates the
   hub's `Links` (messaging's), which a `link`-role connection attaches to.
 - Each control session's task and state (`serve_control`): its roster guard, declared host, link end, active
-  workspace, monitor flag, read deadline and its off-loop jobs (`Jobs`, with the end of its last ordered job) and semaphore.
+  workspace and its hold on that workspace's file watcher (files' contract), monitor flag, read deadline and its off-loop jobs (`Jobs`, with the end of its last ordered job) and semaphore.
 - The op table: `place` (the `INLINE`, `POOLED` and `ORDERED` lists), `dispatch` (the ops that use the loop's state or writer),
   `serve` (every other op, to its owner) and the unknown-op reply. `serve` routes `page.reply` to rows' `ops::page_reply::handle_page_reply`.
 - sotd's entry (`main.rs`: argv, umask 077, boot refusals), the log tee (`daemon_log`), the client roster (`clients*.rs`)

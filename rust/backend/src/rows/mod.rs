@@ -17,7 +17,7 @@ pub(crate) mod workspace;
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::{Arc, Condvar, Mutex, OnceLock, RwLock};
+use std::sync::{Arc, Condvar, Mutex, OnceLock, RwLock, Weak};
 
 use serde_json::json;
 use sot_protocol::Frame;
@@ -184,14 +184,9 @@ pub struct Workspace {
     concept: OnceLock<Arc<ConceptStore>>,
     kernel: OnceLock<Kernel>,
     repl: OnceLock<Repl>,
-    /// This workspace's file watcher (2026-07-10 multiwatch fix: previously
-    /// only the default workspace was watched, so every other workspace's
-    /// nav never live-refreshed). Spawned at registration when the watch
-    /// bus is installed; `Some(None)` records a failed spawn so we don't
-    /// retry per-op. Holding the Arc keeps the notify watcher alive for the
-    /// workspace's lifetime; a re-insert drops the old entry (and thus its
-    /// watcher) and spawns fresh.
-    watcher: OnceLock<Option<Arc<Watcher>>>,
+    /// This workspace's file watcher while a connection shows the workspace: the connections hold it, not the row
+    /// ([`Workspace::watch`]).
+    watcher: Mutex<Weak<Watcher>>,
 }
 
 /// Shared registry. Wrapped in `RwLock` because handlers read on every
@@ -231,13 +226,6 @@ struct Inner {
     /// `monitor.*` ops query its history. `None` only before startup wires it
     /// (and in the `Default` impl used by tests).
     monitor_hub: Option<crate::sidecars::monitor::MonitorHub>,
-    /// The shared preview.changed bus for per-workspace watcher spawns
-    /// (2026-07-10 multiwatch). Installed once at startup via
-    /// `set_watch_bus`, before workspace registration; `None` in tests. No
-    /// longer paired with a `Session` handle (2026-09 rework): `preview.changed`
-    /// is no longer bumped onto the session ring — see `watcher.rs`'s header
-    /// comment.
-    watch_bus: Option<broadcast::Sender<PreviewChanged>>,
     /// One lifecycle-observer task per capsule row; the paired closure cancels its
     /// held watch since `abort()` alone can't stop a round blocked in `spawn_blocking`, and the `Notify` wakes the
     /// observer out of its wait (a settle has made a supervisor to watch).

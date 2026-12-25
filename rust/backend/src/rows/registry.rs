@@ -31,51 +31,11 @@ impl Workspaces {
         g.by_slug
             .insert(arc.slug.clone(), arc.workspace_id.clone());
         g.by_id.insert(arc.workspace_id.clone(), arc.clone());
-        if let Some(tx) = g.watch_bus.clone() {
-            Self::spawn_workspace_watcher(&arc, tx);
-        }
+        drop(g);
+        // Resolves the row's folder now, so the list says the root its watcher will spell its paths under
+        // (`canonical_root`) before anyone shows the row. A folder that is not there is asked for again at each use.
+        let _ = arc.files_mode();
         (arc, replaced)
-    }
-
-    /// Spawn `ws`'s file watcher onto the shared bus. Cheap inline
-    /// (`Watcher::spawn` opens the inotify fd and defers the recursive
-    /// registration walk to a background thread — the NFS-stall hardening),
-    /// so calling under the registry lock is fine. Failure is a warning:
-    /// previews still work, that workspace just won't live-refresh.
-    fn spawn_workspace_watcher(ws: &Arc<Workspace>, tx: broadcast::Sender<PreviewChanged>) {
-        if ws.watcher.get().is_some() {
-            return; // already spawned (or recorded as failed)
-        }
-        let spawned = match ws.files_mode() {
-            Ok(fm) => match Watcher::spawn(fm.root_path(), fm.clone(), tx, Some(ws.slug.clone())) {
-                Ok(w) => Some(Arc::new(w)),
-                Err(e) => {
-                    tracing::warn!(slug = %ws.slug, error = %e,
-                        "workspace watcher spawn failed; nav will not live-refresh here");
-                    None
-                }
-            },
-            Err(e) => {
-                tracing::warn!(slug = %ws.slug, error = %e,
-                    "workspace watcher: files_mode init failed");
-                None
-            }
-        };
-        let _ = ws.watcher.set(spawned);
-    }
-
-    /// Install the watch bus and spawn watchers for every ALREADY-registered
-    /// workspace (registration order at startup isn't guaranteed relative to
-    /// bus creation). Idempotent per workspace via the `watcher` OnceLock.
-    pub fn set_watch_bus(&self, tx: broadcast::Sender<PreviewChanged>) {
-        let existing: Vec<Arc<Workspace>> = {
-            let mut g = self.inner.write().expect("workspaces lock");
-            g.watch_bus = Some(tx.clone());
-            g.by_id.values().cloned().collect()
-        };
-        for ws in existing {
-            Self::spawn_workspace_watcher(&ws, tx.clone());
-        }
     }
 
     pub fn set_default(&self, workspace_id: &str) {

@@ -26,8 +26,18 @@ fn scratch(tag: &str) -> PathBuf {
     std::env::temp_dir().join(format!("sot-watch-{}-{}", tag, std::process::id()))
 }
 
-fn noop_watcher() -> notify::RecommendedWatcher {
-    notify::recommended_watcher(|_res: notify::Result<notify::Event>| {}).unwrap()
+/// A watcher of `base` that watches nothing yet and tells nobody.
+fn quiet(base: &Path, self_roots: &[PathBuf], cap: usize) -> Arc<Watcher> {
+    let notify = notify::recommended_watcher(|_res: notify::Result<notify::Event>| {}).unwrap();
+    Watcher::over(base, Box::new(notify), self_roots.to_vec(), cap)
+}
+
+/// The directories a walk of `base` watches.
+fn walked(base: &Path, self_roots: &[PathBuf], cap: usize) -> std::collections::HashSet<PathBuf> {
+    let w = quiet(base, self_roots, cap);
+    register_subtree(&Arc::downgrade(&w), base);
+    let watches = w.watches();
+    watches.dirs.keys().cloned().collect()
 }
 
 #[test]
@@ -42,10 +52,7 @@ fn register_subtree_skips_build_vcs_and_symlink_dirs() {
     #[cfg(unix)]
     let _ = std::os::unix::fs::symlink(base.join("src"), base.join("link_to_src"));
 
-    let mut w = noop_watcher();
-    let root_dev = fs::symlink_metadata(&base).map(|m| device_of(&m)).unwrap_or(0);
-    let mut watched: HashSet<PathBuf> = HashSet::new();
-    register_subtree(&mut w, &base, root_dev, &[], &mut watched, 10_000);
+    let watched = walked(&base, &[], 10_000);
 
     // Kept: the real project dirs.
     assert!(watched.contains(&base));
@@ -72,10 +79,7 @@ fn register_subtree_respects_budget_cap() {
         fs::create_dir_all(base.join(format!("d{i}"))).unwrap();
     }
     // 6 dirs available (base + 5); a cap of 3 must bound registration.
-    let mut w = noop_watcher();
-    let root_dev = fs::symlink_metadata(&base).map(|m| device_of(&m)).unwrap_or(0);
-    let mut watched: HashSet<PathBuf> = HashSet::new();
-    register_subtree(&mut w, &base, root_dev, &[], &mut watched, 3);
+    let watched = walked(&base, &[], 3);
     assert_eq!(watched.len(), 3, "the budget cap must bound the watch count");
 
     let _ = fs::remove_dir_all(&base);
@@ -140,10 +144,7 @@ fn register_subtree_never_watches_our_own_tree() {
     fs::create_dir_all(base.join("src")).unwrap();
 
     let ours = vec![base.join("sot")];
-    let mut w = noop_watcher();
-    let root_dev = fs::symlink_metadata(&base).map(|m| device_of(&m)).unwrap_or(0);
-    let mut watched: HashSet<PathBuf> = HashSet::new();
-    register_subtree(&mut w, &base, root_dev, &ours, &mut watched, 10_000);
+    let watched = walked(&base, &ours, 10_000);
 
     assert!(
         !watched.iter().any(|p| p.starts_with(base.join("sot"))),
@@ -154,6 +155,128 @@ fn register_subtree_never_watches_our_own_tree() {
     assert!(watched.contains(&base.join("src")));
 
     let _ = fs::remove_dir_all(&base);
+}
+
+/// A walk whose watcher is let go stops at its next directory: it neither goes on to its end nor keeps the watcher alive.
+#[test]
+fn a_walk_whose_watcher_is_let_go_stops_at_the_next_directory() {
+    let dir = tempfile::tempdir().unwrap();
+    for i in 0..8 { std::fs::create_dir(dir.path().join(format!("d{i}"))).unwrap(); }
+    let arm = sot_platform::test_hold::Holds::here().arm("files.watch.walk").key(dir.path().display()).hold(3);
+    let watcher = quiet(dir.path(), &[], 10_000);
+    let (weak, base) = (Arc::downgrade(&watcher), dir.path().to_owned());
+    let walk = std::thread::spawn(move || register_subtree(&weak, &base));
+    for step in 0..2 {
+        arm.reached(step);
+        arm.release(step);
+    }
+    arm.reached(2);
+    assert_eq!(watcher.watches().dirs.len(), 1, "the walk is at its third directory, the second of the batch after the root's");
+    let gone = Arc::downgrade(&watcher);
+    drop(watcher);
+    assert!(gone.upgrade().is_none(), "the walk keeps the watcher nobody holds");
+    arm.release(2);
+    walk.join().unwrap();
+    assert_eq!(arm.arrivals(), 3, "the walk went on after its watcher was let go");
+}
+
+/// A directory watched ahead of the walk is watched by itself, the walk still goes into it, and what the walk passes over
+/// is not watched ahead of it either: a directory outside the root, one behind a link, one past the budget.
+#[test]
+fn a_directory_watched_ahead_of_the_walk_is_still_walked_into() {
+    let dir = tempfile::tempdir().unwrap();
+    let base = FilesMode::new(dir.path().to_owned()).unwrap().root_path().to_owned();
+    let root = base.join("root");
+    std::fs::create_dir_all(root.join("a/b")).unwrap();
+    std::fs::create_dir_all(base.join("beside/c")).unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(base.join("beside"), root.join("link")).unwrap();
+    let w = quiet(&root, &[], 3);
+    let watched = || w.watches().dirs.keys().cloned().collect::<std::collections::BTreeSet<_>>();
+    for passed_over in [base.clone(), base.join("beside"), root.join("link"), root.join("link/c"), root.join("missing")] {
+        w.watch_ahead(&passed_over);
+        assert_eq!(watched().len(), 0, "{passed_over:?}");
+    }
+    w.watch_ahead(&root.join("a"));
+    assert_eq!(watched(), [root.join("a")].into());
+    register_subtree(&Arc::downgrade(&w), &root);
+    assert_eq!(watched(), [root.clone(), root.join("a"), root.join("a/b")].into());
+    std::fs::create_dir(root.join("late")).unwrap();
+    w.watch_ahead(&root.join("late"));
+    assert_eq!(watched().len(), 3, "past the budget of 3");
+}
+
+/// The system's watcher as macOS has it: one event stream that every addition stops and starts again, for one folder
+/// (`watch`) or for a batch (`paths_mut` to `commit`). Adding a folder named `refused` fails; one named `grows` gets a
+/// subfolder at the moment it is watched.
+#[derive(Default)]
+struct OneStream(Arc<Mutex<Stream>>);
+
+#[derive(Default)]
+struct Stream { running: bool, starts: usize }
+
+impl NotifyWatcher for OneStream {
+    fn new<F: notify::EventHandler>(_: F, _: notify::Config) -> notify::Result<Self> { Ok(Self::default()) }
+    fn watch(&mut self, path: &Path, mode: RecursiveMode) -> notify::Result<()> {
+        let mut paths = self.paths_mut();
+        let added = paths.add(path, mode);
+        paths.commit()?;
+        added
+    }
+    fn unwatch(&mut self, _: &Path) -> notify::Result<()> { Ok(()) }
+    fn paths_mut<'me>(&'me mut self) -> Box<dyn notify::PathsMut + 'me> {
+        self.0.lock().unwrap().running = false;
+        Box::new(StoppedStream(self))
+    }
+    fn kind() -> notify::WatcherKind { notify::WatcherKind::NullWatcher }
+}
+
+struct StoppedStream<'a>(&'a mut OneStream);
+
+impl notify::PathsMut for StoppedStream<'_> {
+    fn add(&mut self, path: &Path, _: RecursiveMode) -> notify::Result<()> {
+        if path.ends_with("refused") { return Err(notify::Error::path_not_found()); }
+        if path.ends_with("grows") { std::fs::create_dir(path.join("late")).unwrap(); }
+        Ok(())
+    }
+    fn remove(&mut self, _: &Path) -> notify::Result<()> { Ok(()) }
+    fn commit(self: Box<Self>) -> notify::Result<()> {
+        let mut stream = self.0.0.lock().unwrap();
+        (stream.running, stream.starts) = (true, stream.starts + 1);
+        Ok(())
+    }
+}
+
+/// On macOS a change is lost while the stream restarts, so a walk restarts it a few times however many folders it adds,
+/// and what adds nothing never does. One folder's failure stops no other, a subfolder made as its folder is watched is
+/// walked, and the stream runs again after a batch the budget cut short.
+#[test]
+fn a_walk_restarts_the_systems_one_stream_a_few_times_and_not_once_a_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    for i in 0..50 {
+        for j in 0..59 { std::fs::create_dir_all(dir.path().join(format!("d{i}/e{j}"))).unwrap(); }
+    }
+    for name in ["refused", "grows"] { std::fs::create_dir(dir.path().join(name)).unwrap(); }
+    let walk = |cap| {
+        let system = OneStream::default();
+        let stream = system.0.clone();
+        let w = Watcher::over(dir.path(), Box::new(system), Vec::new(), cap);
+        register_subtree(&Arc::downgrade(&w), dir.path());
+        (w, stream)
+    };
+    let (w, stream) = walk(10_000);
+    assert_eq!(w.watches().dirs.len(), 1 + 50 + 50 * 59 + 2, "every folder but the refused one");
+    assert!(w.watches().dirs.contains_key(&dir.path().join("grows/late")), "a subfolder made as its folder is watched is missed");
+    let starts = stream.lock().unwrap().starts;
+    assert!(starts <= 10, "a walk of 3,003 folders started the stream {starts} times");
+    register_subtree(&Arc::downgrade(&w), dir.path());
+    w.watch_ahead(&dir.path().join("d0"));
+    assert_eq!(stream.lock().unwrap().starts, starts, "folders watched already restart the stream");
+
+    std::fs::remove_dir(dir.path().join("grows/late")).unwrap();
+    let (w, stream) = walk(100);
+    assert_eq!(w.watches().dirs.len(), 100);
+    assert!(stream.lock().unwrap().running, "the stream stays stopped once the budget is reached");
 }
 
 /// Native smoke: retry the write until registration and OS delivery succeed. No two writes have to fit one burst.

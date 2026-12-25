@@ -11,7 +11,7 @@ A single long-lived Rust process (tokio) holds everything stateful:
 
 - **Project state** — the mode trees, preview caches, and per-workspace
   navigation state the frontend reads and mutates over the protocol.
-- **File watching** — a `notify` watcher per workspace turns external edits into
+- **File watching** — a `notify` watcher for each workspace a window shows turns external edits into
   `file.changed` events ([protocol](protocol.md)).
 - **Process supervision** — it spawns and supervises the Julia kernel(s) and the
   REPL, restarting the kernel on crash and surfacing failures as protocol events.

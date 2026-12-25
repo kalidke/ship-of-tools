@@ -9,7 +9,7 @@ shuttles bytes and versions; what a file means (previews, frontmatter, ASTs) is 
 Per workspace row (built in `rows/workspace.rs`):
 - a `FilesMode` (tree.rs): the root and the `show_hidden` flag;
 - a `ConceptStore` (concept.rs) over `<root>/.concept`;
-- a `Watcher` (watcher.rs): non-recursive watches, up to a budget;
+- a `Watcher` (watcher.rs), only while a connection shows the row, which holds it: non-recursive watches, up to a budget;
 - `<root>/.sot-trash/` (io.rs), the fallback trash;
 - `<root>/.sot/captures/` (preview/ink.rs `compose`, preview/crop.rs `crop_to_captures`): those two write only through `FilesMode::write` and its twin `FilesMode::write_then`.
 
@@ -99,6 +99,46 @@ Per workspace row (built in `rows/workspace.rs`):
   `concept_write_failed`. Tests: `concept_tests.rs`: `write_takes_no_part_in_a_folder_that_is_a_link`,
   `write_never_goes_through_a_symlink_at_the_old_temporary_name`,
   `write_never_goes_through_a_hard_link_at_the_old_temporary_name`, `write_creates_the_note_and_replies_its_path`.
+- A row's folder is watched while at least one connection has the row as its active workspace (`workspace.activate`), by one
+  watcher however many do, and not otherwise: an event reaches only a connection whose active row can use it, and the system
+  allows one account few watchers (Linux: 128 inotify instances by default, shared with every other program of the account).
+  The connections hold the watcher and the row knows it weakly (`Workspace::watch`); each lets go when it activates another
+  row, when its row is removed and at its end, and takes the new folder's watcher when its row is made again with another
+  folder; the last drop closes the system's instance. The walk holds the watcher while it looks at one folder or adds one
+  batch of watches, so it stops there. A start that fails leaves the row without live refresh, is logged, and is tried again
+  at the next activation, which a window sends once more when a person who switched there has stayed ten seconds. Tests:
+  `server/conn_watch_tests.rs`: `a_session_is_watched_while_a_connection_shows_it_and_by_one_watcher`,
+  `stepping_through_sixty_sessions_and_back_leaves_no_watcher`,
+  `a_watcher_that_could_not_start_is_tried_again_at_the_next_activation`, `a_session_removed_while_shown_is_watched_no_longer`,
+  `a_session_made_again_with_another_folder_while_shown_is_watched_there`;
+  `watcher_tests.rs`: `a_walk_whose_watcher_is_let_go_stops_at_the_next_directory`. Limits: a window's connection keeps the last
+  row it showed on that computer watched while the window shows another computer's; a connection that activated nothing starts
+  no watcher and is written the events of the rows others show, so a change to the default row between the tree a window reads
+  at its hello and its first activation is not told; a row whose folder holds other rows' folders hears only its own watcher
+  and those of rows shown elsewhere, so a nested row's files past its own budget or on another filesystem refresh there only
+  while someone shows the nested row; a row rooted at the home folder can spend its whole budget before the walk comes to the
+  other rows' folders opened in its tree, which then do not refresh there; a switch starts the new watcher before it lets the
+  old one go, so where the system allows no more than the one held the row switched to has none until it is activated again; a
+  row whose folder did not resolve when it was registered is resolved again on the connection's loop at each activation, and a
+  drive that does not answer then holds the connection; a walk held in a call to such a drive ends with that call.
+- A folder is watched before it is read for a window: `tree.root`, `tree.children` and `preview.get` first watch the folder
+  they are about to list, or the one that holds the node (`Watcher::watch_ahead`), when the row has a watcher. A window asks for
+  the tree and the file it shows as it switches, and the walk, which starts at the same moment, takes a while (about 3,000 folders:
+  0.15 s on a local disk, 0.7 to 2 s on a network drive), so a change after such a read is told wherever the walk is, but for
+  the limits below. The filters and the budget hold, and a folder behind a link is not watched, as the walk passes it over. Tests:
+  `conn_watch_tests.rs`: `a_change_after_a_read_is_told_while_the_walk_has_not_come_there`; `watcher_tests.rs`:
+  `a_directory_watched_ahead_of_the_walk_is_still_walked_into`. Limits: three folders are not watched at a read, so a change
+  in them after it is not told: one at the path of a watched folder that was renamed away (`docs/defects.md`,
+  FOLDER-AT-A-RENAMED-FOLDERS-PATH-NOT-WATCHED), one removed and made again while the walk runs, which the watcher takes for
+  the old one until the walk has ended, and one past the budget. On macOS a change that falls in a restart of the event stream
+  is lost too (the next guarantee).
+- The walk adds its folders to the system's watcher in batches, at most `WALK_BATCH` (512) at a time and at most as many as it
+  knows by then, each watched before it is read, so a subfolder made meanwhile is not missed. macOS has one event stream for all
+  folders, and each addition stops it and starts another from that moment, so a change between the two is lost anywhere under the
+  root; a walk does this once a batch (14 times for a project of 3,316 folders) and not once a folder. One folder's failure lets
+  the others go on, and a batch the budget or the system cuts short is still put in force. Test: `watcher_tests.rs`:
+  `a_walk_restarts_the_systems_one_stream_a_few_times_and_not_once_a_folder`, with a stand-in for that stream. Limits: a read of
+  a folder not yet watched, and a folder made later, restart the stream once each; not run on a Mac.
 - The watcher never watches the daemon's own state, install or updates trees (`self_owned_roots`, `should_skip`), never
   crosses a filesystem (`device_of`) and never exceeds its budget (`watch_budget`, `SOT_WATCH_BUDGET`).
 - `preview.changed` is live-only and carries no revision.
@@ -132,7 +172,7 @@ Each connection is one row of docs/integration.md, owned by its provider. Provid
 `directory.list`, `nav.toggle_hidden`, `preview.get`, `preview.set_scale`, `image.crop`, `concept.read`,
 `concept.write`, `concept.list`, `file.read`, `file.write`, `file.delete`, `file.download`, `file.upload`,
 `dir.create`, `preview.changed`, `FilesMode`, `ConceptStore`, `rust/backend/src/rows/workspace.rs`, `Watcher`,
-`rust/backend/src/rows/registry.rs`. Uses: `sot_platform::host::write_beneath` (also for the concept note), `sot_platform::host::create_dir_beneath`, `sot_platform::host::open_regular`, `dispatch`, `write_frame_to`, `Workspaces::resolve`, `row_or_reply`, `capsule_guard`,
+`Watcher::watch_ahead`. Uses: `sot_platform::host::write_beneath` (also for the concept note), `sot_platform::host::create_dir_beneath`, `sot_platform::host::open_regular`, `dispatch`, `write_frame_to`, `Workspaces::resolve`, `row_or_reply`, `capsule_guard`,
 `sot_state_dir`, `sot_config_dir`, `host_name`, `state_dir_hash`, `Kernel::request`, `file.preview`,
 `is_servable_video`, `Signal::spawn_std`, `ContainedStd`, `ContainedStd::wait_within`, `sot_containment::process`, sot_protocol::annotation::split_frontmatter, sot_protocol::annotation::synced_against, sot_protocol::physical_scale::PhysicalScale, sot_protocol::physical_scale::parse_physical_scale.
 
@@ -160,4 +200,4 @@ Each connection is one row of docs/integration.md, owned by its provider. Provid
 
 ## Start here
 `tree.rs` `FilesMode::write` before any change that writes a file, `FilesMode::node_id_to_path_confined` before one that deletes; `watcher.rs` `Watcher::spawn` for change
-events.
+events, and `Workspace::watch` for who keeps one alive.

@@ -5048,3 +5048,26 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     - Checks, none failing: the chat crate's tests, 339; the protocol's, 226; the daemon's chat tests, 273; the window's Chat
       panel tests, 334; the three lints; the defects check.
     - Not run: real Slack with the changed hub, a window on a screen, Windows and macOS.
+- The daemon watches the files of the sessions a window shows, and no others, on the branch `line/0.8`, 2026-12-25, not on `main`
+    (SESSIONS-WITHOUT-FILE-WATCHERS-PAST-THE-SYSTEMS-LIMIT, Closed), after a session saw that day that 10 of 70 sessions had no
+    live refresh, the system's limit on watchers being spent.
+    - The start of every session's watcher is gone, with the bus the registry kept for it and the memory of a failed start. The
+      connection holds the watcher of the session it shows and the row knows it weakly. The walk knows it weakly too, which
+      replaces the stop flag and its poll every half second.
+    - The gap this opens, a change between what a window reads at a switch and the walk's coming to that folder, is closed by order and
+      by no second look: the read watches its one folder first, with the exceptions files' contract names. No new word on the wire,
+      and the window is not changed.
+    - The walk now runs at every switch, and on macOS each folder added stops the one event stream and starts another, losing what
+      falls between, so the walk adds its folders in batches. One recursive watch of the root would start that stream once, but without
+      a second filter by folder in the callback it would send every change under a home folder, past the budget too, through the
+      dispatcher, and with one it would be a path of its own for macOS that no test here runs.
+    - Measured on a shared Linux server, before the walk had batches, with a real daemon: a local folder of 3,061 folders was walked
+      in 0.14 to 0.16 s, a network one of 3,315 in 2.0 s and then 0.7 to 0.8 s; the tree's root was answered in 1 to 7 ms during the
+      walk; a walk let go in its middle had freed its instance within 50 ms. The walk alone, in batches and then one folder at a
+      time: a local tree of 4,137 folders in 0.17 to 0.19 s and 0.23 to 0.24 s, the network one in 0.70 to 0.76 s and 0.81 to
+      0.89 s; it adds the first in 19 batches and the second in 14.
+    - Product 299 lines in, 232 out, comments included; tests 351 in, 16 out. Each rule's test was seen red with the rule left out.
+    - Checks, none failing: the daemon's tests of files, rows and server, 795; the integration tests `active_frontend`, `comm_file`
+      and `control_session`, 54; the three lints; the macOS cross-check; the defects check; the run with a real daemon the closed
+      item tells.
+    - Not run: a window on a screen, Windows and macOS.

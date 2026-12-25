@@ -33,7 +33,8 @@ pub(super) enum Place {
 /// 90 s silence rule.
 pub(super) const INLINE: &[(&str, &str)] = &[
     (op::PING, "the liveness answer never waits behind a job, and the first ping arms this connection's reaper"),
-    (op::WORKSPACE_ACTIVATE, "it sets the loop's active workspace, which filters every later preview event"),
+    (op::WORKSPACE_ACTIVATE, "it sets the loop's active workspace, which filters every later preview event, and holds its folder's \
+     watcher, started before a read sent after it runs"),
     (op::MONITOR_SUBSCRIBE, "it sets the loop's monitor flag"),
     (op::MONITOR_UNSUBSCRIBE, "it clears the loop's monitor flag"),
     (op::MONITOR_HISTORY, "it answers from memory after the subscribe sent before it, so the first ticks are not cleared by a later \
@@ -136,8 +137,8 @@ pub(super) struct Shared {
 /// job whose reply returns over `out_tx`.
 pub(super) async fn dispatch<W>(
     tx: &mut W, frame: Frame, shared: &Shared, deadline_armed: &mut bool,
-    read_deadline: &mut tokio::time::Instant, active_workspace: &mut Option<String>, monitor_subscribed: &mut bool,
-    jobs: &mut Jobs, job_sem: &Arc<Semaphore>, out_tx: &OutTx,
+    read_deadline: &mut tokio::time::Instant, active_workspace: &mut Option<String>, watching: &mut Option<Arc<Watcher>>,
+    monitor_subscribed: &mut bool, jobs: &mut Jobs, job_sem: &Arc<Semaphore>, out_tx: &OutTx,
 ) -> Result<()>
 where
     W: AsyncWrite + Unpin,
@@ -179,14 +180,15 @@ where
             // write time and drops everything for an id that still
             // doesn't resolve then.
             let hinted = frame.payload.get("workspace_id").and_then(|v| v.as_str());
+            let shown = shared.services.workspaces.resolve(hinted);
             *active_workspace = Some(
-                shared
-                    .services
-                    .workspaces
-                    .resolve(hinted)
+                shown
+                    .as_ref()
                     .map(|ws| ws.workspace_id.clone())
                     .unwrap_or_else(|| hinted.unwrap_or_default().to_string()),
             );
+            // Taken before the one held is let go, so activating the same workspace again keeps its watcher.
+            *watching = shown.and_then(|ws| ws.watch(&shared.services.preview_changed_tx));
             crate::rows::ops::list::handle_workspace_activate(req_id, frame.payload, &shared.services.workspaces).await
         }
         op::MONITOR_SUBSCRIBE => {

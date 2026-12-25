@@ -40,6 +40,10 @@ Identity:
   `boot_keeps_the_default_rows_declared_handle`, `boot_keeps_the_default_rows_creation`; `anchor_tests.rs`:
   `a_first_launch_seeds_an_inert_default_row`; `registry_tests.rs`:
   `a_same_slug_reinsert_takes_the_new_rows_project_account_and_chat_mark`.
+- A row does not keep its file watcher: the connections that show the row do, and the row holds it weakly
+  (`Workspace::watch`, called at a connection's `workspace.activate`; files' contract has the rule, its tests and limits).
+  `Workspaces::insert` starts no watcher; it resolves the row's folder, so the list's `canonical_root`, the spelling of the
+  paths a watcher reports, is known before anyone shows the row.
 - A row's project is the person's word, kept on the row, and checked against nothing (wire guarantee 22). It is two
   toml keys (`project_workspace`, `project_node`), written only when the row has one and read only as a pair of ids
   within the bound (`ProjectRef::refusal`), so a toml written before the keys, or a hand-edited one, reads as no project.

@@ -53,8 +53,8 @@ async fn the_root_the_window_matches_with_holds_the_watchers_paths() {
     std::env::set_var("SOT_SELF_HOST", "host-4");
     let (tx, mut rx) = tokio::sync::broadcast::channel::<PreviewChanged>(64);
     let workspaces = Workspaces::new();
-    workspaces.set_watch_bus(tx);
-    workspaces.insert(Workspace::from_label("linked", created.clone(), false, "none".into(), String::new(), String::new()));
+    let row = workspaces.insert(Workspace::from_label("linked", created.clone(), false, "none".into(), String::new(), String::new()));
+    let _watcher = row.watch(&tx).expect("the row's watcher starts");
 
     // The watcher registers its folders on a thread of its own: write until it reports the file.
     let deadline = Instant::now() + Duration::from_secs(20);
