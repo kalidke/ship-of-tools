@@ -10,14 +10,13 @@ async fn read_step_reply<R: tokio::io::AsyncBufRead + Unpin>(
     rx: &mut R,
     id: u64,
     step: &str,
-    host: &HostKey,
     session: &mut SessionState,
     other: &mut impl FnMut(Frame, Option<Vec<u8>>),
 ) -> Result<(Frame, Option<Vec<u8>>)> {
     let read = async {
         loop {
             let (frame, blob) = codec::read_frame(&mut *rx).await?;
-            note_revision(frame.rev, &mut session.memory, host, &mut session.gate);
+            session.note(&frame);
             if frame.id == id {
                 return Ok((frame, blob));
             }
@@ -34,7 +33,6 @@ pub(super) async fn preamble_tree_root<R, W, Wn>(
     mut tx: W,
     mut rx: R,
     tree_id: u64,
-    host: &HostKey,
     session: &mut SessionState,
     emit: &impl Fn(IncomingEvt),
     window: &Wn,
@@ -58,7 +56,7 @@ where
         None,
     )
     .await?;
-    let (frame, _) = read_step_reply(&mut rx, tree_id, op::TREE_ROOT, host, session, other).await?;
+    let (frame, _) = read_step_reply(&mut rx, tree_id, op::TREE_ROOT, session, other).await?;
     // Hold the root node id so preview.get can target it without hardcoding
     // the backend's id-format conventions in the frontend. Today files mode
     // uses `files:` for the root; that may change.
@@ -91,7 +89,6 @@ pub(super) async fn preamble_preview<R, W, Wn>(
     mut rx: R,
     prev_id: u64,
     root_node_id: String,
-    host: &HostKey,
     session: &mut SessionState,
     emit: &impl Fn(IncomingEvt),
     window: &Wn,
@@ -119,7 +116,7 @@ where
         None,
     )
     .await?;
-    let (frame, blob) = read_step_reply(&mut rx, prev_id, op::PREVIEW_GET, host, session, other).await?;
+    let (frame, blob) = read_step_reply(&mut rx, prev_id, op::PREVIEW_GET, session, other).await?;
     if frame.payload.get("error").is_some() {
         // Same rule as the tree.root preamble: with no readable root there
         // is nothing to preview, and the session stays up.

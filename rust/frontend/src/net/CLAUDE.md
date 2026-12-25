@@ -57,12 +57,13 @@ through the channel types below.
 - The hub's counts of new chat posts are read only by a daemon told so, and a seen is written only to one that sends them: the
   window's hello says `reads_chat_counts`, and each `chat.counts` evt is one `IncomingEvt::ChatCounts` (wire's `ChatCounts`),
   tagged with its host; the evt is the latest state, never a change, and one that does not parse is a warning and no event.
-  `OutgoingReq::ChatSeen` (`chat.seen`) is written only on a connection that has been sent a `chat.counts` (the steady loop's
-  one flag, set by the first frame it reads); on any other it is dropped with nothing written and no event, since an older
+  `OutgoingReq::ChatSeen` (`chat.seen`) is written only on a connection that has been sent a `chat.counts`
+  (`SessionState::counted`, set by `SessionState::note`, which every frame read after the hello's reply passes, so counts told during
+  the preamble count too); on any other it is dropped with nothing written and no event, since an older
   daemon would answer it as an unknown op. It is fire-and-forget and replayable: a seen is idempotent and rechecked by the
   daemon. Tests: `the_windows_hello_says_it_reads_chat_counts`, `a_chat_counts_evt_decodes_into_its_typed_event`,
   `a_seen_goes_only_to_a_daemon_that_counts` (which also pins the line written; the golden's fake daemon sends no counts, so it
-  holds no `chat.seen` row).
+  holds no `chat.seen` row), `counts_told_before_a_preamble_reply_let_a_seen_out`.
 - A post sent only to a daemon whose door posts plain text: each connection keeps its own hello's
   `HelloRes::posts_plain_text` (`SessionState`), and a `chat.post`, on a connection whose hello did not say it, is answered
   `ChatEvt::PostNotSent` and never written (that daemon sends the text as given, so `<!channel>` would ping). Tests:

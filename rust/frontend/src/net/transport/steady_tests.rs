@@ -62,6 +62,7 @@ fn rig_hearing(
             serves_page_words,
             takes_page_words,
             takes_shown,
+            counted: false,
         };
         let (rx, tx) = tokio::io::split(near);
         steady::steady_loop(
@@ -425,6 +426,7 @@ async fn a_frame_ready_as_the_silence_deadline_passes_is_read_not_cut() {
                 serves_page_words: false,
                 takes_page_words: false,
                 takes_shown: false,
+                counted: false,
             };
             steady::steady_loop(
                 codec::buffered(reader),

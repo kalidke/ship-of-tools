@@ -213,7 +213,7 @@ impl StateSaveGate {
 /// when `gate` says it's due, persists it. Shared by the connect-time
 /// preamble (tree.root, preview.get) and the steady-state loop so there is
 /// exactly one place that decides when a `rev`-bearing frame reaches disk.
-pub(super) fn note_revision(
+fn note_revision(
     rev: Option<u64>,
     memory: &mut crate::net::state::SessionMemory,
     host: &HostKey,
@@ -297,6 +297,16 @@ pub(super) struct SessionState {
     /// This connection's hello said the daemon reads a report of what the window shows (`HelloRes::takes_shown`); false
     /// until it is accepted. An older daemon would log an unknown op for each report.
     pub(super) takes_shown: bool,
+    /// The daemon has told this connection a `chat.counts` (`note`): only then does it take a `chat.seen`.
+    pub(super) counted: bool,
+}
+
+impl SessionState {
+    /// Every frame read on the connection after its hello's reply passes here first, the preamble's and the steady loop's alike.
+    pub(super) fn note(&mut self, frame: &sot_protocol::Frame) {
+        self.counted |= frame.op == sot_protocol::op::CHAT_COUNTS;
+        note_revision(frame.rev, &mut self.memory, &self.host, &mut self.gate);
+    }
 }
 
 impl Drop for SessionState {

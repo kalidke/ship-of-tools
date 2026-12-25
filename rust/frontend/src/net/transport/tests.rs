@@ -455,7 +455,7 @@ fn the_accepted_hello_sets_whether_the_connection_takes_a_drawing_and_posts_plai
     };
     for (reply, want) in [(with(true, true), (true, true)), (with(false, false), (false, false)), (with(true, false), (true, false)), (with(false, true), (false, true))] {
         let host: HostKey = "takes-drawing".to_string();
-        let mut session = SessionState { host: host.clone(), memory: crate::net::state::SessionMemory::fresh(), gate: StateSaveGate::new(), takes_drawing: !want.0, draws_pages: want.0 == want.1, posts_plain_text: !want.1, serves_page_words: false, takes_page_words: false, takes_shown: false };
+        let mut session = SessionState { host: host.clone(), memory: crate::net::state::SessionMemory::fresh(), gate: StateSaveGate::new(), takes_drawing: !want.0, draws_pages: want.0 == want.1, posts_plain_text: !want.1, serves_page_words: false, takes_page_words: false, takes_shown: false, counted: false };
         accept_hello(Frame::res(1, op::HELLO, reply), &host, &mut session, ResolvedDial::Local, &|_| {}, &NoWindow).unwrap();
         assert_eq!((session.takes_drawing, session.posts_plain_text, session.draws_pages), (want.0, want.1, want.0 != want.1));
     }
@@ -472,7 +472,7 @@ fn the_accepted_hello_sets_whether_the_connection_serves_page_words() {
             reply["serves_page_words"] = serde_json::json!(true);
         }
         let host: HostKey = "serves-words".to_string();
-        let mut session = SessionState { host: host.clone(), memory: crate::net::state::SessionMemory::fresh(), gate: StateSaveGate::new(), takes_drawing: false, draws_pages: false, posts_plain_text: false, serves_page_words: !says, takes_page_words: false, takes_shown: false };
+        let mut session = SessionState { host: host.clone(), memory: crate::net::state::SessionMemory::fresh(), gate: StateSaveGate::new(), takes_drawing: false, draws_pages: false, posts_plain_text: false, serves_page_words: !says, takes_page_words: false, takes_shown: false, counted: false };
         accept_hello(Frame::res(1, op::HELLO, reply), &host, &mut session, ResolvedDial::Local, &|_| {}, &NoWindow).unwrap();
         assert_eq!(session.serves_page_words, says);
     }
@@ -490,7 +490,7 @@ fn the_accepted_hello_sets_whether_the_connection_takes_page_words() {
             reply["takes_page_words"] = serde_json::json!(true);
         }
         let host: HostKey = "takes-words".to_string();
-        let mut session = SessionState { host: host.clone(), memory: crate::net::state::SessionMemory::fresh(), gate: StateSaveGate::new(), takes_drawing: false, draws_pages: false, posts_plain_text: false, serves_page_words: false, takes_page_words: !says, takes_shown: false };
+        let mut session = SessionState { host: host.clone(), memory: crate::net::state::SessionMemory::fresh(), gate: StateSaveGate::new(), takes_drawing: false, draws_pages: false, posts_plain_text: false, serves_page_words: false, takes_page_words: !says, takes_shown: false, counted: false };
         accept_hello(Frame::res(1, op::HELLO, reply), &host, &mut session, ResolvedDial::Local, &|_| {}, &NoWindow).unwrap();
         assert_eq!((session.serves_page_words, session.takes_page_words), (true, says));
     }
@@ -506,7 +506,7 @@ fn the_accepted_hello_sets_whether_the_connection_takes_a_shown_report() {
             reply["takes_shown"] = serde_json::json!(true);
         }
         let host: HostKey = "takes-shown".to_string();
-        let mut session = SessionState { host: host.clone(), memory: crate::net::state::SessionMemory::fresh(), gate: StateSaveGate::new(), takes_drawing: false, draws_pages: false, posts_plain_text: false, serves_page_words: false, takes_page_words: false, takes_shown: !says };
+        let mut session = SessionState { host: host.clone(), memory: crate::net::state::SessionMemory::fresh(), gate: StateSaveGate::new(), takes_drawing: false, draws_pages: false, posts_plain_text: false, serves_page_words: false, takes_page_words: false, takes_shown: !says, counted: false };
         accept_hello(Frame::res(1, op::HELLO, reply), &host, &mut session, ResolvedDial::Local, &|_| {}, &NoWindow).unwrap();
         assert_eq!(session.takes_shown, says);
     }
@@ -531,6 +531,39 @@ async fn frames_written_before_a_preamble_reply_reach_their_handlers() {
         let stray = (has("Event { op: \"tree.root\""), has("Event { op: \"preview.get\""));
         let want = ((true, true), (false, false));
         assert_eq!((delivered, stray), want, "step {step}: (replayed and live frames delivered), (a preamble reply read late)");
+    }
+}
+
+/// A daemon that tells its counts while the window waits on either step of its preamble, as a hub that holds counts does right
+/// after the hello, takes a seen: the window's first one is written.
+#[tokio::test]
+async fn counts_told_before_a_preamble_reply_let_a_seen_out() {
+    let _env = crate::net::state::test_env::set_test_env();
+    for step in [0, 1] {
+        let (near, far) = tokio::io::duplex(1 << 16);
+        let (evt_tx, evt_rx) = std::sync::mpsc::channel();
+        let (out_tx, out_rx) = tokio::sync::mpsc::unbounded_channel();
+        let session = tokio::spawn(async move {
+            let (rx, tx) = tokio::io::split(near);
+            run_protocol("preamble-counts".to_string(), codec::buffered(rx), tx, None, &evt_tx, &mut Outbox::new(out_rx), &CountingWindow::default(), ResolvedDial::Local, None).await
+        });
+        let (rx, mut tx) = tokio::io::split(far);
+        let mut rx = codec::buffered(rx);
+        for n in 0..3 {
+            let (req, _) = codec::read_frame(&mut rx).await.unwrap();
+            let reply = if n == 0 { hello_ok() } else { serde_json::json!({ "error": "cannot read the default directory", "code": "io" }) };
+            codec::write_frame(&mut tx, &Frame::res(req.id, &req.op, reply), None).await.unwrap();
+            if n == step {
+                codec::write_frame(&mut tx, &Frame::evt(op::CHAT_COUNTS, serde_json::json!({ "channels": [] })), None).await.unwrap();
+            }
+        }
+        let seen = serde_json::json!({ "target": { "row": "r", "workspace": "T1", "channel": "C1" }, "ts": "1700000000.000100" });
+        out_tx.send(OutgoingReq::ChatSeen { req: serde_json::from_value(seen).unwrap() }).unwrap();
+        out_tx.send(OutgoingReq::ChatResolve { row: "r".into() }).unwrap();
+        let (req, _) = tokio::time::timeout(std::time::Duration::from_secs(5), codec::read_frame(&mut rx)).await.expect("a request reaches the daemon").unwrap();
+        assert_eq!(req.op, op::CHAT_SEEN, "step {step}: the first frame written after the preamble");
+        assert!(evt_rx.try_iter().any(|(_, e)| matches!(e, IncomingEvt::ChatCounts(_))), "step {step}: the counts reached the window");
+        session.abort();
     }
 }
 

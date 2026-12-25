@@ -49,6 +49,7 @@ async fn the_windows_hello_says_it_reads_terminal_color() {
         serves_page_words: false,
         takes_page_words: false,
         takes_shown: false,
+        counted: false,
     };
     let mut wire = Vec::new();
     super::send_hello(&mut wire, 1, &session, None).await.unwrap();
@@ -71,6 +72,7 @@ async fn the_windows_hello_says_it_reads_chat_counts() {
         serves_page_words: false,
         takes_page_words: false,
         takes_shown: false,
+        counted: false,
     };
     let mut wire = Vec::new();
     super::send_hello(&mut wire, 1, &session, None).await.unwrap();

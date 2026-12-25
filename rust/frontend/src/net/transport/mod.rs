@@ -58,7 +58,7 @@ mod steady;
 #[cfg(all(test, feature = "test-window-progress"))]
 pub(crate) use reply::observe_native_fan_in;
 
-use crate::net::state::{note_revision, SessionState, StateSaveGate};
+use crate::net::state::{SessionState, StateSaveGate};
 use hello::{accept_hello, read_hello, send_hello, HelloRefused};
 use ops::*;
 use preamble::{preamble_preview, preamble_tree_root};
@@ -513,6 +513,7 @@ where
         serves_page_words: false,
         takes_page_words: false,
         takes_shown: false,
+        counted: false,
     };
     tracing::info!(
         %host,
@@ -550,13 +551,13 @@ where
     // active_workspace_id it will re-fire this with the id set.
     let tree_id = take_id(&mut next_id);
     let root_node_id =
-        preamble_tree_root(&mut tx, &mut rx, tree_id, &host, &mut session, &emit, window, &mut other).await?;
+        preamble_tree_root(&mut tx, &mut rx, tree_id, &mut session, &emit, window, &mut other).await?;
 
     // preview.get against whatever the backend just reported as the root.
     // For the spike that's enough to prove blob round-trip; real previews
     // follow user navigation.
     let prev_id = take_id(&mut next_id);
-    preamble_preview(&mut tx, &mut rx, prev_id, root_node_id, &host, &mut session, &emit, window, &mut other).await?;
+    preamble_preview(&mut tx, &mut rx, prev_id, root_node_id, &mut session, &emit, window, &mut other).await?;
     out_rx.preview_link.send_replace(PreviewLink::Ready);
 
     steady::steady_loop(
@@ -603,6 +604,7 @@ where
         serves_page_words: false,
         takes_page_words: false,
         takes_shown: false,
+        counted: false,
     };
     steady::steady_loop(
         rx,

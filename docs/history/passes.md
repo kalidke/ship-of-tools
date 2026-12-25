@@ -5092,3 +5092,5 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     - Checks, none failing: the chat crate's tests, the protocol's, the daemon's chat tests and all the window's unit tests; the State
       fixtures, 209, without the web view helper, whose four fixtures were skipped; the three lints; the defects check. Not run: real
       Slack, Windows and macOS.
+    - Found by that run and mended in a commit of its own: a window started while the hub holds counts told it nothing of what was read
+      (CHAT-READ-NOT-TOLD-AFTER-A-WINDOWS-START, Closed). The loop's own flag is gone; the connection has one.
