@@ -12,10 +12,16 @@ fn row(kind: &str, path: &[&str], expanded: bool) -> TreeRow {
 
 /// The cursor's row gives the page its fragment: the root, `Others`, the Sandbox (its computers' rows and sessions too), and a
 /// node or its `Subprojects` row by the path of ids from the top, every byte outside the unreserved set escaped, ending `&open`
-/// when the node's row is open or the cursor is inside it; `&keys` last while the overview has the keys.
+/// when the node's row is open or the cursor is inside it, and then with the goal or the task the row is of, its id escaped alike;
+/// `&keys` last while the overview has the keys.
 #[test]
 fn the_fragment_names_the_rows_path_and_whether_it_is_open() {
-    let table: [(&str, Option<TreeRow>, &str); 18] = [
+    let one = |what: &str, id: &str| {
+        let mut row = row(&format!("project_{what}"), &["atlas", "beacon"], false);
+        row.node.payload.insert(what.to_string(), id.into());
+        Some(row)
+    };
+    let table: [(&str, Option<TreeRow>, &str); 23] = [
         ("the root", Some(row("projects", &[], true)), "projects"),
         ("no row", None, "projects"),
         ("Others", Some(row("projects_others", &[], false)), "others"),
@@ -34,6 +40,11 @@ fn the_fragment_names_the_rows_path_and_whether_it_is_open() {
         ("a letter outside ASCII and a space", Some(row("project", &["naïve x", "A-b._~9"], true)), "project=na%C3%AFve%20x/A-b._~9&open"),
         ("the unreserved set is left as it is", Some(row("project", &["AZaz09-._~"], false)), "project=AZaz09-._~"),
         ("an empty id", Some(row("project", &[""], false)), "project="),
+        ("the group of goals, or the one of no goal, stands for its node", Some(row("project_group", &["atlas"], true)), "project=atlas&open"),
+        ("a goal", one("goal", "g-1"), "project=atlas/beacon&open&goal=g-1"),
+        ("a task", one("task", "t-1"), "project=atlas/beacon&open&task=t-1"),
+        ("a goal's id holding & = / % and a letter outside ASCII", one("goal", "a&b=c/d%\u{ef}"), "project=atlas/beacon&open&goal=a%26b%3Dc%2Fd%25%C3%AF"),
+        ("a task's", one("task", "a&b=c/d%\u{ef}"), "project=atlas/beacon&open&task=a%26b%3Dc%2Fd%25%C3%AF"),
     ];
     for (what, row, want) in table {
         assert_eq!(fragment(row.as_ref(), false), want, "{what}");

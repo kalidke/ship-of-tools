@@ -275,7 +275,7 @@ A line through the title says that a goal is met or a task done. A task that was
 goal or task has its title alone, and a dropped one is not listed. A title longer than 100 characters is cut; the overview's page has it whole.
 
 The tree shows goals and tasks and changes none. You change them in the page beside it, or ask a session to
-([Shared workspace](shared-workspace.md)).
+([Shared workspace](shared-workspace.md)). The page is told which goal or task the cursor is on, in its [address](#The-overview).
 
 When a workspace holds more goals and tasks than the hub can send at once, it leaves out the finished ones, and the row says `finished ones left out`; when
 that is not enough it sends none, and the row says `too many to list`. With a hub's daemon older than this there is no `Goals and tasks` row at all.
@@ -359,10 +359,11 @@ panes stay, and the overview shows once the keys are back in the tree.
 
 The page is told the row in the address's fragment, once the cursor has stopped, and moves inside itself without loading
 again. The fragment is `#projects` on the `Projects` row, `#others` on `Others`, `#sandbox` on the `Sandbox`, a
-computer's row and a session's row there, and `#project=<path>` on a project's row, on any of its six rows and on a
-session, a place or a part under them, where
+computer's row and a session's row there, and `#project=<path>` on a project's row, on any of its seven rows and on a
+goal, a task, a session, a place or a part under them, where
 the path is the project's identifiers from the top level joined by `/`, each escaped as in a web address; `&open` follows
-it when the project's row is open. `&keys` follows last while the overview has the keys, and only then: when they go, the
+it when the project's row is open. On a goal's row `&goal=<id>` comes next and on a task's `&task=<id>`, with the goal's or the task's
+own identifier, escaped in the same way. `&keys` follows last while the overview has the keys, and only then: when they go, the
 page is told the same address without it at once, even where the page is hidden. `Ctrl+ArrowRight` from the tree, or a click into the page, gives the overview the keys, and
 `Ctrl+ArrowLeft`, `Escape` or a click on the window gives them back; the window's own keys still act from inside the page, as they do for a page in the preview.
 The page can keep the plain `Ctrl+Arrow` keys it has a use for: while its title ends with ` (arrows: up down left right)`, or with fewer of

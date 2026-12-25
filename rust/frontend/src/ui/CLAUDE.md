@@ -2529,10 +2529,17 @@ with its test:
   - Their keys are the tree's: Right opens the group, `No goal` and a goal and goes in, Left closes, Enter is Right, and on a task and on a goal with no tasks
     Right and Enter say on the status line that nothing opens. No key on these rows sends a daemon anything that it would not send on the project's row. Test
     (native State fixture, `nav/goals_native_fixture_tests.rs`): `the_keys_open_a_goal_and_ask_no_daemon`.
+  - The cursor stays on the goal or the task it was on when the hub's answer is read again, found by its row's id, also where the task has moved to the end because
+    it is finished; where the row is gone, dropped or of another goal now, it keeps its place in the list, as on the tree's other rows. The page is told the goal or
+    the task the cursor has settled on (the overview's rule 4 below), and a page's select names a project alone, so it takes the cursor from a goal to its project's row. The overview shows on these rows as on any that is not the shown session's or in an opened
+    place, the preview does not follow the cursor onto them, and a session that asks what the window shows is told that the preview is covered and no goal. Tests (native State fixtures, the same
+    file): `the_cursor_stays_on_a_task_a_read_finds_finished` and `a_goals_row_tells_the_overview_its_goal_and_a_tasks_row_its_task` (the done test: the rows opened by keys, the
+    lines through the finished titles, each address once, the overview on each row, no request, `&keys` last, the select).
   - Limits. The tree is read at the moments named above and at no other, and a hub whose daemon tells no change leaves a task finished since then as it was. A title
     is cut at 100 characters by the hub, and the page has it whole. The record keeps no order for tasks, so theirs is the hub's, and the page may list them otherwise. The
     floating copy of a long row the cursor is on, which shows where the panes stand in place of an overview (macOS, Wayland), has no line
-    through a finished title, nor has the copy under the status in a narrow pane. No person has used it.
+    through a finished title, nor has the copy under the status in a narrow pane. A page that has gone to another goal by itself is told the cursor's again when the keys
+    come back to the tree. No person has used it.
 - Placing a session (`projects.place`, `Primary+Shift+p`; `State::projects_place_key`). On a session's row, in the Sandbox or under
   a project, the key holds the session (`ProjectsView::held`): the cursor goes to the first row of the project it is suggested,
   as its row shows it, else of its own project, else stays; the navigation pane's title on its top border says `placing <name>`
@@ -2622,8 +2629,10 @@ with its test:
   (`the_overview_is_back_when_the_hub_answers_after_the_views_end`). Rule 4, the address: the page is told the cursor's row in the address's fragment, by the one
   function `overview::fragment`, in four forms: `#projects` on the root row or none, `#others` on `Others`, `#sandbox` on the
   Sandbox, a computer's row under it and a session's row there, and `#project=<path>` on a node's row, its group rows, a session's
-  row beneath one, a place, a row beneath a place (`projects::project_row`) or a part (the path, ids escaped as a row's identity is, from the top joined by `/`),
-  with `&open` after it where the node's row is open (a group's row and what is beneath it always are). While the overview has the keys the fragment ends in `&keys`; the page may take it out. The
+  row beneath one, a goal, a task, a place, a row beneath a place (`projects::project_row`) or a part (the path, ids escaped as a row's identity is, from the top joined by `/`),
+  with `&open` after it where the node's row is open (a group's row and what is beneath it always are). On a goal's row
+  `&goal=<id>` and on a task's `&task=<id>` stands right after `&open`, the task alone, since the page knows its goal; the id is written by the function that
+  writes the path's, so none ends its flag or starts another. The `Goals and tasks` and `No goal` rows give the project's address, as every group does. While the overview has the keys the fragment ends in `&keys`; the page may take it out. The
   address is given at the end of a frame's placing of the views (`tell_overview`), once the cursor has settled, as the preview's reads
   are, only while the overview shows and only when it differs from the last one given: no row is given while the cursor moves, twice, or
   while the overview is hidden. The keys' place waits for neither: `&keys` is in the address exactly while the page has the keys, so where they move

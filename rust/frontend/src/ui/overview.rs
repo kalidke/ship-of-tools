@@ -223,21 +223,22 @@ fn address(base: &str, fragment: &str) -> String {
 /// `sandbox` for the Sandbox, a computer's row under it and a session, and `project=<id>/<id>/...` for a node's row, a group's
 /// row of it, a goal or a task, a place in one or a row beneath a place, the path running from the top-level node, or from the node listed under `Others`, down to the node
 /// (each id's bytes outside `A-Z a-z 0-9 - . _ ~` written as `%XX`), ending `&open` when the node's row is open or the cursor
-/// is on a row inside it. `&keys` ends the fragment while the overview has the keys.
+/// is on a row inside it. On a goal's row `&goal=<id>` follows, on a task's `&task=<id>`, the id written as the path's are, so
+/// it ends no flag and starts none. `&keys` ends the fragment while the overview has the keys.
 pub(in crate::ui) fn fragment(row: Option<&TreeRow>, keys: bool) -> String {
     let mut fragment = match row.map(|r| (r.node.kind.as_str(), r)) {
         Some(("projects_others", _)) => "others".to_string(),
         Some(("projects_sandbox" | "projects_computer" | "session", _)) => "sandbox".to_string(),
         Some((kind, row)) if is_of_project(&row.node) => {
-            let path: Vec<String> = row
-                .node
-                .payload
+            let payload = &row.node.payload;
+            let path: Vec<String> = payload
                 .get("path")
                 .and_then(|p| p.as_array())
                 .map(|ids| ids.iter().filter_map(|id| id.as_str()).map(escape).collect())
                 .unwrap_or_default();
             let open = if kind == "project" { row.expanded } else { true };
-            format!("project={}{}", path.join("/"), if open { "&open" } else { "" })
+            let one: String = ["goal", "task"].iter().filter_map(|flag| Some(format!("&{flag}={}", escape(payload.get(*flag)?.as_str()?)))).collect();
+            format!("project={}{}{one}", path.join("/"), if open { "&open" } else { "" })
         }
         _ => "projects".to_string(),
     };

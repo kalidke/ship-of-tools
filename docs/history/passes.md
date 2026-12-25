@@ -5176,3 +5176,21 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       the protocol's, 226; the window's unit tests, 1,849, and its State fixtures, 213, with the web view helper; the lints; the Windows and
       macOS cross-checks; the defects check.
     - Not run: a window on a screen, a real shared workspace, Windows and macOS.
+- A project's goals and tasks in the window's tree, the window's half, on the branch `line/0.8`, 2026-12-25, not on `main`, after the
+    maintainer approved it that day. An open project lists first `Goals and tasks`: its tasks of no goal, then its goals, each onto its
+    tasks. The tree shows them and changes none.
+    - The maintainer decided the three choices of the plan: the group stands first; the project's own tasks stand before its goals; and a
+      line goes through a finished title, where the plan had offered the state's word before it.
+    - The pane's cells had no such line. It is one rectangle for each run of crossed-out cells, drawn with the borders under the text,
+      so nothing in the text layer changed but that the letters' dimming and the line's are one function.
+    - The page is told the goal or the task by one flag more in its address. A task's flag names the task alone.
+    - The kinds of a project's rows had been listed in three functions; they are listed in one.
+    - Product 170 lines in, 29 out, comments included; tests 542 in, 25 out. Each rule's test was seen red with the rule left out.
+    - Checks, none failing: the window's unit tests, 1,865; its State fixtures, 221, with the web view helper; the lints; the Windows and
+      macOS cross-checks; the defects check.
+    - In the built window under a virtual display on Linux with real key presses, with no window manager, against a scratch hub built with the
+      daemon's half, a made-up copy of a workspace and a page that shows the address it is told: the group, `No goal` and two goals opened by
+      keys, the lines through the finished titles, the cursor's among them; the address on a goal, and on a task with the keys in the page; a
+      window half as wide, where a long title is cut; a project with neither goals nor tasks; and a copy with 3,000 finished tasks, whose row says that
+      the finished ones are left out.
+    - Not run: a real shared workspace, Windows and macOS.

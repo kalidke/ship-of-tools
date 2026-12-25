@@ -236,6 +236,7 @@ impl ApplicationHandler for FixturesDriver {
             ("the_cursors_row_is_read_whole_whatever_it_is_of_and_a_cut_listings_last_row_previews_nothing", State::the_cursors_row_is_read_whole_whatever_it_is_of_and_a_cut_listings_last_row_previews_nothing),
             ("a_chat_already_shown_is_not_switched_to_again", State::a_chat_already_shown_is_not_switched_to_again),
             ("the_keys_open_a_goal_and_ask_no_daemon", State::the_keys_open_a_goal_and_ask_no_daemon),
+            ("a_goals_row_tells_the_overview_its_goal_and_a_tasks_row_its_task", State::a_goals_row_tells_the_overview_its_goal_and_a_tasks_row_its_task),
             ("the_queues_key_shows_one_sessions_questions_then_every_sessions_then_closes", State::the_queues_key_shows_one_sessions_questions_then_every_sessions_then_closes),
             ("the_queue_over_the_overview_gives_it_back_its_row", State::the_queue_over_the_overview_gives_it_back_its_row),
             ("what_closes_the_queue_and_what_leaves_it_open", State::what_closes_the_queue_and_what_leaves_it_open),
@@ -387,7 +388,7 @@ fn a_close_request_cuts_in_first(
 }
 
 fn run_state_fixtures(state: &mut State) -> Result<()> {
-    let fixtures: [(&str, fn(&mut State) -> Result<()>); 128] = [
+    let fixtures: [(&str, fn(&mut State) -> Result<()>); 129] = [
         // First: the window's start-up picture is still the preview's.
         (
             "primary_u_over_the_start_picture_says_the_preview_shows_no_file",
@@ -598,6 +599,7 @@ fn run_state_fixtures(state: &mut State) -> Result<()> {
         ("a_click_into_the_home_page_moves_no_focus", State::a_click_into_the_home_page_moves_no_focus),
         ("under_a_project_the_overview_names_the_project_open_and_the_shown_sessions_row_shows_its_panes", State::under_a_project_the_overview_names_the_project_open_and_the_shown_sessions_row_shows_its_panes),
         ("a_chat_that_existed_is_shown_and_the_status_line_says_it_was_there", State::a_chat_that_existed_is_shown_and_the_status_line_says_it_was_there),
+        ("the_cursor_stays_on_a_task_a_read_finds_finished", State::the_cursor_stays_on_a_task_a_read_finds_finished),
         ("the_terminal_drawer_says_only_that_its_shell_has_ended", State::the_terminal_drawer_says_only_that_its_shell_has_ended),
         ("an_ended_shell_gives_way_to_a_new_one_at_the_next_opening", State::an_ended_shell_gives_way_to_a_new_one_at_the_next_opening),
         ("a_switch_of_session_keeps_an_ended_shells_last_screen", State::a_switch_of_session_keeps_an_ended_shells_last_screen),
