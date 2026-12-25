@@ -48,7 +48,21 @@ fn computer(name: &str, sessions: &[&str]) -> Computer {
 
 fn holding(name: &str, sessions: Vec<Listed>) -> Computer {
     let row = plain(&format!("projects:sandbox/{name}"), "projects_computer", name.to_string(), true);
-    Computer { host: name.to_string(), name: name.to_string(), hub: name == "host-a", row, sessions }
+    Computer { host: name.to_string(), name: name.to_string(), hub: name == "host-a", row, sessions, ended: Vec::new() }
+}
+
+/// An evening in December, seven hours behind UTC.
+fn evening() -> chrono::DateTime<chrono::FixedOffset> {
+    chrono::DateTime::parse_from_rfc3339("2026-12-25T20:00:00-07:00").expect("a time")
+}
+
+fn ended(chat: &str, node: &str, agent: &str, used_at: &str) -> EndedChat {
+    EndedChat { chat: chat.to_string(), project_root: format!("/home/u/sot-projects/{chat}"), agent: agent.to_string(), project: project_ref(WORKSPACE, node), used_at: used_at.to_string() }
+}
+
+/// The computer with the ended chats the view holds of it.
+fn with_ended(view: &ProjectsView, computer: Computer) -> Computer {
+    Computer { ended: view.ended_of(&computer.host, &evening()), ..computer }
 }
 
 /// The id of the workspace the made-up answer is of.
@@ -345,8 +359,9 @@ fn shift_arrows_move_over_the_top_level_then_others_and_decline_on_the_rest() {
         "projects:t/atlas#chats",
         "projects:sandbox",
     ]);
+    view.told_ended(&"host-a".to_string(), vec![ended("atlas-1", "atlas", "claude", "2026-12-21T12:00:00Z")]);
     let sessions = holding("host-a", vec![listed("host-a", "alpha", None, false), listed("host-a", "bravo", Some("atlas"), false)]);
-    let rows = view.rows(&Hub::Up, &all, vec![sessions]);
+    let rows = view.rows(&Hub::Up, &all, vec![with_ended(&view, sessions)]);
     let at = |id: &str| rows.iter().position(|r| r.node.id == id).unwrap_or_else(|| panic!("no row {id}: {:?}", ids(&rows)));
     let (delta, atlas, ember, flint, gamma) =
         (at("projects:t/delta"), at("projects:t/atlas"), at("projects:t/ember"), at("projects:o/flint"), at("projects:o/gamma"));
@@ -386,6 +401,8 @@ fn shift_arrows_move_over_the_top_level_then_others_and_decline_on_the_rest() {
         ("projects:t/atlas#chats", Some(Some(delta)), Some(Some(ember))),
         ("projects:t/delta#chats", Some(None), Some(Some(atlas))),
         ("projects:t/atlas#chats/host-a/ws-bravo-0000", None, None),
+        // An ended chat is inside its node.
+        ("projects:t/atlas#chats/host-a/%2Fhome%2Fu%2Fsot-projects%2Fatlas-1", Some(Some(delta)), Some(Some(ember))),
     ] {
         assert_eq!((step(from, false), step(from, true)), (previous, next), "{from}");
     }
@@ -534,7 +551,7 @@ fn an_open_node_shows_subprojects_then_chats_each_with_its_count_and_an_empty_on
 
 /// A project's Chats lists the sessions marked as its chat first, the hub's before another computer's, then the others by
 /// computer in the order given and by each computer's own order; each row's id is the group's with the computer and the
-/// workspace id after it, so a node in two places keeps two rows apart, and its payload is the builder's.
+/// workspace id after it, or a chat's folder, so a node in two places keeps two rows apart, and its payload is the builder's.
 #[test]
 fn a_projects_chats_lists_its_chat_first_then_its_placed_sessions_each_row_with_its_own_id() {
     let view = held(answer());
@@ -556,7 +573,7 @@ fn a_projects_chats_lists_its_chat_first_then_its_placed_sessions_each_row_with_
     let rows = view.rows(&Hub::Up, &all, computers());
     let sessions: Vec<&str> = rows.iter().filter(|r| r.node.kind == "session").map(|r| r.node.id.as_str()).collect();
     let under = |group: &str| {
-        ["host-a/ws-bravo-0000", "host-b/ws-foxtrot-0000", "host-b/ws-echo-0000", "host-a/ws-alpha-0000", "host-a/ws-hotel-0000"].map(|s| format!("{group}/{s}")).to_vec()
+        ["host-a/%2Fprojects%2Fbravo", "host-b/%2Fprojects%2Ffoxtrot", "host-b/ws-echo-0000", "host-a/ws-alpha-0000", "host-a/ws-hotel-0000"].map(|s| format!("{group}/{s}")).to_vec()
     };
     let want = [under("projects:t/delta/cinder#chats"), under("projects:t/atlas/cinder#chats")].concat();
     assert_eq!(sessions, want);
@@ -567,6 +584,63 @@ fn a_projects_chats_lists_its_chat_first_then_its_placed_sessions_each_row_with_
     let odd = vec![holding("a/b", vec![Listed { chat: false, ..listed("a/b", "alpha", Some("ember"), false) }])];
     let rows = view.rows(&Hub::Up, &open(&["projects:t/ember", "projects:t/ember#chats"]), odd);
     assert!(ids(&rows).contains(&"projects:t/ember#chats/a%2Fb/ws-alpha-0000"), "{:?}", ids(&rows));
+}
+
+/// A project's Chats lists its ended chats after its sessions, those of every computer together, the last used first, each by
+/// its folder's name, the day it was last used where the person is, `Codex` for one of Codex's and its computer's name where the
+/// group's rows are of more than one. A chat's row keeps its id when the chat ends and when it runs again, whatever its session's
+/// workspace id is then; a placed session's is made of its workspace id. The count holds them all, and a node with ended chats alone
+/// opens.
+#[test]
+fn a_projects_chats_lists_its_ended_chats_last_and_a_chat_keeps_its_row_when_it_ends() {
+    let mut view = held(answer());
+    let (a, b) = ("host-a".to_string(), "host-b".to_string());
+    let open_ember = open(&["projects:t/ember", "projects:t/ember#chats"]);
+    let chats = |view: &ProjectsView, computers: Vec<Computer>| -> Vec<(String, String, String)> {
+        let rows = view.rows(&Hub::Up, &open_ember, computers);
+        let group = rows.iter().find(|r| r.node.id == "projects:t/ember#chats").map(|r| r.node.label.clone()).expect("the group");
+        let beneath: Vec<_> = rows.iter().filter(|r| r.node.id.starts_with("projects:t/ember#chats/")).map(|r| (r.node.kind.clone(), r.node.id.clone(), r.node.label.clone())).collect();
+        assert_eq!(group, format!("Chats ({}) · only you", beneath.len()));
+        beneath
+    };
+    let chat_row = |host: &str, chat: &str| format!("projects:t/ember#chats/{host}/%2Fhome%2Fu%2Fsot-projects%2F{chat}");
+    let running = |workspace_id: &str| {
+        let mut running = listed("host-a", "ember-1", Some("ember"), true);
+        running.node.payload.insert("project_root".into(), "/home/u/sot-projects/ember-1".into());
+        running.node.payload.insert("workspace_id".into(), workspace_id.into());
+        running
+    };
+    let placed = || listed("host-a", "alpha", Some("ember"), false);
+
+    // one computer: no computer is named; the day is the person's, five in the morning UTC being the evening before
+    view.told_ended(&a, vec![
+        ended("ember-3", "ember", "codex", "2026-12-22T05:00:00Z"), ended("ember-2", "ember", "claude", "2025-12-30T12:00:00Z"),
+        ended("ember-9", "ember", "claude", ""), ended("atlas-1", "atlas", "claude", "2026-12-24T12:00:00Z"), ended("gone-1", "gone", "claude", "2026-12-24T12:00:00Z"),
+    ]);
+    let rows = chats(&view, vec![with_ended(&view, holding("host-a", vec![placed(), running("ws-1")]))]);
+    let row = |kind: &str, id: String, label: &str| (kind.to_string(), id, label.to_string());
+    assert_eq!(rows, [
+        row("session", chat_row("host-a", "ember-1"), "ember-1 · chat · /projects/ember-1"),
+        row("session", "projects:t/ember#chats/host-a/ws-alpha-0000".to_string(), "alpha · /projects/alpha"),
+        row("chat_ended", chat_row("host-a", "ember-3"), "ember-3 · ended Dec 21 · Codex"),
+        row("chat_ended", chat_row("host-a", "ember-2"), "ember-2 · ended Dec 30, 2025"),
+        row("chat_ended", chat_row("host-a", "ember-9"), "ember-9 · ended"),
+    ]);
+
+    // the running one ends, and a second computer lists one that was used between the two; then it runs again as another session
+    let ends = [ended("ember-1", "ember", "claude", "2026-12-23T12:00:00Z"), ended("ember-3", "ember", "codex", "2026-12-22T05:00:00Z")];
+    view.told_ended(&a, ends.to_vec());
+    view.told_ended(&b, vec![ended("ember-1", "ember", "claude", "2026-12-23T06:00:00Z")]);
+    let rows = chats(&view, vec![with_ended(&view, holding("host-a", Vec::new())), with_ended(&view, holding("host-b", Vec::new()))]);
+    assert_eq!(rows, [
+        row("chat_ended", chat_row("host-a", "ember-1"), "ember-1 · ended Dec 23 · host-a"),
+        row("chat_ended", chat_row("host-b", "ember-1"), "ember-1 · ended Dec 22 · host-b"),
+        row("chat_ended", chat_row("host-a", "ember-3"), "ember-3 · ended Dec 21 · Codex · host-a"),
+    ]);
+    view.told_ended(&a, ends[1..].to_vec());
+    view.told_ended(&b, Vec::new());
+    let rows = chats(&view, vec![with_ended(&view, holding("host-a", vec![running("ws-2")])), with_ended(&view, holding("host-b", Vec::new()))]);
+    assert_eq!(rows.iter().map(|r| (r.0.as_str(), r.1.clone())).collect::<Vec<_>>(), [("session", chat_row("host-a", "ember-1")), ("chat_ended", chat_row("host-a", "ember-3"))]);
 }
 
 /// Each word the mode adds follows the session's name and comes before the builder's glance: `chat` on a project's chat, the

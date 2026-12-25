@@ -97,7 +97,7 @@ through the channel types below.
   requests are replayable, as the create and the destroy are, and a connection that ends first gives no event: the next
   one's list says what holds. Each `workspace.list` reply is two events in one order: `IncomingEvt::EndedChats { chats }`
   first, an empty one included, then `Workspaces`, so a view makes its rows once, at the second; a chat that does not read
-  is left out and its neighbors are read. No view sends or reads any of them yet. Tests:
+  is left out and its neighbors are read. The Projects mode reads the ended chats (fe-ui's contract); no view sends or reads the rest yet. Tests:
   `a_lists_ended_chats_come_before_its_sessions_and_a_bad_one_is_skipped`,
   `a_chats_reopening_end_and_delete_are_told_as_the_daemon_says`, and the golden's `reopen` and `workspace.delete_chat` lines.
 - The hub's project tree is read with `OutgoingReq::SharedProjects { after }` (`shared.projects`, wire's guarantee 19; the

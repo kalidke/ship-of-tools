@@ -215,10 +215,10 @@ impl State {
         at.inspect(|&at| self.nav.select(at)).is_some()
     }
 
-    /// Each connected computer that lists a session, with its row as the Sessions tree draws it and its sessions' rows built
-    /// as that tree builds them, in the computers' display order.
+    /// Each connected computer that has listed its sessions, with its row as the Sessions tree draws it, its sessions' rows built
+    /// as that tree builds them and its ended chats, in the computers' display order.
     pub(super) fn projects_computers(&self) -> Vec<Computer> {
-        let hub = self.hub_host().ok();
+        let (hub, now) = (self.hub_host().ok(), chrono::Local::now());
         self.ordered_hosts()
             .into_iter()
             .filter(|host| self.hosts.host_connected.get(host).copied().unwrap_or(false))
@@ -231,7 +231,7 @@ impl State {
                 let mut row = self.session_host_node(&host);
                 (row.id, row.kind) = (format!("{}/{}", projects::SANDBOX_ID, segment(&host)), "projects_computer".to_string());
                 let name = host_label(&self.hosts.declared_host, &host).to_string();
-                (!sessions.is_empty()).then_some(Computer { hub: hub.as_ref() == Some(&host), host, name, row, sessions })
+                Some(Computer { hub: hub.as_ref() == Some(&host), ended: self.projects.ended_of(&host, &now), host, name, row, sessions })
             })
             .collect()
     }
@@ -330,6 +330,11 @@ mod queue_fixture_tests;
 #[cfg(all(test, feature = "test-window-progress"))]
 #[path = "placing_native_fixture_tests.rs"]
 mod placing_fixture_tests;
+
+/// A project's chats, running and ended, on the same wiring.
+#[cfg(all(test, feature = "test-window-progress"))]
+#[path = "chats_native_fixture_tests.rs"]
+mod chats_fixture_tests;
 
 /// The places of a project, on the overview's wiring.
 #[cfg(all(test, feature = "test-window-progress"))]

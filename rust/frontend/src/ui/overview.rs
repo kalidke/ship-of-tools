@@ -221,7 +221,7 @@ fn address(base: &str, fragment: &str) -> String {
 
 /// The fragment for the cursor's row (`None` where the tree has none): `projects` for the root, `others` for `Others`,
 /// `sandbox` for the Sandbox, a computer's row under it and a session, and `project=<id>/<id>/...` for a node's row, a group's
-/// row of it, a goal or a task, a place in one or a row beneath a place, the path running from the top-level node, or from the node listed under `Others`, down to the node
+/// row of it, a goal, a task, an ended chat or a place in one or a row beneath a place, the path running from the top-level node, or from the node listed under `Others`, down to the node
 /// (each id's bytes outside `A-Z a-z 0-9 - . _ ~` written as `%XX`), ending `&open` when the node's row is open or the cursor
 /// is on a row inside it. On a goal's row `&goal=<id>` follows, on a task's `&task=<id>`, the id written as the path's are, so
 /// it ends no flag and starts none. `&keys` ends the fragment while the overview has the keys.

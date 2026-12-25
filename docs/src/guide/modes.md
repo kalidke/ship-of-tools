@@ -179,7 +179,8 @@ under a top-level project, which is why it is not called projects.
 A project opens onto seven rows, each with a count of what is in it; one with nothing in it says 0 and does not
 open. The first, `Goals and tasks`, holds the project's [goals and tasks](@ref projects-goals), below. The last four, `Code`, `Data`, `Results` and `References`, hold its [places](@ref projects-places), below. `Subprojects` opens onto the projects that are part of it; a project that is part of two is
 listed under each. `Chats` opens onto your sessions that are placed in the project, of every computer
-this window is connected to: first the project's own chat (marked `chat`), then the others. It says
+this window is connected to: first the project's own chats (marked `chat`), then the others, and last
+the project's chats that have ended, the last used first, each with the day it was last used. It says
 `only you` because only you see them: which project a session works for is kept by the computer that runs
 the session, and nothing of it goes to the shared workspace. Where the sessions are of more than one
 computer, each row names its computer. A node that is not a project by type, a paper for example, carries its

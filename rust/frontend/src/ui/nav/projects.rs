@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::net::transport::{ProjectPlace, ProjectsRead, SharedProjectsReply};
-use sot_protocol::ProjectRef;
+use sot_protocol::{EndedChat, ProjectRef};
 use std::collections::{HashMap, HashSet};
 
 /// The root row's id. Every id of the mode begins `projects:`.
@@ -19,7 +19,7 @@ const CHATS: &str = "#chats";
 const TOP: &str = "t";
 const OTHER: &str = "o";
 
-/// One computer the window lists sessions of, with its sessions in its list's order.
+/// One connected computer that has listed its sessions, with them in its list's order, none among them, and its ended chats.
 #[derive(Clone)]
 pub(in crate::ui) struct Computer {
     pub(in crate::ui) host: HostKey,
@@ -30,6 +30,14 @@ pub(in crate::ui) struct Computer {
     /// Its row in the Sandbox.
     pub(in crate::ui) row: TreeNode,
     pub(in crate::ui) sessions: Vec<Listed>,
+    pub(in crate::ui) ended: Vec<Ended>,
+}
+
+/// A project's chat that no session runs in, as its computer listed it, and the day it was last used, in the person's own time.
+#[derive(Clone)]
+pub(in crate::ui) struct Ended {
+    chat: EndedChat,
+    day: Option<String>,
 }
 
 /// One session a computer lists: its row as the Sessions tree draws it, the project its daemon keeps for it, and whether it
@@ -85,7 +93,7 @@ pub(in crate::ui) enum Hub {
 }
 
 /// The hub's last answer, what is held of the places in it (`places.rs`), the start of a project's chat that is out, what the
-/// shown session is still owed, the session held for placing and the computers whose daemons keep a session's project. Private fields: only `told` changes the answer, and the
+/// shown session is still owed, the session held for placing, the computers whose daemons keep a session's project and the ended chats each computer listed. Private fields: only `told` changes the answer, and the
 /// rows are made from it, the places and the computers' lists alone.
 #[derive(Default)]
 pub(in crate::ui) struct ProjectsView {
@@ -95,6 +103,8 @@ pub(in crate::ui) struct ProjectsView {
     owed: Option<Owed>,
     held: Option<Held>,
     keepers: HashSet<HostKey>,
+    /// Each computer's ended chats, as its last list told them.
+    ended: HashMap<HostKey, Vec<EndedChat>>,
     reading: Option<Reading>,
     /// The pane that had the keys when the mode was entered, with the drawer shown then, for the key that leaves it.
     entry: Option<(PaneFocus, DrawerContent)>,
@@ -254,8 +264,7 @@ impl ProjectsView {
                 }
             }
         }
-        // Sessions of more than one computer are grouped by computer, so a row says whose session it is.
-        let grouped = computers.len() > 1;
+        let grouped = grouped(&computers);
         let sandbox: Vec<(TreeNode, Vec<TreeNode>)> = computers
             .into_iter()
             .map(|computer| {
@@ -326,7 +335,7 @@ impl ProjectsView {
             open.push(format!("{row}{CHATS}"));
             return Some(open);
         }
-        let grouped = (computers.len() > 1).then(|| computer.row.id.clone());
+        let grouped = grouped(computers).then(|| computer.row.id.clone());
         Some([ROOT_ID.to_string(), SANDBOX_ID.to_string()].into_iter().chain(grouped).collect())
     }
 
@@ -378,6 +387,18 @@ impl ProjectsView {
 }
 
 impl ProjectsView {
+    /// A computer's list told its ended chats, which replace those held of it. It makes no rows: the computer's sessions come
+    /// after them in the same reply, and the rows are made once from both.
+    pub(in crate::ui) fn told_ended(&mut self, host: &HostKey, chats: Vec<EndedChat>) {
+        self.ended.insert(host.clone(), chats);
+    }
+
+    /// A computer's ended chats as their rows say them at `now`, the last used first.
+    pub(in crate::ui) fn ended_of<T: chrono::TimeZone>(&self, host: &HostKey, now: &chrono::DateTime<T>) -> Vec<Ended> {
+        let chats = self.ended.get(host).into_iter().flatten();
+        chats.map(|chat| Ended { chat: chat.clone(), day: day_of(&chat.used_at, now) }).collect()
+    }
+
     /// A computer's hello: whether its daemon keeps the project a session is given.
     pub(in crate::ui) fn note_keeps(&mut self, host: &HostKey, keeps: bool) {
         if keeps {
@@ -480,19 +501,48 @@ impl ProjectsView {
     }
 }
 
-/// The sessions placed in each node of `tree`, as the node's `Chats` lists them: those marked as its chat first, the hub's
-/// before another computer's, then the others in the computers' order and each computer's own.
-fn placed<'a>(tree: &ProjectsRead, computers: &'a [Computer]) -> HashMap<&'a str, Vec<(&'a Computer, &'a Listed)>> {
-    let mut by_node: HashMap<&str, Vec<(&Computer, &Listed)>> = HashMap::new();
-    for (computer, session) in computers.iter().flat_map(|c| c.sessions.iter().map(move |s| (c, s))) {
-        if let Place::Project(node) = place_of(session.project.as_ref(), Some(tree)) {
-            by_node.entry(node).or_default().push((computer, session));
+/// Sessions of more than one computer are grouped by computer in the Sandbox, so a row says whose session it is.
+fn grouped(computers: &[Computer]) -> bool {
+    computers.iter().filter(|c| !c.sessions.is_empty()).count() > 1
+}
+
+/// What a node's `Chats` holds, in the order it lists it, each with its computer.
+#[derive(Clone, Default)]
+struct Chats<'a> {
+    sessions: Vec<(&'a Computer, &'a Listed)>,
+    ended: Vec<(&'a Computer, &'a Ended)>,
+}
+
+/// What the `Chats` of each node of `tree` holds: the sessions marked as its chat first, the hub's before another computer's,
+/// then the others in the computers' order and each computer's own; and its ended chats, the last used first.
+fn placed<'a>(tree: &ProjectsRead, computers: &'a [Computer]) -> HashMap<&'a str, Chats<'a>> {
+    let mut by_node: HashMap<&str, Chats<'_>> = HashMap::new();
+    for computer in computers {
+        for session in &computer.sessions {
+            if let Place::Project(node) = place_of(session.project.as_ref(), Some(tree)) {
+                by_node.entry(node).or_default().sessions.push((computer, session));
+            }
+        }
+        for ended in &computer.ended {
+            if let Place::Project(node) = place_of(Some(&ended.chat.project), Some(tree)) {
+                by_node.entry(node).or_default().ended.push((computer, ended));
+            }
         }
     }
-    for sessions in by_node.values_mut() {
-        sessions.sort_by_key(|(computer, session)| (!session.chat, session.chat && !computer.hub));
+    for chats in by_node.values_mut() {
+        chats.sessions.sort_by_key(|(computer, session)| (!session.chat, session.chat && !computer.hub));
+        // One form of UTC time, so its text sorts as the time does.
+        chats.ended.sort_by(|(_, a), (_, b)| b.chat.used_at.cmp(&a.chat.used_at));
     }
     by_node
+}
+
+/// The day the UTC time `used_at` falls on at `now`'s place: `Dec 21`, with the year when it is another one than `now`'s;
+/// `None` where it is no time.
+fn day_of<T: chrono::TimeZone>(used_at: &str, now: &chrono::DateTime<T>) -> Option<String> {
+    use chrono::Datelike;
+    let used = chrono::DateTime::parse_from_rfc3339(used_at).ok()?.with_timezone(&now.timezone()).naive_local().date();
+    Some(used.format(if used.year() == now.year() { "%b %-d" } else { "%b %-d, %Y" }).to_string())
 }
 
 /// A session's row in the Sandbox with the mode's words, or `None` when it is listed under its project.
@@ -526,9 +576,24 @@ fn with_words(row: &TreeNode, words: Vec<String>) -> TreeNode {
 }
 
 impl Listed {
-    fn workspace_id(&self) -> &str {
-        self.node.payload.get("workspace_id").and_then(|v| v.as_str()).unwrap_or_default()
+    fn field(&self, key: &str) -> &str {
+        self.node.payload.get(key).and_then(|v| v.as_str()).unwrap_or_default()
     }
+
+    fn workspace_id(&self) -> &str {
+        self.field("workspace_id")
+    }
+
+    /// What names the session in a row's id: a project's chat's folder, which stays when the chat ends and starts again, and any
+    /// other session's workspace id.
+    fn row_key(&self) -> &str {
+        self.field(if self.chat { "project_root" } else { "workspace_id" })
+    }
+}
+
+/// The id of a row beneath a `Chats` group.
+fn chats_row_id(group_id: &str, computer: &Computer, key: &str) -> String {
+    format!("{group_id}/{}/{}", segment(&computer.host), segment(key))
 }
 
 /// The first path from the last id of `path` down through the parts to `target`, visiting each node once.
@@ -554,7 +619,7 @@ fn first_path<'a>(tree: &'a ProjectsRead, target: &str, path: &mut Vec<&'a str>,
 /// The row is a node's own or one inside it, a session's apart, which is found by the row it is beneath (`project_row`): the one
 /// list of the kinds.
 pub(in crate::ui) fn is_of_project(node: &TreeNode) -> bool {
-    matches!(node.kind.as_str(), "project" | "project_group" | "project_goal" | "project_task" | "place" | "place_entry")
+    matches!(node.kind.as_str(), "project" | "project_group" | "project_goal" | "project_task" | "chat_ended" | "place" | "place_entry")
 }
 
 /// The row that names the project the row at `at` is inside: a node's row and the rows inside it themselves (`is_of_project`), and for a session
@@ -595,7 +660,7 @@ struct Walk<'a> {
     tree: &'a ProjectsRead,
     places: &'a Places,
     open: &'a HashSet<String>,
-    placed: HashMap<&'a str, Vec<(&'a Computer, &'a Listed)>>,
+    placed: HashMap<&'a str, Chats<'a>>,
     rows: &'a mut Vec<TreeRow>,
 }
 
@@ -630,14 +695,25 @@ impl<'a> Walk<'a> {
                 path.pop();
             }
         }
-        let chats = self.placed.get(id).cloned().unwrap_or_default();
+        let Chats { sessions, ended } = self.placed.get(id).cloned().unwrap_or_default();
+        let count = sessions.len() + ended.len();
         let group_id = format!("{row_id}{CHATS}");
-        if self.group(group_id.clone(), format!("Chats ({}) · only you", chats.len()), !chats.is_empty(), scope, path, depth + 1) {
-            let several = chats.iter().any(|(computer, _)| computer.host != chats[0].0.host);
-            for (computer, session) in chats {
+        if self.group(group_id.clone(), format!("Chats ({count}) · only you"), count > 0, scope, path, depth + 1) {
+            let of: HashSet<&HostKey> = sessions.iter().map(|(c, _)| &c.host).chain(ended.iter().map(|(c, _)| &c.host)).collect();
+            let several = of.len() > 1;
+            for (computer, session) in sessions {
                 let words = [session.chat.then(|| "chat".to_string()), several.then(|| computer.name.clone())];
                 let mut node = with_words(&session.node, words.into_iter().flatten().collect());
-                node.id = format!("{group_id}/{}/{}", segment(&computer.host), segment(session.workspace_id()));
+                node.id = chats_row_id(&group_id, computer, session.row_key());
+                self.rows.push(TreeRow { node, depth: depth + 2, expanded: false });
+            }
+            for (computer, Ended { chat, day }) in ended {
+                let when = day.as_ref().map_or_else(|| "ended".to_string(), |day| format!("ended {day}"));
+                let words = [Some(chat.chat.clone()), Some(when), (chat.agent == "codex").then(|| "Codex".to_string()), several.then(|| computer.name.clone())];
+                let label = words.into_iter().flatten().collect::<Vec<_>>().join(" · ");
+                let mut node = plain(&chats_row_id(&group_id, computer, &chat.project_root), "chat_ended", label, false);
+                node.payload = inside.clone();
+                node.payload.extend([("host", &computer.host), ("chat", &chat.chat)].map(|(key, value)| (key.to_string(), value.clone().into())));
                 self.rows.push(TreeRow { node, depth: depth + 2, expanded: false });
             }
         }

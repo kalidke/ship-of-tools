@@ -17,7 +17,7 @@ use winit::keyboard::{Key, NamedKey};
 const WORKSPACE: &str = "7f3a9c01d5e24b68a0c3f1e9b2d47a56";
 
 /// A made-up answer: Atlas and Beacon at the top level, Cinder a part of both, and `alpha`'s folder suggested for Cinder.
-fn answer() -> ProjectsRead {
+pub(super) fn answer() -> ProjectsRead {
     let node = |name: &str, parts: &[&str]| ProjectNode { name: name.into(), kind: "project".into(), parts: parts.iter().map(|p| p.to_string()).collect(), ..ProjectNode::default() };
     ProjectsRead {
         revision: 9,
@@ -37,12 +37,12 @@ fn answer() -> ProjectsRead {
     }
 }
 
-fn in_project(node: &str) -> Option<ProjectRef> {
+pub(super) fn in_project(node: &str) -> Option<ProjectRef> {
     Some(ProjectRef { workspace: WORKSPACE.into(), node: node.into() })
 }
 
 /// A listed session named `slug`, placed in `node` or in none.
-fn session(slug: &str, node: Option<&str>) -> WorkspaceInfo {
+pub(super) fn session(slug: &str, node: Option<&str>) -> WorkspaceInfo {
     WorkspaceInfo { label: slug.to_string(), project: node.and_then(in_project), ..crate::ui::nav::ws_info(slug, &format!("{slug}-session")) }
 }
 
@@ -53,7 +53,7 @@ const UNDER_BEACON: &str = "projects:t/beacon/cinder#chats";
 impl State {
     /// The overview's wiring with this file's answer held, `host-a`, the hub, listing `alpha` (the shown session) with no
     /// project and `host-b` listing `bravo` placed in Cinder, in a layout with an agent pane.
-    fn placing_wired(&mut self, body: impl FnOnce(&mut Self, &mut Wired, &Views) -> anyhow::Result<()>) -> anyhow::Result<()> {
+    pub(super) fn placing_wired(&mut self, body: impl FnOnce(&mut Self, &mut Wired, &Views) -> anyhow::Result<()>) -> anyhow::Result<()> {
         let preset = std::mem::replace(&mut self.settings.preset, crate::ui::persist::settings::PresetMode::Laptop);
         let result = self.overview_wired(|s, w, made| {
             s.on_workspaces(A.to_string(), vec![session("alpha", None)]);
@@ -73,12 +73,12 @@ impl State {
     }
 
     /// The label of the row with this id.
-    fn placing_label(&self, id: &str) -> Option<String> {
+    pub(super) fn placing_label(&self, id: &str) -> Option<String> {
         self.nav.tree().rows().iter().find(|r| r.node.id == id).map(|r| r.node.label.clone())
     }
 
     /// Opens each of these rows in turn.
-    fn placing_open(&mut self, ids: &[&str]) {
+    pub(super) fn placing_open(&mut self, ids: &[&str]) {
         for id in ids {
             self.nav.mark_expanded(id);
             self.rebuild_projects_tree();
@@ -232,11 +232,11 @@ impl State {
     }
 
     /// The key to a project's chat.
-    fn chat_key(&mut self, event_loop: &ActiveEventLoop, repeat: bool) {
+    pub(super) fn chat_key(&mut self, event_loop: &ActiveEventLoop, repeat: bool) {
         send_key(self, event_loop, Key::Named(NamedKey::Enter), primary(), repeat);
     }
 
-    fn plain_key(&mut self, event_loop: &ActiveEventLoop, key: NamedKey) {
+    pub(super) fn plain_key(&mut self, event_loop: &ActiveEventLoop, key: NamedKey) {
         send_key(self, event_loop, Key::Named(key), Modifiers::default(), false);
     }
 
@@ -311,7 +311,7 @@ impl State {
     }
 
     /// An event of a computer through the window's own queue.
-    fn placing_told(&mut self, wired: &Wired, host: &str, event: IncomingEvt) -> anyhow::Result<()> {
+    pub(super) fn placing_told(&mut self, wired: &Wired, host: &str, event: IncomingEvt) -> anyhow::Result<()> {
         wired.tell(host, event)?;
         self.drain_events();
         Ok(())
@@ -330,7 +330,7 @@ impl State {
             s.placing_open(&["projects:t/beacon", "projects:t/beacon#chats", "projects:t/beacon#subprojects", "projects:t/beacon/cinder", UNDER_BEACON, "projects:sandbox", "projects:sandbox/host-a"]);
             let held = |s: &State| s.projects.held().map(|h| (h.host.clone(), h.workspace_id.clone()));
             let (alpha, delta) = ("sessions:host-a:alpha-session", "sessions:host-a:delta-session");
-            let (bravo, charlie) = (format!("{UNDER_BEACON}/host-b/ws-bravo-0000"), "projects:t/beacon#chats/host-a/ws-charlie-0000");
+            let (bravo, charlie) = (format!("{UNDER_BEACON}/host-b/ws-bravo-0000"), "projects:t/beacon#chats/host-a/%2Fprojects%2Fcharlie");
 
             // a suggestion, and a second press on another session
             s.overview_cursor(alpha)?;
@@ -467,7 +467,7 @@ impl State {
         self.placing_wired(|s, w, _made| {
             s.placing_chat_listed("charlie", "beacon");
             s.placing_open(&["projects:t/beacon", "projects:t/beacon#subprojects", "projects:t/beacon#chats", "projects:sandbox", "projects:sandbox/host-a"]);
-            let row = "projects:t/beacon#chats/host-a/ws-charlie-0000";
+            let row = "projects:t/beacon#chats/host-a/%2Fprojects%2Fcharlie";
             for from in ["projects:t/beacon", "projects:t/beacon#subprojects", "projects:t/beacon#chats", row] {
                 s.switch_to_workspace(A.to_string(), Some("alpha".into()), None, false);
                 s.set_focus(PaneFocus::NavTree);
@@ -494,7 +494,7 @@ impl State {
             far.project_chat = true;
             s.on_workspaces(B.to_string(), vec![far]);
             s.placing_open(&["projects:t/beacon/cinder", UNDER_BEACON]);
-            s.overview_cursor(&format!("{UNDER_BEACON}/host-b/ws-bravo-0000"))?;
+            s.overview_cursor(&format!("{UNDER_BEACON}/host-b/%2Fprojects%2Fbravo"))?;
             s.chat_key(event_loop, false);
             ensure!(matches!(s.focus_prompts.prompt(), Some(NavPrompt::StartChat { .. })) && s.selected.workspace_id().as_deref() == Some("charlie"), "another computer's chat was taken for the hub's");
             s.cancel_nav_prompt();
@@ -569,7 +569,7 @@ impl State {
             ensure!(s.selected.workspace_id().as_deref() == Some("beacon-1") && s.projects_cursor() == "projects:t/beacon", "the answer: shown {:?}, cursor {}", s.selected.workspace_id(), s.projects_cursor());
             ensure!(s.overview_wanted() && s.focus_prompts.focus() == PaneFocus::NavTree, "the keys went to a covered pane: {:?}", s.focus_prompts.focus());
             s.placing_chat_listed("beacon-1", "beacon");
-            let row = "projects:t/beacon#chats/host-a/ws-beacon-1-0000";
+            let row = "projects:t/beacon#chats/host-a/%2Fprojects%2Fbeacon-1";
             ensure!(s.projects_cursor() == row && !s.overview_wanted() && s.focus_prompts.focus() == PaneFocus::Llm, "listed: cursor {}, the keys in {:?}", s.projects_cursor(), s.focus_prompts.focus());
             ensure!(s.placing_label(row).as_deref() == Some("beacon-1 · chat · /projects/beacon-1"), "its row: {:?}", s.placing_label(row));
 
@@ -696,7 +696,7 @@ impl State {
     #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
     pub(in crate::ui) fn a_started_chat_takes_no_keys_from_a_pane_the_person_moved_them_to(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
         self.placing_wired(|s, _w, _made| {
-            let row = |slug: &str| format!("projects:t/beacon#chats/host-a/ws-{slug}-0000");
+            let row = |slug: &str| format!("projects:t/beacon#chats/host-a/%2Fprojects%2F{slug}");
             for (slug, before) in [("beacon-1", true), ("beacon-2", false)] {
                 s.on_workspaces(A.to_string(), vec![session("alpha", None)]);
                 s.placing_chat_out(event_loop)?;
@@ -975,6 +975,6 @@ impl State {
 }
 
 /// The platform's primary modifier.
-fn primary() -> Modifiers {
+pub(super) fn primary() -> Modifiers {
     Modifiers { ctrl: !cfg!(target_os = "macos"), super_: cfg!(target_os = "macos"), ..Modifiers::default() }
 }

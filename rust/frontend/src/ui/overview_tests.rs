@@ -21,7 +21,7 @@ fn the_fragment_names_the_rows_path_and_whether_it_is_open() {
         row.node.payload.insert(what.to_string(), id.into());
         Some(row)
     };
-    let table: [(&str, Option<TreeRow>, &str); 23] = [
+    let table: [(&str, Option<TreeRow>, &str); 24] = [
         ("the root", Some(row("projects", &[], true)), "projects"),
         ("no row", None, "projects"),
         ("Others", Some(row("projects_others", &[], false)), "others"),
@@ -35,6 +35,7 @@ fn the_fragment_names_the_rows_path_and_whether_it_is_open() {
         ("a group of places stands for its node, open", Some(row("project_group", &["atlas", "beacon"], true)), "project=atlas/beacon&open"),
         ("a place, shut", Some(row("place", &["atlas"], false)), "project=atlas&open"),
         ("a row beneath a place", Some(row("place_entry", &["atlas", "beacon"], false)), "project=atlas/beacon&open"),
+        ("an ended chat stands for its node, open", Some(row("chat_ended", &["atlas", "beacon"], false)), "project=atlas/beacon&open"),
         ("a node under Others", Some(row("project", &["flint", "beacon"], true)), "project=flint/beacon&open"),
         ("ids holding / & # %", Some(row("project", &["a/b", "c&d", "e#f", "100%"], false)), "project=a%2Fb/c%26d/e%23f/100%25"),
         ("a letter outside ASCII and a space", Some(row("project", &["naïve x", "A-b._~9"], true)), "project=na%C3%AFve%20x/A-b._~9&open"),

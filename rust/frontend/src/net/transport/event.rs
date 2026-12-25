@@ -499,7 +499,6 @@ pub enum IncomingEvt {
     /// Sent just before the reply's `Workspaces`, an empty list included, so what a view makes of the two is made once, at
     /// the second. A daemon that predates them has none.
     EndedChats {
-        #[allow(dead_code)] // no view reads it yet
         chats: Vec<sot_protocol::EndedChat>,
     },
     /// `workspace.delete_chat` reply, for the chat that was asked: where its folder is in its own trash, none when the

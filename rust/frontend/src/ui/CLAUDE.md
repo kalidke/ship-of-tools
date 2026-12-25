@@ -2444,8 +2444,9 @@ with its test:
   is in the Sandbox, marked `project not seen` when it has a project and a tree is held. While no tree is held (the hub has not
   answered, joins nothing, is older, refused or is not dialed) no session is so marked, since the root row says why nothing is
   listed. `Chats` lists first the sessions marked as this project's chat (`WorkspaceInfo.project_chat`), the hub's before any other
-  computer's, then the others in the computers' display order and each computer's own order. A row under `Chats` has an id of its
-  own, the group's followed by its computer and its workspace id, each escaped as a node's id is, so a node listed in two places
+  computer's, then the others in the computers' display order and each computer's own order, and last the project's ended chats
+  (below). A row under `Chats` has an id of its
+  own, the group's followed by its computer and, for a project's chat, its folder (`project_root`), for any other session its workspace id, each escaped as a node's id is, so a node listed in two places
   keeps two cursors apart; its payload is the Sessions tree's builder's, and Enter on it is Enter on a session. The words the mode
   adds to a session's row follow its name and come before the builder's glance, joined by ` · `, so a narrow pane shows them and
   the count of new posts still finds the name where the label starts (`session_name_end`), in this order: `chat` on a project's chat;
@@ -2460,6 +2461,25 @@ with its test:
   `the_modes_words_follow_a_sessions_name_and_the_post_count_still_finds_it`,
   `a_suggestion_shows_on_its_sandbox_session_and_an_unchanged_answer_brings_new_ones` and
   `a_suggestion_for_a_placed_session_another_computers_session_or_an_unlisted_node_is_not_shown`.
+- A project's ended chats. A chat that no session runs in stays, with its folder, on the computer it was made on, and each list
+  reply tells a computer's (`IncomingEvt::EndedChats`, just before its `Workspaces`). The mode's owner holds them for each computer,
+  replaced whole by each telling (`ProjectsView::told_ended`), which makes no rows: the `Workspaces` after it makes them once
+  from both. They are drawn only while their computer is connected, only under a node the held tree lists, and in no other list: not the
+  strip, not Sessions mode, not the Sandbox, not a session key's round, not what the window declares to another daemon; a computer
+  that has ended chats and no session has no row in the Sandbox and does not make it group by computer. Under `Chats` they come after the
+  sessions, those of every computer together, the last used first, and count among the group's rows. A row (kind `chat_ended`) says its
+  folder's name, `ended <day>`, the day it was last used in the person's own time (`Dec 21`, with the year when it is another one),
+  `Codex` for a Codex chat, and its computer's name where the group's rows are of more than one computer, joined by ` · `. Its id is
+  the running chat's (the group, the computer, the folder), so one chat keeps one row, and the cursor on it, when it ends and when it is
+  opened again. The row is a row inside its project, as a place's is (`project_row`, `project_node`, `project_step`): the overview shows on
+  it with its project open in the address, `Shift+Left` and `Shift+Right` go to the project before and after, and a session held for
+  placing is placed in that project. Limits: an ended chat whose project the tree does not list has no row anywhere, and is there again
+  when the project is; a chat that ended before its computer's daemon kept them is not listed; one chat's running and ended rows are
+  one row only by the folder's spelling, which the daemon gives the same in both. Tests:
+  `an_ended_chat_is_listed_under_its_project_and_in_no_other_list` (native State fixture, `nav/chats_native_fixture_tests.rs`),
+  `a_projects_chats_lists_its_ended_chats_last_and_a_chat_keeps_its_row_when_it_ends` (`projects_tests.rs`), and the ended chat's rows
+  of `the_fragment_names_the_rows_path_and_whether_it_is_open` and
+  `shift_arrows_move_over_the_top_level_then_others_and_decline_on_the_rest`.
 - The Sandbox holds every session of every connected computer that no project of the tree lists, in the computers' display order,
   each built by the Sessions tree's own row builder (`sessions_tree::session_rows`, shared with that tree), so every mark a session carries there
   (`[mail waits]`, `[not woken by mail]`, a count of new posts) is one implementation. A session's row does not name its
@@ -2496,7 +2516,7 @@ with its test:
   into an open one, Left closes an open row and else goes to the parent, and Enter on a row that is not a session is Right.
   `Shift+Left` and `Shift+Right` stay the one binding `workspace.cycle_prev` and `_next`; in the navigation pane in Projects mode
   (`State::projects_cycle_key`, called by `navigation_chords` before the cycle) its act is chosen by the cursor's row
-  (`projects::project_step`): on a node's row, its group rows, a goal, a task, a place, a row beneath one or a node's row inside a node it moves the cursor over one
+  (`projects::project_step`): on a node's row, its group rows, a goal, a task, an ended chat, a place, a row beneath one or a node's row inside a node it moves the cursor over one
   sequence in the tree's order, the node rows at the top level and then, while `Others` is open, the node rows under it, of
   whatever type; a row inside a node counts as that node, so from there the keys go to the node before and the one after it,
   and at either end of the sequence the cursor stays; on a session's row, under a project as in the Sandbox, and on the root, `Others` and `Sandbox` rows it is the
@@ -2633,7 +2653,7 @@ with its test:
   (`the_overview_is_back_when_the_hub_answers_after_the_views_end`). Rule 4, the address: the page is told the cursor's row in the address's fragment, by the one
   function `overview::fragment`, in four forms: `#projects` on the root row or none, `#others` on `Others`, `#sandbox` on the
   Sandbox, a computer's row under it and a session's row there, and `#project=<path>` on a node's row, its group rows, a session's
-  row beneath one, a goal, a task, a place, a row beneath a place (`projects::project_row`) or a part (the path, ids escaped as a row's identity is, from the top joined by `/`),
+  row beneath one, a goal, a task, an ended chat, a place, a row beneath a place (`projects::project_row`) or a part (the path, ids escaped as a row's identity is, from the top joined by `/`),
   with `&open` after it where the node's row is open (a group's row and what is beneath it always are). On a goal's row
   `&goal=<id>` and on a task's `&task=<id>` stands right after `&open`, the task alone, since the page knows its goal; the id is written by the function that
   writes the path's, so none ends its flag or starts another. The `Goals and tasks` and `No goal` rows give the project's address, as every group does. While the overview has the keys the fragment ends in `&keys`; the page may take it out. The
