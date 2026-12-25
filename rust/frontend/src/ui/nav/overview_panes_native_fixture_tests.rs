@@ -83,8 +83,8 @@ impl State {
     }
 
     /// The overview never comes up over a pane that has the keys: with the focus on the agent pane, or on the preview with a file
-    /// being edited in it, the panes stay and no page is given the keys, when the shown session's row goes with its computer's
-    /// connection (the hub, or another computer) and comes back, and when the page's grant arrives with the cursor on a
+    /// being edited in it, the panes stay and no page is given the keys, when the connection of the shown session's computer (the hub, or
+    /// another) ends and comes back, which leaves the cursor on the session's row, and when the page's grant arrives with the cursor on a
     /// project's row. The keys back in the tree bring the overview up, without them.
     #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
     pub(in crate::ui) fn the_overview_never_comes_up_over_a_pane_that_has_the_keys(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
@@ -113,7 +113,7 @@ impl State {
                     Ok(())
                 };
                 s.projects_connection(w, host, false)?;
-                ensure!(s.projects_cursor() != own, "{what}: the row stayed, so nothing is tried: {own}");
+                ensure!(s.projects_cursor() == own, "{what}: the connection's end moved the cursor from {own} to {}", s.projects_cursor());
                 still(s, "the connection down")?;
                 s.projects_connection(w, host, true)?;
                 still(s, "the connection back")?;

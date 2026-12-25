@@ -242,9 +242,15 @@ fn prepare_keyboard_input(state: &mut State, modifiers: Modifiers, event: &Press
     }
     // Snapshot-and-clear the destroy arm. The D handler
     // re-arms on first press; any other key (cursor move,
-    // mode switch, etc.) silently clears it. Same pattern
+    // mode switch, etc.) clears it, and the line that asked
+    // for the second press goes with it. A held key's
+    // repeats are no other key. Same pattern
     // as the now-retired exit-confirm.
-    let was_destroy_pending = state.selected.take_destroy_arm();
+    let armed = if event.repeat { None } else { state.selected.take_destroy_arm() };
+    let was_destroy_pending = armed.map(|(target, line)| {
+        state.unsay(&line);
+        target
+    });
     let ctrl = modifiers.ctrl;
     let alt = modifiers.alt;
     let shift = modifiers.shift;

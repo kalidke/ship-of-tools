@@ -14,8 +14,9 @@ pub(in crate::ui) struct SelectedRow {
     workspace_id: Option<String>,
     /// Pending 10 s read mark for the row a person just switched to.
     read_mark: Option<ReadMark>,
-    /// The row a first destroy press armed; any next key takes it, and only a second press on that row destroys.
-    destroy_armed: Option<WsKey>,
+    /// The row a first destroy press armed, and the status line that asks for the second; any next key takes both, and only a second
+    /// press on that row destroys.
+    destroy_armed: Option<(WsKey, String)>,
     /// When `workspace.create` was sent, so the attach the create's switch makes counts from the request.
     create_requested_at: Option<std::time::Instant>,
 }
@@ -63,12 +64,12 @@ impl SelectedRow {
         }
     }
 
-    pub(in crate::ui) fn arm_destroy(&mut self, target: WsKey) {
-        self.destroy_armed = Some(target);
+    pub(in crate::ui) fn arm_destroy(&mut self, target: WsKey, line: String) {
+        self.destroy_armed = Some((target, line));
     }
 
     /// Every key press takes the arm first, so anything but a second destroy press on the same row disarms it.
-    pub(in crate::ui) fn take_destroy_arm(&mut self) -> Option<WsKey> {
+    pub(in crate::ui) fn take_destroy_arm(&mut self) -> Option<(WsKey, String)> {
         self.destroy_armed.take()
     }
 

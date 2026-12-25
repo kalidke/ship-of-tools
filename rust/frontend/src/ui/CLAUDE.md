@@ -464,8 +464,8 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   the time a `workspace.create` was sent. Readers see the host and workspace by reference; only a switch's retarget
   and the capture harness's startup seed select a row, both parts at once. Every switch replaces the read mark (armed
   `READ_DWELL` ahead only when a person switched); each redraw takes a due mark whose row is still selected, and drops
-  one whose row was left, before State sends the read flag. Every key press takes the destroy arm before its action,
-  so only a second destroy press on the same row destroys. The create's time is taken by the next attach that switches
+  one whose row was left, before State sends the read flag. Every key press but a held key's repeats takes the destroy arm before its action,
+  and with it the status line that asked for the second press, so only a second destroy press on the same row destroys. The create's time is taken by the next attach that switches
   rows. The native fixtures select their rows through the same operation. `WorkspacePicker` privately owns its host,
   path, listing, cursor, hidden-folder flag, return reveal and accounts: State opens and closes it and sends what its
   operations return (drill in, ascend, toggle hidden), a listing lands only when it answers the picker's own host and
@@ -1293,7 +1293,9 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   line and the line does not grow; the selected computer's own reconnect
   (`resume_view_if_active`) and a switch to a row of another computer (`retarget_workspace`) end that hold
   (`StatusLine::end_carry`), so the connection line replaces the carried line at once (the carried word was on the
-  line since it was written). The idle tick runs `State::expire_status_hold`, which ends an elapsed hold once and
+  line since it was written). Words that promise something go when it has gone: `State::unsay` takes them back, off a disconnect
+  line that carries them too, and leaves what was said since (`StatusLine::take_back`; the line that asks for a second press of
+  `session.destroy`, the words about a place, and why no overview can show). The idle tick runs `State::expire_status_hold`, which ends an elapsed hold once and
   rebuilds the connection line, at most about 1 s late; a row switch on the same computer does not end a hold, but for the
   words about the session shown (`set_for_session`: the two of a file its command showed), which every switch takes back
   (`StatusLine::end_session_words` in `retarget_workspace`), also where a disconnect line carries them. Those two are
@@ -2438,7 +2440,15 @@ with its test:
   long listing left out, a computer and a session. It takes the status's own room, half the pane's rows at most, so the tree
   moves by the lines it adds. Tests: `a_cut_row_of_the_mode_is_read_whole_under_the_status_and_the_frame_says_what_it_drew`
   (`chrome/view_tests.rs`) and `the_cursors_row_is_read_whole_whatever_it_is_of_and_a_cut_listings_last_row_previews_nothing` (native State fixture).
-- A project's sessions. One pure function decides where each session of each connected computer is listed (`projects::place_of`,
+- A computer that does not answer takes nothing away. The mode lists each computer's sessions and ended chats as that computer last told
+  them (`State::projects_computers`), as the Sessions list does, so through a restart of a daemon the rows, what is open and the cursor stay,
+  and its next list replaces them; where the Sandbox has a row for it, that says `[unreachable]`. What is asked of a computer for a row in this mode alone, to open an ended chat again, to
+  delete one and to take or place a session, is not sent while it is away, since it would do it whenever it came back: the line says
+  `<computer> is not connected` (`is_away`; asked again at a delete's yes and at a place's drop). Limits: a row under `Chats` does not say that its computer is away, only
+  the Sandbox and, for the hub, the root row do; a computer not heard from since the window started has no row; and the end of a running session is sent as from
+  Sessions mode, so it is made when its computer is back. Test (native State fixture, `nav/chats_native_fixture_tests.rs`):
+  `a_computer_that_does_not_answer_keeps_its_rows_and_the_cursor`.
+- A project's sessions. One pure function decides where each session of each computer is listed (`projects::place_of`,
   from the project its daemon keeps, `WorkspaceInfo.project`, and the held tree): a session whose project names the answer's
   workspace (by its id) and a node the answer holds is under that node's `Chats`, at every row of the node; every other session
   is in the Sandbox, marked `project not seen` when it has a project and a tree is held. While no tree is held (the hub has not
@@ -2464,7 +2474,7 @@ with its test:
 - A project's ended chats. A chat that no session runs in stays, with its folder, on the computer it was made on, and each list
   reply tells a computer's (`IncomingEvt::EndedChats`, just before its `Workspaces`). The mode's owner holds them for each computer,
   replaced whole by each telling (`ProjectsView::told_ended`), which makes no rows: the `Workspaces` after it makes them once
-  from both. They are drawn only while their computer is connected, only under a node the held tree lists, and in no other list: not the
+  from both. They are drawn only under a node the held tree lists, and in no other list: not the
   strip, not Sessions mode, not the Sandbox, not a session key's round, not what the window declares to another daemon; a computer
   that has ended chats and no session has no row in the Sandbox and does not make it group by computer. Under `Chats` they come after the
   sessions, those of every computer together, the last used first, and count among the group's rows. A row (kind `chat_ended`) says its
@@ -2480,7 +2490,7 @@ with its test:
   `a_projects_chats_lists_its_ended_chats_last_and_a_chat_keeps_its_row_when_it_ends` (`projects_tests.rs`), and the ended chat's rows
   of `the_fragment_names_the_rows_path_and_whether_it_is_open` and
   `shift_arrows_move_over_the_top_level_then_others_and_decline_on_the_rest`.
-- The Sandbox holds every session of every connected computer that no project of the tree lists, in the computers' display order,
+- The Sandbox holds every session of every computer that no project of the tree lists, in the computers' display order,
   each built by the Sessions tree's own row builder (`sessions_tree::session_rows`, shared with that tree), so every mark a session carries there
   (`[mail waits]`, `[not woken by mail]`, a count of new posts) is one implementation. A session's row does not name its
   computer, so where the window lists sessions of more than one computer the Sandbox opens onto one row for each that has a session
@@ -2579,7 +2589,7 @@ with its test:
   it go before it would undo a maximized pane or the wide preview, and does nothing else: in the navigation pane and the preview,
   a page in the overview included, and in any other pane but Help where it would undo a layer; the agent pane and the Terminal with
   no layer to undo keep it for their program, and the drawers' own Escape is as it was. A mode switch, and the session leaving
-  every connected computer's list, let it go too. Every end of a hold says so on the status line, `placing <name> · let go` (and that no
+  its computer's list, let it go too; a computer that is away still lists it, and a place then ends the hold with those words. Every end of a hold says so on the status line, `placing <name> · let go` (and that no
   computer lists it now), so the line never goes on telling how to place a session that is held no more: the owner gives the
   session it let go and the caller must use it (`#[must_use]`; `say_let_go`). Every other key keeps its meaning. Only a node of the held tree is offered, and no
   daemon checks it. Tests (native State fixtures, `nav/placing_native_fixture_tests.rs`):
@@ -2606,14 +2616,17 @@ with its test:
   words. A refusal of a project's chat, a new one's too, is the daemon's words alone, and the row stays. Test:
   `enter_opens_an_ended_chat_again_and_says_whether_its_conversation_came_back`.
 - Ending a session from this mode. The scope `Session` holds here as in Sessions mode, on every session's row, in the Sandbox too, so `session.destroy`
-  (`Primary+Shift+x`) is the same two presses there: the first says what the second does, any other key lets it go, and the second
+  (`Primary+Shift+x`) is the same two presses there: the first says what the second does, any other key lets it go and takes the line away with
+  it (`State::unsay`; a held key's repeats are no other key), and the second
   sends the session's own computer the destroy. An end keeps a project's chat, so for one the words are, in either mode, `press <chord> again to end
   <name>; it stays under its project · any other key cancels`, and at a reply with `chat_kept` `ended <name>; Enter on its row opens it
-  again` where the tree that shows has its row under its project (`projects_lists_chat`), else `ended <name>; it stays under its project`; every other session keeps the words it had. Where the session the window shows is the chat the cursor is on, the panes go to the next session as at every
+  again` where the tree that shows has its row under its project (`projects_lists_chat`), else `ended <name>; it stays under its project`; every other session keeps the words it had. A chat that is not the
+  shown one, ended in another window with the cursor on its row, is said in the same words, at the list that lacks its session (`say_chat_ended_under_the_cursor`). Where the session the window shows is the chat the cursor is on, the panes go to the next session as at every
   end and the cursor stays on the chat's row, now an ended one, with the overview beside it: at the reply, by its `chat_kept`, and at a
   list that lacks the session, another window's end, by the ended chats told just before it (`projects_cursor_on_chat`, `apply_leave`'s
   `cursor_stays`). It is the one change of the shown session that rule 12 below does not follow. Limit: a daemon that predates kept
-  chats removes the session as before, and the first press's words are then wrong. Tests: `primary_shift_x_twice_ends_a_chat_and_its_row_stays_marked_ended` and
+  chats removes the session as before, and the first press's words are then wrong. Tests: `primary_shift_x_twice_ends_a_chat_and_its_row_stays_marked_ended`,
+  `the_line_that_asks_for_a_second_press_goes_with_any_other_key`, `a_chat_ended_elsewhere_under_the_cursor_is_said` and
   `a_chat_that_ends_under_the_cursor_keeps_the_cursor` (both orders of the reply and the list; a chat not kept and a cursor on another row are followed).
 - Deleting an ended chat. The same key on its row asks on one line, `delete <chat> and the files in its folder? y: to the trash · any other key
   cancels` (`NavPrompt::DeleteChat` under `Confirmation::Delete`), and the action that answers a file's delete answers it
@@ -2627,12 +2640,14 @@ with its test:
 - Starting a chat asks first, on one line with the keys for
   Claude and Codex (`State::ask_chat_start`, `NavPrompt::StartChat`, `Confirmation::ChatStart`): Enter and `Primary+Enter` answer, any other key cancels and
   sends nothing, and the held chord's repeats answer nothing, since they follow the press that asked. `projects.chat_new` (`Primary+n`) asks it on a node's row or any row inside one, whatever runs:
-  `start another chat for <name> on <hub>?` where the node has a chat, running or ended, on any connected computer, and `start a chat for ...` where it has none; its answer sends the create
+  `start another chat for <name> on <hub>?` where the node has a chat, running or ended, on any computer, and `start a chat for ...` where it has none; its answer sends the create
   with `another`. `projects.chat` asks `start a chat for ...` where the hub has none, and its answer goes without. It asks only while the hub is
   connected, its hello kept projects and a tree is held (`ProjectsView::no_chat`, asked again at the answer); otherwise it says why,
   in the root row's words, and on a row of no project `projects.chat_new` says where to put the cursor. The answer sends the hub `workspace.create` with an empty label and folder, the agent, the project,
   `project_chat` and the node's name, so the hub names the session by the folder it makes, which carries the node's id, where
-  two projects of one name would else ask for one slug. The reply is every create's, with the wait of rule 12 below; one that says
+  two projects of one name would else ask for one slug. The reply is every create's, with the wait of rule 12 below: the status line says `started the chat for <name>
+  on <hub>: <chat>`, where any other create's says `session created · '<name>' @ <folder>` (limit: a session made on the hub from the picker while a
+  chat's start is out, and answered first, is said as the chat); one that says
   the chat existed (an older daemon makes no second one) says so on the status line. While a start is out, of a new chat or an ended one (`ProjectsView::starting`, from the send to the computer's answer
   to a create or the end of its connection), a key that types text in a pane that takes none does nothing, so words meant for the
   chat go neither to the session shown before nor to the tree's own letters (input's contract, the burst paragraph); an arrow, a
@@ -2667,8 +2682,8 @@ with its test:
   the overview covers show the overview, and on the shown session's row and those they show the session's panes
   (`State::overview_wanted`: the mode is Projects, an overview can be shown, and the cursor is not on a session row whose host and
   slug, or host and listed identity, are the shown session's, since the window holds it by either, `is_shown_session`). It never comes
-  up over a pane that has the keys, whatever moved the cursor's row or made an overview possible (a computer's connection that ended
-  took the row away, the page's grant arrived, a sentence typed in the tree moved the focus): with the focus on the agent pane it would
+  up over a pane that has the keys, whatever moved the cursor's row or made an overview possible (another window
+  placed the session, the page's grant arrived, a sentence typed in the tree moved the focus): with the focus on the agent pane it would
   cover the panes show on every row, and with the focus on the preview what was up when the focus came there stays
   (`Overview::is_up`; `looked` keeps what each frame and each move of the focus found). The focus back in the tree, or in the drawer,
   brings the overview up. Where no overview can be shown the panes show on every row and the status line says why once for each entry to the mode: no view can be made on this window (the
@@ -2751,7 +2766,8 @@ with its test:
   (`State::a_question_has_the_keys`: a prompt on the status line, the editor's question or banner, a screen of the Chat drawer that takes every key, the open
   Queue; the question before a quit is answered from every pane, so nothing waits for it). There are three such places: a create's answer, a list that holds
   a session the keys waited for, and a capture's answer, whose line is pasted at once. The keys, and in this mode the cursor's move with them, are held
-  (`FocusPrompts::wait_for_the_question`) and given at the first frame after the question has gone (`after_a_question`), where the person has the keys in the pane that had them. An answer that
+  (`FocusPrompts::wait_for_the_question`) and given at the first frame after the question has gone (`after_a_question`), where the person has the keys in the pane that had them. The open Queue is the exception: what waited
+  for it gives no keys, since its close leaves them in the pane that had them before it, as it does everywhere. An answer that
   shows another session over the editor's question, which is put away with its session, gives no keys. Tests (native State fixtures):
   `nothing_takes_the_keys_from_a_question_by_itself` (`nav/placing_native_fixture_tests.rs`; each place against each prompt, the editor's question and the Queue; the Chat
   drawer's screens are not in it) and `a_chat_that_opens_takes_no_keys_from_a_question` (`nav/chats_native_fixture_tests.rs`). Rule 13, `sot-fe shown` reports the preview covered while the overview shows (`shown_covered`). Tests (native State
@@ -2922,8 +2938,7 @@ with its test:
   preview another program asked for) still goes to Files mode to show it, so there the cursor of this tree does not follow. There is no overview on macOS or under Wayland, where no view can be made: the panes show on every row
   and the status line says so once for each entry. The page is told where the keys are by the `&keys` of its address, which is what a
   page's author is promised; under the Linux helper it hears `focus` and `blur` too as the window moves the keys, is clicked into or is
-  hidden (webview's guarantee 12 and its limits), and nothing here rests on that. A connection that comes back brings the shown session's row back and not the cursor, which stays where the
-  row's going left it, so the overview is up for another row once the focus is in the tree. The mode lists the shared workspace only: with none joined it holds the status words and the
+  hidden (webview's guarantee 12 and its limits), and nothing here rests on that. The mode lists the shared workspace only: with none joined it holds the status words and the
   Sandbox. The native fixtures run in the hosted run and the release gate, not in the local gate; no person has used
   the overview in a window.
 

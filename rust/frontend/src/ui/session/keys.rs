@@ -200,13 +200,14 @@ pub(in crate::ui) fn session_destroy_key(state: &mut State, was_destroy_pending:
         }
         state.window.request_redraw();
     } else {
-        state.selected.arm_destroy(target);
         let chord = state.bindings.first_label(Action::SessionDestroy);
-        state.status.set(if chat {
+        let line = if chat {
             format!("press {chord} again to end {target_label}; it stays under its project · any other key cancels")
         } else {
             format!("press {chord} again to destroy '{target_label}' · any other key cancels")
-        });
+        };
+        state.status.set(line.as_str());
+        state.selected.arm_destroy(target, line);
         state.window.request_redraw();
     }
     Continue(())

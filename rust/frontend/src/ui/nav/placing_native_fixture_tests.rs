@@ -439,7 +439,7 @@ impl State {
             s.enter_mode(Mode::Files);
             s.enter_mode(Mode::Projects);
             ensure!(s.projects.held().is_none(), "another mode and back kept the hold");
-            // the session's row leaving its list, and its computer's connection ending
+            // the session's row leaving its list; its computer's connection ending leaves it listed
             hold(s)?;
             s.on_workspaces(A.to_string(), vec![session("golf", None)]);
             ensure!(s.projects.held().is_none(), "a session no list holds is still held");
@@ -447,7 +447,7 @@ impl State {
             hold(s)?;
             s.hosts.host_connected.insert(A.to_string(), false);
             s.rebuild_projects_tree();
-            ensure!(s.projects.held().is_none(), "a session of a computer not connected is still held");
+            ensure!(s.projects.held().is_some(), "the end of its computer's connection let the session go");
             s.hosts.host_connected.insert(A.to_string(), true);
             Ok(())
         })
@@ -571,6 +571,7 @@ impl State {
             let sent = (Self::placing_creates(&mut w.sent[0]), Self::placing_creates(&mut w.sent[1]));
             ensure!(sent == (vec![want("claude", "beacon", "Beacon")], vec![]) && asked(s).is_none(), "Claude: {sent:?}");
             s.placing_created("beacon-1", false);
+            ensure!(s.status.text() == "started the chat for Beacon on host-a: beacon-1", "the answer says {:?}", s.status.text());
             s.redraw()?;
             ensure!(s.selected.workspace_id().as_deref() == Some("beacon-1") && s.projects_cursor() == "projects:t/beacon", "the answer: shown {:?}, cursor {}", s.selected.workspace_id(), s.projects_cursor());
             ensure!(s.overview_wanted() && s.focus_prompts.focus() == PaneFocus::NavTree, "the keys went to a covered pane: {:?}", s.focus_prompts.focus());
@@ -591,7 +592,7 @@ impl State {
     }
 
     /// The hub answers a create with the project's chat it already had: that session is shown, and the status line says so
-    /// where a created one's says created.
+    /// where a new one's says that it was started and for which project. A plain session's says it was made, as a session.
     #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
     pub(in crate::ui) fn a_chat_that_existed_is_shown_and_the_status_line_says_it_was_there(&mut self) -> anyhow::Result<()> {
         self.placing_wired(|s, _w, _made| {
@@ -599,7 +600,7 @@ impl State {
             ensure!(s.selected.workspace_id().as_deref() == Some("beacon-1"), "it showed {:?}", s.selected.workspace_id());
             ensure!(s.status.text() == "the project's chat 'beacon-1' was already there; showing it", "the status says {:?}", s.status.text());
             s.placing_created("beacon-2", false);
-            ensure!(s.status.text().starts_with("workspace created"), "a new one: {:?}", s.status.text());
+            ensure!(s.status.text() == "session created \u{b7} 'beacon-2' @ /home/u/beacon-2", "a plain one: {:?}", s.status.text());
             Ok(())
         })
     }
@@ -814,7 +815,11 @@ impl State {
             listed(s);
             s.redraw()?;
             ensure!(s.overview.queue_open() && s.focus_prompts.focus() == PaneFocus::Preview, "the Queue open {}, the keys in {:?}", s.overview.queue_open(), s.focus_prompts.focus());
+            // closed, it leaves the keys in the pane that had them before it
             s.close_queue();
+            s.redraw()?;
+            s.redraw()?;
+            ensure!(!s.overview.queue_open() && s.focus_prompts.focus() == PaneFocus::NavTree, "the Queue closed, the keys in {:?}", s.focus_prompts.focus());
             Ok(())
         })
     }
@@ -879,8 +884,15 @@ impl State {
             s.placing_type(event_loop, "s");
             says(s, "another mode", "placing alpha · let go")?;
             hold(s, &bravo)?;
+            // a computer that is away still lists it, so it stays held, and is sent no place
             s.projects_connection(w, B, false)?;
-            says(s, "another computer's connection ended", "placing bravo · let go, no computer lists it now")?;
+            ensure!(s.projects.held().is_some() && s.status.text().contains("places it there"), "another computer's connection ended: {:?}", s.status.text());
+            let _ = Self::projects_requests(&mut w.sent[1]);
+            s.overview_cursor("projects:t/beacon")?;
+            s.placing_key(event_loop);
+            says(s, "a place with its computer away", "host-b is not connected")?;
+            let sent = Self::projects_requests(&mut w.sent[1]);
+            ensure!(!sent.iter().any(|r| matches!(r, OutgoingReq::WorkspacePlace { .. })), "host-b, away, was sent {sent:?}");
             s.projects_connection(w, B, true)?;
             s.projects.note_keeps(&B.to_string(), true);
             hold(s, alpha)?;
@@ -888,9 +900,12 @@ impl State {
             says(s, "off its list", "placing alpha · let go, no computer lists it now")?;
             s.on_workspaces(A.to_string(), vec![session("alpha", None)]);
             // the shown session's own computer: the line is the connection's, which carries what the line held
+            s.switch_to_workspace(A.to_string(), Some("alpha".into()), None, false);
             hold(s, alpha)?;
             s.projects_connection(w, A, false)?;
-            ensure!(s.projects.held().is_none() && s.status.text().contains("placing alpha · let go") && !s.status.text().contains("places it there"), "the shown session's computer: {:?}", s.status.text());
+            ensure!(s.projects.held().is_some() && s.status.text().starts_with("disconnected") && s.status.text().contains("places it there"), "the shown session's computer: {:?}", s.status.text());
+            s.plain_key(event_loop, NamedKey::Escape);
+            says(s, "Escape with its computer away", "placing alpha · let go")?;
             s.projects_connection(w, A, true)?;
             s.projects.note_keeps(&A.to_string(), true);
 

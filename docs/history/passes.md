@@ -5295,3 +5295,24 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       integration tests `capsule_workspaces`, 71, and `page_channel`, 44; the daemon lifetime suite, 54; the lints; the Windows and macOS
       cross-checks; the defects check and the gate's scope check.
     - Not run: a window on a screen, a real stalled drive, a real restart of a computer, a real Claude Code, Windows and macOS.
+- Small faults of a project's kept chats in the window, on the branch `line/0.8`, 2026-12-25, not on `main`: a look at them in the built window found
+    them, and each was in the window alone.
+    - The line that asks for a second press of the key that ends a session stayed on the status line for up to 10 s after another key had cancelled it, while the
+      same key then did something else on the next row. The press now carries its line and takes it away, off a line that says a connection ended too. The class
+      was looked for: the words about a place, about why no overview can show and about a held session already went with what they promised, and the first two
+      now go by the same function; a question's line is replaced by its cancel. A held key's repeats no longer cancel, so a first press held long keeps
+      its line, and the next press is the second one.
+    - A project's new chat said that a workspace was created, with its folder. It says that the chat was started, for which project, on which computer and its name; a
+      plain session's line says session.
+    - A computer whose connection was down was left out of the Projects tree, so at every restart of the hub's daemon a project's chats read 0, their group shut
+      and the cursor went to another row. The filter is gone: the tree keeps what each computer last listed, as the Sessions list does. What the mode alone asks of a computer, to open an
+      ended chat, to delete one and to place a session, is not sent while it is away, since it would be done whenever it came back.
+    - A chat ended in another window with the cursor on its row, and not the shown one, became an ended row with no word of it; the status line says so.
+    - The contract said that a session's pane that waited for a question takes the keys after it. After the open Queue it does not, and the contract says so.
+    - Product 89 lines in, 36 out, comments included; tests 171 in, 18 out. The fixtures for the second press, for a computer that is away, for a chat ended elsewhere and for a create's
+      words were each seen red without their rule.
+    - Checks, none failing: the workspace build; the window's unit tests, 1,869, and its State fixtures, 239, the four through the web view helper among them; the
+      lints; the Windows and macOS cross-checks; the defects check and the gate's scope check.
+    - Limits: a row under a project's chats does not say that its computer is away, only the Sandbox's row for the computer and, for the hub, the root row do; the end of a running session of a
+      computer that is away is still sent, as from the Sessions list, and is made when it is back.
+    - Not run: the built window with these changes, a real restart of a daemon, Windows and macOS.

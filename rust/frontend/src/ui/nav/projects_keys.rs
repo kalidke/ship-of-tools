@@ -118,8 +118,16 @@ impl State {
         self.projects.hold(Held { host, workspace_id, label });
     }
 
-    /// Why this computer's daemon is sent no session's project, when it is not: its last hello did not say it keeps them.
+    /// Why nothing is asked of a computer for a row it listed, when it is away: it would do it whenever it came back.
+    fn is_away(&self, host: &HostKey) -> Option<String> {
+        (self.hosts.host_connected.get(host) != Some(&true)).then(|| format!("{} is not connected", host_label(&self.hosts.declared_host, host)))
+    }
+
+    /// Why this computer's daemon is sent no session's project, when it is not: it is away, or its last hello did not say it keeps them.
     fn keeps_no_project(&self, host: &HostKey) -> Option<String> {
+        if let Some(words) = self.is_away(host) {
+            return Some(words);
+        }
         let computer = host_label(&self.hosts.declared_host, host);
         (!self.projects.keeps(host)).then(|| format!("{computer}'s daemon is older than this window and keeps no project for a session"))
     }
@@ -224,6 +232,15 @@ impl State {
         self.listed_session(&on, &id).filter(|w| on == *host && w.slug == slug).map(|w| w.project_root.clone())
     }
 
+    /// Says that the chat the cursor's row is ended in another window, where it is among the sessions the computer's new list has `dropped`
+    /// and that list told it ended, in the words this window's own end has. Asked while the computer's old list is held.
+    pub(in crate::ui) fn say_chat_ended_under_the_cursor(&mut self, host: &HostKey, dropped: &[String]) {
+        let ended = |slug: &&String| self.projects_cursor_on_chat(host, slug).is_some_and(|folder| self.projects.ended_on(host).iter().any(|c| c.project_root == folder));
+        let Some(slug) = dropped.iter().find(ended) else { return };
+        let label = self.row_directory.rows(host).into_iter().flatten().find(|w| w.slug == *slug).map_or(slug.as_str(), shown_name);
+        self.say(format!("ended {label}; {} on its row opens it again", self.bindings.first_label(Action::NavOpen)));
+    }
+
     /// The session `slug` of `host` has a row under its project in the tree that shows, which its chat keeps when it ends. Asked while
     /// the computer's list still has the session.
     pub(in crate::ui) fn projects_lists_chat(&self, host: &HostKey, slug: &str) -> bool {
@@ -257,6 +274,9 @@ impl State {
     /// Asks an ended chat's computer to start it again. The answer is every create's; no second one is asked while a start is out,
     /// since the chat is then on its way.
     pub(super) fn reopen_chat(&mut self, host: HostKey, chat: String) {
+        if let Some(words) = self.is_away(&host) {
+            return self.say(words);
+        }
         if self.projects.starting() {
             return self.say(STARTING);
         }
@@ -265,7 +285,7 @@ impl State {
             return self.say(format!("{chat} was not opened · channel closed"));
         }
         self.selected.note_create_requested(std::time::Instant::now());
-        self.projects.start_asked(host, self.focus_prompts.focus());
+        self.projects.start_asked(host, self.focus_prompts.focus(), None);
         self.say(format!("opening {chat} again"));
     }
 
@@ -296,12 +316,15 @@ impl State {
             return self.say("create failed · channel closed");
         }
         self.selected.note_create_requested(std::time::Instant::now());
-        self.projects.start_asked(hub.clone(), self.focus_prompts.focus());
         self.say(format!("starting the chat for {shown} on {}…", host_label(&self.hosts.declared_host, &hub)));
+        self.projects.start_asked(hub, self.focus_prompts.focus(), Some(shown));
     }
 
     /// `session.destroy` on an ended chat's row: asks, on one line, whether to delete it.
     pub(in crate::ui) fn ask_chat_delete(&mut self, host: HostKey, chat: String) {
+        if let Some(words) = self.is_away(&host) {
+            return self.say(words);
+        }
         let line = format!("delete {chat} and the files in its folder? {}: to the trash · any other key cancels", self.bindings.first_label(Action::DeleteConfirm));
         let effect = self.focus_prompts.open_chat_delete(host, chat, line);
         self.apply_prompt_effect(effect);
@@ -310,6 +333,9 @@ impl State {
     /// The question's yes: the chat's computer is asked, once, to move its folder to the trash.
     pub(in crate::ui) fn delete_ended_chat(&mut self) {
         let Some((host, chat)) = self.focus_prompts.take_chat_delete() else { return };
+        if let Some(words) = self.is_away(&host) {
+            return self.say(words);
+        }
         if let Err(e) = self.send_to(&host, OutgoingReq::DeleteChat { chat: chat.clone() }) {
             tracing::warn!(target: "sot::ui::nav::projects", error = %e, %host, "drop workspace.delete_chat request; channel closed");
             return self.say(format!("{chat} was not deleted · channel closed"));

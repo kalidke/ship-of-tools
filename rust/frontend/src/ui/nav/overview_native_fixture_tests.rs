@@ -698,11 +698,14 @@ impl State {
             // a row): the row of that session is the shown one too
             s.switch_to_workspace(A.to_string(), Some("ws-bravo-0000".into()), Some("bravo-session".into()), false);
             ensure!(s.projects_cursor() == "sessions:host-a:bravo-session", "a switch by identity put the cursor on {}", s.projects_cursor());
-            // the shown session's computer is not connected, so the tree lists no row for it: the cursor stays
-            s.switch_to_workspace(B.to_string(), Some("cobalt".into()), None, false);
+            // the shown session's computer is not connected: its row is listed as before, and the cursor goes to it
             s.overview_cursor("projects:t/delta")?;
             s.hosts.host_connected.insert(B.to_string(), false);
-            s.projects_follow_shown_session();
+            s.switch_to_workspace(B.to_string(), Some("cobalt".into()), None, false);
+            ensure!(Some(s.projects_cursor()) == want, "with its computer away the cursor is on {}", s.projects_cursor());
+            // a session its computer has not listed has no row: the cursor stays
+            s.overview_cursor("projects:t/delta")?;
+            s.switch_to_workspace(B.to_string(), Some("unlisted".into()), None, false);
             ensure!(s.projects_cursor() == "projects:t/delta", "a session with no row moved the cursor to {}", s.projects_cursor());
             Ok(())
         })

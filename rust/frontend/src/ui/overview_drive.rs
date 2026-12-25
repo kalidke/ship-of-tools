@@ -253,9 +253,8 @@ impl State {
             Some(Lack::Unanswered) => return,
             // an overview can show: the words that said why not are no longer true, so they leave the line
             None => {
-                if self.overview.unsaid().as_deref() == Some(self.status.text()) {
-                    self.status.clear();
-                    self.rebuild_connection_status();
+                if let Some(words) = self.overview.unsaid() {
+                    self.unsay(&words);
                 }
                 return;
             }

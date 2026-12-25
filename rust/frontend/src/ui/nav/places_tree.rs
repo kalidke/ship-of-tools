@@ -71,9 +71,8 @@ impl State {
 
     /// Takes the words last said of a place off the status line, where they still stand.
     fn place_words_over(&mut self) {
-        if self.projects.places().take_said().as_deref() == Some(self.status.text()) {
-            self.status.clear();
-            self.rebuild_connection_status();
+        if let Some(words) = self.projects.places().take_said() {
+            self.unsay(&words);
         }
     }
 

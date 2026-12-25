@@ -246,13 +246,12 @@ impl State {
         at.inspect(|&at| self.nav.select(at)).is_some()
     }
 
-    /// Each connected computer that has listed its sessions, with its row as the Sessions tree draws it, its sessions' rows built
+    /// Each computer that has listed its sessions, as it last did where its connection is down, with its row as the Sessions tree draws it, its sessions' rows built
     /// as that tree builds them and its ended chats, in the computers' display order.
     pub(super) fn projects_computers(&self) -> Vec<Computer> {
         let (hub, now) = (self.hub_host().ok(), chrono::Local::now());
         self.ordered_hosts()
             .into_iter()
-            .filter(|host| self.hosts.host_connected.get(host).copied().unwrap_or(false))
             .filter_map(|host| {
                 let list = self.row_directory.rows(&host)?;
                 let sessions: Vec<Listed> = list

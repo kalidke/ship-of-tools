@@ -105,7 +105,7 @@ impl State {
     }
 
     /// A computer's ended chats make no row when they are told and are listed under their project with the sessions that follow:
-    /// in no other list, whatever the computer, and only while it is connected and the tree lists their project. A computer that
+    /// in no other list, whatever the computer, and only where the tree lists their project. A computer that
     /// lists ended chats and no session has no row in the Sandbox and does not make it name computers. A second telling replaces
     /// the first.
     #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
@@ -156,10 +156,6 @@ impl State {
             s.enter_mode(Mode::Projects);
             ensure!(!s.go_to_strip_end(true, false) && s.chats_shown() == (A, Some("alpha")), "a session key went to {:?}", s.chats_shown());
 
-            // only while the computer is connected
-            s.projects_connection(w, B, false)?;
-            ensure!(s.placing_label(&row(B, SECOND)).is_none() && s.placing_label(&row(A, FIRST)).is_some(), "with host-b away: {:?}", s.projects_rows());
-            s.projects_connection(w, B, true)?;
             s.chats_listed(w, B, Vec::new(), Vec::new())?;
             ensure!(s.placing_label(&row(B, SECOND)).is_none(), "a second telling kept the first's: {:?}", s.projects_rows());
             Ok(())
@@ -393,6 +389,142 @@ impl State {
                 s.enter_mode(mode);
                 s.chat_ended(w, chat, true)?;
                 ensure!(s.status.text() == format!("ended {chat}; it stays under its project"), "{chat} in {mode:?}: the end says {:?}", s.status.text());
+            }
+            Ok(())
+        })
+    }
+
+    /// The line that asks for a second press of the end key goes with the press it promised: after any other key it is not there,
+    /// nor on the line that says the connection ended, and what another action said meanwhile stands. The held chord's repeats are no other key.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn the_line_that_asks_for_a_second_press_goes_with_any_other_key(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.placing_wired(|s, w, _made| {
+            let chord = s.bindings.first_label(Action::SessionDestroy);
+            s.chats_listed(w, A, vec![session("alpha", None), running(FIRST, "atlas")], Vec::new())?;
+            s.placing_open(&[ATLAS, CHATS, "projects:sandbox", "projects:sandbox/host-a"]);
+            let ask = format!("press {chord} again to");
+            for on in [row(A, FIRST), "sessions:host-a:alpha-session".into()] {
+                let first = |s: &mut State| -> anyhow::Result<()> {
+                    s.set_focus(PaneFocus::NavTree);
+                    s.overview_cursor(&on)?;
+                    s.end_key(event_loop, false);
+                    ensure!(s.status.text().starts_with(&ask), "{on}: one press says {:?}", s.status.text());
+                    Ok(())
+                };
+                type Other = fn(&mut State, &ActiveEventLoop);
+                let others: [(&str, Other); 3] = [
+                    ("Down", |s, e| s.plain_key(e, NamedKey::ArrowDown)),
+                    ("a letter of no action", |s, e| s.letter_key(e, "z", false)),
+                    ("the key that goes to the next pane", |s, e| send_key(s, e, Key::Named(NamedKey::ArrowRight), primary(), false)),
+                ];
+                for (key, press) in others {
+                    first(s)?;
+                    press(s, event_loop);
+                    ensure!(s.status.text().starts_with("connected"), "{on}, {key}: the line says {:?}", s.status.text());
+                }
+                first(s)?;
+                s.status.set("later");
+                s.plain_key(event_loop, NamedKey::ArrowDown);
+                ensure!(s.status.text() == "later", "{on}: what was said meanwhile went: {:?}", s.status.text());
+
+                first(s)?;
+                s.projects_connection(w, A, false)?;
+                ensure!(s.status.text().contains(&ask), "{on}: the connection's end took the line: {:?}", s.status.text());
+                s.plain_key(event_loop, NamedKey::ArrowDown);
+                ensure!(s.status.text() == "disconnected \u{b7} the link ended", "{on}: with the connection ended the line says {:?}", s.status.text());
+                s.projects_connection(w, A, true)?;
+
+                first(s)?;
+                let _ = asked(w, 0);
+                for _ in 0..3 {
+                    s.end_key(event_loop, true);
+                }
+                ensure!(s.status.text().starts_with(&ask) && asked(w, 0).is_empty(), "{on}: held, the line says {:?}", s.status.text());
+                s.end_key(event_loop, false);
+                ensure!(asked(w, 0).len() == 1, "{on}: the second press after a long first one ended nothing: {:?}", s.status.text());
+                s.projects_connection(w, A, false)?;
+                s.projects_connection(w, A, true)?;
+            }
+            Ok(())
+        })
+    }
+
+    /// A computer that does not answer takes nothing away: its sessions and its ended chats stay listed as it last told them, what is open
+    /// stays open and the cursor stays on its row, while it is away, when it is back and when it has listed them again. What only it can do is not asked of it
+    /// meanwhile, and the line says why.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn a_computer_that_does_not_answer_keeps_its_rows_and_the_cursor(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.placing_wired(|s, w, _made| {
+            let used = "2026-12-21T12:00:00Z";
+            let shape = |s: &State| s.nav.tree().rows().iter().map(|r| (r.node.id.clone(), r.expanded)).collect::<Vec<_>>();
+            for (host, at) in [(A, 0), (B, 1)] {
+                let sessions = |slug: &str| vec![session(slug, None), running(FIRST, "atlas")];
+                let list = |s: &mut State, w: &Wired| s.chats_listed(w, host, sessions(if host == A { "alpha" } else { "bravo" }), vec![ended(SECOND, "atlas", used)]);
+                s.chats_listed(w, A, vec![session("alpha", None)], Vec::new())?;
+                s.chats_listed(w, B, vec![session("bravo", None)], Vec::new())?;
+                list(s, w)?;
+                s.placing_open(&[ATLAS, CHATS, "projects:sandbox", "projects:sandbox/host-a", "projects:sandbox/host-b"]);
+                s.set_focus(PaneFocus::NavTree);
+                for on in [row(host, SECOND), row(host, FIRST)] {
+                    s.overview_cursor(&on)?;
+                    let before = shape(s);
+                    let same = |s: &State, when: &str| -> anyhow::Result<()> {
+                        ensure!(s.projects_cursor() == on, "{on}, {when}: the cursor is on {}", s.projects_cursor());
+                        ensure!(shape(s) == before, "{on}, {when}: the rows are {:?}", s.projects_rows());
+                        Ok(())
+                    };
+                    s.projects_connection(w, host, false)?;
+                    same(s, "away")?;
+                    let sandbox = s.placing_label(&format!("projects:sandbox/{host}")).unwrap_or_default();
+                    ensure!(sandbox.contains("unreachable"), "{on}: its computer's row says {sandbox:?}");
+                    let _ = (asked(w, 0), asked(w, 1));
+                    let away = format!("{host} is not connected");
+                    if on == row(host, SECOND) {
+                        s.plain_key(event_loop, NamedKey::Enter);
+                        ensure!(s.status.text() == away && !s.projects.starting(), "Enter on {on}: {:?}", s.status.text());
+                        s.status.set("between");
+                        s.end_key(event_loop, false);
+                        ensure!(s.status.text() == away && s.focus_prompts.prompt().is_none(), "the end key on {on}: {:?}", s.status.text());
+                    }
+                    same(s, "after its keys")?;
+                    let sent = (asked(w, 0), asked(w, 1));
+                    ensure!(sent == (vec![], vec![]), "{on}: with host {at} away {sent:?} was asked");
+                    s.projects_connection(w, host, true)?;
+                    same(s, "back")?;
+                    list(s, w)?;
+                    same(s, "listed again")?;
+                }
+
+                // the question stands while its computer goes, and its yes sends nothing
+                s.overview_cursor(&row(host, SECOND))?;
+                s.end_key(event_loop, false);
+                s.projects_connection(w, host, false)?;
+                s.letter_key(event_loop, "y", false);
+                ensure!(asked(w, at).is_empty() && s.status.text() == format!("{host} is not connected"), "{host}: the yes says {:?}", s.status.text());
+                s.projects_connection(w, host, true)?;
+            }
+            Ok(())
+        })
+    }
+
+    /// A chat that is not the shown one ends in another window with the cursor on its row: the row stays, now an ended chat's, and
+    /// the status line says so as it does after this window's own end. With the cursor on another row, and for a chat that went
+    /// with its folder, nothing is said.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn a_chat_ended_elsewhere_under_the_cursor_is_said(&mut self) -> anyhow::Result<()> {
+        self.placing_wired(|s, w, _made| {
+            let enter = s.bindings.first_label(Action::NavOpen);
+            for (host, on_it, kept) in [(A, true, true), (B, true, true), (A, false, true), (A, true, false)] {
+                let own = session(if host == A { "alpha" } else { "bravo" }, None);
+                s.chats_listed(w, host, vec![own.clone(), running(FIRST, "atlas")], Vec::new())?;
+                s.placing_open(&[ATLAS, CHATS]);
+                let at = if on_it { row(host, FIRST) } else { ATLAS.to_string() };
+                s.overview_cursor(&at)?;
+                s.status.set("before");
+                s.chats_listed(w, host, vec![own], if kept { vec![ended(FIRST, "atlas", "2026-12-21T12:00:00Z")] } else { Vec::new() })?;
+                let want = if on_it && kept { format!("ended {FIRST}; {enter} on its row opens it again") } else { "before".into() };
+                ensure!(s.status.text() == want, "{host}, the cursor on {at}, kept {kept}: {:?}", s.status.text());
+                ensure!(!kept || s.projects_cursor() == at, "{host}: the cursor went to {}", s.projects_cursor());
             }
             Ok(())
         })

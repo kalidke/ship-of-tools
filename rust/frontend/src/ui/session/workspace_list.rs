@@ -107,6 +107,14 @@ impl State {
         }
     }
 
+    /// Words that are true no longer leave the status line for the connection's; anything said since stands.
+    pub(in crate::ui) fn unsay(&mut self, words: &str) {
+        if self.status.take_back(words) {
+            self.rebuild_connection_status();
+            self.window.request_redraw();
+        }
+    }
+
     /// The end of a hold: once one has passed at `now`, the connection line is rebuilt, and true says to redraw.
     pub(in crate::ui) fn expire_status_hold(&mut self, now: std::time::Instant) -> bool {
         if !self.status.expire_hold(now) {

@@ -125,11 +125,12 @@ pub(in crate::ui) struct Held {
     pub(in crate::ui) label: String,
 }
 
-/// The start of a project's chat, a new one or an ended one again, is out: the computer it was asked of and the pane that had the
-/// keys then.
-struct Starting {
+/// The start of a project's chat, a new one or an ended one again, is out: the computer it was asked of, the pane that had the
+/// keys then and, for a new one, the project's name as the question said it.
+pub(in crate::ui) struct Starting {
     host: HostKey,
-    focus: PaneFocus,
+    pub(in crate::ui) focus: PaneFocus,
+    pub(in crate::ui) project: Option<String>,
 }
 
 /// The shown session has no row yet: the cursor goes to its row at the first rebuild that lists it, and with `keys` its agent
@@ -370,9 +371,9 @@ impl ProjectsView {
         self.owed.take().is_some_and(|owed| owed.keys.is_some())
     }
 
-    /// The computer was asked to start a project's chat, with the keys in `focus`.
-    pub(in crate::ui) fn start_asked(&mut self, host: HostKey, focus: PaneFocus) {
-        self.starting = Some(Starting { host, focus });
+    /// The computer was asked to start a chat of the project of this name, or one that had ended, with the keys in `focus`.
+    pub(in crate::ui) fn start_asked(&mut self, host: HostKey, focus: PaneFocus, project: Option<String>) {
+        self.starting = Some(Starting { host, focus, project });
     }
 
     /// A chat's start is out: what is typed meanwhile is meant for a session no pane shows yet.
@@ -380,10 +381,10 @@ impl ProjectsView {
         self.starting.is_some()
     }
 
-    /// `host` answered a create, or its connection ended with the answer: a start asked of it is out no more. The pane that had
-    /// the keys when it was asked, when it was one.
-    pub(in crate::ui) fn start_over(&mut self, host: &HostKey) -> Option<PaneFocus> {
-        self.starting.take_if(|start| start.host == *host).map(|start| start.focus)
+    /// `host` answered a create, or its connection ended with the answer: a start asked of it is out no more. What was
+    /// asked, when it was one.
+    pub(in crate::ui) fn start_over(&mut self, host: &HostKey) -> Option<Starting> {
+        self.starting.take_if(|start| start.host == *host)
     }
 }
 

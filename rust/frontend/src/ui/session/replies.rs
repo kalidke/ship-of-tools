@@ -315,7 +315,7 @@ impl State {
         event_host: HostKey,
         result: Result<crate::net::transport::WorkspaceCreatedInfo, String>,
     ) {
-        let started_from = self.projects.start_over(&event_host);
+        let started = self.projects.start_over(&event_host);
         // A question of the editor is put away with the session it is in: its keys are given to no other.
         let question = self.a_question_has_the_keys();
         match result {
@@ -325,7 +325,10 @@ impl State {
                     Some(again) if again.resumed => format!("{} is open again, in its conversation", info.label),
                     Some(again) => format!("{} is open again, in a new conversation: {}", info.label, again.why),
                     None if info.existed => format!("the project's chat '{}' was already there; showing it", info.label),
-                    None => format!("workspace created · '{}' @ {}", info.label, info.project_root),
+                    None => match started.as_ref().and_then(|s| s.project.as_ref()) {
+                        Some(project) => format!("started the chat for {project} on {}: {}", host_label(&self.hosts.declared_host, &event_host), info.label),
+                        None => format!("session created · '{}' @ {}", info.label, info.project_root),
+                    },
                 });
                 // The reply arrived over the same connection the
                 // `workspace.create` request targeted (ADR 0042
@@ -351,14 +354,14 @@ impl State {
                 // chat takes them only from the pane that had them when its
                 // start was asked: elsewhere the person has moved them since.
                 let put_away = question && !self.a_question_has_the_keys();
-                if shown && !put_away && started_from.is_none_or(|focus| focus == self.focus_prompts.focus()) {
+                if shown && !put_away && started.is_none_or(|s| s.focus == self.focus_prompts.focus()) {
                     self.give_shown_agent_the_keys();
                 }
                 self.window.request_redraw();
             }
             Err(msg) => {
                 // A project's chat is started by a key of its own, whose refusal is the daemon's words and no request's name.
-                self.status.set(if started_from.is_some() { msg.clone() } else { format!("workspace.create failed · {msg}") });
+                self.status.set(if started.is_some() { msg.clone() } else { format!("workspace.create failed · {msg}") });
                 tracing::warn!(error = %msg, "workspace.create failed");
                 self.window.request_redraw();
             }
@@ -530,6 +533,9 @@ impl State {
         let cursor_stays = self.projects_cursor_on_chat(&event_host, &shown).is_some_and(|folder| self.projects.ended_on(&event_host).iter().any(|c| c.project_root == folder));
         let dropped = self.row_directory.dropped(&event_host, &update);
         self.reconcile_pending_results(&update);
+        if leave == Leave::Stay {
+            self.say_chat_ended_under_the_cursor(&event_host, &dropped);
+        }
         self.row_directory.commit_replace(update);
         self.rebuild_workspace_caches();
         if leave != Leave::Stay {

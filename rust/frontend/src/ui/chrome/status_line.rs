@@ -72,6 +72,13 @@ impl StatusLine {
         self.sticky_until = None;
     }
 
+    /// Takes these words back, where the line still says them or a disconnect line carries them; whether it did.
+    pub(in crate::ui) fn take_back(&mut self, words: &str) -> bool {
+        let said = self.note.as_deref().unwrap_or(&self.text) == words;
+        if said { self.clear(); }
+        said
+    }
+
     /// The text a disconnect line must carry: the note an earlier one carried, else the text held now, while the hold
     /// lasts. A disconnect line is held only with its note, so a held text with no note is a word, whatever it says.
     pub(in crate::ui) fn carried(&mut self, now: Instant) -> Option<String> {

@@ -183,7 +183,7 @@ under a top-level project, which is why it is not called projects.
 A project opens onto seven rows, each with a count of what is in it; one with nothing in it says 0 and does not
 open. The first, `Goals and tasks`, holds the project's [goals and tasks](@ref projects-goals), below. The last four, `Code`, `Data`, `Results` and `References`, hold its [places](@ref projects-places), below. `Subprojects` opens onto the projects that are part of it; a project that is part of two is
 listed under each. `Chats` opens onto your sessions that are placed in the project, of every computer
-this window is connected to: first the project's own chats (marked `chat`), then the others, and last
+this window connects to: first the project's own chats (marked `chat`), then the others, and last
 the project's chats that have ended, the last used first, each with the day it was last used. It says
 `only you` because only you see them: which project a session works for is kept by the computer that runs
 the session, and nothing of it goes to the shared workspace. Where the sessions are of more than one
@@ -193,7 +193,7 @@ type after its name. Everything you open is kept as you leave it when you switch
 Where the pane is too narrow for the row the cursor is on, whatever the row is, all of it is written under the status at the top of the
 pane: the command that joins a workspace on the `Projects` row, for example, or why a place does not open.
 
-The Sandbox holds every other session of every computer this window is connected to, drawn as the
+The Sandbox holds every other session of every computer this window connects to, drawn as the
 Sessions list draws them, with the same marks; when the
 window lists sessions of more than one computer, the Sandbox opens onto one row for each
 computer, as the Sessions list draws it, and a computer's sessions are under it, so two sessions
@@ -244,7 +244,8 @@ that goes nowhere, so nothing meant for the chat reaches the session you were in
 after it; if you move the keys to another pane meanwhile, they
 stay there.
 
-`Ctrl+Shift+x` (`Cmd+Shift+x` on macOS), pressed twice on a chat's row, ends the chat, as it ends a session of any kind on its row in this mode. A chat that has
+`Ctrl+Shift+x` (`Cmd+Shift+x` on macOS), pressed twice on a chat's row, ends the chat, as it ends a session of any kind on its row in this mode. The first press
+puts a line in the status that asks for the second; any other key cancels and takes that line away. A chat that has
 ended stays under its project, marked `ended` with the day it was last used, with the cursor on it, and its folder stays as it is. Closing the last window
 ends chats the same way, when it ends the hub's sessions. `Enter` on an ended chat opens it again. A Claude chat comes back in the conversation it had. A
 Codex chat starts a new conversation, and `/resume` in it lists the earlier ones. The status line says which it was, and why where the
@@ -279,7 +280,10 @@ daemon is older than this mode, when the server refused the read, when `hosts.to
 hub this window does not connect to (the row names it), and while the window's connection to the
 hub is down (the row says the hub is not connected). If the window had read the tree before the
 connection went down, the tree stays as it was last read and the row adds that it may be out of
-date; the window reads the tree again as soon as the connection is back.
+date; the window reads the tree again as soon as the connection is back. The sessions and chats of a computer whose
+connection is down, the hub or another, stay listed as that computer last told them, and what is open and the cursor stay as
+they were; where the Sandbox has a row for the computer, the row says `[unreachable]`. Until it is back, an ended chat of it cannot be opened
+again or deleted and no session of it can be placed: the status line says that the computer is not connected.
 
 While the mode shows, the tree follows the hub by itself: when the hub's link to the workspace's server
 goes down or comes back, when a change to the workspace reaches the hub, and when the hub joins a workspace, the
