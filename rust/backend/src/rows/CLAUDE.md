@@ -90,7 +90,8 @@ Identity:
   chat, its folder or its transcript to the shared workspace (the create reads and writes the registry, the row's toml,
   the folder and the chat's record in it, and nothing else), and no code of the daemon passes a row's folder to the shared link (a folder
   reaches the shared workspace only if a person or a session runs a `sot-fe shared` command that names it); and the
-  transcript is in the agent's own config folder, which this daemon neither reads nor copies. A chat made and then refused later in the create (no Claude, a refused trust) leaves its empty folder,
+  transcript is in the agent's own config folder, where this daemon reads the start of one conversation's file at a reopening
+  (below) and copies nothing. A chat made and then refused later in the create (no Claude, a refused trust) leaves its empty folder,
   which the next create of the project uses again. The chat's folder also holds the links the hub makes when a person opens
   a place of the project (`link_place`, called by the shared service; `rust/shared/CLAUDE.md`, guarantee 23): each at
   `code/`, `data/`, `results/` or `references/` with a name from the same filter (`place` when nothing is left of the address), beneath the chat's
@@ -117,12 +118,30 @@ Identity:
   is no registered row's root. The folder a record is found in is the chat's, and a path in the record is never used.
   `workspace.list` answers them as `ended_chats` (wire guarantee 22), the last used first, read in the blocking task that
   reads the registry; `workspace.destroy` says `chat_kept` when the record is there after the end. An ended chat is no
-  row, so no daemon start starts one. None is listed on Windows, where none is made. Limits: an ended chat is listed only
+  row, so no daemon start starts one.
+  Reopening: `workspace.create` with `reopen` takes the claim of the chat's slug, finds the name among the ended chats by
+  comparing it with theirs, never as a path (`kept_chats::find`), and answers a chat whose folder a registered row has as its
+  root with that row and `existed: true`; a name that is neither is `no_such_chat`. It then goes on as an ordinary create of
+  a project's chat in the folder found, with the folder's name as its label and the project, the agent and the account of its
+  record, so every gate of a create applies and the session gets an id of its own; nothing else of the ended session comes
+  back but its conversation. A Claude chat's first leg resumes the recorded conversation when `transcript_refusal`, the
+  check an account move makes, refuses nothing for the chat's account and folder (`Ended::leg`, on the blocking pool); the
+  `--resume <id>` is that first run's only. Otherwise the leg is the ordinary one and the answer's `reopened` says why: none was
+  recorded, Claude Code no longer has it (it deletes a conversation's file 30 days after its last use unless its settings
+  say longer), it was not started in this folder, the chat runs Codex, whose conversation is recorded and not brought back
+  yet, or it runs no agent. A reopening that fails leaves the chat ended, with its record as it was. None is listed on Windows, where none is made. Limits: an ended chat is listed only
   by the daemon of the computer it ran on, told by its declared host, so one made under another name of that computer is
   not listed; a chat that ended before the record was built has none and is not listed; a chat taken out of its project by
-  a hand edit is not listed once it ends. Tests: `store/chat_record_tests.rs` (`a_chats_record_follows_its_row`,
+  a hand edit is not listed once it ends; an end whose session's hooks named no conversation (an agent that had no prompt
+  since the update that brought the hook, or none at all) records none, and a session reopened, cleared and ended with nothing
+  typed after it comes back in the conversation before; a chat whose agent the daemon starts again after its computer's
+  restart, or after a crash that the watchdog does not resume, goes on in a new conversation, which is then the one recorded;
+  and Claude Code can ask in the pane whether to resume a long conversation after a long break, which the person answers
+  there (its documentation; not seen here). Tests: `store/chat_record_tests.rs` (`a_chats_record_follows_its_row`,
   `a_sessions_end_notes_its_conversation_in_the_record`),
-  `ops/kept_chats_tests.rs::an_ended_chat_is_a_record_in_its_folder_that_no_session_holds` and
+  `ops/kept_chats_tests.rs` (`an_ended_chat_is_a_record_in_its_folder_that_no_session_holds`,
+  `a_reopened_chat_resumes_its_recorded_conversation_or_says_why_not`,
+  `a_reopening_finds_its_chat_by_name_and_a_failed_one_leaves_it_ended`) and
   `tests/daemon_lifetime/gated_end.rs::a_chat_the_last_windows_close_ended_is_listed_ended_and_a_start_starts_none`.
 
 Supervisor:

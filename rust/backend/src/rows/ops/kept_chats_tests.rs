@@ -97,3 +97,77 @@ fn an_ended_chat_is_a_record_in_its_folder_that_no_session_holds() {
     let moved = ended_in(home.dir.path(), HOST, &workspaces).into_iter().find(|chat| chat.listed.chat == "moved").expect("listed by its folder");
     assert_eq!(moved.folder, home.chats().join("moved"));
 }
+
+/// What a reopened chat's first leg is: the recorded conversation by its id when the account still has it and it was started
+/// in the chat's folder, and otherwise the ordinary leg, with the reason in words.
+#[test]
+fn a_reopened_chat_resumes_its_recorded_conversation_or_says_why_not() {
+    let home = home();
+    let id = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    let folder = home.chat("atlas").project_root;
+    let conversation = |config: &str, started_in: &Path| {
+        let kept = home.dir.path().join(config).join("projects/a-folder");
+        std::fs::create_dir_all(&kept).unwrap();
+        std::fs::write(kept.join(format!("{id}.jsonl")), format!("{{\"type\":\"summary\"}}\n{}\n", serde_json::json!({"cwd": started_in}))).unwrap();
+    };
+    let leg = |agent: &str, account: &str, recorded: Option<&str>| {
+        let mut chat = ended_in(home.dir.path(), HOST, &Workspaces::new()).remove(0);
+        (chat.listed.agent, chat.account, chat.conversation) = (agent.into(), account.into(), recorded.map(String::from));
+        let (argv, said) = chat.leg(home.dir.path(), vec!["ordinary".into()], |id| Ok(vec!["claude".into(), "--resume".into(), id.into()]));
+        assert_eq!(said.resumed, said.why.is_empty());
+        assert_eq!(argv == ["ordinary"], !said.resumed, "{argv:?}");
+        if said.resumed { argv.join(" ") } else { said.why }
+    };
+    let resumed = format!("claude --resume {id}");
+    assert_eq!(leg("claude", "", Some(id)), NO_LONGER_THERE);
+    conversation(".claude", home.dir.path());
+    assert_eq!(leg("claude", "", Some(id)), NOT_ITS_FOLDER);
+    conversation(".claude", &folder);
+    assert_eq!(leg("claude", "", Some(id)), resumed);
+    // The chat's own account is the one that must have it.
+    assert_eq!(leg("claude", "team", Some(id)), NO_LONGER_THERE);
+    conversation(".claude-auth/team", &folder);
+    assert_eq!(leg("claude", "team", Some(id)), resumed);
+    for none in [None, Some(""), Some("--continue"), Some("../0f8fad5b")] {
+        assert_eq!(leg("claude", "", none), NONE_RECORDED);
+    }
+    assert_eq!(leg("codex", "", Some(id)), CODEX);
+    assert_eq!(leg("none", "", None), NO_AGENT);
+}
+
+/// A reopening is found by the chat's folder's name and goes on as its record says: a chat a session holds is answered as that
+/// session, a name no ended chat has (a path among them) is refused, and one whose start fails stays ended with its record.
+#[tokio::test]
+async fn a_reopening_finds_its_chat_by_name_and_a_failed_one_leaves_it_ended() {
+    let home = home();
+    sot_platform::host::paths::secure_private_dir(&home.dir.path().join("sot-projects")).unwrap();
+    let workspaces = Workspaces::new();
+    let private = |ws: &Workspace| std::fs::set_permissions(&ws.project_root, std::os::unix::fs::PermissionsExt::from_mode(0o700)).unwrap();
+    let running = workspaces.insert(home.chat("atlas-running"));
+    let ended = home.chat("atlas-ended");
+    private(&ended);
+    home.edit(&ended, |text| text.replace("\"claude\"", "\"none\""));
+    let reopen = |name: &str| {
+        let request = serde_json::json!({"label": "", "project_root": "", "reopen": name, "project": {"workspace": "", "node": ""}});
+        let workspaces = workspaces.clone();
+        async move {
+            let (ws_events, _rx) = tokio::sync::broadcast::channel(16);
+            let session = crate::session::Session::new();
+            crate::rows::ops::create::handle_workspace_create(1, request, &session, &workspaces, &ws_events).await.unwrap()[0].0.payload.clone()
+        }
+    };
+    let answer = reopen("atlas-running").await;
+    assert_eq!((answer["workspace_id"].as_str(), answer["existed"].as_bool()), (Some(running.workspace_id.as_str()), Some(true)), "{answer}");
+    assert!(answer.get("reopened").is_none(), "{answer}");
+    let whole = ended.project_root.to_string_lossy().into_owned();
+    for none in ["", "..", "nothing-here", "../sot-projects/atlas-ended", "atlas-ended/", whole.as_str()] {
+        assert_eq!(reopen(none).await["code"], "no_such_chat", "{none:?}");
+    }
+    // No sot-capsule beside the test binary: the start fails after the row was made.
+    let record = std::fs::read(ended.project_root.join(RECORD)).unwrap();
+    let answer = reopen("atlas-ended").await;
+    assert_eq!(answer["code"], "capsule_spawn_failed", "{answer}");
+    assert_eq!(std::fs::read(ended.project_root.join(RECORD)).unwrap(), record, "the record is what it was");
+    assert_eq!(names(&home, &workspaces), ["atlas-ended"]);
+    assert_eq!(workspaces.list().len(), 1);
+}

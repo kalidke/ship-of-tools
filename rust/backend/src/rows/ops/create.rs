@@ -8,6 +8,7 @@ use sot_protocol::Frame;
 use crate::paths::valid_name;
 use sot_protocol::reply::HandlerOutput;
 use crate::session::Session;
+use crate::rows::ops::kept_chats::{self, Found};
 use crate::rows::ops::project_chat;
 use crate::rows::WorkspaceChanged;
 use crate::rows::Workspaces;
@@ -498,7 +499,8 @@ pub async fn handle_workspace_create(
     tracing::info!(label = %req.label, project_root = %req.project_root, boot, "workspace.create");
 
     // The project is kept as given, bounded and checked against nothing (wire guarantee 22), before any state changes.
-    if let Some(words) = req.project.as_ref().and_then(sot_protocol::ProjectRef::refusal) {
+    // A reopening's is its record's, and nothing of the request is read but the chat's name.
+    if let Some(words) = req.project.as_ref().filter(|_| req.reopen.is_none()).and_then(sot_protocol::ProjectRef::refusal) {
         let payload = json!({ "error": words, "code": "bad_project" });
         return Ok(vec![(Frame::res(req_id, op::WORKSPACE_CREATE, payload), None)]);
     }
@@ -510,6 +512,29 @@ pub async fn handle_workspace_create(
         let payload = json!({ "error": words, "code": "chat_folder_refused" });
         return Ok(vec![(Frame::res(req_id, op::WORKSPACE_CREATE, payload), None)]);
     }
+    let refused = |code: &str, words: String| {
+        let payload = json!({ "error": words, "code": code });
+        Ok(vec![(Frame::res(req_id, op::WORKSPACE_CREATE, payload), None)])
+    };
+    // An ended chat started again: found under the claim of its slug, so no delete moves its folder meanwhile, and from here
+    // on the ordinary create of a project's chat, in the folder that is there.
+    let mut slug_claim = None;
+    let mut reopening = None;
+    if let Some(name) = req.reopen.clone() {
+        slug_claim = workspaces.claim_create(&crate::paths::slug(&name));
+        if slug_claim.is_none() {
+            return refused("label_in_use", format!("the chat '{name}' is being started, ended or deleted: wait for that to finish"));
+        }
+        let registry = workspaces.clone();
+        match tokio::task::spawn_blocking(move || kept_chats::find(&registry, &name)).await? {
+            Found::Ended(ended) => {
+                req = ended.create();
+                reopening = Some(ended);
+            }
+            Found::Running(row) => return chat_there(req_id, &row),
+            Found::None => return refused("no_such_chat", "this computer has no ended chat of that name".into()),
+        }
+    }
     if let Some(project) = req.project.as_ref().filter(|_| chat) {
         _chat_claim = workspaces.claim_create(&project_chat::claim_key(project));
         if _chat_claim.is_none() {
@@ -520,27 +545,17 @@ pub async fn handle_workspace_create(
             return Ok(vec![(Frame::res(req_id, op::WORKSPACE_CREATE, payload), None)]);
         }
         sot_platform::hold_point_async!("rows.create.chat", &project.node);
-        if let Some(existing) = project_chat::existing_chat(workspaces, project).filter(|_| !req.another) {
-            let res = WorkspaceCreateRes {
-                workspace_id: existing.workspace_id.clone(),
-                slug: existing.slug.clone(),
-                label: existing.label.clone(),
-                project_root: existing.project_root.to_string_lossy().into_owned(),
-                session_name: existing.session_name.clone(),
-                existed: true,
-                reopened: None,
+        let folder = if let Some(ended) = &reopening {
+            ended.folder.clone()
+        } else {
+            if let Some(existing) = project_chat::existing_chat(workspaces, project).filter(|_| !req.another) {
+                return chat_there(req_id, &existing);
+            }
+            let Some(home) = crate::agents::accounts::account_home() else {
+                return refused("chat_folder_refused", "the account has no home folder to make the project's chat folder in".into());
             };
-            tracing::info!(workspace_id = %existing.workspace_id, "workspace.create: the project's chat exists; nothing made");
-            return Ok(vec![(Frame::res(req_id, op::WORKSPACE_CREATE, serde_json::to_value(res)?), None)]);
-        }
-        let refused = |code: &str, words: String| {
-            let payload = json!({ "error": words, "code": code });
-            Ok(vec![(Frame::res(req_id, op::WORKSPACE_CREATE, payload), None)])
+            project_chat::next_chat_folder(&home, &req.project_name, project)
         };
-        let Some(home) = crate::agents::accounts::account_home() else {
-            return refused("chat_folder_refused", "the account has no home folder to make the project's chat folder in".into());
-        };
-        let folder = project_chat::next_chat_folder(&home, &req.project_name, project);
         if let Err(words) = project_chat::make_chat_folder(&folder) {
             return refused("chat_folder_refused", format!("the project's chat folder {} was refused: {words}", folder.display()));
         }
@@ -553,7 +568,7 @@ pub async fn handle_workspace_create(
     // One create per slug at a time, from before the gates: a second one is refused, so a rollback never meets
     // another create's in-flight row. The startup Cleanup holds the slugs of the rows it ends the same way.
     let incoming_slug = crate::paths::slug(&req.label);
-    let Some(_claim) = workspaces.claim_create(&incoming_slug) else {
+    let Some(_claim) = slug_claim.or_else(|| workspaces.claim_create(&incoming_slug)) else {
         let payload = json!({
             "error": format!("workspace '{}' (slug '{}') is being created, or ended by this computer's startup cleanup: wait for that to finish", req.label, incoming_slug),
             "code": "label_in_use",
@@ -569,11 +584,19 @@ pub async fn handle_workspace_create(
         Ok(agent) => agent,
         Err(out) => return Ok(out),
     };
-    let (capsule_argv, capsule_state_root, account) =
+    let (mut capsule_argv, capsule_state_root, account) =
         match check_create_host(req_id, &req, &agent_kind, &runtime, &project_root) {
             Ok(host) => host,
             Err(out) => return Ok(out),
         };
+    let mut reopened = None;
+    if let (Some(ended), Some(home)) = (reopening, crate::agents::accounts::account_home()) {
+        let root = project_root.clone();
+        let resume = move |id: &str| crate::agents::argv::claude_resume_argv(id, Some(root.as_path()));
+        let (argv, said) = tokio::task::spawn_blocking(move || ended.leg(&home, capsule_argv, resume)).await?;
+        tracing::info!(label = %req.label, resumed = said.resumed, why = %said.why, "workspace.create: an ended chat is started again");
+        (capsule_argv, reopened) = (argv, Some(said));
+    }
     let mut ws_seed = crate::rows::Workspace::from_label(
         &req.label,
         project_root.clone(),
@@ -641,7 +664,7 @@ pub async fn handle_workspace_create(
         project_root: ws_handle.project_root.to_string_lossy().into_owned(),
         session_name: ws_handle.session_name.clone(),
         existed: false,
-        reopened: None,
+        reopened,
     };
     let rev = session
         .bump(
@@ -661,6 +684,21 @@ pub async fn handle_workspace_create(
         Frame::res(req_id, op::WORKSPACE_CREATE, serde_json::to_value(res)?).with_rev(rev),
         None,
     )])
+}
+
+/// The answer to a create of a project's chat that runs already: its session, and nothing made.
+fn chat_there(req_id: u64, row: &crate::rows::Workspace) -> Result<HandlerOutput> {
+    let res = sot_protocol::WorkspaceCreateRes {
+        workspace_id: row.workspace_id.clone(),
+        slug: row.slug.clone(),
+        label: row.label.clone(),
+        project_root: row.project_root.to_string_lossy().into_owned(),
+        session_name: row.session_name.clone(),
+        existed: true,
+        reopened: None,
+    };
+    tracing::info!(workspace_id = %row.workspace_id, "workspace.create: the project's chat exists; nothing made");
+    Ok(vec![(Frame::res(req_id, op::WORKSPACE_CREATE, serde_json::to_value(res)?), None)])
 }
 
 /// The row's project root as created: the request's path in its plain form. A Windows verbatim `\\?\` root (what

@@ -26,9 +26,11 @@ of each.
    only one, or not a JSON object whose hooks are an object of arrays" (the layer's skills still load);
    on Windows the argv keeps the literal name `claude`, found by the daemon's own `PATH`;
    `agent-exec` is Unix only; `"none"` is the bare platform shell and every other kind is refused, never substituted.
-2. **A leg starts a fresh conversation unless a reauth or a person resumes one, or its agent was killed or crashed.** The
+2. **A leg starts a fresh conversation unless a reauth, a person or a reopened chat resumes one, or its agent was killed or crashed.** The
    capsule recipes carry no resume token. The reauth leg carries `--resume <id>`, handed to the supervisor as
-   `--first-run-only`, so no later leg carries it. The restart after a kill or a crash (rows' contract, Supervisor, says
+   `--first-run-only`, so no later leg carries it. The first leg of an ended project's chat that is started again is the same
+   leg, with the conversation its chat's record names, when rows' check of it refuses nothing (rows' contract, Identity).
+   The restart after a kill or a crash (rows' contract, Supervisor, says
    when) is the row's recipe with the conversation the session's own hook last named (`agent_resume_argv`,
    `conversation.rs`): `--resume <id>` for Claude and `ccx`, `resume <id>` for the native Codex on Windows, first-run-only
    too. `--continue` is a person's flag (`ccb --continue`, `ccx --continue`), passed through
@@ -172,8 +174,9 @@ of each.
    that was running before an update names its conversation at its next prompt. An event with an `agent_id` or no id of an
    id's shape, `SOT_COMM_HOOKS=off` and a write that fails leave the file as it is, silently. On Unix the winning
    supervisor removes the file before every leg that starts a new conversation and keeps it before one that resumes
-   (`rows::spawn::detach::clear_and_exec`). Rows' watchdog reads it to resume an agent that was killed or crashed
-   (`conversation::named`, guarantee 2), and messaging's wake reads a Codex row's. Limits: a session cleared or switched
+   (`rows::spawn::detach::clear_and_exec`). Rows reads it to resume an agent that was killed or crashed
+   (`conversation::named`, guarantee 2) and, at the end of a project's chat's session, notes it in the chat's record, and
+   messaging's wake reads a Codex row's. Limits: a session cleared or switched
    and then killed before its next prompt comes back in the conversation before; a Claude leg without the layer names
    none; on Windows nothing removes the file, so an agent killed before its first prompt can come back in the conversation
    of the leg before.
@@ -885,7 +888,7 @@ of each.
 
 ## Calls in
 The rows (`rows/spawn/detach.rs` calls `account_spawn_env` and `capsule_supervisor_env`; `rows/run/watchdog.rs`,
-`rows/ops/create.rs` and `rows/run/activation.rs` call `agent_argv`; `rows/reauth` calls `claude_resume_argv`,
+`rows/ops/create.rs` and `rows/run/activation.rs` call `agent_argv`; `rows/reauth` and `rows/ops/create.rs` call `claude_resume_argv`,
 `account_env`, `discover_accounts` and `claude_config_dir`), the server's op table (`accounts.list`), `main.rs`
 (`agent-exec`, `trust declare`, `own_sotd_bin` at start), the installer (`resolve_claude` for the Unix checklist;
 `sotd trust declare`; `update_comm`'s adapter

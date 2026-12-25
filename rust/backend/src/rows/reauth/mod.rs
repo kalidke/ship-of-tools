@@ -209,7 +209,8 @@ pub(crate) fn is_session_id(id: &str) -> bool {
 }
 
 /// The refusal, if any, for resuming transcript `resume` as `account` in the
-/// row rooted at `root`. In order: `resume` must be a session id
+/// row rooted at `root`, which an account move asks and so does the reopening of a project's chat (`ops/kept_chats.rs`).
+/// In order: `resume` must be a session id
 /// ([`is_session_id`]); the account must be able to open that
 /// transcript, found by globbing `projects`' children rather than by
 /// rebuilding claude's own cwd-to-directory mangling (a rule this daemon
@@ -220,7 +221,7 @@ pub(crate) fn is_session_id(id: &str) -> bool {
 /// this row on that row's conversation, two legs writing one file.
 /// Directories compare by kernel identity, so spelling, case, separators and
 /// symlinks do not matter; the recorded directory must be absolute.
-fn transcript_refusal(
+pub(crate) fn transcript_refusal(
     home: &Path,
     account: &str,
     resume: &str,
@@ -268,7 +269,7 @@ fn transcript_refusal(
         return Some((
             "resume_not_this_row",
             format!(
-                "transcript {resume:?} records no working directory in its first {HEAD_SCAN_BYTES} bytes: a reauth resumes only a conversation started in this row's root {root:?}"
+                "transcript {resume:?} records no working directory in its first {HEAD_SCAN_BYTES} bytes: only a conversation started in this row's root {root:?} is resumed in it"
             ),
         ));
     };
@@ -282,7 +283,7 @@ fn transcript_refusal(
     Some((
         "resume_not_this_row",
         format!(
-            "transcript {resume:?} was started in {started:?}, not in this row's root {root:?}: a reauth resumes only a conversation started in the row's own root"
+            "transcript {resume:?} was started in {started:?}, not in this row's root {root:?}: only a conversation started in the row's own root is resumed in it"
         ),
     ))
 }
