@@ -2,11 +2,11 @@
   "rule": "Changes waiting in Ship of Tools, and the page's own changes no answer holds yet, are laid over the records: shown as made, marked as not yet in the shared workspace (new, for a record they make), counted, and expected by the next change of the same field. A conflict whose field has a newer change waiting has been answered by its maker and is not shown. A change the server has answered, which the hub lists as waiting with answered: true until its copy of the records holds it, is laid over the records too and is in the shared workspace: it carries no mark, a record it makes is not new, and it is not counted.",
   "cases": [
     {
-      "name": "A task marked done by a change waiting in Ship of Tools is shown done and marked as waiting",
+      "name": "A task marked done by a change waiting in Ship of Tools is shown done, before the other finished ones, and marked as waiting",
       "as": "biologist",
       "waiting": [{ "change_id": "c-w1", "made_at": 1797530000, "sets": [{ "kind": "task", "id": "t-compare", "field": "state", "expected": "open", "value": "done" }] }],
       "ask": { "project": "drift-study" },
-      "expect": { "like": { "goals[id=g-precision].done.1": { "key": "t-compare", "done": true, "waiting": true, "fresh": false } }, "at": { "goals[id=g-precision].open.length": 1 } }
+      "expect": { "like": { "goals[id=g-precision].done.0": { "key": "t-compare", "done": true, "waiting": true, "fresh": false } }, "at": { "goals[id=g-precision].open.length": 1 } }
     },
     {
       "name": "A new task made by a waiting change is shown as new and waiting, under its goal",
@@ -61,11 +61,11 @@
       }
     },
     {
-      "name": "A task marked done by a change the server has answered is shown done and not marked as waiting",
+      "name": "A task marked done by a change the server has answered is shown done, before the other finished ones, and not marked as waiting",
       "as": "biologist",
       "waiting": [{ "change_id": "c-a1", "made_at": 1797530000, "answered": true, "sets": [{ "kind": "task", "id": "t-compare", "field": "state", "expected": "open", "value": "done" }] }],
       "ask": { "project": "drift-study" },
-      "expect": { "like": { "goals[id=g-precision].done.1": { "key": "t-compare", "done": true, "waiting": false, "fresh": false } }, "at": { "goals[id=g-precision].open.length": 1 } }
+      "expect": { "like": { "goals[id=g-precision].done.0": { "key": "t-compare", "done": true, "waiting": false, "fresh": false } }, "at": { "goals[id=g-precision].open.length": 1 } }
     },
     {
       "name": "A new task made by an answered change is shown under its goal, neither new nor waiting, and a change of it that still waits marks it as waiting only",

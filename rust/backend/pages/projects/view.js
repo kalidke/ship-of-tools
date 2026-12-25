@@ -37,6 +37,12 @@ const EXACT = 1e6;
 const same = (x, y) => JSON.stringify(x ?? null) === JSON.stringify(y ?? null);
 const blank = (v) => (v === '' || v == null ? null : v);
 const byWords = (a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : 1);
+// What was made by one change is in order by title, as the hub orders it: the title as it shows it (a control character as a space, past
+// 100 characters cut to 99 and a mark), without regard to case, then as written, character by character in Unicode's own order; then by id.
+const byPosition = (x, y) => (x < y ? -1 : x > y ? 1 : 0);
+const byText = (x, y) => { const a = [...x], b = [...y], i = a.findIndex((c, k) => c !== b[k]); return i < 0 ? a.length - b.length : i < b.length ? a[i].codePointAt(0) - b[i].codePointAt(0) : 1; };
+const shortTitle = (x) => { const c = [...x.title.replace(/\p{Cc}/gu, ' ')]; return c.length > 100 ? c.slice(0, 99).join('') + '\u2026' : c.join(''); };
+const byTitle = (x, y) => { const a = shortTitle(x), b = shortTitle(y); return byText(a.toLowerCase(), b.toLowerCase()) || byText(a, b) || byText(x.id, y.id); };
 
 // ------------------------------------------------------------------------------------------------ time, in words
 // Days and clock times in the person's own zone and locale, as the page has always shown them.
@@ -107,15 +113,18 @@ function digest(input) {
   // on), which the hub's copy of the records does not hold yet. Its value is laid over the records like any other; it is
   // in the shared workspace, so it carries no mark of waiting and a record it makes is not new. unread: the record is
   // in no read yet, whoever holds it
+  // laid: which of these changes was the last to set something of the record, counted from 1, the oldest first; 0 for none
+  let nth = 0;
   const touched = new Set(), lay = (s, kept) => {
     let r = recs.get(key(s.kind, s.id));
     if (!r) { r = { kind: s.kind, id: s.id, fields: {}, made: { by: me, for: me }, changed: {}, waiting: new Set(), fresh: !kept, unread: true }; recs.set(key(s.kind, s.id), r); }
     if (s.value === null || s.value === undefined) delete r.fields[s.field]; else r.fields[s.field] = s.value;
     if (!kept) r.waiting.add(s.field);
+    r.laid = nth;
     touched.add([s.kind, s.id, s.field].join('|'));
   };
-  for (const c of a.waiting || []) for (const s of c.sets || []) lay(s, c.answered === true);
-  for (const l of local) for (const s of l.sets) lay(s, false);
+  for (const c of a.waiting || []) { nth++; for (const s of c.sets || []) lay(s, c.answered === true); }
+  for (const l of local) { nth++; for (const s of l.sets) lay(s, false); }
   const of = (k) => [...recs.values()].filter((r) => r.kind === k);
   const names = new Map(Object.entries(a.names || {}).map(([id, n]) => [id, String(n)]));
   for (const m of of('member')) if (!names.has(m.id) && m.fields.name) names.set(m.id, String(m.fields.name));
@@ -124,7 +133,7 @@ function digest(input) {
   const conflicts = (a.conflicts || []).filter((c) => !touched.has([c.kind, c.id, c.field].join('|')))
     .map((c) => ({ key: [c.change_id, c.kind, c.id, c.field].join('|'), kind: c.kind, id: c.id, field: c.field, mine: c.mine ?? null, theirs: c.stored ?? null }));
   // made: the position of the change that made it (one not yet on the workspace, after every other)
-  const madeAt = (r) => (Number.isFinite(r.made.position) ? r.made.position : Infinity);
+  const madeAt = (r) => (Number.isFinite(r.made.position) && r.made.position > 0 ? r.made.position : Infinity);
   const nodes = new Map(of('node').filter((n) => n.fields.state !== 'retired').map((n) => [n.id, { id: n.id, type: String(n.fields.type || ''), name: String(n.fields.name || ''), member: String(n.fields.member || ''),
     topLevel: Array.isArray(n.fields.top_level) ? n.fields.top_level.map(String) : null, made: madeAt(n), waiting: [...n.waiting], fresh: !!n.fresh, unread: !!n.unread, pointers: [] }]));
   for (const p of of('pointer')) {
@@ -143,17 +152,18 @@ function digest(input) {
     id: t.id, node: String(t.fields.node), title: String(t.fields.title || ''),
     state: String(t.fields.state || 'open'), assignee: String(t.fields.assignee || ''), date: String(t.fields.date || ''),
     goal: String(t.fields.goal || ''), doneWhen: String(t.fields.done_when || ''), byPerson: t.fields.by_person === true, result: String(t.fields.result || ''),
-    made: madeAt(t), maker: String((t.made && (t.made.for || t.made.by)) || ''),
+    // changed: the position of its last change on the workspace; laid: that of one not there yet among those (above)
+    made: madeAt(t), changed: t.changed.position || 0, laid: t.laid || 0, maker: String((t.made && (t.made.for || t.made.by)) || ''),
     // the record's last change: when a done task was marked done, unless it changed again since
     doneAt: at(t.changed && t.changed.at) ? new Date(t.changed.at * 1000).toISOString() : '',
     waiting: [...t.waiting], fresh: !!t.fresh, conflicts: conflicts.filter((c) => c.kind === 'task' && c.id === t.id),
   }));
-  // a node's goals, listed by order, smallest first, then those with none by when they were made (the protocol)
+  // a node's goals, listed by order, smallest first, then those with none by when they were made (the protocol), then by title
   const goals = of('goal').filter((g) => nodes.has(g.fields.node)).map((g) => ({
     id: g.id, node: String(g.fields.node), title: String(g.fields.title || ''), metWhen: String(g.fields.met_when || ''),
     order: Number.isFinite(g.fields.order) ? g.fields.order : null, state: String(g.fields.state || 'open'), made: madeAt(g),
     waiting: [...g.waiting], fresh: !!g.fresh, conflicts: conflicts.filter((c) => c.kind === 'goal' && c.id === g.id),
-  })).sort((x, y) => (x.order !== null && y.order !== null ? x.order - y.order : x.order !== null ? -1 : y.order !== null ? 1 : 0) || x.made - y.made || (x.id < y.id ? -1 : 1));
+  })).sort((x, y) => (x.order !== null && y.order !== null ? x.order - y.order : x.order !== null ? -1 : y.order !== null ? 1 : 0) || byPosition(x.made, y.made) || byTitle(x, y));
   // a note: its writer (whoever made it) and when; one whose text was taken back (null) is not listed
   const notes = of('note').filter((x) => nodes.has(x.fields.node) && typeof x.fields.text === 'string' && x.fields.text !== '').map((x) => ({
     id: x.id, node: String(x.fields.node), on: String(x.fields.on || ''), text: x.fields.text, writer: String((x.made && (x.made.for || x.made.by)) || me),
@@ -365,15 +375,25 @@ const othersFor = (C, node) => assignable(C.D, node).filter((id) => id !== C.D.m
 // An item: { i (its key: the file's index, or the task's id), text, owner, due, done, node (where it is listed), src, and
 // for a shared task sid (its workspace node), private and task }.
 const sharedItem = (C, t, node = keyOfShared(C, t.node)) => ({ i: t.id, text: t.title, owner: t.assignee, due: t.date, done: t.state === 'done' ? t.doneAt || 'true' : '', node, sid: t.node, src: 'shared', private: isPrivateNode(C, t.node), task: t });
+// the items of a map entry or a project, in the order of its tasks
 function itemsOf(C, n) {
-  const sid = n && sharedOf(C, n.id);
-  if (sid) return C.D.tasks.filter((t) => t.node === sid && t.state !== 'dropped').map((t) => sharedItem(C, t, n.id));
-  return n && n.tasks && !n.tasks.error && Array.isArray(n.tasks.items)
-    ? n.tasks.items.map((x, i) => ({ text: String(x.text || ''), owner: String(x.owner || ''), due: String(x.due || ''), done: String(x.done || ''), i, node: n.id, src: 'toml' })) : [];
+  const sid = n && sharedOf(C, n.id), file = n && n.tasks && !n.tasks.error && Array.isArray(n.tasks.items) ? n.tasks.items : [];
+  const items = sid ? C.D.tasks.filter((t) => t.node === sid && t.state !== 'dropped').map((t) => sharedItem(C, t, n.id))
+    : file.map((x, i) => ({ text: String(x.text || ''), owner: String(x.owner || ''), due: String(x.due || ''), done: String(x.done || ''), i, node: n.id, src: 'toml' }));
+  return items.sort(taskOrder);
 }
 const hasList = (C, n) => !!(n && (sharedOf(C, n.id) || n.tasks));
 const canEdit = (C, x) => !!x && x.src === 'shared' && canChange(C.D, x.sid) && x.task.state in KNOWN_STATE;
-const newestDone = (a, b) => { const da = dayParts(a.done), db = dayParts(b.done); const v = (p) => p[0] * 10000 + p[1] * 100 + p[2]; return da && db ? v(db) - v(da) : da ? -1 : db ? 1 : 0; };
+// The order of a project's tasks, the same in every list, and in the tree of Ship of Tools' window: those left by when they were made,
+// then the finished ones by their last change, the last first, and before them those whose last change is not on the workspace yet, so
+// that nothing moves when it is. A tasks file has no positions: its tasks stay in the order of the file, the finished ones by day, in
+// the list of every project's among the others too.
+const doneDay = (x) => { const d = dayParts(x.done), t = x.task; return t && t.laid ? Infinity : d && !(t && !t.changed) ? d[0] * 10000 + d[1] * 100 + d[2] : 0; };
+const taskOrder = (a, b) => {
+  if (!a.done !== !b.done) return a.done ? 1 : -1;
+  if (a.task && b.task) return (a.done ? byPosition(b.task.laid, a.task.laid) || byPosition(b.task.changed, a.task.changed) : byPosition(a.task.made, b.task.made)) || byTitle(a.task, b.task);
+  return a.done ? byPosition(doneDay(b), doneDay(a)) || (a.task ? -1 : b.task ? 1 : 0) : 0;
+};
 // overdue is marked only for the task's owner and its maker (and on a list of a page's own, for everyone)
 const overdueFor = (C, x) => x.src !== 'shared' || x.owner === C.D.me || x.task.maker === C.D.me;
 function dueOf(C, x) {
@@ -642,7 +662,7 @@ const endLinkAction = (C, l) => (canChange(C.D, l.from) && offers(C.D, 'link', '
 
 // ------------------------------------------------------------------------------------------------ one project
 // The column of a map entry: the workspace project shown on it, with its goals in their order, each goal's notes,
-// results, open tasks (in the order they were made) and finished ones (newest first), the tasks under no goal, the
+// results, open tasks and finished ones (in the order of taskOrder), the tasks under no goal, the
 // places it points at, and what waits, conflicts or was refused. at: the map entry's id, or 'shared:<id>'.
 const project = (input, at) => projectC(context(input), at);
 function projectC(C, asked) {
@@ -651,7 +671,7 @@ function projectC(C, asked) {
     folder: !!n && (n.pointers || []).some(isFolder), title: 'Tasks', from: '', also: [], may: false,
     addTask: null, addGoal: null, goals: [], rest: { open: [], done: [] }, places: null, status: D ? statusOf(C) : [], elsewhere: elsewhereOf(C, sid) };
   if (!n) return out;
-  const items = itemsOf(C, n), task = (x) => taskOf(C, x), split = (list) => ({ open: list.filter((x) => !x.done).map(task), done: list.filter((x) => x.done).sort(newestDone).map(task) });
+  const items = itemsOf(C, n), task = (x) => taskOf(C, x), split = (list) => ({ open: list.filter((x) => !x.done).map(task), done: list.filter((x) => x.done).map(task) });
   if (!sid) { out.rest = split(items); return out; }
   const sn = D.nodes.get(sid);
   out.may = canAdd(C, sid); out.addTask = addTaskAction(C, sid); out.addGoal = addGoalAction(C, sid);
@@ -662,7 +682,7 @@ function projectC(C, asked) {
   const under = new Map(gs.map((g) => [g.id, []])), rest = [];
   for (const x of items) (under.get(x.task.goal) || rest).push(x);
   out.goals = gs.map((g, i) => {
-    const list = under.get(g.id), open = list.filter((x) => !x.done).sort((p, q) => p.task.made - q.task.made).map(task), done = list.filter((x) => x.done).sort(newestDone).map(task);
+    const { open, done } = split(under.get(g.id));
     return { id: g.id, ord: ORD(i), index: i, of: gs.length, title: g.title, metWhen: g.metWhen, state: g.state, stateWords: g.state === 'open' ? '' : g.state,
       waiting: g.waiting.length > 0, fresh: g.fresh, notes: notesOn(C, g.id, sid), conflicts: g.conflicts.map((c) => conflictOf(C, c, null)), actions: goalActions(C, g),
       open, done, results: done.filter((x) => x.result), addTask: offers(D, 'task', 'goal') ? addTaskAction(C, sid, g.id) : null };
@@ -695,7 +715,7 @@ function listC(C, q) {
         : mine ? 'Nothing of yours is open here.' : 'No task is open here.',
       shown: shown.map((x) => taskOf(C, x)), free: free.map((x) => taskOf(C, x)) });
   }
-  done.sort(newestDone);
+  done.sort(taskOrder);
   // in the whole list, the projects with nothing open (of the person's, with mine) are named together in one sentence;
   // their groups stay, marked quiet, and their places are on each project's own answer
   const quietOnes = here ? [] : groups.filter((g) => !g.private && !g.shown.length && !g.free.length);
@@ -935,7 +955,7 @@ function privateList(input, q = {}) {
   const items = itemsOf(C, { id: 'shared:' + sid, private: true });
   const mine = q.mine !== false;
   return { project: sid, name: 'Private', words: PRIVATE_WORDS, add: addTaskAction(C, sid), open: items.filter((x) => !x.done && (!mine || isMine(C, x))).map((x) => taskOf(C, x)),
-    done: items.filter((x) => x.done).sort(newestDone).map((x) => taskOf(C, x)) };
+    done: items.filter((x) => x.done).map((x) => taskOf(C, x)) };
 }
 
 // ------------------------------------------------------------------------------------------------ changes

@@ -5340,3 +5340,7 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     - Checks, none failing: the shared crate's tests, 156; the daemon's tests of the shared workspace, 104; the window's unit tests, 1,866; its State
       fixtures, 224, with the web view helper; the lints; the Windows and macOS cross-checks; the defects check.
     - Not run: a real shared workspace, a window on a screen, Windows and macOS.
+- The page's order of goals and tasks is the hub's, on the branch `line/0.8`, 2026-12-25, not on `main`: the page's author's part, landed with the hub's.
+    - Each list of tasks in the page has one order, the tree's: the unfinished as they were made, then the finished, the last changed first; ties by title as the tree shows
+      it, then by id. Tasks made in one change had come in no order, and the finished by their day alone. A task just ticked stands at the top of the finished at once.
+    - A card in the Queue no longer says that an answer was sent under a question asked since.

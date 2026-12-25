@@ -88,13 +88,13 @@
         "words": "Ship of Tools did not keep your new task \"Image the beads\" in drift-study, so nothing of it was applied. Make it again if it is still wanted." }] } }
     },
     {
-      "name": "A change Ship of Tools did not answer is shown as made (a task marked done with no day yet, after those with one), and said as not known",
+      "name": "A change Ship of Tools did not answer is shown as made (a task marked done, before the other finished ones, with no day yet), and said as not known",
       "as": "biologist",
       "page": { "local": [{ "sets": [{ "kind": "task", "id": "t-compare", "field": "state", "expected": "open", "value": "done" }], "revision": null, "unknown": 1797530390000 }] },
       "ask": { "project": "drift-study" },
       "expect": {
         "like": { "status": [{ "kind": "note", "words": "Ship of Tools did not say whether it kept your change to \"Compare the two dyes\", marking it done. This page looks for it at each read and does not send it again." }] },
-        "at": { "goals[id=g-precision].done.1.key": "t-compare", "goals[id=g-precision].done.1.waiting": true, "goals[id=g-precision].done.1.doneWords": "" }
+        "at": { "goals[id=g-precision].done.0.key": "t-compare", "goals[id=g-precision].done.0.waiting": true, "goals[id=g-precision].done.0.doneWords": "" }
       }
     }
   ]

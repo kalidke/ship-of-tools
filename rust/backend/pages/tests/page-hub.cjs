@@ -50,11 +50,12 @@ function hub({ links = true, hold = false, top = false, tree = false } = {}) {
   const W = world({ links, top }), H = { mode: 'shared', revision: 1, records: W.records, posts: [], changes: [], held: [], hold, rows: [], goto: [], selects: [], projectsAsked: [], top: null, others: null, treeRevision: null, treeFail: false, treeBusy: 0, reads: 0 };
   let n = 100;
   const apply = (sets, who) => {
+    const position = 10 * ++n;   // one change, one position
     for (const s of sets) {
       let x = H.records.find((y) => y.kind === s.kind && y.id === s.id);
-      if (!x) { x = r(s.kind, s.id, {}, { position: 10 * ++n, at: 1900000000 + n, for: who.member }); H.records.push(x); }
+      if (!x) { x = r(s.kind, s.id, {}, { position, at: 1900000000 + n, for: who.member }); H.records.push(x); }
       if (s.value === null) delete x.fields[s.field]; else x.fields[s.field] = s.value;
-      x.changed = { at: 1900000000 + ++n };
+      x.changed = { position, at: 1900000000 + n };
     }
     H.revision++;
   };

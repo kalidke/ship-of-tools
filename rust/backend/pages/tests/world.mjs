@@ -22,7 +22,8 @@ const worldOf = (c) => (c.world === 'lab' ? lab : world);
 
 // ------------------------------------------------------------------------------------------------ a person's answer
 // The answer to shared.read a person gets: the records of every node they hold a right on, and of everything on those
-// nodes; made.position from the record's place in the list (unless the record gives one), made.at a fixed time.
+// nodes; made.position from the record's place in the list (unless the record gives one), made.at a fixed time; changed.position its
+// time (unless the record gives one), which is past every made.position and in the order of the changes.
 function answerFor(c) {
   const world = worldOf(c), who = world.people[c.as || (c.world === 'lab' ? Lab.first : 'analyst')], recs = clone(world.records);
   for (const r of c.add || []) recs.push(clone(r));
@@ -33,7 +34,7 @@ function answerFor(c) {
   }
   const kept = recs.filter((r) => !(c.drop || []).includes(r.id));
   const nodes = new Set(kept.filter((r) => r.kind === 'right' && r.fields.holder === who.member && r.fields.level).map((r) => r.fields.node));
-  const records = kept.map((r, i) => ({ ...r, made: { position: 10 * (i + 1), at: 1797000000, ...(r.made || {}), by: (r.made || {}).for || who.member }, changed: r.changed || {} }))
+  const records = kept.map((r, i) => ({ ...r, made: { position: 10 * (i + 1), at: 1797000000, ...(r.made || {}), by: (r.made || {}).for || who.member }, changed: r.changed ? { position: r.changed.at, ...r.changed } : {} }))
     .filter((r) => (r.kind === 'node' && nodes.has(r.id)) || (r.kind === 'link' ? nodes.has(r.fields.node) || nodes.has(r.fields.to) : r.kind !== 'node' && nodes.has(r.fields.node)));
   return { ok: true, revision: world.revision, connected: true, connection_changed_at: 0, workspace: world.workspace, me: { member: who.member, name: who.name },
     records, names: Object.fromEntries(Object.values(world.people).map((p) => [p.member, p.name])), waiting: c.waiting || [], conflicts: c.conflicts || [], refused: c.refused || [],

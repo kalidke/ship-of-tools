@@ -56,15 +56,23 @@ A skin is given these answers, never the input. The page builds the input and as
 | `title` | `Tasks`, or `Goals and tasks` when the project has goals |
 | `addTask`, `addGoal` | the actions that add a task or a goal, or `null` |
 | `goals` | each goal in order (below) |
-| `rest` | the tasks under no goal: `open` in their order, `done` newest first |
+| `rest` | the tasks under no goal: `open` and `done`, each in order (below) |
 | `places` | what the project points at (below), or `null` |
 | `status` | the workspace's state when not plain, and each change of the person's that was not answered, refused or not kept |
 | `elsewhere` | a sentence when a change of the person's on another project met a conflict, or `''` |
 | `folder` | whether the map entry has a folder on this computer |
 
 A goal: `id`, `ord` (`1st`, `2nd`, ...), `index`, `of`, `title`, `metWhen`, `state` (`open`, `met`, `dropped`),
-`stateWords`, `waiting`, `fresh`, `notes`, `conflicts`, `actions`, `open` (its open tasks, in the order they were
-made), `done` (newest first), `results` (its finished tasks that say where their result is), and `addTask`.
+`stateWords`, `waiting`, `fresh`, `notes`, `conflicts`, `actions`, `open` (its open tasks), `done` (its finished ones),
+`results` (its finished tasks that say where their result is), and `addTask`.
+
+**The order of tasks and goals** is one rule for every list, and the same as in the tree of Ship of Tools' window. Tasks left,
+open and ready to check together, stand by the change that made them, the earliest first; finished ones by their last change,
+the newest first. Goals stand by their order, those without one last, and those of one order, or of none, by the change that made
+them. What one change made stands by title, as the hub orders it (as the hub shows the title, cut at 100 characters, without
+regard to case, then as written), then by id. A change not on the workspace yet counts as later than every other: a task it made
+stands last among those left, and one it finished first among the finished, so nothing moves when the server has it. A tasks file
+has no changes: its tasks keep the order of the file, the finished ones by day, newest first.
 
 A task: `key` (its id, or its index in a map entry's own list), `list` (the list it is drawn in), `src` (`shared` or `toml`),
 `text`, `done`, `doneDay` and `doneWords` (the day it was marked done), `owner`, `ownerName`, `ownerInitial`, `mine`, `private`, `due` (`{ day, words, over }` or

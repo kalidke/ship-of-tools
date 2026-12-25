@@ -1,0 +1,245 @@
+{
+  "rule": "The order of a project's tasks and goals, the same in every list and in the tree of Ship of Tools' window. Tasks left, open and ready to check together, stand by the change that made them, the earliest first; finished ones after them, by their last change, the newest first; those of one change by title, as the hub orders names (without regard to case, then as written), then by id. Goals stand by their order, and those without one after them by the change that made them, then by title, then by id. A change not on the workspace yet counts as later than every other: a task it made stands last among those left, and one it finished first among the finished. A tasks file has no changes: its tasks keep the order of the file, the finished ones by day.",
+  "cases": [
+    {
+      "name": "Five tasks made in one change, under a goal and under none, stand by title, not in the order they are read",
+      "as": "analyst",
+      "add": [
+        {"kind":"node","id":"p-poster","fields":{"type":"project","name":"poster"}},
+        {"kind":"right","id":"r-p-poster","fields":{"node":"p-poster","holder":"m-analyst","level":"manage"}},
+        {"kind":"goal","id":"g-print","fields":{"node":"p-poster","title":"Print the poster","state":"open","order":1},"made":{"position":800}},
+        {"kind":"task","id":"ak4","fields":{"node":"p-poster","title":"Poster part 1","state":"open","goal":"g-print"},"made":{"position":810}},
+        {"kind":"task","id":"ak1","fields":{"node":"p-poster","title":"Poster part 4","state":"open","goal":"g-print"},"made":{"position":810}},
+        {"kind":"task","id":"ak5","fields":{"node":"p-poster","title":"Poster part 2","state":"open","goal":"g-print"},"made":{"position":810}},
+        {"kind":"task","id":"ak2","fields":{"node":"p-poster","title":"Poster part 5","state":"open","goal":"g-print"},"made":{"position":810}},
+        {"kind":"task","id":"ak3","fields":{"node":"p-poster","title":"Poster part 3","state":"open","goal":"g-print"},"made":{"position":810}},
+        {"kind":"task","id":"bk4","fields":{"node":"p-poster","title":"Errand 1","state":"open"},"made":{"position":820}},
+        {"kind":"task","id":"bk1","fields":{"node":"p-poster","title":"Errand 4","state":"open"},"made":{"position":820}},
+        {"kind":"task","id":"bk5","fields":{"node":"p-poster","title":"Errand 2","state":"open"},"made":{"position":820}},
+        {"kind":"task","id":"bk2","fields":{"node":"p-poster","title":"Errand 5","state":"open"},"made":{"position":820}},
+        {"kind":"task","id":"bk3","fields":{"node":"p-poster","title":"Errand 3","state":"open"},"made":{"position":820}}
+      ],
+      "ask": {"project":"shared:p-poster"},
+      "expect": {"like":{"goals[id=g-print].open":[{"text":"Poster part 1"},{"text":"Poster part 2"},{"text":"Poster part 3"},{"text":"Poster part 4"},{"text":"Poster part 5"}],"rest.open":[{"text":"Errand 1"},{"text":"Errand 2"},{"text":"Errand 3"},{"text":"Errand 4"},{"text":"Errand 5"}]}}
+    },
+    {
+      "name": "Tasks of two changes stand by change, the earlier first, whatever their titles and the order they are read in, one ready to check among them",
+      "as": "analyst",
+      "add": [
+        {"kind":"node","id":"p-poster","fields":{"type":"project","name":"poster"}},
+        {"kind":"right","id":"r-p-poster","fields":{"node":"p-poster","holder":"m-analyst","level":"manage"}},
+        {"kind":"task","id":"k1","fields":{"node":"p-poster","title":"Bring the tape","state":"open"},"made":{"position":830}},
+        {"kind":"task","id":"k2","fields":{"node":"p-poster","title":"Ask for the room","state":"open"},"made":{"position":830}},
+        {"kind":"task","id":"k3","fields":{"node":"p-poster","title":"Weigh the samples","state":"ready","result":"/srv/shared/weights"},"made":{"position":810}},
+        {"kind":"task","id":"k4","fields":{"node":"p-poster","title":"Weigh the empty trays","state":"open"},"made":{"position":810}}
+      ],
+      "ask": {"project":"shared:p-poster"},
+      "expect": {"like":{"rest.open":[{"text":"Weigh the empty trays"},{"text":"Weigh the samples"},{"text":"Ask for the room"},{"text":"Bring the tape"}]}}
+    },
+    {
+      "name": "The same in the list of the project and in the list of every project",
+      "as": "analyst",
+      "add": [
+        {"kind":"node","id":"p-poster","fields":{"type":"project","name":"poster"}},
+        {"kind":"right","id":"r-p-poster","fields":{"node":"p-poster","holder":"m-analyst","level":"manage"}},
+        {"kind":"task","id":"k1","fields":{"node":"p-poster","title":"Bring the tape","state":"open","assignee":"m-analyst"},"made":{"position":830}},
+        {"kind":"task","id":"k2","fields":{"node":"p-poster","title":"Weigh the samples","state":"open","assignee":"m-analyst"},"made":{"position":810}},
+        {"kind":"task","id":"k3","fields":{"node":"p-poster","title":"Hang it","state":"open"},"made":{"position":830}},
+        {"kind":"task","id":"k4","fields":{"node":"p-poster","title":"Fold the map","state":"open"},"made":{"position":830}},
+        {"kind":"task","id":"k5","fields":{"node":"p-poster","title":"Zip the bag","state":"open"},"made":{"position":810}}
+      ],
+      "ask": {"list":{"at":"shared:p-poster","here":true,"mine":true}},
+      "expect": {"like":{"groups.0.shown":[{"text":"Weigh the samples"},{"text":"Bring the tape"}],"groups.0.free":[{"text":"Zip the bag"},{"text":"Fold the map"},{"text":"Hang it"}]}}
+    },
+    {
+      "name": "Everyone’s tasks over the map: each project’s in that order",
+      "as": "analyst",
+      "add": [
+        {"kind":"node","id":"p-poster","fields":{"type":"project","name":"poster"}},
+        {"kind":"right","id":"r-p-poster","fields":{"node":"p-poster","holder":"m-analyst","level":"manage"}},
+        {"kind":"task","id":"k1","fields":{"node":"p-poster","title":"Bring the tape","state":"open"},"made":{"position":830}},
+        {"kind":"task","id":"k2","fields":{"node":"p-poster","title":"Weigh the samples","state":"open"},"made":{"position":810}},
+        {"kind":"task","id":"k3","fields":{"node":"p-poster","title":"Ask for the room","state":"open"},"made":{"position":830}}
+      ],
+      "ask": {"list":{"at":"","mine":false}},
+      "expect": {"like":{"groups[key=shared:p-poster].shown":[{"text":"Weigh the samples"},{"text":"Ask for the room"},{"text":"Bring the tape"}]}}
+    },
+    {
+      "name": "The private list too",
+      "as": "analyst",
+      "add": [
+        {"kind":"task","id":"k1","fields":{"node":"own-analyst","title":"Bring the tape","state":"open"},"made":{"position":830}},
+        {"kind":"task","id":"k2","fields":{"node":"own-analyst","title":"Ask for the room","state":"open"},"made":{"position":830}}
+      ],
+      "ask": {"private":{}},
+      "expect": {"like":{"open":[{"text":"Read the dye paper"},{"text":"Ask for the room"},{"text":"Bring the tape"}]}}
+    },
+    {
+      "name": "Of two tasks finished on one day the later finished stands first, and two finished by one change stand by title; made earlier or later says nothing",
+      "as": "analyst",
+      "add": [
+        {"kind":"node","id":"p-poster","fields":{"type":"project","name":"poster"}},
+        {"kind":"right","id":"r-p-poster","fields":{"node":"p-poster","holder":"m-analyst","level":"manage"}},
+        {"kind":"goal","id":"g-print","fields":{"node":"p-poster","title":"Print the poster","state":"open","order":1},"made":{"position":800}},
+        {"kind":"task","id":"k1","fields":{"node":"p-poster","title":"Cut the paper","state":"done","goal":"g-print"},"made":{"position":800},"changed":{"position":900,"at":1797440400}},
+        {"kind":"task","id":"k2","fields":{"node":"p-poster","title":"Choose the paper","state":"done","goal":"g-print"},"made":{"position":800},"changed":{"position":910,"at":1797444000}},
+        {"kind":"task","id":"k3","fields":{"node":"p-poster","title":"Pay the shop","state":"done","goal":"g-print"},"made":{"position":800},"changed":{"position":920,"at":1797447600}},
+        {"kind":"task","id":"k4","fields":{"node":"p-poster","title":"Find the shop","state":"done","goal":"g-print"},"made":{"position":800},"changed":{"position":920,"at":1797447600}},
+        {"kind":"task","id":"k5","fields":{"node":"p-poster","title":"Hang it","state":"open","goal":"g-print"},"made":{"position":850}}
+      ],
+      "ask": {"project":"shared:p-poster"},
+      "expect": {"like":{"goals[id=g-print].done":[{"text":"Find the shop"},{"text":"Pay the shop"},{"text":"Choose the paper"},{"text":"Cut the paper"}],"goals[id=g-print].open":[{"text":"Hang it"}]}}
+    },
+    {
+      "name": "Finished tasks of every project in one list: the last finished first, those of a tasks file among them by day",
+      "as": "analyst",
+      "add": [
+        {"kind":"node","id":"p-poster","fields":{"type":"project","name":"poster"}},
+        {"kind":"right","id":"r-p-poster","fields":{"node":"p-poster","holder":"m-analyst","level":"manage"}},
+        {"kind":"task","id":"k1","fields":{"node":"p-poster","title":"Cut the paper","state":"done"},"made":{"position":800},"changed":{"position":900,"at":1797440400}},
+        {"kind":"task","id":"k2","fields":{"node":"p-poster","title":"Choose the paper","state":"done"},"made":{"position":800},"changed":{"position":910,"at":1797444000}},
+        {"kind":"task","id":"k3","fields":{"node":"p-stage","title":"Book the stage","state":"done"},"made":{"position":800},"changed":{"position":905,"at":1797442200}}
+      ],
+      "entries": [{"id":"bench-notes","name":"bench-notes","pointers":[],"tasks":{"file":"tasks file","items":[{"text":"Empty the bin","done":"2026-12-01"},{"text":"Defrost the freezer","done":"2026-12-17"},{"text":"Wash the flasks","done":"2026-12-01"}]}}],
+      "drop": ["t-beads","t-lamp"],
+      "ask": {"list":{"at":"","mine":false}},
+      "expect": {"like":{"done":[{"text":"Defrost the freezer"},{"text":"Choose the paper"},{"text":"Book the stage"},{"text":"Cut the paper"},{"text":"Empty the bin"},{"text":"Wash the flasks"}]}}
+    },
+    {
+      "name": "Goals with no order stand after those with one, by when they were made, and those of one change by title",
+      "as": "analyst",
+      "add": [
+        {"kind":"node","id":"p-poster","fields":{"type":"project","name":"poster"}},
+        {"kind":"right","id":"r-p-poster","fields":{"node":"p-poster","holder":"m-analyst","level":"manage"}},
+        {"kind":"goal","id":"g1","fields":{"node":"p-poster","title":"Write the talk","state":"open"},"made":{"position":820}},
+        {"kind":"goal","id":"g2","fields":{"node":"p-poster","title":"Practice the talk","state":"open"},"made":{"position":820}},
+        {"kind":"goal","id":"g3","fields":{"node":"p-poster","title":"Thank the hosts","state":"open"},"made":{"position":810}},
+        {"kind":"goal","id":"g4","fields":{"node":"p-poster","title":"Print the poster","state":"open","order":2},"made":{"position":830}}
+      ],
+      "ask": {"project":"shared:p-poster"},
+      "expect": {"like":{"goals":[{"title":"Print the poster"},{"title":"Thank the hosts"},{"title":"Practice the talk"},{"title":"Write the talk"}]}}
+    },
+    {
+      "name": "Goals of one order made in two changes stand by when they were made, whatever their titles",
+      "as": "analyst",
+      "add": [
+        {"kind":"node","id":"p-poster","fields":{"type":"project","name":"poster"}},
+        {"kind":"right","id":"r-p-poster","fields":{"node":"p-poster","holder":"m-analyst","level":"manage"}},
+        {"kind":"goal","id":"g1","fields":{"node":"p-poster","title":"Ask the hosts","state":"open","order":1},"made":{"position":830}},
+        {"kind":"goal","id":"g2","fields":{"node":"p-poster","title":"Write the talk","state":"open","order":1},"made":{"position":820}},
+        {"kind":"goal","id":"g3","fields":{"node":"p-poster","title":"Book the train","state":"open","order":2},"made":{"position":810}}
+      ],
+      "ask": {"project":"shared:p-poster"},
+      "expect": {"like":{"goals":[{"title":"Write the talk"},{"title":"Ask the hosts"},{"title":"Book the train"}]}}
+    },
+    {
+      "name": "Titles of one change stand without regard to case, then as written, digit by digit, as the hub orders names; equal titles by id",
+      "as": "analyst",
+      "add": [
+        {"kind":"node","id":"p-poster","fields":{"type":"project","name":"poster"}},
+        {"kind":"right","id":"r-p-poster","fields":{"node":"p-poster","holder":"m-analyst","level":"manage"}},
+        {"kind":"task","id":"k9","fields":{"node":"p-poster","title":"beta 2","state":"open"},"made":{"position":810}},
+        {"kind":"task","id":"k8","fields":{"node":"p-poster","title":"Beta 10","state":"open"},"made":{"position":810}},
+        {"kind":"task","id":"k7","fields":{"node":"p-poster","title":"alpha","state":"open"},"made":{"position":810}},
+        {"kind":"task","id":"k6","fields":{"node":"p-poster","title":"gamma","state":"open"},"made":{"position":810}},
+        {"kind":"task","id":"k5","fields":{"node":"p-poster","title":"Alpha","state":"open"},"made":{"position":810}},
+        {"kind":"task","id":"k4","fields":{"node":"p-poster","title":"3 beds","state":"open"},"made":{"position":810}},
+        {"kind":"task","id":"k3","fields":{"node":"p-poster","title":"Äpfel","state":"open"},"made":{"position":810}},
+        {"kind":"task","id":"k2","fields":{"node":"p-poster","title":"Gamma","state":"open"},"made":{"position":810}},
+        {"kind":"task","id":"k1","fields":{"node":"p-poster","title":"gamma","state":"open"},"made":{"position":810}}
+      ],
+      "ask": {"project":"shared:p-poster"},
+      "expect": {"like":{"rest.open":[{"key":"k4","text":"3 beds"},{"key":"k5","text":"Alpha"},{"key":"k7","text":"alpha"},{"key":"k8","text":"Beta 10"},{"key":"k9","text":"beta 2"},{"key":"k2","text":"Gamma"},{"key":"k1","text":"gamma"},{"key":"k6","text":"gamma"},{"key":"k3","text":"Äpfel"}]}}
+    },
+    {
+      "name": "Characters stand in Unicode’s own order, one past its first 65,536 after the others",
+      "as": "analyst",
+      "add": [
+        {"kind":"node","id":"p-poster","fields":{"type":"project","name":"poster"}},
+        {"kind":"right","id":"r-p-poster","fields":{"node":"p-poster","holder":"m-analyst","level":"manage"}},
+        {"kind":"task","id":"k1","fields":{"node":"p-poster","title":"\ud83d\udc1a shells","state":"open"},"made":{"position":810}},
+        {"kind":"task","id":"k2","fields":{"node":"p-poster","title":"\uff21 maps","state":"open"},"made":{"position":810}}
+      ],
+      "ask": {"project":"shared:p-poster"},
+      "expect": {"like":{"rest.open":[{"text":"\uff21 maps"},{"text":"\ud83d\udc1a shells"}]}}
+    },
+    {
+      "name": "Tasks made by changes not yet on the workspace stand after every other, by title",
+      "as": "analyst",
+      "add": [
+        {"kind":"node","id":"p-poster","fields":{"type":"project","name":"poster"}},
+        {"kind":"right","id":"r-p-poster","fields":{"node":"p-poster","holder":"m-analyst","level":"manage"}},
+        {"kind":"task","id":"k1","fields":{"node":"p-poster","title":"Weigh the samples","state":"open"},"made":{"position":830}}
+      ],
+      "waiting": [{"change_id":"c-1","made_at":1797440400,"sets":[{"kind":"task","id":"n1","field":"node","expected":null,"value":"p-poster"},{"kind":"task","id":"n1","field":"title","expected":null,"value":"Bring the tape"},{"kind":"task","id":"n1","field":"state","expected":null,"value":"open"}]},{"change_id":"c-2","made_at":1797440400,"sets":[{"kind":"task","id":"n2","field":"node","expected":null,"value":"p-poster"},{"kind":"task","id":"n2","field":"title","expected":null,"value":"Ask for the room"},{"kind":"task","id":"n2","field":"state","expected":null,"value":"open"}]}],
+      "ask": {"project":"shared:p-poster"},
+      "expect": {"like":{"rest.open":[{"text":"Weigh the samples"},{"text":"Ask for the room"},{"text":"Bring the tape"}]}}
+    },
+    {
+      "name": "Titles of one change are compared as the hub shows them: past 100 characters cut to 99 and a mark, a tab or a line break as a space",
+      "as": "analyst",
+      "add": [
+        {"kind":"node","id":"p-poster","fields":{"type":"project","name":"poster"}},
+        {"kind":"right","id":"r-p-poster","fields":{"node":"p-poster","holder":"m-analyst","level":"manage"}},
+        {"kind":"task","id":"k3","fields":{"node":"p-poster","title":"Weigh every sample of the north bed twice, once wet and once dry, and write both down in the book so a, then the rest","state":"open"},"made":{"position":810}},
+        {"kind":"task","id":"k2","fields":{"node":"p-poster","title":"Weigh every sample of the north bed twice, once wet and once dry, and write both down in the book so b, then the rest","state":"open"},"made":{"position":810}},
+        {"kind":"task","id":"k1","fields":{"node":"p-poster","title":"Weigh every sample of the north bed twice, once wet and once dry, and write both down in the book so c","state":"open"},"made":{"position":810}},
+        {"kind":"task","id":"k6","fields":{"node":"p-poster","title":"Bring\ttape","state":"open"},"made":{"position":820}},
+        {"kind":"task","id":"k5","fields":{"node":"p-poster","title":"Bring tape","state":"open"},"made":{"position":820}},
+        {"kind":"task","id":"k4","fields":{"node":"p-poster","title":"Bring\ntape","state":"open"},"made":{"position":820}}
+      ],
+      "ask": {"project":"shared:p-poster"},
+      "expect": {"like":{"rest.open":[{"key":"k1"},{"key":"k2"},{"key":"k3"},{"key":"k4"},{"key":"k5"},{"key":"k6"}]}}
+    },
+    {
+      "name": "A title of 100 characters is not cut",
+      "as": "analyst",
+      "add": [
+        {"kind":"node","id":"p-poster","fields":{"type":"project","name":"poster"}},
+        {"kind":"right","id":"r-p-poster","fields":{"node":"p-poster","holder":"m-analyst","level":"manage"}},
+        {"kind":"task","id":"k1","fields":{"node":"p-poster","title":"Weigh every sample of the north bed twice, once wet and once dry, and write both down in the book sb","state":"open"},"made":{"position":810}},
+        {"kind":"task","id":"k2","fields":{"node":"p-poster","title":"Weigh every sample of the north bed twice, once wet and once dry, and write both down in the book sa","state":"open"},"made":{"position":810}}
+      ],
+      "ask": {"project":"shared:p-poster"},
+      "expect": {"like":{"rest.open":[{"key":"k2"},{"key":"k1"}]}}
+    },
+    {
+      "name": "Tasks marked done by changes not yet on the workspace stand before the other finished ones, the last marked first, and two marked by one change by title",
+      "as": "analyst",
+      "add": [
+        {"kind":"node","id":"p-poster","fields":{"type":"project","name":"poster"}},
+        {"kind":"right","id":"r-p-poster","fields":{"node":"p-poster","holder":"m-analyst","level":"manage"}},
+        {"kind":"task","id":"k1","fields":{"node":"p-poster","title":"Cut the paper","state":"done"},"made":{"position":800},"changed":{"position":900,"at":1797526800}},
+        {"kind":"task","id":"k2","fields":{"node":"p-poster","title":"Weigh the samples","state":"open"},"made":{"position":810},"changed":{"position":820,"at":1797440400}},
+        {"kind":"task","id":"k3","fields":{"node":"p-poster","title":"Ask for the room","state":"open"},"made":{"position":810},"changed":{"position":820,"at":1797440400}},
+        {"kind":"task","id":"k4","fields":{"node":"p-poster","title":"Bring the tape","state":"open"},"made":{"position":810},"changed":{"position":820,"at":1797440400}},
+        {"kind":"task","id":"k5","fields":{"node":"p-poster","title":"Zip the bag","state":"open"},"made":{"position":810},"changed":{"position":820,"at":1797440400}}
+      ],
+      "waiting": [{"change_id":"c-1","made_at":1797440460,"answered":true,"sets":[{"kind":"task","id":"k3","field":"state","expected":"open","value":"done"}]},{"change_id":"c-2","made_at":1797440490,"sets":[{"kind":"task","id":"k5","field":"state","expected":"open","value":"done"},{"kind":"task","id":"k4","field":"state","expected":"open","value":"done"}]}],
+      "page": {"local":[{"sets":[{"kind":"task","id":"k2","field":"state","expected":"open","value":"done"}],"revision":null}]},
+      "ask": {"project":"shared:p-poster"},
+      "expect": {"like":{"rest.done":[{"text":"Weigh the samples"},{"text":"Bring the tape"},{"text":"Zip the bag"},{"text":"Ask for the room"},{"text":"Cut the paper"}]}}
+    },
+    {
+      "name": "And so in the list of every project, before those of a tasks file too",
+      "as": "analyst",
+      "add": [
+        {"kind":"node","id":"p-poster","fields":{"type":"project","name":"poster"}},
+        {"kind":"right","id":"r-p-poster","fields":{"node":"p-poster","holder":"m-analyst","level":"manage"}},
+        {"kind":"task","id":"k1","fields":{"node":"p-poster","title":"Cut the paper","state":"open"},"made":{"position":810},"changed":{"position":820,"at":1795712400}}
+      ],
+      "waiting": [{"change_id":"c-1","made_at":1797440400,"sets":[{"kind":"task","id":"k1","field":"state","expected":"open","value":"done"}]}],
+      "entries": [{"id":"bench-notes","name":"bench-notes","pointers":[],"tasks":{"file":"tasks file","items":[{"text":"Defrost the freezer","done":"2026-12-17"}]}}],
+      "ask": {"list":{"at":"","mine":false}},
+      "expect": {"like":{"done":[{"text":"Cut the paper"},{"text":"Defrost the freezer"},{"text":"Order beads"},{"text":"Replace the lamp"}]}}
+    },
+    {
+      "name": "A tasks file keeps the order of its file, and its finished tasks of one day too",
+      "as": "analyst",
+      "shown": false,
+      "entries": [{"id":"bench-notes","name":"bench-notes","pointers":[],"tasks":{"file":"tasks file","items":[{"text":"Weigh the samples"},{"text":"Wash the flasks","done":"2026-12-02"},{"text":"Ask for the room"},{"text":"Empty the bin","done":"2026-12-02"},{"text":"Bring the tape"},{"text":"Order gloves","done":"2026-12-09"}]}}],
+      "ask": {"project":"bench-notes"},
+      "expect": {"like":{"rest.open":[{"text":"Weigh the samples"},{"text":"Ask for the room"},{"text":"Bring the tape"}],"rest.done":[{"text":"Order gloves"},{"text":"Wash the flasks"},{"text":"Empty the bin"}]}}
+    }
+  ]
+}

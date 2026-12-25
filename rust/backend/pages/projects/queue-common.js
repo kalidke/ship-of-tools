@@ -339,7 +339,7 @@ const createList = ({ openPage, onCurrent = () => {}, blocked: blockedGroup, pro
       if (!pending.hide) card.making = false;
       showNotice(card, "look at the session's pane.", true);
     } else {
-      showResult(card, 'Sent to ' + card.handle + '.', false, true);
+      showResult(card, card.statusAt === pending.statusAt ? 'Sent to ' + card.handle + '.' : '', false, true);   // not under a question asked since
       if (pending.hide && cards.get(card.handle) === card && card.statusAt === pending.statusAt) {
         const previous = answered.get(card.handle);
         if (previous) clearTimeout(previous.timer);
@@ -471,7 +471,7 @@ const createList = ({ openPage, onCurrent = () => {}, blocked: blockedGroup, pro
     const acknowledgement = JSON.stringify([card.statusAt, parsed.question, card.irreversible, card.paneOnly]);
     const asks = JSON.stringify([row.question || row.summary, row.options, row.recommend, card.irreversible, card.paneOnly]), questionKey = row.status_at + asks;
     card.changed = row.state === 'blocked' && card.asks !== undefined && card.asks !== asks; card.asks = asks;   // another question, and not the same one stamped again
-    if (card.questionKey !== questionKey) { clearNotice(card, false); card.feedback.textContent = ''; card.questionKey = questionKey; }
+    if (card.questionKey !== questionKey) { clearNotice(card, false); card.feedback.textContent = card.result.textContent = ''; card.questionKey = questionKey; }
     // A new question on a gated card clears the tick and any reply typed for the old question.
     if (card.acknowledgement !== acknowledgement) {
       card.check.checked = false;
