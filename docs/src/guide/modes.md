@@ -363,8 +363,8 @@ loaded again: when the hub's daemon was started again, when the view has ended, 
 ## [The Queue, from any pane](@id the-queue)
 
 `Ctrl+q` (Ctrl on a Mac too) shows the questions that wait on you, wherever the keys are: in the navigation pane, the agent pane, the preview, the
-editor, a drawer or a web page in the preview, in every mode. The first press shows those of the session you are in, a second
-press those of every session, and a third closes it; held down, the key acts once. With no session shown the first press shows every session's.
+editor, a drawer or a web page in the preview, in every mode. The first press shows those of the session you are in and says how many
+wait in other sessions, a second press shows those of every session, and a third closes it; held down, the key acts once. With no session shown the first press shows every session's.
 
 It is the Queue of [the overview](#The-overview), by itself, in the place of the preview and the agent pane. The agent's terminal
 is not resized and goes on running under it. The keys go to the Queue, on one question's card at a time:

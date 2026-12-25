@@ -2715,7 +2715,7 @@ with its test:
   `queue · it cannot show: ` and the overview's cause, or that the hub is not dialed, not connected or has not answered, which the overview
   itself does not say; a view that ended is made again at the next press. It asks for no joined workspace. Limits: another
   computer's session has in it at most the text of its question, declared by a window connected to both (pages' contract, `states`); and a hub whose page is older than the `queue` fragment
-  shows what that page makes of a fragment it does not know. Tests (State fixtures, `nav/queue_native_fixture_tests.rs`):
+  shows that page whole, as with no fragment. Tests (State fixtures, `nav/queue_native_fixture_tests.rs`):
   `the_queues_key_shows_one_sessions_questions_then_every_sessions_then_closes` (from eleven places, in Files and in Projects mode),
   `the_queue_over_the_overview_gives_it_back_its_row`, `what_closes_the_queue_and_what_leaves_it_open`,
   `where_the_queue_cannot_show_its_key_says_why`, and the unit test `the_queue_steps_from_one_session_to_every_session_to_closed`.

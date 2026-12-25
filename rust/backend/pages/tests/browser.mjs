@@ -4,8 +4,8 @@
 //   const P = await open({ dir, file, sandbox, size, channel })   sandbox: serve the document as Ship of Tools' window
 //                                                        does, in a sandbox that allows scripts and nothing else
 //                                                        channel: a stand-in for Ship of Tools' page channel, (request
-//                                                        as parsed JSON, path) => [status, answer]; it answers a POST to
-//                                                        the page's own address, and P.posted keeps each request
+//                                                        as parsed JSON, path) => [status, answer], or a promise of it; it
+//                                                        answers a POST to the page's own address, and P.posted keeps each request
 //                                                        pages: (path) => a web page's text or null, for pages outside the
 //                                                        folder, served in the sandbox Ship of Tools serves a framed page in
 //   await P.evaluate(expression)   P.click(selector)   P.over(selector)   P.mouse(event)   P.type(text)   P.key(name, { shift, ctrl, alt, meta, repeat })   P.shot(file)
@@ -27,7 +27,7 @@ export async function open({ dir, file = 'index.html', sandbox = false, size = [
     served.push(req.method + ' ' + url.pathname);
     if (channel && req.method === 'POST' && url.pathname === page) {
       let body = ''; req.on('data', (c) => { body += c; });
-      req.on('end', () => { let q = null; try { q = JSON.parse(body); } catch (_) {} posted.push(q); const [status, answer] = channel(q, url.pathname);
+      req.on('end', async () => { let q = null; try { q = JSON.parse(body); } catch (_) {} posted.push(q); const [status, answer] = await channel(q, url.pathname);
         res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(answer)); });
       return;
     }
@@ -86,7 +86,7 @@ export async function open({ dir, file = 'index.html', sandbox = false, size = [
   }
   const mouse = async (event) => { await raw('Input.dispatchMouseEvent', event); };
   const type = async (text) => { await raw('Input.insertText', { text }); await pause(30); };
-  const KEYS = { Enter: [13, '\r'], Escape: [27, ''], Tab: [9, ''], ' ': [32, ' '], ArrowLeft: [37, ''], ArrowUp: [38, ''], ArrowRight: [39, ''], ArrowDown: [40, ''] };
+  const KEYS = { Enter: [13, '\r'], Escape: [27, ''], Tab: [9, ''], ' ': [32, ' '], ArrowLeft: [37, ''], ArrowUp: [38, ''], ArrowRight: [39, ''], ArrowDown: [40, ''], PageUp: [33, ''], PageDown: [34, ''] };
   // a key as a person presses it: with Shift, Ctrl, Alt or Cmd held, or as a key held down repeats
   async function key(name, { shift = false, ctrl = false, alt = false, meta = false, repeat = false } = {}) {
     const [code, text] = KEYS[name] || [name.toUpperCase().charCodeAt(0), name];

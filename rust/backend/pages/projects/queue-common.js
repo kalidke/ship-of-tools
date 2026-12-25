@@ -127,6 +127,7 @@ const createList = ({ openPage, onCurrent = () => {}, blocked: blockedGroup, pro
   const cards = new Map(), answered = new Map(), pendingCards = new Set();
   let live = false, latestRows = [], latestState = {}, direct = false, scopeRefused = false, freshStates = 0;
   let current = null, visible = [];
+  let scope = null;   // which rows are shown (render's inScope), or null for all
   const cardControls = (card) => Array.from(card.node.querySelectorAll('button, input, textarea, select, a[href], [tabindex]'))
     .filter((node) => node.tabIndex >= 0 && !node.matches(':disabled') && node.getClientRects().length &&
       getComputedStyle(node).visibility === 'visible');
@@ -141,7 +142,7 @@ const createList = ({ openPage, onCurrent = () => {}, blocked: blockedGroup, pro
     onCurrent(current);
     if (focus && isActive()) focusCurrent();
   };
-  const activate = () => selectCurrent(visible[0]);
+  const activate = (focus = true) => selectCurrent(visible[0], focus);
   const move = (step) => {
     if (!current) return activate();
     selectCurrent(visible[Math.max(0, Math.min(visible.length - 1, visible.indexOf(current) + step))]);
@@ -434,7 +435,11 @@ const createList = ({ openPage, onCurrent = () => {}, blocked: blockedGroup, pro
     setText(card.waiting, row.waiting ? 'Meanwhile: ' + row.waiting : '');
     card.waiting.hidden = !row.waiting;
   };
-  const render = (rows, isLive, state) => {
+  // inScope: optional, (row) => whether its card is shown, for a page that shows a part of the Queue; null for all, and the
+  // one given last holds until another is given. A card out of scope is hidden and kept whole: the words typed in its reply,
+  // its tick and an answer on its way are there when it is shown again.
+  const render = (rows, isLive, state, inScope = scope) => {
+    scope = inScope;
     const previous = current, previousIndex = visible.indexOf(current), previousOrder = visible;
     const freshState = state && state !== latestState;
     live = isLive; latestRows = rows;
@@ -453,7 +458,7 @@ const createList = ({ openPage, onCurrent = () => {}, blocked: blockedGroup, pro
     // Keep each card and reply input alive. Restore the visible card's offset if rows above it changed.
     const scroll = { x: window.scrollX, y: scrollRoot ? scrollRoot.scrollTop : window.scrollY };
     const edge = scrollRoot ? scrollRoot.getBoundingClientRect().top : 0;
-    const anchor = Array.from((scrollRoot || document).querySelectorAll('.q')).find((node) => node.getBoundingClientRect().bottom > edge);
+    const anchor = Array.from((scrollRoot || document).querySelectorAll('.q')).find((node) => !node.hidden && node.getBoundingClientRect().bottom > edge);
     const top = anchor ? anchor.getBoundingClientRect().top : 0;
     const focused = document.activeElement;
     const selection = focused instanceof HTMLInputElement && focused.type === 'text' ? [focused.selectionStart, focused.selectionEnd, focused.selectionDirection] : null;
@@ -469,6 +474,7 @@ const createList = ({ openPage, onCurrent = () => {}, blocked: blockedGroup, pro
       }
     }
     const waiting = allWaiting.filter((row) => !answered.has(row.handle) || Date.now() >= answered.get(row.handle).until);
+    const shown = scope ? waiting.filter((row) => scope(row)) : waiting;
     for (const [handle, card] of cards) {
       if (!present.has(handle)) { clearTimeout(card.resultTimer); card.node.remove(); cards.delete(handle); }
     }
@@ -481,30 +487,31 @@ const createList = ({ openPage, onCurrent = () => {}, blocked: blockedGroup, pro
         if (!cards.has(row.handle)) cards.set(row.handle, makeCard(row.handle));
         const card = cards.get(row.handle);
         updateCard(card, row);
+        card.node.hidden = !shown.includes(row);
         if (card.node !== cursor) group.insertBefore(card.node, cursor);
         cursor = card.node.nextSibling;
       }
     }
-    const blocked = waiting.filter((row) => row.state === 'blocked' || offered(row)).length;
-    prompts.hidden = waiting.length === blocked;
-    empty.hidden = waiting.length !== 0;
-    onCount(waiting.length);
+    const blocked = shown.filter((row) => row.state === 'blocked' || offered(row)).length;
+    prompts.hidden = shown.length === blocked;
+    empty.hidden = shown.length !== 0;
+    onCount(shown.length, waiting.length);
     if (focused && focused.isConnected && document.activeElement !== focused) {
       focused.focus({ preventScroll: true });
       if (selection) focused.setSelectionRange(...selection);
     }
     if (scroll.y) {
-      const shift = anchor && anchor.isConnected ? anchor.getBoundingClientRect().top - top : 0;
-      if (scrollRoot) scrollRoot.scrollTop = anchor && anchor.isConnected ? scrollRoot.scrollTop + shift : scroll.y;
-      else window.scrollTo(scroll.x, anchor && anchor.isConnected ? window.scrollY + shift : scroll.y);
+      const kept = anchor && anchor.isConnected && !anchor.hidden, shift = kept ? anchor.getBoundingClientRect().top - top : 0;
+      if (scrollRoot) scrollRoot.scrollTop = kept ? scrollRoot.scrollTop + shift : scroll.y;
+      else window.scrollTo(scroll.x, kept ? window.scrollY + shift : scroll.y);
     }
-    visible = waiting.map((row) => cards.get(row.handle));
+    visible = shown.map((row) => cards.get(row.handle));
     const lostCurrent = !visible.includes(previous);
     const successor = previousOrder.slice(previousIndex + 1).find((card) => visible.includes(card)) ||
       previousOrder.slice(0, previousIndex).reverse().find((card) => visible.includes(card)) || visible[0];
     selectCurrent(lostCurrent ? successor : previous, false);
     if (isActive() && (lostCurrent || (current && focused === current.node))) focusCurrent();
-    return waiting.length;
+    return shown.length;
   };
   return { render, activate, say: showResult, focusCurrent };
 };

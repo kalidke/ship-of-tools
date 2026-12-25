@@ -13,6 +13,13 @@
 // embed), one at a time, served in a sandbox: the framed page cannot read this page or answer for it. The keys stay in the
 // Queue, and a click into the framed page, whose own document would have them, gives them back at once. The pane follows the
 // current card, and shuts when that card goes or has no page, when the Queue shuts, and when the keys go to the skin.
+// While it is shown, Up, Down, PageUp and PageDown pressed in the Queue, its reply box included, scroll the framed page: the frame
+// is told, once a key event, with the message { type: 'sot-scroll', by: 'line' or 'page', dir: 1 or -1 }, and what Ship of Tools
+// puts in a web page it serves for a frame does the scrolling. A picture or plain text has none of it, and is not scrolled.
+// The page may ask for the Queue alone (alone), over the whole window with no bar: the same drawer, its cards at the same width,
+// for one session or for every one, beside its page or beside a line that names Ctrl+ArrowRight. It is then the page's address that
+// opens and closes it: Q and Escape do not, there is no close button, and Escape shuts the page shown. A card outside what is
+// asked for is hidden and kept, so that the words of a reply stay.
 //   window.ProjectsQueue.mount({ frame, root, skin, host, redraw, source, title, person, onRows, shown, projects })
 //     frame     the element the skin's root stands in, positioned; the drawer is put in it, below the skin's bar
 //     root      the skin's root;  skin  the skin (its room, key, layered, top and focusKeys);  host  the skin's host
@@ -28,7 +35,8 @@
 // The page's title says which arrows held with Ctrl the Queue takes at the moment, for the window to leave to the page: it ends
 // with ' (arrows: up down right)' while the Queue has the keys, with ' (arrows: up down left right)' while a page is shown too,
 // and with neither otherwise.
-//   -> a Promise of the Queue ({ open(on), isOpen, holds (the focus is in it), letGo() (it lets that go), shutPage(), sayKeys(), drawer, button }), or null when queue-common.js is not there
+//   -> a Promise of the Queue ({ open(on), alone(session, keys) (the Queue alone, for the session of that row or handle, or '' for every one;
+//      null: the drawer as it was), isOpen, holds (the focus is in it), letGo() (it lets that go), shutPage(), sayKeys(), drawer, button }), or null when queue-common.js is not there
 (() => {
 'use strict';
 const make = (tag, attrs = {}) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
@@ -50,6 +58,10 @@ async function mount(o) {
   pane.hidden = true;
   pane.innerHTML = '<header><h2 id="queue-page-name"></h2><button type="button" id="queue-page-close" aria-label="Close the page" title="Close the page (Ctrl+\u2190)">&#215;</button></header><p role="status">Opening the page\u2026</p>';
   frame.appendChild(pane);
+  // beside the Queue alone, while no page is shown: the key that shows the current card's page
+  const room = make('p', { id: 'queue-room' });
+  room.hidden = true;
+  frame.appendChild(room);
   const $ = (id) => drawer.querySelector('#' + id);
   // its button, for the skin's bar: the Queue, how many wait, and its key
   const button = make('button', { type: 'button', class: 'lq-b', 'aria-controls': 'queue-drawer', 'aria-expanded': 'false', title: 'The Queue: what waits on you (Q)' });
@@ -57,9 +69,21 @@ async function mount(o) {
   button.innerHTML = 'Queue<span class="lq-n">0</span><span class="lq-s" hidden>in this project</span><kbd>Q</kbd>';
   const count = button.querySelector('.lq-n');
   // the Queue's keys act while the keys are in it, its page's pane included (or nowhere); the skin's act while they are in the skin
-  const active = () => !drawer.hidden && (drawer.contains(document.activeElement) || pane.contains(document.activeElement) || !document.activeElement || document.activeElement === document.body);
+  // (nowhere, for the Queue alone, only while the page has the keys)
+  const active = () => !drawer.hidden && (drawer.contains(document.activeElement) || pane.contains(document.activeElement) || ((!document.activeElement || document.activeElement === document.body) && (!ALONE || !o.keys || o.keys())));
+  // ALONE: the session the Queue is alone for ('' for every one), and whether the drawer was open and had the keys before; or null
+  // COUNT: how many wait of those shown, and in all;  now: the current card
+  let ALONE = null, COUNT = { shown: 0, all: 0 }, now = null;
+  // the keys of a page shown, before the Queue's own: each scrolls it, and with the Queue alone Escape shuts it
+  const SCROLL = { ArrowUp: ['line', -1], ArrowDown: ['line', 1], PageUp: ['page', -1], PageDown: ['page', 1] };
+  window.addEventListener('keydown', (e) => {
+    if (!PAGE.card || e.defaultPrevented || e.isComposing || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || !active()) return;
+    const s = SCROLL[e.key], f = pane.querySelector('iframe');
+    if (s) { e.preventDefault(); if (f) f.contentWindow.postMessage({ type: 'sot-scroll', by: s[0], dir: s[1] }, '*'); }
+    else if (e.key === 'Escape' && ALONE) { e.preventDefault(); shutPage(true); }
+  }, true);
   const list = WQ.createList({ blocked: $('queue-blocked'), prompts: $('queue-prompts'), promptCards: $('queue-prompt-cards'), empty: $('queue-empty'),
-    scrollRoot: $('queue-body'), reply: true, isActive: active, snapshotTitle: o.title || '', person: o.person, openPage: showPage, onCurrent: followCard, onCount: (n) => { count.textContent = String(n); } });
+    scrollRoot: $('queue-body'), reply: true, isActive: active, snapshotTitle: o.title || '', person: o.person, openPage: showPage, onCurrent: followCard, onCount: (n, all) => { COUNT = { shown: n, all }; count.textContent = String(n); } });
   // card: the card whose page is shown or on its way, or null; key: which page; n: the last one asked for; turn: the asks, one
   // after another, since each answer ends the page of the one before; said: the card that was told why its page is not shown
   const PAGE = { card: null, key: '', n: 0, turn: Promise.resolve(), said: null };
@@ -107,8 +131,13 @@ async function mount(o) {
   }
   // told the Queue's current card each time it is set: the pane shows that card's page, or shuts
   function followCard(card) {
+    now = card; sayRoom();
     if (!PAGE.card) return;
     if (!card || !card.page || !PAGE.card.node.isConnected) shutPage(true); else showPage(card);
+  }
+  function sayRoom() {
+    room.hidden = !ALONE || !now || !now.page;
+    room.textContent = now && now.offered ? 'Ctrl+\u2192 shows the offered page here.' : 'Ctrl+\u2192 shows this question\u2019s decision page here.';
   }
   // the title, as the head of this file says it
   const TITLE = document.title;
@@ -126,18 +155,23 @@ async function mount(o) {
     sayKeys();
   });
   document.addEventListener('focusout', () => setTimeout(sayKeys, 0));
+  // the keys to where they were on the current card, else to the card
+  const giveKeys = () => { if (last && now && now.node.contains(last) && !last.disabled && last.getClientRects().length) last.focus({ preventScroll: true }); else list.focusCurrent(); };
+  const letGo = () => { if (holds()) document.activeElement.blur(); };
   // a click into the framed page takes the keys to its document, where none reaches this one: they go back to where they were
   // on the card. The mouse still scrolls the framed page and selects in it.
   window.addEventListener('blur', () => setTimeout(() => {
     const f = document.activeElement;
     if (!PAGE.card || !f || f.tagName !== 'IFRAME' || !pane.contains(f)) return;
-    if (last && PAGE.card.node.contains(last) && !last.disabled) last.focus({ preventScroll: true }); else list.focusCurrent();
+    giveKeys();
   }, 0));
   const Q = { rows: null, state: {}, missed: 0, gone: false };
   // Inside a project the Queue holds that project's questions alone: those of the sessions of the project in front and of
-  // its subprojects, a session being tied to a project by the repository's name. On the home page it holds everything.
+  // its subprojects, a session being tied to a project by the repository's name. On the home page it holds everything. The Queue
+  // alone holds those of the one session asked for, by its row or its handle, or everything.
   let scopeId = '';
   function scopeNow() {
+    if (ALONE) { const s = ALONE.session; return s ? { id: 'session ' + s, has: (row) => row.row === s || row.handle === s } : null; }
     if (!o.projects || skin.screen !== 'project') return null;
     const all = (o.projects() || {}).projects || {}, here = Object.values(all).find((x) => x.here); if (!here) return null;
     const names = new Set(), seen = new Set();
@@ -146,19 +180,28 @@ async function mount(o) {
     return { id: here.id, name: here.name, has: (row) => names.has(String(row.repo || '').toLowerCase()) };
   }
   function render() {
-    const body = $('queue-body'), anchor = body.querySelector('.q'), top = anchor ? anchor.getBoundingClientRect().top : 0;
-    const sc = scopeNow(), every = rowsNow();
+    const body = $('queue-body'), anchor = body.querySelector('.q:not([hidden])'), top = anchor ? anchor.getBoundingClientRect().top : 0;
+    const sc = scopeNow();
     scopeId = sc ? sc.id : '';
     button.querySelector('.lq-s').hidden = !sc;
-    list.render(sc ? every.filter(sc.has) : every, !!Q.rows, Q.state);
+    list.render(ALONE && !Q.rows ? [] : rowsNow(), !!Q.rows, Q.state, sc ? sc.has : null);
     place();   // the button's words changed: the bar may have another line
     $('queue-empty').textContent = !Q.rows ? 'No question to show.' : sc ? 'Nothing waits on you in this project.' : 'The Queue is empty.';
     const base = o.source(!!Q.rows, Q.missed, Q.gone);
-    const s = $('queue-source'); s.textContent = sc ? `${sc.name}: what waits on you in this project. On the home page the Queue holds everything that waits on you.${base ? ' ' + base : ''}`
+    const s = $('queue-source'); s.textContent = ALONE ? sayAlone(base) : sc ? `${sc.name}: what waits on you in this project. On the home page the Queue holds everything that waits on you.${base ? ' ' + base : ''}`
       : `What waits on you: the questions sessions have asked and cannot go on without.${base ? ' ' + base : ''}`; s.hidden = !s.textContent;
-    if (body.scrollTop && anchor) body.scrollTop += anchor.getBoundingClientRect().top - top;
+    if (body.scrollTop && anchor && anchor.isConnected && !anchor.hidden) body.scrollTop += anchor.getBoundingClientRect().top - top;
     sayKeys();
     if (o.onRows) o.onRows(rowsNow(), !!Q.rows);   // the page may show the same sessions elsewhere (on its cards)
+  }
+  // the words of the Queue alone: where it shows no card, what is so, with no claim on what waits before Ship of Tools has
+  // answered; answers the line at its top
+  function sayAlone(base) {
+    const more = COUNT.all - COUNT.shown, others = !more ? '' : more === 1 ? ' 1 question waits in another session: Ctrl+q shows it.' : ` ${more} questions wait in other sessions: Ctrl+q shows them.`;
+    $('queue-empty').textContent = Q.gone ? 'Ship of Tools does not answer at this address.' : !Q.rows ? 'Asking Ship of Tools what waits on you' + (Q.missed ? '; it has not answered yet.' : '.')
+      : others ? 'Nothing waits on you in this session.' + others : 'Nothing waits on you.';
+    if (!Q.rows || !COUNT.shown) return Q.rows ? base : '';
+    return (ALONE.session ? 'What waits on you in this session.' + others : 'What waits on you: the questions sessions have asked and cannot go on without.') + (base ? ' ' + base : '');
   }
   const rowsNow = () => (Q.rows ? [...Q.rows.values()] : []);
   // the page's own channel: asked every 3 s once it answers, every 30 s until then; an address with no channel is not
@@ -174,14 +217,14 @@ async function mount(o) {
     if (!Q.gone && !document.hidden) timer = setTimeout(ask, Q.rows ? 3000 : 30000);
   }
   document.addEventListener('visibilitychange', () => { clearTimeout(timer); timer = 0; if (!document.hidden) ask(); });
-  // below the skin's bar, beside its screens
-  const place = () => { const r = (o.shown ? o.shown() : root).getBoundingClientRect(), f = frame.getBoundingClientRect(); drawer.style.top = pane.style.top = `${Math.max(0, r.top - f.top + skin.top)}px`; };
+  // below the skin's bar, beside its screens; the Queue alone from the top of the page
+  const place = () => { const r = (o.shown ? o.shown() : root).getBoundingClientRect(), f = frame.getBoundingClientRect(); drawer.style.top = pane.style.top = `${ALONE ? 0 : Math.max(0, r.top - f.top + skin.top)}px`; };
   // each time the skin has drawn: the drawer's place, and its rows again when the project in front changed
   new MutationObserver(() => { place(); const sc = scopeNow(); if ((sc ? sc.id : '') !== scopeId) render(); }).observe(root, { attributes: true, attributeFilter: ['data-drawn'] });
   window.addEventListener('resize', place);
   let before = null;   // where the keys were when the Queue opened, to give them back
   function open(on) {
-    if (on === !drawer.hidden) return;
+    if (ALONE || on === !drawer.hidden) return;
     if (!on) shutPage(true);
     if (on) before = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
     drawer.hidden = !on;
@@ -198,6 +241,30 @@ async function mount(o) {
     if (back) back.focus({ preventScroll: true });
     else if (!(was && skin.focusKeys && skin.focusKeys()) && button.isConnected) button.focus({ preventScroll: true });
   }
+  // The Queue alone, for the session of that row or handle or for every one (''); null brings the drawer back, open or shut as it was.
+  // From one to the other the current card stays, with its page, where it is still among those shown. keys: whether the page has them.
+  function alone(session, keys) {
+    if (session === null) {
+      if (!ALONE) return;
+      const was = ALONE;
+      shutPage(); if (!was.open || !was.held) letGo();
+      ALONE = null; drawer.hidden = !was.open; $('queue-close').hidden = false; frame.classList.remove('lq-alone');
+      render(); return;
+    }
+    const first = !ALONE, came = first || ALONE.session !== session;
+    if (first) {
+      shutPage(); ALONE = { session, open: !drawer.hidden, held: holds() };
+      if (!ALONE.held && document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+      drawer.hidden = false; $('queue-close').hidden = true; frame.classList.add('lq-alone');
+    }
+    if (came) {
+      ALONE.session = session; render(); if (first && !ALONE.open) list.activate(false);
+      if (now) now.node.scrollIntoView({ block: 'nearest' });
+      ask();
+    }
+    if (!keys) letGo(); else if (!holds()) giveKeys();
+    sayKeys();
+  }
   button.addEventListener('click', () => open(drawer.hidden));
   $('queue-close').addEventListener('click', () => open(false));
   pane.querySelector('#queue-page-close').addEventListener('click', () => shutPage(true));
@@ -209,7 +276,7 @@ async function mount(o) {
       if (e.key === 'ArrowLeft') { shutPage(true); return; }
       const b = [...drawer.querySelectorAll('.q.current .acts button')].find((x) => x.title.endsWith('(Ctrl+\u2192)')); if (b) b.click(); return;
     }
-    if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (ALONE || e.defaultPrevented || e.isComposing || e.ctrlKey || e.altKey || e.metaKey) return;
     const t = e.target, typing = editable(t), inQueue = drawer.contains(t);
     if ((e.key === 'q' || e.key === 'Q') && !typing) { e.preventDefault(); if (!e.repeat) open(drawer.hidden); return; }
     if (e.key === 'Escape' && !drawer.hidden && (inQueue || (!typing && !skin.layered))) { e.preventDefault(); open(false); return; }
@@ -221,7 +288,7 @@ async function mount(o) {
   ask();
   o.redraw();
   place();
-  return { open, get isOpen() { return !drawer.hidden; }, get holds() { return holds(); }, letGo() { if (holds()) document.activeElement.blur(); }, shutPage, sayKeys, drawer, button, render, rows: rowsNow, get live() { return !!Q.rows; } };
+  return { open, alone, get isOpen() { return !drawer.hidden; }, get holds() { return holds(); }, letGo, shutPage, sayKeys, drawer, button, render, rows: rowsNow, get live() { return !!Q.rows; } };
 }
 window.ProjectsQueue = { mount };
 })();

@@ -26,7 +26,7 @@ that `open` answered. The verbs:
 | `shared.change` | `sets` | a person's act on a project, goal, task, note, place, link or their top level |
 | `shared.dismiss` | `change_id` | a person puts away a refused change |
 | `select` | `node`, `open` | the person moved to a project, or back to the line (`node` empty), in the page |
-| `states` | none | every 3 s, for the sessions and their questions; every 30 s before the first answer |
+| `states` | none | every 3 s, for the sessions and their questions; every 30 s before the first answer; and at once when the address comes to `#queue` or `#queue=<session>` |
 | `goto` | `handle` | a person goes to a session |
 | `open` | `handle`, `embed` (true) | a person shows a card's decision page, or moves to the next card while one is shown |
 | `reply` | `handle`, `text`, `request_id` | a person answers a session's question, or asks it for a decision page |
@@ -35,10 +35,23 @@ A hidden page asks nothing. Members of an answer that the page does not know are
 
 The window says what to show in the address's fragment: a head, then flags joined by `&` in any order. The heads are
 `#projects` (the line of cards), `#others` (the same, at the projects below the line), `#sandbox` (sessions of no
-project) and `#project=<id>/<id>` (node ids, percent-encoded, from a top-level project down). The flags are `open` (that
-project's own screen; read only after `project=`) and `keys` (the keys are in the page, so its cursor shows). A flag the
-page does not know is ignored. The page reads the fragment at load and at each change, never sets it, and never takes it
-as an act. With no fragment the page stands alone, with its own column of projects.
+project), `#project=<id>/<id>` (node ids, percent-encoded, from a top-level project down), and `#queue` and
+`#queue=<session>` (the Queue alone, below). The flags are `open` (that project's own screen; read only after `project=`)
+and `keys` (the keys are in the page, so its cursor shows). A flag the page does not know is ignored. The page reads the
+fragment at load and at each change, never sets it, and never takes it as an act. With no fragment the page stands alone,
+with its own column of projects.
+
+**The Queue alone.** `#queue` shows every question over the whole page: the cards in a column at the left, the decision page
+beside them (below them in a window too narrow for both), no bar and no project. `#queue=<session>` shows the questions of one
+session. `<session>` is percent-encoded and equals the `row` or the `handle` of that session's entry in the answer to
+`states`; `row` is empty for a session of another computer, so an empty `<session>` means `#queue` and never such an entry.
+A `<session>` that cannot be decoded makes a fragment the page does not know. These heads need no shared record: they work
+with no workspace joined and before the first `shared.read` has answered. Before the first `states` answer the page says that it
+is asking. For one session it says how many questions wait in other sessions, and names Ctrl+q, the key with which the window
+goes from that head to `#queue`; the page leaves that key to the window. With `keys` the current card has the keys; without it
+nothing of the Queue has them. Q and Escape do not close the Queue here; Escape shuts a decision page that is shown. From
+`#queue=<session>` to `#queue` the current card stays, and its decision page with it. Any other head shuts the decision page and
+brings back what was there, the Queue's drawer open or shut as it was. Words typed in a reply stay through all of it.
 
 The page says in its title which arrows held with Ctrl it takes at the moment, for the window to leave to it; every other
 Ctrl with an arrow is the window's.
@@ -51,6 +64,13 @@ Ctrl with an arrow is the window's.
 
 The ending is ` (arrows: `, names from up, down, left, right in that order with one space between, and `)`. Any other title
 means none. While the address has a fragment, the Queue has the keys only while the flag `keys` is there.
+
+**Scrolling a decision page.** While a decision page is shown, Up, Down, PageUp and PageDown pressed in the Queue, its reply box
+included, scroll it. The keys stay in the page, and the frame is told once per key event, repeats included, with
+`frame.contentWindow.postMessage({ type: 'sot-scroll', by: 'line' or 'page', dir: 1 or -1 }, '*')`; `dir` 1 is down. The page
+does no scrolling itself, since it cannot reach into the frame: what the host puts in a web page it serves at the address
+`open` answered takes the message, from `window.parent` alone, and scrolls. A decision page that is a picture or plain text
+holds nothing that takes it, so these keys do not scroll it; the mouse wheel does.
 
 ## Its two rights
 

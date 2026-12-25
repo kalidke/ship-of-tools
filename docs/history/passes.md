@@ -5114,4 +5114,19 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       back into; a held key; a click on the tree; words left in a reply; a go-to; a decision page scrolled by line, by half
       a page and by a held key; the quit question from the agent pane and over the Queue. Under mutter the agent pane, the preview, the
       Terminal drawer and Projects mode.
-    - Not run: Windows and macOS, a second real computer's session, and the shipped page with the key.
+    - Not run: Windows and macOS, and a second real computer's session.
+- The page's half of the Queue's key, on the branch `line/0.8`, 2026-12-25, not on `main`: the Projects page knows the fragments
+    `#queue` and `#queue=<session>`, and shows for them the Queue alone, the cards at the left and the decision page beside them.
+    - The same drawer and the same cards, so what was typed, ticked or sent is there under every fragment; a card outside the session asked for
+      is hidden and kept. The Queue alone needs no workspace joined and no record read.
+    - The arrow and page keys go to the open decision page as one message for each key event, which the daemon's script takes.
+    - Product 157 lines in, 45 out, the page's contract among them; tests 131 in, 4 out.
+    - Checks, none failing: the page's worked cases, 370; its check in a headless browser, 304; the State fixtures, 218, the two that run
+      the shipped page in the web view among them; the window's unit tests, 1,847; the daemon's `pages` tests, 137, the page channel's 44 and the
+      page grants' 3; the three lints.
+    - In the built window under a virtual display on Linux with real key presses, the shipped page served by the built daemon, with no window
+      manager and then under mutter: the three presses; the cards and the page that follows them; the page scrolled by each of the four keys,
+      held too, from the card and from the reply box; words and a tick kept through the presses and a close; an answer by key, a typed one and
+      one behind a tick, each typed into its session; a session with nothing waiting; the page below the cards in a narrow window (with no
+      window manager alone); Projects mode with the drawer open, and its page, and back; a session gone to from its card.
+    - Not run: Windows and macOS, and a second real computer's session.

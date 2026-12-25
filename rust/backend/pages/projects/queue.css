@@ -23,6 +23,11 @@
   .lq-frame.lq-paged > #queue-drawer { width: auto; right: 0; bottom: 55%; }
   .lq-frame > #queue-page { left: 0; top: 45% !important; border-top: 2px solid #8e96a3; }
 }
+/* Beside the Queue alone, while no page is shown: one line on the dark page. */
+.lq-frame > #queue-room { position: absolute; left: min(var(--queue-width), 100vw); right: 0; top: 0; bottom: 0; box-sizing: border-box; margin: 0; padding: 0 24px; display: flex; align-items: center; justify-content: center; text-align: center; overflow: hidden; color: #a9b6cc; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.lq-frame > #queue-room[hidden], .lq-frame.lq-paged > #queue-room { display: none; }
+/* the keys on its one sentence, where the Queue alone shows no card: no box around it */
+.lq-alone > #queue-drawer #queue-empty:focus { outline: none; }
 /* Blue on these pages says where the keys are. The Queue rings its current question in blue at all times (base.css);
    while the keys are outside the Queue that ring is gray here, so that one blue outline shows at a time. */
 #queue-drawer:not(:focus-within) .q.current { outline-color: #8e96a3; }

@@ -20,10 +20,14 @@
 // load and at every change of it: #projects (the line of cards), #others (the line, scrolled to the projects below it),
 // #sandbox (a page of the sessions placed on no project, with a cursor of its own on a session's row), #project=<id>/<id>/... (node ids, percent-encoded, from a top-level
 // project down: one id and no &open marks that card on the line; &open shows that last node's own screen; more than one id
-// and no &open shows the screen of the one before the last). After the head come flags joined by &, in any order: open (read
+// and no &open shows the screen of the one before the last), #queue and #queue=<session> (the Queue alone, below). After the head come flags joined by &, in any order: open (read
 // after project= only) and keys (after any head); a flag the page does not know is ignored. The page never sets its own
 // fragment, and a fragment changes no record and sends nothing. While one is present the page leaves out the project screen's
 // column of projects, does not take the keys by itself, and tells the window when its person moves (tellWindow).
+// #queue shows the Queue alone over the whole page, with every question, and #queue=<session> with that session's: <session>,
+// percent-encoded, is the row or the handle of its entry in the answer to `states`; an empty one means #queue. Everything else of the
+// page is away and stays as it was, neither drawn nor moved, until the address has another head (WIN.under is the one before).
+// The Queue alone waits for no record: it is there with no workspace joined, and before the first read has answered.
 // The window says where the keys are with the flag keys, since a web view does not always tell a page that it was given the
 // keys or lost them: while &keys is there the page shows its cursor (the layout's show({ keys: true })), and when it goes the
 // cursor goes and what holds no typed text closes (show({ keys: false })). A change of &keys alone moves no screen and posts
@@ -105,7 +109,7 @@ function released() {
 for (const e of ['pointerup', 'pointercancel']) document.addEventListener(e, released, true);
 function redraw() {
   if (PRESS.down) { PRESS.draw = true; return; }
-  if (!SH.first || !skin) return;
+  if (!SH.first || !skin || WIN.alone) return;   // under the Queue alone the layout stays as it was, and is drawn when it is back
   SESS = byProject(ROWS);
   // a fragment asks for what to show once the projects it names are read, and again when what it resolves to changes
   const want = WIN.on ? resolveWindow(WIN.frag) : null, fresh = !!want && JSON.stringify(want) !== WIN.sig;
@@ -254,11 +258,13 @@ function sessionsFrom(rows) {
 }
 host.sessions = (id) => SESS.get(id) || [];
 // ------------------------------------------------------------------------------------------------ the window of Ship of Tools
-const WIN = { frag: null, on: false, sig: '', mode: false, keys: null };
+const WIN = { frag: null, on: false, sig: '', mode: false, keys: null, alone: false, under: null };   // alone: the Queue alone; under: the last head that was not its
 const LINE = { screen: 'line', at: '', mark: '' };
 function parseFragment() {
   const [head, ...flags] = location.hash.replace(/^#/, '').split('&'), keys = flags.includes('keys');
   if (head === 'projects' || head === 'others' || head === 'sandbox') return { kind: head, keys };
+  if (head === 'queue') return { kind: 'queue', session: '', keys };
+  if (head.startsWith('queue=')) { try { return { kind: 'queue', session: decodeURIComponent(head.slice('queue='.length)), keys }; } catch (_) { return null; } }
   if (!head.startsWith('project=')) return null;
   let ids; try { ids = head.slice('project='.length).split('/').map(decodeURIComponent); } catch (_) { return null; }
   return ids.length && ids.every(Boolean) ? { kind: 'project', ids, open: flags.includes('open'), keys } : null;
@@ -318,22 +324,29 @@ document.addEventListener('keydown', (e) => {
 function fragmentChanged() {
   if (PRESS.down) { PRESS.frag = true; return; }
   // told where the keys are and nothing else: what the page shows stays, a move of the person's not yet answered included
-  const row = (f) => JSON.stringify({ ...f, keys: false }), was = WIN.frag && row(WIN.frag), had = !!WIN.frag && WIN.frag.keys;
-  WIN.frag = parseFragment(); WIN.on = !!WIN.frag; if (!WIN.frag || was !== row(WIN.frag)) {
-    WIN.sig = '';
-    // a decision page would lie over what the window asks for, and the keys that come with it or after it are for that
-    if (queue) { queue.shutPage(); if (WIN.on && !had) queue.letGo(); }
+  const row = (f) => JSON.stringify({ ...f, keys: false }), had = !!WIN.frag && WIN.frag.keys;
+  WIN.frag = parseFragment(); WIN.on = !!WIN.frag; WIN.alone = WIN.on && WIN.frag.kind === 'queue';
+  if (WIN.alone) { if (WIN.keys) { WIN.keys = false; skin.show({ keys: false }); } }   // the layout under the Queue has no keys
+  else {
+    if (!WIN.frag || !WIN.under || row(WIN.under) !== row(WIN.frag)) {
+      WIN.sig = '';
+      // a decision page would lie over what the window asks for, and the keys that come with it or after it are for that
+      if (queue) { queue.shutPage(); if (WIN.on && !had) queue.letGo(); }
+    }
+    WIN.under = WIN.frag;
+    if (WIN.mode !== WIN.on) { WIN.mode = WIN.on; skin.show({ column: !WIN.on, takeKeys: !WIN.on, ...(WIN.on ? {} : { mark: '' }) }); }
   }
-  if (WIN.mode !== WIN.on) { WIN.mode = WIN.on; skin.show({ column: !WIN.on, takeKeys: !WIN.on, ...(WIN.on ? {} : { mark: '' }) }); }
-  if (queue) queue.sayKeys();
   const sb = !!WIN.frag && WIN.frag.kind === 'sandbox';
   if (!sb && sandbox.contains(document.activeElement)) document.activeElement.blur();   // a row of a page no longer shown holds no keys
-  stage.hidden = sb; sandbox.hidden = !sb;
+  stage.hidden = sb || WIN.alone; sandbox.hidden = !sb; note.hidden = WIN.alone;
+  tellQueue();
+  if (queue) queue.sayKeys();
   renderSandbox();
   if (SH.first) redraw();
 }
+const tellQueue = () => { if (queue) queue.alone(WIN.alone ? WIN.frag.session : null, WIN.on && WIN.frag.keys); };
 window.addEventListener('hashchange', fragmentChanged);
-window.addEventListener('blur', () => { if (WIN.on) skin.blurred(); });
+window.addEventListener('blur', () => { if (WIN.on && !WIN.alone) skin.blurred(); });
 host.enter = (name) => {
   if (!name) { say('No session of this project is in Ship of Tools.'); return; }
   const WQ = window.WaitingQueue; if (!WQ) { say('Ship of Tools is not connected to this page.'); return; }
@@ -355,6 +368,6 @@ window.ProjectsPage.queue = !LQ ? Promise.resolve(null) : LQ.mount({ frame: docu
   person: () => String(((SH.shown && link.raw()) || { me: {} }).me.name || ''),
   title: 'Ship of Tools has not answered yet',
   source: (live, missed, gone) => (gone ? 'Ship of Tools does not answer at this address.' : !live ? 'Ship of Tools has not answered yet.' : missed > 1 ? 'Ship of Tools is slow to answer; retrying.' : '') });
-window.ProjectsPage.queue.then((q) => { queue = q; });
+window.ProjectsPage.queue.then((q) => { queue = q; tellQueue(); });
 poll();
 })();
