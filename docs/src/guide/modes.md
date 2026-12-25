@@ -363,7 +363,7 @@ computer's row and a session's row there, and `#project=<path>` on a project's r
 goal, a task, a session, a place or a part under them, where
 the path is the project's identifiers from the top level joined by `/`, each escaped as in a web address; `&open` follows
 it when the project's row is open. On a goal's row `&goal=<id>` comes next and on a task's `&task=<id>`, with the goal's or the task's
-own identifier, escaped in the same way. `&keys` follows last while the overview has the keys, and only then: when they go, the
+own identifier, escaped in the same way; the page marks that goal or task and brings it into view. `&keys` follows last while the overview has the keys, and only then: when they go, the
 page is told the same address without it at once, even where the page is hidden. `Ctrl+ArrowRight` from the tree, or a click into the page, gives the overview the keys, and
 `Ctrl+ArrowLeft`, `Escape` or a click on the window gives them back; the window's own keys still act from inside the page, as they do for a page in the preview.
 The page can keep the plain `Ctrl+Arrow` keys it has a use for: while its title ends with ` (arrows: up down left right)`, or with fewer of
@@ -390,8 +390,8 @@ is not resized and goes on running under it. The keys go to the Queue, on one qu
 |-----|--------------|
 | `Ctrl+ArrowDown` / `Ctrl+ArrowUp` | go to the next card / the one before |
 | `Ctrl+ArrowRight` / `Ctrl+ArrowLeft` | open / shut the card's decision page |
-| `ArrowUp` / `ArrowDown` / `PageUp` / `PageDown` | scroll the open decision page |
-| `Enter`, or a reply typed on the card | answer the question |
+| `ArrowUp` / `ArrowDown` / `PageUp` / `PageDown`, `Space` / `Shift+Space` | scroll the open decision page |
+| `Enter`, or a reply typed on the card | send the answer the keys are on, or the reply |
 | `Ctrl+q`, `Escape` | the next view, then closed / close at once |
 
 Closing it puts back what was there: the pane that had the keys has them again, a drawer that was at full height is so again, and
@@ -400,9 +400,12 @@ Queue and shows that session. A key that opens a drawer or goes into Projects mo
 them; a click on the window beside it only takes the keys, which the next `Ctrl+q`, or a click on the card, gives back; until then a letter you type
 does nothing. The Help drawer closes it as well, and `Escape` there gives the keys back to the pane that had them before the Queue.
 
-When the Queue has just opened, or the card you were on has gone and the next one has the keys, `Enter`, `Space`, `D` and `Tab` do nothing
+The keys start on the answer the session recommends, or on the first one where it recommends none; a question whose answer cannot be undone starts
+on its `I understand` box. `Tab` goes on to the next one. While a decision page is open `Space` scrolls it and answers nothing.
+
+When the Queue has just opened, when the card you were on has gone and the next one has the keys, or when its question has changed, `Enter`, `Space`, `D` and `Tab` do nothing
 until you have pressed no key for one second, so a key you meant for something else answers no question; letters still go into a reply box, and a key held down never answers twice.
-If the card you were typing a reply to goes, the next card says so, and those keys wait there until you press `Ctrl` with an arrow or `Escape`, or click.
+If the card you were typing a reply to goes, the next card says so, and those keys wait there until you press `Ctrl` with the up or down arrow, or `Escape`, or click.
 
 A picture or a plain text file shown as a decision page is not scrolled by the keys, nor is a page that forbids scripts in its own content policy, one that
 scrolls a part of itself and not the whole page, or one saved in UTF-16; the mouse wheel scrolls them.

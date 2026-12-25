@@ -36,10 +36,25 @@ A hidden page asks nothing. Members of an answer that the page does not know are
 The window says what to show in the address's fragment: a head, then flags joined by `&` in any order. The heads are
 `#projects` (the line of cards), `#others` (the same, at the projects below the line), `#sandbox` (sessions of no
 project), `#project=<id>/<id>` (node ids, percent-encoded, from a top-level project down), and `#queue` and
-`#queue=<session>` (the Queue alone, below). The flags are `open` (that project's own screen; read only after `project=`)
+`#queue=<session>` (the Queue alone, below). The flags are `open` (that project's own screen; read only after `project=`),
+`goal=<id>` and `task=<id>` (one goal or task on that screen, below; read only with `open`)
 and `keys` (the keys are in the page, so its cursor shows). A flag the page does not know is ignored. The page reads the
 fragment at load and at each change, never sets it, and never takes it as an act. With no fragment the page stands alone,
 with its own column of projects.
+
+**A goal or a task of a project.** `#project=<path>&open&goal=<id>` and `#project=<path>&open&task=<id>` show the project's own
+screen with that goal's card or that task's row marked: it carries the outline that the marked project's card has on the line.
+`<id>` is the record's id, percent-encoded. A task is marked where it stands, under its goal or under none, finished or not. The
+page scrolls only as far as it takes to have the marked one whole in sight, and a card taller than the room comes in from its
+top; a goal also brings its tab to the front. With `keys` the keys go to it, except while the person is writing in a field of
+the page, which then keeps the keys and its place. When the person moves on, the outline goes with the keys, and it is back on
+the marked one when `keys` goes. From one goal or task to another of the same project, open forms, typed words and what was
+unfolded stay; from there to the project's own address the outline goes and the page stays where it is. A flag whose id is empty
+or cannot be decoded is ignored by itself, and with both flags the task counts. An id that the project does not hold, and a goal
+or a task that was dropped, mark nothing: the page shows the project. When a later read brings that goal or task while the
+address still names it, it is marked then. One that changes its state or its goal stays marked, and the page follows it only if
+the person has not scrolled or moved since the address came. The page posts nothing on account of these flags, and its `select`
+names a project alone.
 
 **The Queue alone.** `#queue` shows every question over the whole page: the cards in a column at the left, the decision page
 beside them (below them in a window too narrow for both), no bar and no project. `#queue=<session>` shows the questions of one
@@ -51,7 +66,9 @@ is asking. For one session it says how many questions wait in other sessions, an
 goes from that head to `#queue`; the page leaves that key to the window. With `keys` the current card has the keys; without it
 nothing of the Queue has them. Q and Escape do not close the Queue here; Escape shuts a decision page that is shown. From
 `#queue=<session>` to `#queue` the current card stays, and its decision page with it. Any other head shuts the decision page and
-brings back what was there, the Queue's drawer open or shut as it was. Words typed in a reply stay through all of it.
+brings back what was there, the Queue's drawer open or shut as it was. An open drawer comes back with its current card where it
+stood; where the person moved to another card meanwhile, that one is current, if the drawer shows it. Words typed in a reply
+stay through all of it.
 
 The page says in its title which arrows held with Ctrl it takes at the moment, for the window to leave to it; every other
 Ctrl with an arrow is the window's.
@@ -72,12 +89,27 @@ does no scrolling itself, since it cannot reach into the frame: what the host pu
 `open` answered takes the message, from `window.parent` alone, and scrolls. A decision page that is a picture or plain text
 holds nothing that takes it, so these keys do not scroll it; the mouse wheel does.
 
+Space is one of these keys: while a decision page is shown it scrolls it down by a page, and Shift with Space up by a page,
+wherever the keys are in the Queue, and it presses no button. In a reply box it types, and on "I understand" it ticks. Enter
+presses the button the keys are on, with a page shown or not.
+
+**Where the keys start.** Where the Queue puts the keys on a card, they stand on the answer the card recommends, or on its first
+answer where it recommends none; on a card with "I understand" they stand there until it is ticked. An answer that is refused or
+fails leaves the keys on the button it was sent from, or in the reply, unless the person has moved them meanwhile.
+
 **Stray keys.** A person may still be typing for somewhere else when the Queue itself puts the keys on a card: it opened, alone or
 as the drawer, the page loaded, or the card that had the keys went. Enter, Space, D and Tab then do nothing until a second has
 gone by with no key pressed. Words typed in a reply go in, and Enter there waits in the same way. Where the caret was in the
-reply of the card that went, no plain key does anything until the person presses Ctrl with the up or down arrow, or Escape, and
-the next card says so. A click always acts at once, and so do the keys after Ctrl with the up or down arrow. Enter, Space and D
-held down answer, tick, send and dismiss nothing. The rule is in `queue-common.js`, for every way the Queue is shown.
+reply of the card that went, no pause is enough: no plain key does anything until the person presses Ctrl with the up or down
+arrow, or Escape, or clicks, and the next card says so, naming Ctrl with the up and down arrows. Ctrl with the up or down arrow
+is a move to a card, and a click is a choice: both end either wait, and what follows acts at once. Ctrl with the left or right
+arrow ends neither, since in a reply box these move the caret by words and a person still typing presses them; they open and
+shut the decision page as always. Any other chord ends neither. Enter, Space and D held down answer, tick, send and dismiss
+nothing. The rule is in `queue-common.js`, for every way the Queue is shown.
+
+A session may ask something new while the person is answering it. When the question on the current card changes while the keys are
+on that card, the same second starts, words typed and the caret in them stay, and the card says "The question changed; read it
+again." until the person does something on the card other than open its decision page. The same question stamped again is no change.
 
 ## Its two rights
 

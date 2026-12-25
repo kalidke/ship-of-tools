@@ -14,7 +14,9 @@
 // then what is ready to check, its links and its places.
 // Blue on this skin means one thing: the project the person is on. The project the keys are on has a blue outline (its card,
 // when it is a card's own project), whichever key moved there; while the keys are in a page's own tree beside the line, the
-// project selected there has the same outline. One project has it at a time, and nothing else on the skin is blue.
+// project selected there has the same outline. One project has it at a time, and nothing else on the skin is blue. Inside a
+// project it is the same for a goal or a task that page names (show's item): the goal's card or the task's row has the outline
+// until the keys are on something else there, which then has it.
 //
 // It draws what the view answers and nothing else: it never sees records, rights or what a hub takes, and holds no rule.
 // A control is drawn for each action the view names, where the item it acts on is drawn, and for no other. What a view
@@ -33,7 +35,7 @@
 //   skin.draw({ projects, project, list, everyone, tops, yours })   the view's answers, any of them may be null; tops, where the
 //                             page gives it, holds the project's answer for each project at the top level, by node id; yours,
 //                             where the page gives it, how many open tasks in every project have the person's name
-//   skin.show({ screen, drawer, tab, at, path, focus, mark, others, column, takeKeys, keys })   put the skin on a screen ('line' or 'project'),
+//   skin.show({ screen, drawer, tab, at, path, focus, mark, others, item, column, takeKeys, keys })   put the skin on a screen ('line' or 'project'),
 //                             a project in focus; path, the projects gone through to at, at last, is the way back from it, kept as
 //                             it is where the person went into at themselves. With the keys elsewhere (a page that shows the line beside a tree of its own):
 //                               mark      a project's node id, or '' for none: its card on the line, or its row among the other
@@ -43,6 +45,13 @@
 //                                         tree (takeKeys false, and no `others`): no project is chosen there, and the one last
 //                                         selected on the line is marked, else the leftmost. A page that never says it has none marked.
 //                               others    true: the line scrolls to the part headed "Other projects you can see"
+//                               item      { goal: its id } or { task: its id }, of the project at, or null for none: on that project's
+//                                         page the goal's card or the task's row gets the same outline and comes into view, a card
+//                                         taller than the room from its top. While keys is true it takes the keys too, unless the
+//                                         person is writing in a field, whose place then stays, or the keys are outside the skin. It is
+//                                         kept across a draw. An id the project's answer does not hold, and a goal that was dropped,
+//                                         mark nothing, until an answer holds it. Where a new answer puts it elsewhere on the page it is
+//                                         followed. Neither moves the page once the person has scrolled or moved since the show.
 //                               column    false: a project's screen leaves out its column of projects ("All projects", "Your top
 //                                         level"); true again brings it back. The way back to the line is the bar's "Projects".
 //                               takeKeys  false: the line does not put the keys on its first project by itself
@@ -50,7 +59,7 @@
 //                                         tree of its own). true: the keys are in the skin, and its cursor shows: on the line the
 //                                         blue outline, put on the marked project's card when the keys were elsewhere before (with
 //                                         none marked on the first card, with `others` on the first of the other projects); in a
-//                                         project the focus on its title. While it stays true the cursor is the person's and a
+//                                         project the focus on its item, else on its title. While it stays true the cursor is the person's and a
 //                                         new mark does not move it. false: the keys are elsewhere: no blue outline, the focused
 //                                         element lets go, no project is the keys', and what blurred() closes is closed. null:
 //                                         the page is told nothing again. Giving the cursor posts no host.select.
@@ -86,6 +95,7 @@ const keysOf = (a) => Object.keys((a && a.inputs) || {});
 const CHOOSE = (a) => /^link\./.test(a.name);   // a link is made or ended only after a person chose, in a form
 const SEND_AT_ONCE = (a) => !keysOf(a).length && !CHOOSE(a);
 const FLAG_ONLY = (a) => { const k = keysOf(a); return k.length === 1 && a.inputs[k[0]].kind === 'flag'; };
+const WRITES = 'input[type=text], input[type=date], input:not([type]), select, textarea, [contenteditable]:not([contenteditable="false"])';   // where a person writes or chooses
 const REDUCED = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 // a small drawn mark for each kind of node; shape only, never a color
 const ICON = {
@@ -139,9 +149,11 @@ function create(root, host) {
   // a project was opened from it (to come back to), the room the page's own drawer takes, and the view's answers as last
   // given, the project the page marked on the line (mark) and the project the page was last told of (sel), what the page's
   // show asked the line to scroll to once it is drawn (seek), whether a project's screen has its column and whether the line
-  // takes the keys by itself, and whether a key of the person's is being handled (act)
+  // takes the keys by itself, and whether a key of the person's is being handled (act); then the goal or the task the page named
+  // inside a project (item, with its project's at), whether the last draw had it (found), whether the person has scrolled or moved
+  // since it was named (moved), the scroll place the skin left (itemTop), and whether items have set that place (placed)
   const S = { screen: 'line', path: [], tab: 'goals', drawer: false, keys: false, form: '', target: '', folds: new Set(), clear: '', said: '', saidAt: '', saidBad: false,
-    busy: false, keyed: false, back: '', key: null, point: null, jump: '', lineAt: '', left: 0, mark: '', any: false, last: '', sel: '', seek: '', column: true, take: true, held: null, heldAt: '', act: false, view: { projects: null, project: null, list: null, everyone: null, tops: null, yours: null }, actions: new Map() };
+    busy: false, keyed: false, back: '', key: null, point: null, jump: '', lineAt: '', left: 0, mark: '', any: false, last: '', sel: '', seek: '', column: true, take: true, held: null, heldAt: '', act: false, item: null, found: false, moved: false, itemTop: 0, placed: false, view: { projects: null, project: null, list: null, everyone: null, tops: null, yours: null }, actions: new Map() };
   root.classList.add('cd');
   const timers = { dwell: 0, leave: 0 };
   const DRAWER_W = 400, ROOM = 300;   // the task list's width, and the least room the line keeps beside the drawers
@@ -554,12 +566,15 @@ const kind = (p) => `<span class="cd-kind">${icon(p.type)}${esc(p.typeWords)}</s
         + `${A && A.rule ? `<p>${esc(A.rule)}</p>` : ''}${Object.entries((A && A.terms) || {}).filter(([k]) => k !== 'main').map(([, w]) => `<p>${esc(w)}</p>`).join('')}</div>` : '');
   }
   function draw(view) {
+    const itemAt = itemPlace(!!view);
     if (view) S.view = { projects: view.projects || null, project: view.project || null, list: view.list || null, everyone: view.everyone || null, tops: view.tops || null, yours: view.yours ?? null };
     S.actions = new Map();
     // what a person typed, and where they were, survive a draw
     const keep = new Map([...root.querySelectorAll('[data-in]')].filter((e) => !(S.clear && e.dataset.in.startsWith(S.clear + ':'))).map((e) => [e.dataset.in, e.type === 'checkbox' ? e.checked : e.value]));
     const fe = document.activeElement && root.contains(document.activeElement) ? document.activeElement : null;
     const focusSel = fe ? (fe.dataset.in ? `[data-in="${CSS.escape(fe.dataset.in)}"]` : fe.dataset.stop ? `[data-stop="${CSS.escape(fe.dataset.stop)}"]` : fe.dataset.act ? `[data-act="${CSS.escape(fe.dataset.act)}"]` : fe.dataset.ui ? `[data-ui="${CSS.escape(fe.dataset.ui)}"]${fe.dataset.at ? `[data-at="${CSS.escape(fe.dataset.at)}"]` : ''}` : '') : '';
+    // where the page named a goal or a task, a control that goes with the act it did (Take it) leaves the keys on its task
+    const rowOf = S.item && fe ? (stopOf(fe) || { dataset: {} }).dataset.stop : '';
     const scrolls = [...root.querySelectorAll('[data-scroll]')].map((e) => [e.dataset.scroll, e.scrollTop, e.scrollLeft]);
     const was = { key: (root.querySelector('.cd-ro-in .cd-ro') || { dataset: {} }).dataset.for || '', point: (root.querySelector('.cd-ro-slot .cd-ro') || { dataset: {} }).dataset.for || '' };
     if (S.screen === 'project' && P() && S.path.length && !entryAt(S.path.at(-1))) { S.screen = 'line'; S.path = []; }
@@ -572,6 +587,7 @@ const kind = (p) => `<span class="cd-kind">${icon(p.type)}${esc(p.typeWords)}</s
     // the project last selected on the line: the one marked there, or the one the way into the project in front starts from
     const chosen = S.mark || (S.screen === 'project' && P() && (entryAt(S.path[0]) || {}).id); if (chosen && P() && P().main.includes(chosen)) S.last = chosen;
     root.dataset.screen = S.screen;
+    if (S.tab === 'everyone' && !S.found && !S.moved && itemGoal()) S.tab = 'goals';   // the page named a goal, whose card is on that tab
     const own = barEls(), ownFocus = own.includes(fe) ? fe : null;
     root.innerHTML = barHtml()
       + `<div class="cd-stage"><div class="cd-scroll" data-scroll="line"><div class="cd-lscreen">${lineHtml()}</div></div>`
@@ -586,7 +602,7 @@ const kind = (p) => `<span class="cd-kind">${icon(p.type)}${esc(p.typeWords)}</s
     for (const [k, top, left] of scrolls) { const e = root.querySelector(`[data-scroll="${k}"]`); if (e && !S.back) { e.scrollTop = top; e.scrollLeft = left; } }
     showFocus(was);
     if (S.form && !S.actions.has(S.form)) S.form = '';
-    const target = S.back ? root.querySelector(S.back) : focusSel ? root.querySelector(focusSel) : null;
+    const target = S.back ? root.querySelector(S.back) : focusSel ? root.querySelector(focusSel) || (rowOf && root.querySelector(`[data-stop="${CSS.escape(rowOf)}"]`)) : null;
     S.back = '';
     if (target && visible(target)) target.focus({ preventScroll: !!focusSel && !S.back });
     // the home page opens with the keys on the leftmost project: when nothing has the keys and no project is remembered
@@ -599,7 +615,7 @@ const kind = (p) => `<span class="cd-kind">${icon(p.type)}${esc(p.typeWords)}</s
     // the page said the keys are here, the person works with them, and a draw left them on nothing (the element they were on
     // is gone, or this is the first draw since the page said so): the cursor again, once whatever drew has placed its own focus
     if (S.held === true && S.keyed) queueMicrotask(() => { const h = document.activeElement; if (S.held === true && S.keyed && (!h || h === document.body || h === document.documentElement)) takeKeys(true); });
-    markCard(); seek();
+    markCard(); seek(); seekItem(itemAt);
     markKeys();
     root.dataset.drawn = String((+root.dataset.drawn || 0) + 1);   // the page's own mark that a draw has ended, for a check to wait on
   }
@@ -697,9 +713,15 @@ const kind = (p) => `<span class="cd-kind">${icon(p.type)}${esc(p.typeWords)}</s
   // what stands on the line for the project the page marked: its card, or its row among the other projects below; its name takes the keys
   // where the page beside a tree says that none is chosen (S.any), the card of the project last selected, else the leftmost
   const cardOf = (id) => id && root.querySelector(`.cd-line .cd-card[data-pid="${CSS.escape(id)}"]`);
-  const markedCard = () => (S.screen !== 'line' ? null : S.mark ? cardOf(S.mark) || ((b) => b && b.closest('.cd-chip-r'))(root.querySelector(`.cd-quiet .cd-chip-b[data-pid="${CSS.escape(S.mark)}"]`))
+  // inside a project, the goal's card or the task's row the page named there (S.item)
+  const markedCard = () => (S.screen !== 'line' ? itemEl() : S.mark ? cardOf(S.mark) || ((b) => b && b.closest('.cd-chip-r'))(root.querySelector(`.cd-quiet .cd-chip-b[data-pid="${CSS.escape(S.mark)}"]`))
     : S.any && !S.take ? cardOf(S.last) || root.querySelector('.cd-line .cd-card') : null);
-  const markedName = () => { const c = markedCard(); return c && c.querySelector('.cd-name, .cd-chip-b'); };
+  const markedStop = () => { const c = markedCard(); return c && (c.matches('.cd-task') ? c : c.querySelector('.cd-name, .cd-chip-b, .cd-gh')); };   // what takes the keys for it
+  // the goal the page named, where the project in front is its own and holds it, not dropped; and the element of the goal or the task named
+  const itemHere = () => !!S.item && S.screen === 'project' && S.path.at(-1) === S.item.at;
+  const itemGoal = () => (itemHere() && S.item.goal && ((S.view.project && S.view.project.goals) || []).find((g) => g.id === S.item.goal && g.state !== 'dropped')) || null;
+  const itemEl = () => (!itemHere() ? null : S.item.task ? root.querySelector(`.cd-surface .cd-task[data-task="${CSS.escape(S.item.task)}"]`)
+    : itemGoal() && root.querySelector(`.cd-surface .cd-goal[data-goal="${CSS.escape(S.item.goal)}"]`));
   // the project the page marked: its card or its row carries the blue outline while the keys are on no project here
   function markCard() {
     for (const x of root.querySelectorAll('.cd-marked')) { x.classList.remove('cd-marked'); x.removeAttribute('aria-current'); }
@@ -712,7 +734,7 @@ const kind = (p) => `<span class="cd-kind">${icon(p.type)}${esc(p.typeWords)}</s
     if (!S.seek || S.screen !== 'line') return;
     const sc = root.querySelector('.cd-scroll');
     let to = null;
-    if (S.seek === 'mark') to = markedName();
+    if (S.seek === 'mark') to = markedStop();
     else to = root.querySelector('.cd-quiet');
     if (to && sc) {
       if (S.seek === 'mark') bringIntoView(to);
@@ -720,23 +742,52 @@ const kind = (p) => `<span class="cd-kind">${icon(p.type)}${esc(p.typeWords)}</s
     }
     if (to || P()) S.seek = '';
   }
-  // the blue outline: around the project the keys are on, while they are on the line; at most one
+  // Before a draw: notes whether the person has scrolled since the skin last set the page's place (S.moved), and answers where the named goal
+  // or task stands in what the window shows; null where there is none, or the draw is of no new answer of the view (fresh)
+  const scrolled = (s) => { if (s && itemHere() && s.getClientRects().length && Math.abs(s.scrollTop - S.itemTop) > 1) S.moved = true; };
+  function itemPlace(fresh) {
+    const s = S.item && root.querySelector('.cd-surface'), e = s && itemEl(); scrolled(s);
+    return fresh && e ? e.getBoundingClientRect().top - s.getBoundingClientRect().top : null;
+  }
+  // After it: a goal or a task just named, or just come into the record, is brought into sight and takes the keys where they are here;
+  // one that a new answer put elsewhere is followed (was: where it stood); and neither once the person has scrolled or moved
+  function seekItem(was) {
+    const s = S.item && root.querySelector('.cd-surface'), e = s && itemEl();
+    if (e && !S.found) {
+      const ae = document.activeElement, free = !ae || ae === document.body || ae === document.documentElement, writes = !free && ae.matches(WRITES);
+      if (writes && S.held && s.contains(ae)) S.moved = true;   // the person writes on this page: the field keeps the keys and its place
+      if (!S.moved) { bringIntoView(e); if (S.held && !writes && (free || root.contains(ae))) { S.keyed = true; markedStop().focus({ preventScroll: true }); } }
+    } else if (e && was !== null && !S.moved && Math.abs(e.getBoundingClientRect().top - s.getBoundingClientRect().top - was) > 1) bringIntoView(e);
+    S.found = !!e;
+    if (s) S.itemTop = s.scrollTop;
+  }
+  // the blue outline: around the project the keys are on, while they are on the line; at most one. Inside a project where the page named a
+  // goal or a task: around the task's row or the goal's card the keys are in, and around the named one only while they are in nothing here
   function markKeys() {
     for (const x of root.querySelectorAll('.cd-kb')) x.classList.remove('cd-kb');
     root.classList.remove('cd-keyed');
-    if (S.screen !== 'line' || !S.keyed) return;
+    if (S.screen !== 'line') {
+      const ae = document.activeElement;
+      if (!(S.keyed || S.held) || !ae || !root.contains(ae) || !itemEl()) return;
+      const on = ae.closest('.cd-surface .cd-task') || ae.closest('.cd-surface .cd-goal');
+      if (on) on.classList.add('cd-kb');
+      root.classList.add('cd-keyed');
+      return;
+    }
+    if (!S.keyed) return;
     const ae = document.activeElement, l = lscreen();
     if (!ae || !l || !l.contains(ae)) return;
     const dep = ae.closest('.cd-dep-b'), n = dep || keyNode(ae), t = n && (dep || outlined(n));
     if (t) { t.classList.add('cd-kb'); root.classList.add('cd-keyed'); }
   }
   // the line scrolls so that an element on it is in view: a card from its top, with the keys' readout beside it when
-  // both fit, and anything else whole where it can be
+  // both fit, and anything else whole where it can be; and a project's page, where the element is not whole in view already
   function bringIntoView(el) {
-    const sc = root.querySelector('.cd-scroll'); if (!sc || !el || !sc.contains(el)) return;
+    const sc = el && el.closest('.cd-scroll, .cd-surface'); if (!sc || !root.contains(sc)) return;
     const V = sc.getBoundingClientRect(), pad = 16, card = el.closest('.cd-card, .cd-chip') || el;
     const holder = el.closest('.cd-slot, .cd-chip'), next = holder && holder.nextElementSibling, ro = next && next.classList.contains('cd-ro-in') ? next : null;
     const a = card.getBoundingClientRect(), right = ro ? Math.max(a.right, ro.getBoundingClientRect().right) : a.right, e = el.getBoundingClientRect();
+    if (sc.matches('.cd-surface') && e.top >= V.top && e.bottom <= V.bottom) return;
     const across = right - a.left + 2 * pad <= V.width ? (a.left < V.left + pad ? a.left - V.left - pad : right > V.right - pad ? right - V.right + pad : 0)
       : a.left - V.left - pad;
     const top = el.matches('.cd-name') ? a.top : e.top, bottom = el.matches('.cd-name') ? Math.min(a.bottom, a.top + 120) : e.bottom;
@@ -812,7 +863,7 @@ const kind = (p) => `<span class="cd-kind">${icon(p.type)}${esc(p.typeWords)}</s
     const all = stops(); if (!all.length) return;
     const ae = document.activeElement, cur = (ae && ae.closest && ae.closest('[data-stop]')) || (ae && root.contains(ae) && visible(ae) ? ae : null);
     const show = (e) => { e.focus({ preventScroll: true }); if (S.screen === 'line' && !e.closest('.cd-drawer')) bringIntoView(e); else e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); };
-    if (!cur) { show(all[0]); return; }
+    if (!cur) { show((S.screen !== 'line' && markedStop()) || all[0]); return; }
     const a = cur.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
     // the nearest stop that way, preferring one in the same row (left, right) or column (up, down) as the one in focus
     let best = null, bestD = Infinity;
@@ -1006,20 +1057,29 @@ const kind = (p) => `<span class="cd-kind">${icon(p.type)}${esc(p.typeWords)}</s
   // a change of the window's size, or a scroll of the line, puts the pointer's readout beside its project again
   let size = '';
   window.addEventListener('resize', () => {
+    const s = S.item && !S.moved && root.querySelector('.cd-surface'); if (s) S.itemTop = s.scrollTop;   // a window of another size may shift the page: that is no scroll of the person's
     const now = `${root.clientWidth}x${root.clientHeight}`;
     if (!root.isConnected || now === size) return;
     size = now; layout();
     if (S.screen === 'line') showFocus(S.key || S.point ? { key: S.key && S.key.id, point: S.point && S.point.id } : {});
   });
+  root.addEventListener('scroll', (e) => { if (e.target.matches && e.target.matches('.cd-surface')) scrolled(e.target); }, true);
   root.addEventListener('scroll', (e) => { if (e.target.classList && e.target.classList.contains('cd-scroll') && S.point && S.screen === 'line') { const ro = root.querySelector('.cd-ro-slot .cd-ro'); const el = nodeAt(S.point.stop) || firstNode(S.point.id); if (ro && el) place(el, ro); } }, true);
   // whether the person is working with keys: set by a key, cleared by the pointer
-  root.addEventListener('pointerdown', () => { S.keyed = false; markKeys(); }, true);
+  root.addEventListener('pointerdown', (e) => { S.keyed = false; if (S.item && !atItem(e.target)) S.moved = true; markKeys(); }, true);
+  // whether an element is the goal's head or the task's row the page named, or in it
+  const stopOf = (e) => (e && e.closest && e.closest('[data-stop]')) || null;
+  const atItem = (e) => { const s = markedStop(); return !!s && stopOf(e) === s; };
   const LETTERS = new Set(['t', 'n', '?', 'x', ' ']);
   // a key: from the skin's own page (or the page's body), or passed on by the page from an element of its own, which
   // gives the skin its letter keys only
   function onKey(e, passed = false) {
+    const on = () => (stopOf(document.activeElement) || { dataset: {} }).dataset.stop, was = on();
     S.act = true;
     try { keyed(e, passed); } finally { S.act = false; }
+    // whichever key it was: one the browser acts on moves the keys only after this
+    const note = () => { if (S.item && on() !== was && !atItem(document.activeElement)) S.moved = true; };
+    note(); if (S.item) setTimeout(note, 0);
   }
   function keyed(e, passed) {
     if (e.defaultPrevented) return;   // the page took it first (its own key)
@@ -1027,7 +1087,7 @@ const kind = (p) => `<span class="cd-kind">${icon(p.type)}${esc(p.typeWords)}</s
     if (!root.isConnected || root.closest('[hidden]') || e.ctrlKey || e.metaKey || e.altKey) return;
     const t = e.target, inside = root.contains(t);
     if (!passed && !inside && t !== document.body && t !== document.documentElement) return;
-    const typing = t.matches && t.matches('input[type=text], input[type=date], input:not([type]), select, textarea, [contenteditable]:not([contenteditable="false"])');
+    const typing = t.matches && t.matches(WRITES);
     const f = t.closest && t.closest('[data-form]');
     if (typing) {
       if (passed || !inside) return;
@@ -1107,8 +1167,18 @@ const kind = (p) => `<span class="cd-kind">${icon(p.type)}${esc(p.typeWords)}</s
     if (o.at !== undefined) {
       const path = o.at ? (Array.isArray(o.path) && o.path.at(-1) === o.at ? [...o.path] : [o.at]) : [], key = JSON.stringify(path);
       // the project in front already, come to by the person or shown by this same path: the way they came to it stays
-      if (!(o.at && was === 'project' && S.path.at(-1) === o.at && (S.own || S.shown === key))) S.path = path;
-      S.own = false; S.shown = key;
+      if (!(o.at && was === 'project' && S.path.at(-1) === o.at && (S.own || S.shown === key))) {
+        S.path = path;
+        // another project's page does not start where a goal or a task of the one before left it
+        if (S.shownAt !== o.at && (S.placed || o.item)) { toTop(); S.placed = false; }
+      }
+      S.own = false; S.shown = key; S.shownAt = o.at;
+    }
+    if ('item' in o) {
+      const i = o.at && o.item ? o.item : {};
+      S.item = i.task ? { at: o.at, task: String(i.task) } : i.goal ? { at: o.at, goal: String(i.goal) } : null;
+      S.found = S.moved = false; if (S.item) S.placed = true;
+      S.itemTop = (root.querySelector('.cd-surface') || { scrollTop: 0 }).scrollTop;
     }
     if ('focus' in o) { S.point = null; S.key = o.focus ? { id: o.focus, stop: '' } : null; }
     if ('form' in o) S.form = o.form || '';
@@ -1119,7 +1189,8 @@ const kind = (p) => `<span class="cd-kind">${icon(p.type)}${esc(p.typeWords)}</s
   // The page said the keys are in the skin, where they were elsewhere before (or a draw left them on nothing): the cursor shows.
   // On the line it goes to the marked project's card, unless the keys are on that card already; with `others`, to the first of
   // the other projects, unless they are among those already; with none marked nor chosen for the page, it stays where it is on the line, else goes to the
-  // project that was the keys', else to the first card. In a project it goes to the title unless something there has the keys.
+  // project that was the keys', else to the first card. In a project it goes to the goal or the task the page named, else to the title, unless
+  // something there has the keys.
   // again: the keys were here already and a draw left them on nothing; then the project that was the keys' comes first.
   function takeKeys(again = false) {
     S.keyed = true;
@@ -1127,12 +1198,12 @@ const kind = (p) => `<span class="cd-kind">${icon(p.type)}${esc(p.typeWords)}</s
     let to = null;
     if (S.screen === 'line') {
       const l = lscreen(); if (!l) return;
-      const inLine = on && l.contains(ae), marked = markedName();
+      const inLine = on && l.contains(ae), marked = markedStop();
       if (again && !inLine && keyEl()) to = keyEl();
       else if (S.heldAt === 'others') to = inLine && ae.closest('.cd-quiet') ? null : l.querySelector('.cd-quiet .cd-chip-b');
       else if (marked) to = markedCard().contains(ae) ? null : marked;
       else to = inLine ? null : keyEl() || l.querySelector('.cd-line .cd-card .cd-name');
-    } else to = on ? null : root.querySelector('.cd-surface h1');
+    } else to = on ? null : markedStop() || root.querySelector('.cd-surface h1');
     if (to && visible(to)) { to.focus({ preventScroll: true }); if (S.screen === 'line') bringIntoView(to); }
     markKeys();
   }
@@ -1161,9 +1232,10 @@ const kind = (p) => `<span class="cd-kind">${icon(p.type)}${esc(p.typeWords)}</s
     S.left = Math.max(0, +o.left || 0); layout();
     if (S.screen === 'line') bringIntoView(keyEl());
   }
-  // the keys back where they were in the skin: on the line, on the project they were on; inside a project, its title
+  // the keys back where they were in the skin: on the line, on the project they were on; inside a project, the goal or the task the page
+  // named, else its title
   function focusKeys() {
-    const to = S.screen === 'line' ? keyEl() : root.querySelector('.cd-surface h1');
+    const to = S.screen === 'line' ? keyEl() : markedStop() || root.querySelector('.cd-surface h1');
     if (!to || !visible(to)) return false;
     to.focus({ preventScroll: true });
     if (S.screen === 'line') { bringIntoView(to); markKeys(); }

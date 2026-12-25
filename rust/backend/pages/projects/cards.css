@@ -3,7 +3,7 @@
    scrolls sideways and the page scrolls down. Every class starts with cd-. Sizes on the cards are in px, so a card is the
    same width, and its text the same size, at every window size; no text on a card is smaller than 13px. Colors mean state
    and nothing else: green done or met, amber ready to check, red a date passed, violet not yet kept. Blue means one thing:
-   the keys are here (the outline around the project the keys are on, and the ring around the control in focus); nothing
+   the keys are here (the outline around the project, goal or task the keys are on, and the ring around the control in focus); nothing
    else on the skin is blue. The blue has a contrast of at least 3:1 against the dark page and against a light card. */
 .cd { --cd-page: #02040a; --cd-bar: #070b17; --cd-edge: rgba(190, 196, 210, .16); --cd-on-dark: #e8eefb; --cd-dim-dark: #a9b6cc;
   --cd-card: #f4f1ea; --cd-card-edge: #d6cfbf; --cd-inset: #e8e3d7; --cd-inset-edge: #d2cab8; --cd-ink: #18202e; --cd-dim: #46505f; --cd-faint: #535d6e;
@@ -86,6 +86,10 @@
 /* the project a page marked beside a tree of its own (skin.show({ mark })): the same outline, while the keys are on no project here */
 .cd:not(.cd-keyed) .cd-card.cd-marked { outline: 3px solid var(--cd-key); outline-offset: 3px; }
 .cd:not(.cd-keyed) .cd-chip-r.cd-marked { outline: 3px solid var(--cd-key); outline-offset: 2px; }
+/* inside a project, the goal or the task a page named there (skin.show({ item })), and where the keys went on to from it */
+.cd:not(.cd-keyed) .cd-goal.cd-marked, .cd .cd-goal.cd-kb { outline: 3px solid var(--cd-key); outline-offset: 3px; }
+.cd:not(.cd-keyed) .cd-task.cd-marked, .cd .cd-task.cd-kb { outline: 3px solid var(--cd-key); outline-offset: 2px; border-radius: 8px; }
+.cd .cd-goal.cd-kb .cd-gh:focus-visible { outline: none; }
 .cd .cd-sub-b.cd-kb, .cd .cd-dep-b.cd-kb, .cd .cd-chip-sb.cd-kb, .cd .cd-chip-r.cd-kb { outline: 3px solid var(--cd-key); outline-offset: 2px; }
 .cd-ch-top { display: flex; align-items: center; gap: 6px; min-height: 24px; }
 .cd-kind { display: inline-flex; align-items: center; font-size: 13px; color: var(--cd-faint); white-space: nowrap; }

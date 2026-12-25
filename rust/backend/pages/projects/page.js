@@ -21,8 +21,11 @@
 // #sandbox (a page of the sessions placed on no project, with a cursor of its own on a session's row), #project=<id>/<id>/... (node ids, percent-encoded, from a top-level
 // project down: one id and no &open marks that card on the line; &open shows that last node's own screen; more than one id
 // and no &open shows the screen of the one before the last), #queue and #queue=<session> (the Queue alone, below). After the head come flags joined by &, in any order: open (read
-// after project= only) and keys (after any head); a flag the page does not know is ignored. The page never sets its own
-// fragment, and a fragment changes no record and sends nothing. While one is present the page leaves out the project screen's
+// after project= only), goal=<id> and task=<id> (read with open only) and keys (after any head); a flag the page does not know is ignored. The page never sets its own
+// fragment, and a fragment changes no record and sends nothing.
+// goal=<id> and task=<id>, percent-encoded, name the goal or the task of that project the window's cursor is on: its card or its row is
+// outlined and in sight (the layout's show({ item })). One that is empty or cannot be decoded is ignored by itself, and with both the
+// task counts. While one is present the page leaves out the project screen's
 // column of projects, does not take the keys by itself, and tells the window when its person moves (tellWindow).
 // #queue shows the Queue alone over the whole page, with every question, and #queue=<session> with that session's: <session>,
 // percent-encoded, is the row or the handle of its entry in the answer to `states`; an empty one means #queue. Everything else of the
@@ -120,7 +123,7 @@ function redraw() {
   // the Queue keeps the keys the window gives back while the focus is in it; the layout is given them when they leave it
   const keys = WIN.on ? !!WIN.frag.keys && (WIN.keys === true || !(queue && queue.holds)) : null, turned = keys !== WIN.keys;
   WIN.keys = keys;
-  if (fresh || turned) skin.show({ ...(fresh ? { screen: want.screen, at: want.at, path: want.path, mark: want.mark, others: !!want.others } : keys && want && want.others ? { others: true } : {}), ...(turned || (fresh && keys !== null) ? { keys } : {}) });
+  if (fresh || turned) skin.show({ ...(fresh ? { screen: want.screen, at: want.at, path: want.path, mark: want.mark, others: !!want.others, item: want.item || null } : keys && want && want.others ? { others: true } : {}), ...(turned || (fresh && keys !== null) ? { keys } : {}) });
   renderSandbox();
   // where the server keeps the person's top level the view offers the way back; else the page forgets its own list
   START = top.kept === 'record' ? top.start || null : null;
@@ -267,7 +270,10 @@ function parseFragment() {
   if (head.startsWith('queue=')) { try { return { kind: 'queue', session: decodeURIComponent(head.slice('queue='.length)), keys }; } catch (_) { return null; } }
   if (!head.startsWith('project=')) return null;
   let ids; try { ids = head.slice('project='.length).split('/').map(decodeURIComponent); } catch (_) { return null; }
-  return ids.length && ids.every(Boolean) ? { kind: 'project', ids, open: flags.includes('open'), keys } : null;
+  const open = flags.includes('open');
+  const id = (name) => flags.filter((x) => x.startsWith(name)).map((x) => { try { return decodeURIComponent(x.slice(name.length)); } catch (_) { return ''; } }).find(Boolean);
+  const task = open && id('task='), goal = open && id('goal=');
+  return ids.length && ids.every(Boolean) ? { kind: 'project', ids, open, item: task ? { task } : goal ? { goal } : null, keys } : null;
 }
 // what the skin is to show for a fragment, from the projects the person may see: an id they cannot see shows the line, nothing marked
 function resolveWindow(f) {
@@ -275,7 +281,7 @@ function resolveWindow(f) {
   if (f.kind !== 'project') return LINE;
   const seen = V.projects(input(), { at: T.at }).projects, one = (id) => (Object.prototype.hasOwnProperty.call(seen, id) ? seen[id] : null);
   const shown = f.open ? f.ids.at(-1) : f.ids.length > 1 ? f.ids.at(-2) : '';
-  if (shown) { const p = one(shown); return p ? { screen: 'project', at: p.at, mark: '', path: f.ids.slice(0, f.open ? undefined : -1).map(one).filter(Boolean).map((x) => x.at) } : LINE; }
+  if (shown) { const p = one(shown); return p ? { screen: 'project', at: p.at, mark: '', path: f.ids.slice(0, f.open ? undefined : -1).map(one).filter(Boolean).map((x) => x.at), item: f.item } : LINE; }
   return { ...LINE, mark: one(f.ids[0]) ? f.ids[0] : '' };
 }
 // The one message to the window: its person moved (the keys to another project's card or name on the line, into a project, or
@@ -334,7 +340,7 @@ function fragmentChanged() {
       if (queue) { queue.shutPage(); if (WIN.on && !had) queue.letGo(); }
     }
     WIN.under = WIN.frag;
-    if (WIN.mode !== WIN.on) { WIN.mode = WIN.on; skin.show({ column: !WIN.on, takeKeys: !WIN.on, ...(WIN.on ? {} : { mark: '' }) }); }
+    if (WIN.mode !== WIN.on) { WIN.mode = WIN.on; skin.show({ column: !WIN.on, takeKeys: !WIN.on, ...(WIN.on ? {} : { mark: '', item: null }) }); }
   }
   const sb = !!WIN.frag && WIN.frag.kind === 'sandbox';
   if (!sb && sandbox.contains(document.activeElement)) document.activeElement.blur();   // a row of a page no longer shown holds no keys

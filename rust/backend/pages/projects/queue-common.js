@@ -40,11 +40,12 @@ const age = (value) => {
 };
 const requestId = () => 'q-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 14);
 const notTaken = 'Ship of Tools did not take the answer; reopen the page.';
+const CHANGED = 'The question changed; read it again.';
 const refusal = (detail) => ({
   draft: "there is unsent text at this session's prompt. Go to the session, send or clear it, then press again.",
   dialog: 'the session has a dialog open. Go to it and answer the dialog, then press again.',
   superseded: 'A newer answer replaced this one.',
-  question_changed: 'The question changed; read it again.',
+  question_changed: CHANGED,
   row_gone: 'The session is gone.',
   handle_changed: 'The session restarted; read it again.',
   not_typeable: 'Ship of Tools cannot type into this session. Go to it and answer there.',
@@ -120,6 +121,13 @@ const optionReply = (option) => {
 };
 const DISMISS = 'Dismissed: drop this question, take no action on it, and stamp idle.';
 const editable = (node) => !!node && (/^(INPUT|TEXTAREA|SELECT)$/.test(node.tagName) && node.type !== 'checkbox' || node.isContentEditable);
+// What a key pressed in the Queue does to the decision page shown: [by, dir], by a line or a page, down (1) or up (-1); null, nothing.
+// Space scrolls as in any page, whatever button the keys are on, but where it types or ticks.
+const scrollKey = (event) => {
+  if (event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return null;
+  if (event.key === ' ') return editable(event.target) || event.target.type === 'checkbox' ? null : ['page', event.shiftKey ? -1 : 1];
+  return event.shiftKey ? null : { ArrowUp: ['line', -1], ArrowDown: ['line', 1], PageUp: ['page', -1], PageDown: ['page', 1] }[event.key] || null;
+};
 // person: () => the name of the person the page belongs to, or ''. openPage(card): asked to show the page of a card that has
 // one. onCurrent(card): told the current card (or null) each time it is set or drawn again.
 const createList = ({ openPage, onCurrent = () => {}, blocked: blockedGroup, prompts, promptCards, empty, scrollRoot = null, reply = false, onCount = () => {}, isActive = () => true,
@@ -132,26 +140,31 @@ const createList = ({ openPage, onCurrent = () => {}, blocked: blockedGroup, pro
     .filter((node) => node.tabIndex >= 0 && !node.matches(':disabled') && node.getClientRects().length &&
       getComputedStyle(node).visibility === 'visible');
   // Stray keys. A person may still be typing for somewhere else when the Queue itself puts the keys on a card: it opened, the page
-  // loaded, or the card that had them went. hold: null, or what the keys wait for before they can answer, tick, send or dismiss:
+  // loaded, the card that had them went, or it asks something else now. hold: null, or what the keys wait for before they can answer,
+  // tick, send or dismiss:
   //   { at }           a second with no key pressed; at, when the last one was, or when the Queue put the keys there
   //   { typed: true }  the person's own word that they are done, since the caret was in the reply of the card that went: Ctrl with
-  //                    the up or down arrow, or Escape. told: the card that says so
+  //                    the up or down arrow, or Escape. said: the card that says so
   // A press of the pointer, and a move along the cards with Ctrl, end either; opening the Queue again ends the second and starts the
   // first. The Queue gives the keys to the current card with focusCurrent, which holds them; focusCard, which does not, is for what the
   // person's own key does.
-  let hold = null;
+  let hold = null, said = null;
   const PAUSE = 1000, GONE = 'The question you were answering is gone: press Ctrl+\u2191 or Ctrl+\u2193 to go on.';
-  const setHold = (next) => {
-    if (hold && hold.told && hold.told.result.textContent === GONE) hold.told.result.textContent = '';
+  // what a card says to the person whose keys are on it, in the look of a notice ('' for nothing)
+  const tell = (card, text) => { if (said === card) said = null; setText(card.told, text); card.told.hidden = !text; };
+  const setHold = (next, over = true) => {
+    if (said && over) tell(said, '');
     hold = next;
-    if (hold && hold.typed && current) { hold.told = current; current.result.textContent = GONE; }
+    if (hold && hold.typed && current) { tell(current, GONE); said = current; }
   };
   const focusCurrent = (to = null, typed = false) => { focusCard(to); setHold({ at: performance.now(), typed: typed || !!hold && hold.typed }); };
-  window.addEventListener('pointerdown', () => setHold(null), true);
+  // the words go once the click is done: the buttons would move from under it
+  window.addEventListener('pointerdown', () => setHold(null, false), true);
+  for (const up of ['pointerup', 'pointercancel']) window.addEventListener(up, () => setTimeout(() => { if (!hold) setHold(null); }, 0), true);
   window.addEventListener('keydown', (event) => {
     const key = event.key, chord = event.ctrlKey || event.altKey || event.metaKey, writes = editable(event.target);
     if (!isActive() || event.isComposing || ['Control', 'Shift', 'Alt', 'Meta'].includes(key)) return;
-    const acts = !!current && (key === 'Enter' || !writes && (key === ' ' || !chord && key.toLowerCase() === 'd'));
+    const acts = !!current && !event.defaultPrevented && (key === 'Enter' || !writes && (key === ' ' || !chord && key.toLowerCase() === 'd'));
     // a key held down never acts, whoever put the keys where they are
     let stop = event.repeat && acts && (key.toLowerCase() === 'd' || !!event.target.closest('.q'));
     if (hold && hold.typed) {
@@ -161,20 +174,36 @@ const createList = ({ openPage, onCurrent = () => {}, blocked: blockedGroup, pro
     else setHold(null);
     if (stop) { event.preventDefault(); event.stopImmediatePropagation(); }
   }, true);
-  // to: the control of the current card to put them on, where it can have them; else its first
+  // where the keys start on a card: its "I understand" while that is not ticked, the answer it recommends, its first answer, its first control
+  const startOf = (card) => {
+    const items = cardControls(card);
+    return items.includes(card.check) && !card.check.checked ? card.check : items.find((x) => x.matches('.opt.rec')) || items.find((x) => x.matches('.opt')) || items[0] || card.node;
+  };
+  // to: the control of the current card to put them on, where it can have them; else where they start
   const focusCard = (to = null) => {
-    if (to && current && current.node.contains(to) && !to.disabled && to.getClientRects().length) { to.focus({ preventScroll: true }); return; }
-    const target = current ? cardControls(current)[0] || current.node : empty;
+    if (to && current && to !== current.node && current.node.contains(to) && !to.disabled && to.getClientRects().length) { to.focus({ preventScroll: true }); return; }
+    const target = current ? startOf(current) : empty;
     target.focus({ preventScroll: true });
     (current ? current.node : empty).scrollIntoView({ block: 'nearest' });
   };
+  let drawing = false;   // a draw sets the current card by itself; else the person moved to it
   const selectCurrent = (card, focus = true) => {
+    const moved = !drawing && !!card && card !== current;
     current = card || null;
     for (const item of cards.values()) item.node.classList.toggle('current', item === current);
-    onCurrent(current);
+    onCurrent(current, moved);
     if (focus && isActive()) focusCurrent();
   };
-  const activate = (focus = true) => { setHold(null); selectCurrent(visible[0], focus); };
+  // The Queue is shown again: words said in passing are over (an answer on its way, a refusal and a question that changed keep theirs)
+  let shows = 0;
+  const shownAgain = () => { shows++; for (const card of cards.values()) { if (card.passing) card.passing.textContent = ''; card.passing = null; } };
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) shownAgain(); });
+  const activate = (focus = true) => { shownAgain(); setHold(null); selectCurrent(visible[0], focus); };
+  const restoreCurrent = (handle, focus = true) => {
+    const card = visible.find((item) => item.handle === handle);
+    if (!card) return false;
+    selectCurrent(card, focus); return true;
+  };
   const move = (step) => {
     if (!current) return activate();
     selectCurrent(visible[Math.max(0, Math.min(visible.length - 1, visible.indexOf(current) + step))]);
@@ -241,7 +270,8 @@ const createList = ({ openPage, onCurrent = () => {}, blocked: blockedGroup, pro
     if (!gated(card) && card.feedback.textContent === gateHint) card.feedback.textContent = '';
     card.check.disabled = !live || !direct || card.busy || !!card.pending;
   };
-  const clearNotice = (card) => { card.notice.hidden = true; card.notice.textContent = ''; };
+  // own: by an act of the person's on the card, which also ends what it told them (but not what the keys still wait for)
+  const clearNotice = (card, own = true) => { card.notice.hidden = true; card.notice.textContent = ''; if (own && !(hold && said === card)) tell(card, ''); };
   const showNotice = (card, text, unknown = false) => {
     clearTimeout(card.resultTimer);
     card.result.textContent = card.feedback.textContent = '';
@@ -255,6 +285,7 @@ const createList = ({ openPage, onCurrent = () => {}, blocked: blockedGroup, pro
     card.result.textContent = card.feedback.textContent = '';
     const target = /^(Sent to |Held:)/.test(text) ? card.result : card.feedback;
     target.textContent = text;
+    card.passing = persist ? null : target;
     if (!persist) card.resultTimer = setTimeout(() => { target.textContent = ''; }, 6000);
   };
   const blockGate = (card) => {
@@ -270,11 +301,23 @@ const createList = ({ openPage, onCurrent = () => {}, blocked: blockedGroup, pro
     card.busy = true;
     controls(card);
     showResult(card, 'Opening…');
+    const at = shows;
     try {
       await channel(verb, card.handle, text);
-      showResult(card, verb === 'goto' ? 'Opening ' + (card.row || card.handle) + ' in Ship of Tools' : 'Opening full context in Ship of Tools');
+      if (at === shows) showResult(card, verb === 'goto' ? 'Opening ' + card.handle + ' in Ship of Tools' : 'Opening full context in Ship of Tools');
     } catch (error) { showResult(card, error.message, true); }
     finally { card.busy = false; controls(card); }
+  };
+  // Where a card stays after its answer, the control the answer was sent from had to be disabled meanwhile, which takes the keys from it:
+  // they go back to it, by the person's own key, unless they are elsewhere by now. Where it cannot have them, or the card asks something
+  // else by now, the Queue gives them to the card.
+  const keepKeys = (card) => {
+    if (card.busy || card.pending) return;
+    const { from, sentFor } = card, at = document.activeElement, other = sentFor !== card.asks;
+    card.from = null;
+    if (!from || current !== card || !isActive() || at && at !== document.body && at !== from) return;
+    if (!other && from.isConnected && !from.disabled) { focusCard(from); return; }
+    focusCurrent(from); if (other && card.notice.hidden && !hold.typed) tell(card, CHANGED);
   };
   // Only a correlated receipt can accept an answer.
   const accept = (card, pending, receipt) => {
@@ -307,7 +350,7 @@ const createList = ({ openPage, onCurrent = () => {}, blocked: blockedGroup, pro
     }
     const accepted = outcome === 'sent' || outcome === 'held';
     if (!pending.hide && accepted) card.making = !card.page;
-    controls(card);
+    controls(card); if (!accepted) keepKeys(card);
     return accepted;
   };
   const answer = async (card, text, hide = true, ungated = false) => {
@@ -316,6 +359,7 @@ const createList = ({ openPage, onCurrent = () => {}, blocked: blockedGroup, pro
     const pending = { id: requestId(), statusAt: card.statusAt, row: { ...card.data }, hide, started: Date.now() };
     const wasDirect = direct;
     pendingCards.add(card);
+    card.from = card.node.contains(document.activeElement) ? document.activeElement : null; card.sentFor = card.asks;
     card.busy = true; controls(card);
     showResult(card, 'Sending…', false, true);
     try {
@@ -336,7 +380,7 @@ const createList = ({ openPage, onCurrent = () => {}, blocked: blockedGroup, pro
       card.busy = false;
       if (!card.pending) pendingCards.delete(card);
       render(latestRows, live);
-      controls(card);
+      controls(card); keepKeys(card);
     }
   };
   const sendReply = async (card) => {
@@ -373,6 +417,8 @@ const createList = ({ openPage, onCurrent = () => {}, blocked: blockedGroup, pro
     card.question = element('p');
     card.notice = element('div', 'notice'); card.notice.hidden = true;
     card.notice.setAttribute('role', 'status');
+    card.told = element('div', 'notice told'); card.told.hidden = true;
+    card.told.setAttribute('role', 'status');
     card.feedback = element('div', 'feedback'); card.feedback.setAttribute('role', 'status');
     card.ack = element('label', 'ack');
     card.check = element('input'); card.check.type = 'checkbox';
@@ -407,14 +453,13 @@ const createList = ({ openPage, onCurrent = () => {}, blocked: blockedGroup, pro
     card.waiting = element('div', 'bg');
     card.result = element('div', 'result');
     card.result.setAttribute('role', 'status');
-    card.node.append(who, card.question, card.notice, card.feedback, card.ack, card.retry, card.options, actions);
+    card.node.append(who, card.question, card.told, card.notice, card.feedback, card.ack, card.retry, card.options, actions);
     if (reply) card.node.append(field);
     card.node.append(card.note, card.waiting, card.result);
     return card;
   };
   const updateCard = (card, row) => {
     card.data = row;
-    card.row = row.row;
     card.statusAt = row.status_at;
     const parsed = parseQuestion(row.question || row.summary);
     card.irreversible = row.irreversible || parsed.irreversible;
@@ -424,8 +469,9 @@ const createList = ({ openPage, onCurrent = () => {}, blocked: blockedGroup, pro
     card.offered = !!offeredPage(row);
     if (card.page) card.making = false;
     const acknowledgement = JSON.stringify([card.statusAt, parsed.question, card.irreversible, card.paneOnly]);
-    const questionKey = JSON.stringify([row.status_at, row.question || row.summary, row.options, row.recommend, card.irreversible, card.paneOnly]);
-    if (card.questionKey !== questionKey) { clearNotice(card); card.feedback.textContent = ''; card.questionKey = questionKey; }
+    const asks = JSON.stringify([row.question || row.summary, row.options, row.recommend, card.irreversible, card.paneOnly]), questionKey = row.status_at + asks;
+    card.changed = row.state === 'blocked' && card.asks !== undefined && card.asks !== asks; card.asks = asks;   // another question, and not the same one stamped again
+    if (card.questionKey !== questionKey) { clearNotice(card, false); card.feedback.textContent = ''; card.questionKey = questionKey; }
     // A new question on a gated card clears the tick and any reply typed for the old question.
     if (card.acknowledgement !== acknowledgement) {
       card.check.checked = false;
@@ -493,7 +539,7 @@ const createList = ({ openPage, onCurrent = () => {}, blocked: blockedGroup, pro
     const edge = scrollRoot ? scrollRoot.getBoundingClientRect().top : 0;
     const anchor = Array.from((scrollRoot || document).querySelectorAll('.q')).find((node) => !node.hidden && node.getBoundingClientRect().bottom > edge);
     const top = anchor ? anchor.getBoundingClientRect().top : 0;
-    const focused = document.activeElement;
+    const focused = document.activeElement, had = !!previous && previous.node.contains(focused);
     const selection = focused instanceof HTMLInputElement && focused.type === 'text' ? [focused.selectionStart, focused.selectionEnd, focused.selectionDirection] : null;
     const stamp = (row) => Date.parse(row.status_at || row.last_seen) || 0;
     for (const row of rows) if (row.state === 'blocked') questionStamps.set(row.handle, row.status_at);
@@ -544,11 +590,15 @@ const createList = ({ openPage, onCurrent = () => {}, blocked: blockedGroup, pro
     const typed = !!previous && !cards.has(previous.handle) && focused === previous.input && !focused.disabled;
     const successor = previousOrder.slice(previousIndex + 1).find((card) => visible.includes(card)) ||
       previousOrder.slice(0, previousIndex).reverse().find((card) => visible.includes(card)) || visible[0];
-    selectCurrent(lostCurrent ? successor : previous, false);
-    if (isActive() && (lostCurrent || (current && focused === current.node))) focusCurrent(null, typed);
+    drawing = true; selectCurrent(lostCurrent ? successor : previous, false); drawing = false;
+    const asked = had && current === previous && current.changed;   // the person may be answering the question that was there
+    if (isActive() && (lostCurrent || asked || (current && focused === current.node))) {
+      focusCurrent(asked ? focused : null, typed);
+      if (asked && !hold.typed) tell(current, CHANGED);
+    }
     return shown.length;
   };
-  return { render, activate, say: showResult, focusCurrent };
+  return { render, activate, shownAgain, say: showResult, focusCurrent, restoreCurrent };
 };
-window.WaitingQueue = { parseQuestion, offeredPage, localTime, age, channel, createList };
+window.WaitingQueue = { parseQuestion, offeredPage, localTime, age, channel, scrollKey, createList };
 })();

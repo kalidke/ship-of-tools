@@ -13,13 +13,13 @@
 // embed), one at a time, served in a sandbox: the framed page cannot read this page or answer for it. The keys stay in the
 // Queue, and a click into the framed page, whose own document would have them, gives them back at once. The pane follows the
 // current card, and shuts when that card goes or has no page, when the Queue shuts, and when the keys go to the skin.
-// While it is shown, Up, Down, PageUp and PageDown pressed in the Queue, its reply box included, scroll the framed page: the frame
-// is told, once a key event, with the message { type: 'sot-scroll', by: 'line' or 'page', dir: 1 or -1 }, and what Ship of Tools
+// While it is shown, the keys that scroll a decision page (scrollKey in queue-common.js) scroll the framed page when pressed in the
+// Queue, and do nothing else there: the frame is told, once a key event, with the message { type: 'sot-scroll', by: 'line' or 'page', dir: 1 or -1 }, and what Ship of Tools
 // puts in a web page it serves for a frame does the scrolling. A picture or plain text has none of it, and is not scrolled.
 // The page may ask for the Queue alone (alone), over the whole window with no bar: the same drawer, its cards at the same width,
 // for one session or for every one, beside its page or beside a line that names Ctrl+ArrowRight. It is then the page's address that
 // opens and closes it: Q and Escape do not, there is no close button, and Escape shuts the page shown. A card outside what is
-// asked for is hidden and kept, so that the words of a reply stay.
+// asked for is hidden and kept, so that the words of a reply stay; and the drawer comes back with its current card where it stood.
 //   window.ProjectsQueue.mount({ frame, root, skin, host, redraw, source, title, person, onRows, shown, projects })
 //     frame     the element the skin's root stands in, positioned; the drawer is put in it, below the skin's bar
 //     root      the skin's root;  skin  the skin (its room, key, layered, top and focusKeys);  host  the skin's host
@@ -71,16 +71,17 @@ async function mount(o) {
   // the Queue's keys act while the keys are in it, its page's pane included (or nowhere); the skin's act while they are in the skin
   // (nowhere, for the Queue alone, only while the page has the keys)
   const active = () => !drawer.hidden && (drawer.contains(document.activeElement) || pane.contains(document.activeElement) || ((!document.activeElement || document.activeElement === document.body) && (!ALONE || !o.keys || o.keys())));
-  // ALONE: the session the Queue is alone for ('' for every one), and whether the drawer was open and had the keys before; or null
+  // ALONE: the session the Queue is alone for ('' for every one), and the drawer as it was before, to bring it back: whether it was open
+  // and had the keys, its current card (at), where the keys were last and how far from the top that card stood (y); to: a card the person
+  // moved to since; or null
   // COUNT: how many wait of those shown, and in all;  now: the current card
   let ALONE = null, COUNT = { shown: 0, all: 0 }, now = null;
-  // the keys of a page shown, before the Queue's own: each scrolls it, and with the Queue alone Escape shuts it
-  const SCROLL = { ArrowUp: ['line', -1], ArrowDown: ['line', 1], PageUp: ['page', -1], PageDown: ['page', 1] };
+  // the keys of a page shown, before the Queue's own: those that scroll it are told to its frame, and with the Queue alone Escape shuts it
   window.addEventListener('keydown', (e) => {
-    if (!PAGE.card || e.defaultPrevented || e.isComposing || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || !active()) return;
-    const s = SCROLL[e.key], f = pane.querySelector('iframe');
+    if (!PAGE.card || e.defaultPrevented || e.isComposing || !active()) return;
+    const s = WQ.scrollKey(e), f = pane.querySelector('iframe');
     if (s) { e.preventDefault(); if (f) f.contentWindow.postMessage({ type: 'sot-scroll', by: s[0], dir: s[1] }, '*'); }
-    else if (e.key === 'Escape' && ALONE) { e.preventDefault(); shutPage(true); }
+    else if (e.key === 'Escape' && ALONE && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); shutPage(true); }
   }, true);
   const list = WQ.createList({ blocked: $('queue-blocked'), prompts: $('queue-prompts'), promptCards: $('queue-prompt-cards'), empty: $('queue-empty'),
     scrollRoot: $('queue-body'), reply: true, isActive: active, snapshotTitle: o.title || '', person: o.person, openPage: showPage, onCurrent: followCard, onCount: (n, all) => { COUNT = { shown: n, all }; count.textContent = String(n); } });
@@ -130,8 +131,8 @@ async function mount(o) {
     const f = pane.querySelector('iframe'); if (f) f.remove();
   }
   // told the Queue's current card each time it is set: the pane shows that card's page, or shuts
-  function followCard(card) {
-    now = card; sayRoom();
+  function followCard(card, moved) {
+    now = card; sayRoom(); if (ALONE && moved) ALONE.to = card;
     if (!PAGE.card) return;
     if (!card || !card.page || !PAGE.card.node.isConnected) shutPage(true); else showPage(card);
   }
@@ -241,6 +242,15 @@ async function mount(o) {
     if (back) back.focus({ preventScroll: true });
     else if (!(was && skin.focusKeys && skin.focusKeys()) && button.isConnected) button.focus({ preventScroll: true });
   }
+  const below = (card) => card.node.getBoundingClientRect().top - $('queue-body').getBoundingClientRect().top;
+  // The drawer as it was: its current card where it stood, with the keys where they were on it; or the card the person moved to meanwhile
+  function bringBack(was) {
+    const moved = !!was.to && list.restoreCurrent(was.to.handle, false), keys = holds();
+    list.shownAgain();
+    if (!moved) { if (!was.at || !list.restoreCurrent(was.at.handle, false)) return; last = was.last; }
+    if (keys) giveKeys();
+    if (moved) now.node.scrollIntoView({ block: 'nearest' }); else $('queue-body').scrollTop += below(now) - was.y;
+  }
   // The Queue alone, for the session of that row or handle or for every one (''); null brings the drawer back, open or shut as it was.
   // From one to the other the current card stays, with its page, where it is still among those shown. keys: whether the page has them.
   function alone(session, keys) {
@@ -249,14 +259,17 @@ async function mount(o) {
       const was = ALONE;
       shutPage(); if (!was.open || !was.held) letGo();
       ALONE = null; drawer.hidden = !was.open; $('queue-close').hidden = false; frame.classList.remove('lq-alone');
-      render(); return;
+      render();
+      if (was.open) bringBack(was);
+      return;
     }
     const first = !ALONE, came = first || ALONE.session !== session;
     if (first) {
-      shutPage(); ALONE = { session, open: !drawer.hidden, held: holds() };
+      shutPage(); ALONE = { session, open: !drawer.hidden, held: holds(), at: now, last, y: now ? below(now) : 0, to: null };
       if (!ALONE.held && document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
       drawer.hidden = false; $('queue-close').hidden = true; frame.classList.add('lq-alone');
     }
+    if (came || (keys && !holds())) list.shownAgain();
     if (came) {
       ALONE.session = session; render(); if (first && !ALONE.open) list.activate(false);
       if (now) now.node.scrollIntoView({ block: 'nearest' });

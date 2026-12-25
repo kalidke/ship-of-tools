@@ -5210,3 +5210,10 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     released the first offer as soon as the second was answered, which on a loaded computer was before the first had come to its lock wait. The release
     was then refused, and the hold it left behind ran out the wait of `a_stuck_inbox_never_holds_the_registry_lock`, which arms the same point: a gate was red in both.
     - The test now waits for the first offer to be held, with the runtime's thread free, and then lets it go. Tests alone changed.
+- The page marks a goal or a task, and the Queue's keys after its first use in a built window, on the branch `line/0.8`, 2026-12-25, not on `main`: the page's author's part.
+    - The page reads `goal=` and `task=` after a project's address, which the window tells since the goals and tasks are rows of the tree: it marks that one, brings it
+      into view and gives it the keys where the page has them. An id it does not know marks nothing.
+    - After a click into an open decision page Space pressed the first answer. It scrolls the page now, whatever button the keys are on.
+    - The keys start on the recommended answer, where they had started on the first, also under another one marked as recommended. A refused answer leaves
+      them on its button, where they had been nowhere. A question that changes under the keys starts the one-second wait and says that it changed.
+    - The drawer comes back with its current card where it stood.
