@@ -4,9 +4,9 @@
 //! (`ui/app/native_children.rs`).
 
 use super::native_fixture_tests::{Wired, A, B};
-use super::placing_fixture_tests::{in_project, primary, session};
+use super::placing_fixture_tests::{answer, in_project, primary, session};
 use super::*;
-use crate::net::transport::{IncomingEvt, WorkspaceCreatedInfo, WorkspaceDestroyedInfo, WorkspaceInfo};
+use crate::net::transport::{IncomingEvt, ProjectGoal, ProjectTask, ProjectsRead, SharedProjectsReply, WorkspaceCreatedInfo, WorkspaceDestroyedInfo, WorkspaceInfo};
 use crate::ui::input::keybindings::Modifiers;
 use crate::ui::input::keypress::send_key;
 use anyhow::ensure;
@@ -16,6 +16,11 @@ use winit::keyboard::{Key, NamedKey};
 
 const ATLAS: &str = "projects:t/atlas";
 const CHATS: &str = "projects:t/atlas#chats";
+/// Atlas's goals (`chats_goals_told`): their group, its own tasks' row, its goal and the goal's task.
+const GOALS: &str = "projects:t/atlas#goals";
+const NO_GOAL: &str = "projects:t/atlas#goals#none";
+const DRIFT: &str = "projects:t/atlas#goals/drift";
+const FIT: &str = "projects:t/atlas#goals/drift/fit";
 /// Atlas's first chat and its second.
 const FIRST: &str = "atlas-1a2b3c4d";
 const SECOND: &str = "atlas-1a2b3c4d-2";
@@ -58,6 +63,18 @@ impl State {
     fn chats_listed(&mut self, w: &Wired, host: &str, sessions: Vec<WorkspaceInfo>, chats: Vec<EndedChat>) -> anyhow::Result<()> {
         w.tell(host, IncomingEvt::EndedChats { chats })?;
         self.placing_told(w, host, IncomingEvt::Workspaces { workspaces: sessions })
+    }
+
+    /// The hub's answer with a goal of one task in Atlas and a task of no goal, and every row of them opened.
+    fn chats_goals_told(&mut self, w: &mut Wired) -> anyhow::Result<()> {
+        let task = |id: &str| ProjectTask { id: id.into(), title: String::new(), state: "open".into() };
+        let mut tree = ProjectsRead { revision: 10, goals_listed: "all".into(), ..answer() };
+        let atlas = tree.nodes.get_mut("atlas").expect("Atlas");
+        atlas.goals = vec![ProjectGoal { id: "drift".into(), title: "Resolve the drift".into(), state: "open".into(), tasks: vec![task("fit")] }];
+        atlas.tasks = vec![task("filter")];
+        self.projects_told(w, A, SharedProjectsReply::Tree(tree))?;
+        self.placing_open(&[ATLAS, GOALS, NO_GOAL, DRIFT]);
+        Ok(())
     }
 
     /// The key that ends a session, as pressed in the navigation pane.
@@ -209,6 +226,7 @@ impl State {
             const FOURTH: &str = "atlas-1a2b3c4d-4";
             const FAR: &str = "atlas-1a2b3c4d-8";
             const FAR_ENDED: &str = "atlas-1a2b3c4d-9";
+            s.chats_goals_told(w)?;
             let golf = format!("{CHATS}/host-a/ws-golf-0000");
             let subprojects = format!("{ATLAS}#subprojects");
             let both = [FIRST, SECOND].as_slice();
@@ -224,10 +242,14 @@ impl State {
                 ("the project's row, its second chat shown", both, all_ended, (A, SECOND), ATLAS.into(), Ok((A, SECOND))),
                 ("a row inside it, its second chat shown", both, all_ended, (A, SECOND), subprojects.clone(), Ok((A, SECOND))),
                 ("the project's row, another session shown", both, all_ended, (A, "alpha"), ATLAS.into(), Ok((A, FIRST))),
+                ("a goal's row", both, all_ended, (A, "alpha"), DRIFT.into(), Ok((A, FIRST))),
+                ("a goal's task's row, its second chat shown", both, all_ended, (A, SECOND), FIT.into(), Ok((A, SECOND))),
                 ("a placed session's row", both, all_ended, (A, "alpha"), golf.clone(), Ok((A, FIRST))),
                 ("the project's row, another computer's chat shown", both, all_ended, (B, FAR), CHATS.into(), Ok((A, FIRST))),
                 ("none runs on the hub", &[], all_ended, (B, FAR), ATLAS.into(), Err("host-a open atlas-1a2b3c4d-3")),
+                ("a goal's row, none runs on the hub", &[], all_ended, (A, "alpha"), DRIFT.into(), Err("host-a open atlas-1a2b3c4d-3")),
                 ("none on the hub at all", &[], &[], (A, "alpha"), ATLAS.into(), Err("asks")),
+                ("the row of the tasks of no goal, none on the hub at all", &[], &[], (A, "alpha"), NO_GOAL.into(), Err("asks")),
             ];
             let used = "2026-12-21T12:00:00Z";
             for (what, runs, ends, shown, on, want) in table {
@@ -267,13 +289,13 @@ impl State {
         self.placing_wired(|s, w, _made| {
             let new = |s: &mut State, repeat: bool| send_key(s, event_loop, Key::Character("n".into()), primary(), repeat);
             let used = "2026-12-21T12:00:00Z";
-            s.placing_open(&[ATLAS]);
+            s.chats_goals_told(w)?;
             for (runs, ends, asks) in [(true, false, "start another chat"), (false, true, "start another chat"), (false, false, "start a chat")] {
                 let hubs = [session("alpha", None)].into_iter().chain(runs.then(|| running(FIRST, "atlas")));
                 s.chats_listed(w, A, hubs.collect(), ends.then(|| ended(SECOND, "atlas", used)).into_iter().collect())?;
                 s.placing_open(&[CHATS]);
                 let own = if runs { Some(row(A, FIRST)) } else { ends.then(|| row(A, SECOND)) };
-                for on in [Some(ATLAS.to_string()), Some(format!("{ATLAS}#code")), own].into_iter().flatten() {
+                for on in [Some(ATLAS.to_string()), Some(format!("{ATLAS}#code")), Some(DRIFT.to_string()), own].into_iter().flatten() {
                     s.set_focus(PaneFocus::NavTree);
                     s.overview_cursor(&on)?;
                     let _ = (asked(w, 0), asked(w, 1));
@@ -370,24 +392,26 @@ impl State {
 
     /// The chat the cursor is on ends while the window shows it: the panes go to the next session, the cursor stays on the chat's
     /// row, which is then the ended chat's, and the overview is beside it. So it is whether the window's own end is answered before the
-    /// computer's list or another window's end is seen first in the list. On another row, and where the chat is not kept, the cursor
+    /// computer's list or another window's end is seen first in the list. On another row, a goal's among them, and where the chat is not kept, the cursor
     /// follows the shown session, as at every other end.
     #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
     pub(in crate::ui) fn a_chat_that_ends_under_the_cursor_keeps_the_cursor(&mut self) -> anyhow::Result<()> {
         self.placing_wired(|s, w, _made| {
             let used = "2026-12-21T12:00:00Z";
-            for (reply_first, kept, elsewhere) in [(true, true, false), (false, true, false), (true, true, true), (false, true, true), (true, false, false), (false, false, false)] {
-                let what = format!("the reply first: {reply_first}, kept: {kept}, the cursor elsewhere: {elsewhere}");
+            s.chats_goals_told(w)?;
+            let table = [(true, true, None), (false, true, None), (true, true, Some(ATLAS)), (false, true, Some(ATLAS)), (true, true, Some(DRIFT)), (false, true, Some(DRIFT)), (true, false, None), (false, false, None)];
+            for (reply_first, kept, elsewhere) in table {
+                let what = format!("the reply first: {reply_first}, kept: {kept}, the cursor elsewhere: {elsewhere:?}");
                 s.chats_listed(w, A, vec![session("alpha", None), running(FIRST, "atlas")], Vec::new())?;
                 s.switch_to_workspace(A.to_string(), Some(FIRST.into()), None, false);
                 s.placing_open(&[ATLAS, CHATS]);
                 s.set_focus(PaneFocus::NavTree);
-                s.overview_cursor(&if elsewhere { ATLAS.to_string() } else { row(A, FIRST) })?;
+                s.overview_cursor(&elsewhere.map_or_else(|| row(A, FIRST), String::from))?;
                 let list = |s: &mut State| s.chats_listed(w, A, vec![session("alpha", None)], if kept { vec![ended(FIRST, "atlas", used)] } else { Vec::new() });
                 if reply_first {
                     s.chat_ended(w, FIRST, kept)?;
                     ensure!(s.chats_shown().1 != Some(FIRST), "{what}: the reply left the ended chat shown");
-                    if kept && !elsewhere {
+                    if kept && elsewhere.is_none() {
                         ensure!(s.projects_cursor() == row(A, FIRST) && s.overview_wanted(), "{what}: after the reply the cursor is on {}", s.projects_cursor());
                     }
                     list(s)?;
@@ -397,7 +421,7 @@ impl State {
                 }
                 let shown = s.chats_shown().1.map(String::from);
                 ensure!(shown.as_deref() != Some(FIRST), "{what}: the ended chat is still shown");
-                if kept && !elsewhere {
+                if kept && elsewhere.is_none() {
                     let kind = s.nav.tree().rows().get(s.nav.tree().selected()).map(|r| r.node.kind.clone());
                     ensure!(s.projects_cursor() == row(A, FIRST) && kind.as_deref() == Some("chat_ended"), "{what}: the cursor is on {}, a {kind:?}", s.projects_cursor());
                     ensure!(s.overview_wanted() && s.focus_prompts.focus() == PaneFocus::NavTree, "{what}: the overview is not beside it");
@@ -468,6 +492,13 @@ impl State {
                 s.placing_told(w, A, IncomingEvt::ChatDeleted { chat: SECOND.into(), result })?;
                 ensure!(s.status.text() == words && s.projects_cursor() == row(A, SECOND), "the answer says {:?}", s.status.text());
             }
+            // the telling that follows names the chat and no session: it asks that computer, and no other, for its list
+            for host in 0..2 {
+                let _ = Self::projects_requests(&mut w.sent[host]);
+            }
+            s.placing_told(w, A, IncomingEvt::Event { op: sot_protocol::op::WORKSPACE_CHANGED.into(), payload: serde_json::json!({ "action": "chat_deleted", "slug": SECOND, "workspace_id": "" }) })?;
+            let lists = [0, 1].map(|host| Self::projects_requests(&mut w.sent[host]).iter().filter(|r| matches!(r, OutgoingReq::WorkspaceList)).count());
+            ensure!(lists == [1, 0], "the telling of a delete asked for {lists:?} lists");
             // the rows that go: the next ended chat, then the one before, then the row above them, and the group's
             s.chats_listed(w, A, hubs(), vec![first(), third()])?;
             ensure!(s.projects_cursor() == row(A, THIRD), "the second gone, the cursor is on {}", s.projects_cursor());
