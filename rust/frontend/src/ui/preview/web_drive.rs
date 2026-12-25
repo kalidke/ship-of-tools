@@ -164,6 +164,11 @@ impl PaneView {
         }
     }
 
+    /// The next frame that shows the page with the focus on it gives it the keys, also where a press on the window took them back.
+    pub(in crate::ui) fn keys_again(&mut self) {
+        self.focused = self.keys;
+    }
+
     /// A view can be made on this window.
     pub(in crate::ui) fn available(&self) -> bool {
         self.holder.unavailable().is_none()
@@ -362,9 +367,10 @@ impl State {
         self.page_clicked_from().filter(|_| self.pane_page.shown() || self.overview_page.shown()).unwrap_or(self.focus_prompts.focus())
     }
 
-    /// The pane a click into the page took the focus from, while the focus is still where the click put it.
+    /// The pane a click into the page took the focus from, while the focus is still where the click put it; none under the Queue,
+    /// which its key opened over that pane.
     fn page_clicked_from(&self) -> Option<PaneFocus> {
-        self.pane_page.clicked_from.or(self.overview_page.clicked_from).filter(|_| self.focus_prompts.focus() == PaneFocus::Preview)
+        self.pane_page.clicked_from.or(self.overview_page.clicked_from).filter(|_| self.focus_prompts.focus() == PaneFocus::Preview && !self.overview.queue_open())
     }
 
     /// Runs each window key the page told, as if typed in the preview pane (the window's focus moves there).

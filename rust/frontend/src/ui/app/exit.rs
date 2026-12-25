@@ -1,4 +1,4 @@
-//! The quit prompt and leaving: the Ctrl+Q prompt's key table, the one quit dispatcher, the exit path.
+//! The quit prompt and leaving: the Ctrl+Shift+Q prompt's key table, the one quit dispatcher, the exit path.
 
 use super::*;
 
@@ -12,7 +12,7 @@ pub(in crate::ui) enum QuitPromptStep {
 
 /// The prompt consumes logical keys without consulting configurable actions, except that the quit chord itself
 /// (`quit_again`, resolved by the caller from the bindings) and a modifier, lock or mode key pressed alone (`is_modifier_or_lock`) change nothing: a second
-/// Ctrl+Q, which is a Ctrl press and then a Q, leaves the question open instead of cancelling and reopening it.
+/// Ctrl+Shift+Q, which is a press of each modifier and then a Q, leaves the question open instead of cancelling and reopening it.
 pub(in crate::ui) fn quit_prompt_step(keep: bool, key: &Key, repeat: bool, quit_again: bool) -> QuitPromptStep {
     if repeat || quit_again {
         QuitPromptStep::Ignore
@@ -45,7 +45,7 @@ pub(in crate::ui) fn redraw_exits(should_exit: bool, leaving: bool, harness: boo
     should_exit && (harness || !leaving)
 }
 
-/// The status when Ctrl+Q finds another prompt open: a typed name or entry is never discarded for the question.
+/// The status when Ctrl+Shift+Q finds another prompt open: a typed name or entry is never discarded for the question.
 pub(in crate::ui) const QUIT_REFUSED: &str = "quit · finish or cancel the open prompt first";
 
 /// How long final teardown may take after the terminal decision before the process ends itself.
@@ -158,7 +158,7 @@ fn begin_leave(leases: &crate::lease::Leases, prompts: &mut FocusPrompts, leavin
     if leaving.is_some() { LeaveEffect::Redraw } else { LeaveEffect::Finish(code) }
 }
 
-/// A leave's stay (`LeaveStep::Stay`, or a Ctrl+Q during its wait), over `begin_leave`'s exit slots and the status
+/// A leave's stay (`LeaveStep::Stay`, or a Ctrl+Shift+Q during its wait), over `begin_leave`'s exit slots and the status
 /// line: when `Leases::stay` confirms it, the leave ends and the window stays open, its lease notice saying why, and
 /// the status is cleared, since a relaunch command's "relaunching…" would contradict that notice (true); otherwise a
 /// grant took the leave first, and the wait goes on (false). A Keep that stays asks again, Yes selected, so the close
@@ -184,8 +184,8 @@ impl State {
     /// `--capture` never reach it.
     ///
     /// `exit_intent` decides: the window's close button leaves with Close,
-    /// Ctrl+Q asks first (`NavPrompt::ConfirmQuit`), and a second request
-    /// while leaving exits at once (an X during a Keep closes instead, and a Ctrl+Q while a Keep or a Handover waits
+    /// Ctrl+Shift+Q asks first (`NavPrompt::ConfirmQuit`), and a second request
+    /// while leaving exits at once (an X during a Keep closes instead, and a Ctrl+Shift+Q while a Keep or a Handover waits
     /// on an unanswered lease request stays open, `confirm_stay`). `leave` tells each held lease's daemon
     /// what to do with this computer's sessions and the window exits once
     /// the acks are in (`about_to_wait`).
@@ -198,7 +198,7 @@ impl State {
                 self.window.request_redraw();
             }
             ExitStep::Now { code } => {
-                // A Ctrl+Q while a Keep or a Handover waits on an unanswered lease request stays open, as at the
+                // A Ctrl+Shift+Q while a Keep or a Handover waits on an unanswered lease request stays open, as at the
                 // leave's deadline: exiting would drop the request. An X still exits.
                 if matches!(reason, ExitReason::QuitKey) && self.stay_open(std::time::Instant::now()) {
                     return;

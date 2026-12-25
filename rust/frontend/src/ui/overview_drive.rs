@@ -6,12 +6,14 @@ use crate::ui::overview::{self, Effect, Page};
 use crate::ui::preview::web_drive::{pane_page_bounds, pane_rect};
 use crate::ui::*;
 
-/// What keeps the overview from showing.
+/// What keeps the overview, and the Queue with it, from showing.
 enum Lack {
-    /// The hub has not answered for its page, so whether there is one is not known: nothing is said of it.
+    /// The hub has not answered for its page, so whether there is one is not known: the overview says nothing of it.
     Unanswered,
-    /// A cause, in plain words.
-    Says(String),
+    /// There is none, and why, in plain words.
+    None(String),
+    /// The view ended, in the engine's words.
+    Ended(String),
 }
 
 impl State {
@@ -49,7 +51,7 @@ impl State {
     /// Why no overview can show, or `None`: after the view's end, where no view can be made on this window at all, and where the
     /// hub's daemon is older than the page, gave none or cannot be reached for it. Until the hub answers it is not known.
     fn overview_lack(&self) -> Option<Lack> {
-        let none = |why: &str| Some(Lack::Says(format!("overview \u{b7} none, the panes show on every row: {why}")));
+        let none = |why: &str| Some(Lack::None(why.to_string()));
         if let Some(why) = self.overview_page.unavailable() {
             return none(why);
         }
@@ -58,14 +60,18 @@ impl State {
             Page::Awaited => Some(Lack::Unanswered),
             Page::Older => none("the hub's daemon is older than this window and has no overview page"),
             Page::Refused(words) => none(words),
-            Page::Ended(_, words) => Some(Lack::Says(format!("overview \u{b7} its view ended: {words}"))),
+            Page::Ended(_, words) => Some(Lack::Ended(words.clone())),
         }
     }
 
     /// The decider: in Projects mode, with an overview that can show, the right side shows it on every row but the shown
     /// session's own (each of them, where its project is listed in two places) and those of a place opened in it, where it
-    /// shows the panes; and it never comes up over a pane that has the keys (`Overview::is_up`).
+    /// shows the panes; and it never comes up over a pane that has the keys (`Overview::is_up`). The Queue its key opened
+    /// shows in every mode.
     pub(in crate::ui) fn overview_wanted(&self) -> bool {
+        if self.overview.queue_open() {
+            return self.overview_lack().is_none();
+        }
         // A layout with no preview (the agent pane maximized) counts as covered, so its end shows the panes from its first frame.
         let (cells, covers_agent) = self.overview_cells();
         self.nav.mode() == Mode::Projects
@@ -147,22 +153,83 @@ impl State {
         columns
     }
 
-    /// The fragment the cursor's row asks for, with the keys' place.
+    /// The fragment the open Queue or the cursor's row asks for, with the keys' place.
     fn overview_fragment(&self) -> String {
-        let (rows, at) = (self.nav.tree().rows(), self.nav.tree().selected());
-        overview::fragment(project_row(rows, at).or_else(|| rows.get(at)), self.overview_page.keys())
+        let keys = self.overview_page.keys();
+        self.overview.queue_fragment(keys).unwrap_or_else(|| {
+            let (rows, at) = (self.nav.tree().rows(), self.nav.tree().selected());
+            overview::fragment(project_row(rows, at).or_else(|| rows.get(at)), keys)
+        })
     }
 
-    /// Run in the frame's upkeep, in the mode alone: where the overview is wanted its view is made at the first need, and a cause
-    /// that keeps it from showing is said once at each entry. Leaving the mode hides the view (`place_views`) and leaves its page
-    /// as it is, with what the person has typed into it.
+    /// The Queue's key (`queue.toggle`), from any pane and in any mode: the shown session's questions, then every session's, then
+    /// closed. Each press gives the page the keys. Where the page cannot show, the next frame closes the Queue before it draws and
+    /// the status line says why (`sync_overview`).
+    pub(in crate::ui) fn queue_key(&mut self) {
+        let opens = !self.overview.queue_open();
+        if opens {
+            // as at an entry to the mode, a view that ended is made again
+            self.overview.entered();
+        }
+        // The page knows a session of the hub by its workspace id, and another computer's by its handle alone. One with neither is
+        // not asked for: the Queue opens on every session's questions.
+        let (host, elsewhere) = (self.selected.host(), self.hub_host().as_ref() != Ok(self.selected.host()));
+        let id = self.row_directory.resolve(host, self.selected.workspace_id().as_deref().unwrap_or("")).ok().map(|row| row.identity().workspace_id.clone());
+        let session = if elsewhere {
+            let row = self.row_directory.rows(host).and_then(|rows| rows.iter().find(|row| Some(&row.workspace_id) == id.as_ref()));
+            row.map(|row| row.agent_handle.clone()).filter(|handle| !handle.is_empty())
+        } else {
+            id
+        };
+        if opens && elsewhere && session.is_none() {
+            self.status.set("queue \u{b7} this session runs on another computer, so every session's questions are shown");
+        }
+        if self.overview.queue_step(session, self.focus_prompts.focus(), self.layout_help.row_drawer()) {
+            self.overview_page.keys_again();
+            self.set_focus(PaneFocus::Preview);
+        } else {
+            self.close_queue();
+        }
+        self.window.request_redraw();
+    }
+
+    /// The Queue is closed, where it was open: the keys and the drawer's height are as they were, the keys in the tree where the
+    /// layout has that pane no more.
+    pub(in crate::ui) fn close_queue(&mut self) -> bool {
+        let Some((pane, drawer)) = self.overview.queue_close() else { return false };
+        self.set_focus(if self.pane_laid_out(pane) { pane } else { PaneFocus::NavTree });
+        self.layout_help.full_again(drawer);
+        self.window.request_redraw();
+        true
+    }
+
+    /// Why the Queue cannot show, in the overview's words, or `None`.
+    fn queue_lack(&self) -> Option<String> {
+        let why = match self.overview_lack() {
+            None if self.preview_possible() => return None,
+            None => "this layout has no preview pane".to_string(),
+            Some(Lack::None(why)) => why,
+            Some(Lack::Ended(words)) => format!("its view ended: {words}"),
+            Some(Lack::Unanswered) => match self.hub_host() {
+                Err(words) => words,
+                Ok(hub) if self.hosts.host_connected.get(&hub) != Some(&true) => format!("{} is not connected", host_label(&self.hosts.declared_host, &hub)),
+                Ok(_) => "the hub has not answered for its page yet".to_string(),
+            },
+        };
+        Some(format!("queue \u{b7} it cannot show: {why}"))
+    }
+
+    /// Run in the frame's upkeep, in the mode or with the Queue open: where the page is wanted its view is made at the first need,
+    /// and a cause that keeps it from showing is said, once at each entry to the mode, and by the Queue as it closes for it.
+    /// Leaving the mode hides the view (`place_views`) and leaves its page as it is, with what the person has typed into it.
     pub(in crate::ui) fn sync_overview(&mut self) {
         let up = self.overview_wanted();
         self.overview.looked(up);
-        if self.nav.mode() != Mode::Projects {
+        if self.nav.mode() == Mode::Projects {
+            self.projects_waiting();
+        } else if !self.overview.queue_open() {
             return;
         }
-        self.projects_waiting();
         if self.overview_wanted() {
             if let Some(Effect::Build(url)) = self.overview.wanted(&self.overview_fragment()) {
                 let context = crate::ui::input::help::Context::web_chords();
@@ -173,19 +240,28 @@ impl State {
                 }
             }
         }
-        match self.overview_lack() {
-            Some(Lack::Says(cause)) => {
-                if let Some(words) = self.overview.say_once(cause) {
-                    self.status.set(words);
-                }
+        if self.overview.queue_open() {
+            if let Some(why) = self.queue_lack() {
+                self.close_queue();
+                self.status.set(why);
             }
-            Some(Lack::Unanswered) => {}
+            return;
+        }
+        let cause = match self.overview_lack() {
+            Some(Lack::None(why)) => format!("overview \u{b7} none, the panes show on every row: {why}"),
+            Some(Lack::Ended(words)) => format!("overview \u{b7} its view ended: {words}"),
+            Some(Lack::Unanswered) => return,
             // an overview can show: the words that said why not are no longer true, so they leave the line
-            None if self.overview.unsaid().as_deref() == Some(self.status.text()) => {
-                self.status.clear();
-                self.rebuild_connection_status();
+            None => {
+                if self.overview.unsaid().as_deref() == Some(self.status.text()) {
+                    self.status.clear();
+                    self.rebuild_connection_status();
+                }
+                return;
             }
-            None => {}
+        };
+        if let Some(words) = self.overview.say_once(cause) {
+            self.status.set(words);
         }
     }
 
@@ -199,11 +275,12 @@ impl State {
     /// Run once the frame's views are placed, and where the keys are taken outside a frame (a press on the window, the home key), so
     /// the page is told as the keys move: the hub is read where the keys left the overview, and the overview is given, once, the
     /// fragment of the row the cursor is on while it shows and the cursor has settled, else the row it holds with the keys' place.
+    /// The Queue's fragment, and the row's after it, wait for no cursor.
     pub(in crate::ui) fn tell_overview(&mut self) {
         if self.overview.keys_left(self.overview_page.keys()) {
             self.read_projects();
         }
-        let told = if self.overview_shown() && !self.nav_cursor.is_settling() {
+        let told = if self.overview_shown() && (!self.nav_cursor.is_settling() || self.overview.queue_told()) {
             self.overview.settled(&self.overview_fragment())
         } else {
             self.overview.keys_are(self.overview_page.keys())

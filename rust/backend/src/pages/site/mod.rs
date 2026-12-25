@@ -657,6 +657,39 @@ async fn refuse_method(stream: &mut TcpStream, method: &str) -> Result<bool> {
 /// module script, a font), which it could read as a plain page anyway. Storage, cookies and workers stay lost.
 const SANDBOX_HEADERS: &str = "Content-Security-Policy: sandbox allow-scripts allow-downloads allow-popups allow-forms allow-modals\r\nAccess-Control-Allow-Origin: *\r\n";
 
+/// What an embed's HTML document ends with: the page that frames it cannot scroll it, their origins being two, and asks it to
+/// with a message, `{type: "sot-scroll", by: "line" | "page", dir: 1 | -1}`: a line of the document's own text, or half of what
+/// shows, smoothly, messages less than 400 ms apart adding up. Only the frame's parent is heard, and nothing is answered. The
+/// bytes come after the document's own, so its text, its doctype and its scripts are as they were; a document whose own content
+/// policy refuses the script is not scrolled so.
+const SCROLL_SCRIPT: &str = r#"<script>(() => {
+let held = null;
+addEventListener("message", (e) => {
+  const m = e.data, r = document.scrollingElement;
+  if (e.source !== parent || !r || !m || m.type !== "sot-scroll" || ![1, -1].includes(m.dir) || !["line", "page"].includes(m.by)) return;
+  const s = getComputedStyle(document.body || r), line = parseFloat(s.lineHeight) || (parseFloat(s.fontSize) || 16) * 1.5;
+  const at = Date.now(), from = held && at - held.at < 400 ? held.top : r.scrollTop;
+  const by = m.by === "line" ? line : Math.max(line, r.clientHeight / 2);
+  const top = Math.max(0, Math.min(r.scrollHeight - r.clientHeight, from + m.dir * by));
+  held = { top, at };
+  r.scrollTo({ top, behavior: "smooth" });
+});
+})()</script>"#;
+
+/// Whether `SCROLL_SCRIPT` may follow this document of an embed: HTML, and not saved in UTF-16, whose reader would show the
+/// script's bytes as text. The file is left at its start.
+async fn takes_scroll_script(name: &str, file: &mut tokio::fs::File, ctype: &str) -> Result<bool> {
+    use tokio::io::{AsyncReadExt, AsyncSeekExt};
+    if !ctype.starts_with("text/html") {
+        return Ok(false);
+    }
+    let mut mark = [0; 2];
+    // what cannot be read is refused where its length is asked (`serve_file`)
+    let read = file_wait(name, "read", file.read(&mut mark)).await.unwrap_or(0);
+    file_wait(name, "seek", file.rewind()).await?;
+    Ok(read < 2 || !matches!(mark, [0xFF, 0xFE] | [0xFE, 0xFF]))
+}
+
 /// One request, from its target to its reply. Returns whether the connection stays open.
 async fn serve_request(stream: &mut TcpStream, buf: &mut Vec<u8>, request: &Request, mode: ServeMode, verbs: &PageVerbs) -> Result<bool> {
     let (method, target, keep) = (request.method.as_str(), request.target.as_str(), request.keep);
@@ -800,15 +833,9 @@ async fn serve_request(stream: &mut TcpStream, buf: &mut Vec<u8>, request: &Requ
     if let Some(cookie) = &set_cookie {
         extra.push_str(&format!("Set-Cookie: {cookie}\r\n"));
     }
-    serve_file(
-        stream,
-        request,
-        &name,
-        tokio::fs::File::from_std(file),
-        content_type(&resolved),
-        &extra,
-    )
-    .await
+    let (mut file, ctype) = (tokio::fs::File::from_std(file), content_type(&resolved));
+    let scrolled = grant.is_embed() && takes_scroll_script(&name, &mut file, ctype).await?;
+    serve_file(stream, request, &name, file, ctype, &extra, if scrolled { SCROLL_SCRIPT } else { "" }).await
 }
 
 #[cfg(test)]

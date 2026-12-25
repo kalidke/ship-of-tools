@@ -312,7 +312,13 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   (`site::embed_grant_path`, `EMBED_OF`) and embeds never evict the caller from its window's eight slots; a pool page
   (its own origin) is answered `409 embed_unsupported`. Nothing forbids framing; the header isolates the frame
   (`tests/page_channel.rs::an_embedded_question_page_is_on_the_callers_origin_and_one_per_caller`, which posts with `Origin: null` at
-  the frame's address and at its caller's). The release's own Projects page shows a card's decision page so, in one frame that is
+  the frame's address and at its caller's). An embed's HTML documents, and nothing else that is served, end with one script (`site::SCROLL_SCRIPT`), since
+  the page that frames one cannot scroll a document of another origin and keeps the keys for the answer: on the message `{type: "sot-scroll", by: "line" | "page",
+  dir: 1 | -1}` from the frame's parent alone it scrolls the document smoothly by a line of its text or half of what shows, messages less than 400 ms apart adding up, and it posts nothing. The headers are
+  those of every embed. The bytes follow the document's own, so its doctype, text and scripts stand; the length counts them and a range is
+  answered with the whole document. Not scrolled so: a picture, plain text, a document whose own policy refuses an inline script, one that scrolls an element of its own, and one saved
+  in UTF-16, which is served as it is (`site/tests.rs::only_an_embeds_html_document_ends_with_the_scroll_script`; the scroll itself was seen in WebKitGTK, and in
+  WebView2 by no one). The release's own Projects page shows a card's decision page so, in one frame that is
   sandboxed too, and its content policy frames its own origin alone (`frame-src 'self'`, `example_pages_tests.rs`). On Unix a decision site holds the row's `PinnedDir` from preparation through the grant's lifetime, after checking
   that its identity matches the row's original folder. Every file request refuses a changed base identity and opens
   each component with `openat` from the borrowed pin descriptor (`AsFd`), never by reopening the base pathname.

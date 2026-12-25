@@ -1,9 +1,10 @@
 //! The Projects mode's overview: the Projects page of the hub's own release, shown on the right side of the window and told
-//! which row the tree's cursor is on. The owner holds what the window knows of it (what the hub answered for the page, the
+//! which row the tree's cursor is on; and the Queue, which is the same page in the same place, told `queue`. The owner holds what the window knows of it (what the hub answered for the page, the
 //! address the view holds and the fragment last given, whether a view stands, what has been said since the mode was entered)
 //! and returns what to do; it draws nothing and touches no view. No `impl State` lives here (`overview_drive.rs`).
 
 use crate::ui::nav::TreeRow;
+use crate::ui::input::layout_help::RowDrawer;
 use crate::ui::PaneFocus;
 use ratatui::layout::Rect;
 
@@ -47,6 +48,17 @@ pub(in crate::ui) struct Overview {
     keys: bool,
     /// The right side was the overview's when the window last looked: a focus on the preview is then the overview's.
     up: bool,
+    /// The Queue, while its key has it open.
+    queue: Option<Queue>,
+}
+
+/// The Queue as its key opened it: the page in the overview's place in any mode, with the keys, until they go elsewhere.
+struct Queue {
+    /// The one session whose questions it shows, by its workspace id, or another computer's by its handle; `None` for every session's.
+    session: Option<String>,
+    /// What closing puts back: the pane that had the keys, and the drawer, whose full height ends as the keys leave it.
+    pane: PaneFocus,
+    drawer: RowDrawer,
 }
 
 impl Overview {
@@ -103,9 +115,43 @@ impl Overview {
         }
     }
 
-    /// What the right side is `now`, which a focus that then goes to the preview keeps.
+    /// What the right side is `now`, which a focus that then goes to the preview keeps. The Queue over it changes nothing of
+    /// what it goes back to.
     pub(in crate::ui) fn looked(&mut self, now: bool) {
-        self.up = now;
+        if self.queue.is_none() {
+            self.up = now;
+        }
+    }
+
+    /// The Queue's key: closed, it opens on `session`'s questions, or on every session's where none is shown; open on one
+    /// session's, it goes on to every session's; and open on those it stays, for the caller to close: false.
+    pub(in crate::ui) fn queue_step(&mut self, session: Option<String>, pane: PaneFocus, drawer: RowDrawer) -> bool {
+        match &mut self.queue {
+            None => self.queue = Some(Queue { session, pane, drawer }),
+            Some(queue) => return queue.session.take().is_some(),
+        }
+        true
+    }
+
+    /// The Queue is open.
+    pub(in crate::ui) fn queue_open(&self) -> bool {
+        self.queue.is_some()
+    }
+
+    /// The Queue is closed: what to put back, where it was open.
+    pub(in crate::ui) fn queue_close(&mut self) -> Option<(PaneFocus, RowDrawer)> {
+        self.queue.take().map(|queue| (queue.pane, queue.drawer))
+    }
+
+    /// The open Queue's fragment: `queue`, or `queue=<session>` for one session's.
+    pub(in crate::ui) fn queue_fragment(&self, keys: bool) -> Option<String> {
+        let session = self.queue.as_ref()?.session.as_deref().map(|id| format!("={}", escape(id))).unwrap_or_default();
+        Some(format!("{QUEUE}{session}{}", if keys { KEYS } else { "" }))
+    }
+
+    /// The Queue is open, or the page was last told it: the address then waits for no cursor.
+    pub(in crate::ui) fn queue_told(&self) -> bool {
+        self.queue_open() || self.fragment.starts_with(QUEUE)
     }
 
     /// The overview's keys are `now`: true when they have just left it.
@@ -159,6 +205,9 @@ impl Overview {
 
 /// What ends the fragment while the overview has the keys; an id's own `&` is escaped, so nothing else ends so.
 const KEYS: &str = "&keys";
+
+/// The Queue's head; no row's fragment begins so.
+const QUEUE: &str = "queue";
 
 /// The overview's address: the page's with the window's fragment.
 fn address(base: &str, fragment: &str) -> String {

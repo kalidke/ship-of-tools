@@ -100,7 +100,7 @@ async fn leave_close_keep_and_handover_only_leave_leases() {
     }
 }
 
-/// A stay, mid-wait (a Ctrl+Q) or at the deadline, ends the leave and keeps the window open: neither the next
+/// A stay, mid-wait (a Ctrl+Shift+Q) or at the deadline, ends the leave and keeps the window open: neither the next
 /// redraw nor the next wake exits, the late grant installs with no leave behind it, a new lease is taken, the
 /// lease notice names the stay until the next leave whenever the standings name no cause, a Keep asks again, and a
 /// relaunch command's status does not outlast the stay. A leave with no request unanswered never stays.
@@ -116,7 +116,6 @@ async fn only_a_successful_stay_updates_the_prompt_notices() {
     prompt.begin_scale("files:image.png".into());
     prompt.record_stay(LeaveIntent::Handover);
     let now = std::time::Instant::now();
-    prompt.show_hint("Fixture+Q", || now);
     let before = prompt.prompt().cloned();
     let mut leaving = None;
     let mut should_exit = false;
@@ -124,7 +123,6 @@ async fn only_a_successful_stay_updates_the_prompt_notices() {
     assert!(!confirm_stay(&leases, &mut prompt, &mut leaving, &mut should_exit, &mut status, now));
     assert_eq!(prompt.prompt(), before.as_ref());
     assert!(prompt.stayed());
-    assert!(prompt.hint().is_some());
     assert_eq!(status.text(), "unchanged");
     assert!(!should_exit);
     prompt.cancel();

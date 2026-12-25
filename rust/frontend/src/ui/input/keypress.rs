@@ -372,7 +372,12 @@ fn route_key_layers(state: &mut State, event_loop: &ActiveEventLoop, key: KeyPre
         return Break(());
     }
     window_chords(state, key, label.clone())?;
-    quit_chord(state, event_loop, key, context)?;
+    quit_chord(state, event_loop, key)?;
+    // Escape closes the Queue before it undoes a layer beneath it.
+    if matches!(key.action, Some(Action::RestoreLayout | Action::ReturnNav)) && state.close_queue() {
+        state.last_key = Some(label);
+        return Break(());
+    }
     navigation_chords(state, key, label.clone())?;
     // Maximise / restore the focused pane via Alt+= (maximise)
     // and Esc (restore) — defaults, overridable in the

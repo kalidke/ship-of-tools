@@ -27,7 +27,7 @@ pub(crate) enum ExitStep {
 
 /// What an exit request does. An X or OS close during a Keep, or any close during a Handover, sends a new Close
 /// and waits for its answer with code 0. A second close while already closing exits at once. A relaunch defers to
-/// the leave in progress. `request_quit` first offers a Ctrl+Q during a Keep or Handover to the stay (`Leases::stay`).
+/// the leave in progress. `request_quit` first offers a Ctrl+Shift+Q during a Keep or Handover to the stay (`Leases::stay`).
 pub(crate) fn exit_intent(reason: ExitReason, leaving: Option<LeaveIntent>) -> ExitStep {
     match (reason, leaving) {
         (ExitReason::WindowClose, None) => ExitStep::Leave { intent: LeaveIntent::Close, code: 0 },
@@ -58,7 +58,7 @@ impl Leases {
         self.book.lock().unwrap().stayed.map(stay_line)
     }
 
-    /// Confirms a leave's stay (`LeaveStep::Stay`, or a Ctrl+Q during the wait) under the lock `install` takes, so no
+    /// Confirms a leave's stay (`LeaveStep::Stay`, or a Ctrl+Shift+Q during the wait) under the lock `install` takes, so no
     /// grant can take the leave between the decision and the stay. True when a handshake in flight is still
     /// unsettled: the leave ends, a late grant installs with no leave behind it, the next handshake is taken, and
     /// `notice` names the stay until the next leave when it has no cause to name. False when the last one settled
@@ -92,6 +92,6 @@ pub(super) fn stay_line(intent: LeaveIntent) -> &'static str {
          open; ask for the relaunch again"
     } else {
         "keep not done: this computer's backend did not answer the window lease in time, so the window stayed open \
-         and the sessions run on; Ctrl+q then Yes tries again"
+         and the sessions run on; Ctrl+Shift+q then Yes tries again"
     }
 }

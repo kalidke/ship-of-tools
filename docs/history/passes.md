@@ -5094,3 +5094,24 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       Slack, Windows and macOS.
     - Found by that run and mended in a commit of its own: a window started while the hub holds counts told it nothing of what was read
       (CHAT-READ-NOT-TOLD-AFTER-A-WINDOWS-START, Closed). The loop's own flag is gone; the connection has one.
+- One key to the Queue from any pane, on the branch `line/0.8`, 2026-12-25, not on `main`
+    (QUEUE-ONLY-REACHED-FROM-PROJECTS-MODE, Closed), after the maintainer asked that day for a quick way into the questions that
+    wait on them. `Ctrl+q` shows the shown session's questions, then every session's, then closes; closing the program is
+    `Ctrl+Shift+q`, from a program's pane too.
+    - No second view and no second owner: the overview's page is told another fragment, and its owner keeps one record more, the
+      session, the pane that had the keys and the drawer. The hint that said where the old quit chord works went with what served it.
+    - What the page shows for the new fragment is the page's own half, told in the next entry.
+    - A decision page is framed with an origin of its own, so the page asks it to scroll by a message, and the daemon ends an
+      embed's HTML documents, and no others, with the script that hears it. The sandbox and the content policy are as they were.
+    - Found by checking the page's channel against the first plan: another computer's session is known to the page by its handle
+      alone, with at most the text of its question, so the window names it so.
+    - Product 302 lines in, 157 out, comments included; tests 509 in, 178 out. Each rule's test was seen red with the rule left out.
+    - Checks, none failing: the window's unit tests, 1,847; the State fixtures, 218, the four through the web view helper among them;
+      the daemon's `pages` tests, with the page channel's 44 and the page grants' 3 against a real daemon; the three lints; the defects check.
+    - In the built window under a virtual display on Linux with real key presses, with a stand-in page, with no window manager and then
+      under mutter: the three presses from the tree, the agent pane and it maximized, a page in the preview, the editor with unsaved
+      words, the five drawers, one at full height, and Projects mode with the keys in the tree and in the overview, each closed
+      back into; a held key; a click on the tree; words left in a reply; a go-to; a decision page scrolled by line, by half
+      a page and by a held key; the quit question from the agent pane and over the Queue. Under mutter the agent pane, the preview, the
+      Terminal drawer and Projects mode.
+    - Not run: Windows and macOS, a second real computer's session, and the shipped page with the key.

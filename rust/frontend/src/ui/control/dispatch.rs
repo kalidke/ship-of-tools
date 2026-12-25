@@ -87,7 +87,11 @@ impl State {
                 let from_home = self.home.shown();
                 self.home_event(crate::ui::home::Event::GoTo);
                 match self.result_route(&host, slug.as_deref().unwrap_or(""), true, true) {
-                    ResultRoute::Switch(target) => { self.switch_to_resolved_workspace(target, from_home); }
+                    ResultRoute::Switch(target) => {
+                        // so in the Queue, whose card's session this is
+                        let from_queue = self.close_queue();
+                        self.switch_to_resolved_workspace(target, from_home || from_queue);
+                    }
                     ResultRoute::Refusal(reason) => self.refuse_result(&reason),
                     _ => unreachable!("goto always switches a resolved target"),
                 }

@@ -53,7 +53,7 @@ any chord or pane, reaching no agent pane, Terminal or REPL drawer, text field o
 maximized pane does not reach the agent. While Projects mode holds a session for placing, Escape is `input.cancel`, which lets it
 go before Escape would undo a layer (`Context::lets_go`; fe-ui's contract, "Projects mode"). A repeat of a key whose press the window did not take, or with no press seen, ends
 only if it resolves to a window action that acts once; a key that is no window action there repeats into the program, and so
-does a held key whose press went to the program (a held `Ctrl+q` in the agent pane, whose first press goes there). The list of
+does a held key whose press went to the program (a held `Ctrl+a` in the agent pane, whose first press goes there). The list of
 actions that repeat is pinned by `held_chord_tests::the_actions_that_repeat_are_exactly_these`: scrolls, moves, zoom and pan, page
 turns (`PageNext`, `PagePrev`), `ReplInterrupt` (Julia takes repeated interrupts to force one), history, a draft's newline and
 the editor's typing and moves. `EditSave`, `PreviewScalebarToggle` and `ChatThreadOpen` repeated before this rule and act once
@@ -80,6 +80,17 @@ Limits of the two rules: chords a web view cannot say (Enter, Tab, a
 symbol key) are not in the first table; the fixtures start at `route_key_layers`, so `home_native_key`, `observe_reply_bar` and
 `input_continuation` are not driven; a press the quit question, the reply bar or the home key takes leaves the slot at the
 earlier press.
+
+The Queue's key and the quit chord. `queue.toggle` (`Ctrl+q`, Ctrl on every system as `home.toggle` is) is a Global key that `window_chords`
+gives to `State::queue_key` (fe-ui's contract, "The Queue, opened by its key"), so every pane, the editor and a page of the preview or the overview
+give it up; only a question, a prompt and the folder picker keep their own keys, as they do from `projects.toggle` (`Context::allows`), and the
+home page, which keeps every key but its own. `quit` (`Ctrl+Shift+q`, Ctrl on every system, since Cmd+Shift+q logs a Mac out) is `Scope::Quit`: every
+pane, a program's too, but not while a picker, a prompt or the editor has the keys, as before. No program in a terminal can tell that chord from
+`Ctrl+q`, so none loses a key by it, and the hint that said where to press the quit chord instead is gone. Both are last in the catalog, the
+quit before the Queue: an action a person binds to either chord wins it where that action is allowed, and a keys file that still has
+`quit = "Primary+q"`, the default through 0.7, closes the window with it on Linux and Windows and leaves the Queue without a key until the person gives it one. Tests:
+`ctrl_q_is_the_queues_key_in_every_pane`, `ctrl_shift_q_quits_from_every_pane`,
+`a_keys_file_that_names_either_action_or_either_chord_goes_on_working`, and the State fixture `the_quit_chord_asks_from_a_programs_pane`.
 
 A copy chord never becomes the program's key. A terminal has no Shift or Command form of a Ctrl letter, so `Ctrl+Shift+c` and
 `Ctrl+Shift+l` passed on are `Ctrl+c`, which interrupts, and `Ctrl+l`. So `agent.copy` and `agent.copy_line` (`Primary+Shift+c`

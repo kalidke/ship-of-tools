@@ -29,13 +29,13 @@ fn assert_centred(area: Rect, d: &CloseDialog) {
     }
 }
 
-/// The Ctrl+Q question is a panel in the middle of the window, at a full-screen, a laptop and an 80x24 window:
+/// The Ctrl+Shift+Q question is a panel in the middle of the window, at a full-screen, a laptop and an 80x24 window:
 /// its title, its question, the lease notice when there is one, its two answers on one row with the selected one
 /// bracketed, and its keys.
 #[test]
 fn the_close_question_sits_in_the_middle_of_the_window_with_its_answers() {
     let notice = "keep not done: this computer's backend did not answer the window lease in time, so the window \
-            stayed open and the sessions run on; Ctrl+q then Yes tries again";
+            stayed open and the sessions run on; Ctrl+Shift+q then Yes tries again";
     for area in [Rect::new(0, 0, 200, 56), Rect::new(0, 0, 120, 36), Rect::new(0, 0, 80, 24)] {
         for (keep, notice) in [(false, None), (true, None), (true, Some(notice))] {
             let d = close_dialog(area, CloseDialogText::Ask { keep, notice });
@@ -85,34 +85,12 @@ fn the_close_wait_and_its_outcome_sit_in_the_middle_of_the_window() {
 fn the_dialog_shows_the_question_or_the_leave() {
     let quit = NavPrompt::ConfirmQuit { keep: true };
     let other = NavPrompt::ConfirmDelete { node_id: "files:a".into(), label: "a".into() };
-    assert_eq!(close_dialog_text(Some(&quit), Some("n"), Some("l"), None, None),
+    assert_eq!(close_dialog_text(Some(&quit), Some("n"), Some("l"), None),
         Some(CloseDialogText::Ask { keep: true, notice: Some("n") }));
-    assert_eq!(close_dialog_text(Some(&other), None, Some("l"), None, None), Some(CloseDialogText::Leave("l")));
-    assert_eq!(close_dialog_text(None, Some("n"), Some("l"), None, None), Some(CloseDialogText::Leave("l")));
-    assert_eq!(close_dialog_text(Some(&other), Some("n"), None, None, None), None);
-    assert_eq!(close_dialog_text(None, Some("n"), None, None, None), None);
-}
-
-/// The quit hint is a panel in the middle of the window, as the question is, with no answers to press; any real
-/// dialog text outranks it.
-#[test]
-fn the_quit_hint_sits_in_the_middle_of_the_window_and_gives_way_to_the_question() {
-    let hint = crate::ui::input::global_keys::quit_hint("Ctrl+q");
-    for area in [Rect::new(0, 0, 200, 56), Rect::new(0, 0, 120, 36), Rect::new(0, 0, 80, 24)] {
-        let d = close_dialog(area, CloseDialogText::Hint(&hint));
-        assert_centred(area, &d);
-        assert!(d.answers.is_none(), "the hint has nothing to answer");
-        let rows = painted(area, &d);
-        let all = rows.iter().map(|r| r.trim()).collect::<Vec<_>>().join(" ");
-        let words: Vec<&str> = hint.split_whitespace().collect();
-        assert!(all.contains(&words.join(" ")), "{area:?}: the hint is not whole in {rows:#?}");
-    }
-    let quit = NavPrompt::ConfirmQuit { keep: false };
-    assert_eq!(close_dialog_text(None, None, None, None, Some("h")), Some(CloseDialogText::Hint("h")));
-    assert_eq!(close_dialog_text(Some(&quit), None, None, None, Some("h")),
-        Some(CloseDialogText::Ask { keep: false, notice: None }));
-    assert_eq!(close_dialog_text(None, None, Some("l"), None, Some("h")), Some(CloseDialogText::Leave("l")));
-    assert_eq!(close_dialog_text(None, None, None, None, None), None);
+    assert_eq!(close_dialog_text(Some(&other), None, Some("l"), None), Some(CloseDialogText::Leave("l")));
+    assert_eq!(close_dialog_text(None, Some("n"), Some("l"), None), Some(CloseDialogText::Leave("l")));
+    assert_eq!(close_dialog_text(Some(&other), Some("n"), None, None), None);
+    assert_eq!(close_dialog_text(None, Some("n"), None, None), None);
 }
 
 /// A left press on an answer gives that answer; a press anywhere else, or any other button, cancels.
@@ -145,12 +123,12 @@ fn a_relaunch_that_stays_says_why_in_the_dialog_until_a_key() {
             window stayed open; ask for the relaunch again";
     // The panel shows the stay's own text, never a standing's cause under "The window stayed open".
     let cause = "closing will not end sessions: this computer's backend could not verify this window";
-    assert_eq!(close_dialog_text(None, Some(cause), None, Some(notice), None), Some(CloseDialogText::Stayed(notice)));
-    assert_eq!(close_dialog_text(None, Some(cause), None, None, None), None);
+    assert_eq!(close_dialog_text(None, Some(cause), None, Some(notice)), Some(CloseDialogText::Stayed(notice)));
+    assert_eq!(close_dialog_text(None, Some(cause), None, None), None);
     let quit = NavPrompt::ConfirmQuit { keep: false };
-    assert_eq!(close_dialog_text(Some(&quit), Some(notice), None, Some("s"), None),
+    assert_eq!(close_dialog_text(Some(&quit), Some(notice), None, Some("s")),
         Some(CloseDialogText::Ask { keep: false, notice: Some(notice) }));
-    assert_eq!(close_dialog_text(None, Some(notice), Some("l"), Some("s"), None), Some(CloseDialogText::Leave("l")));
+    assert_eq!(close_dialog_text(None, Some(notice), Some("l"), Some("s")), Some(CloseDialogText::Leave("l")));
     for area in [Rect::new(0, 0, 200, 56), Rect::new(0, 0, 120, 36), Rect::new(0, 0, 80, 24)] {
         let d = close_dialog(area, CloseDialogText::Stayed(notice));
         assert_centred(area, &d);

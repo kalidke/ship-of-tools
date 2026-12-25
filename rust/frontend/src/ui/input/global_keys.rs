@@ -82,51 +82,12 @@ pub(in crate::ui) fn help_key(state: &mut State, key: KeyPress<'_>, context: hel
     layout_help::finish_help_key(effect, state)
 }
 
-/// Ctrl+Q: quit from any pane `Scope::Quit` allows. In the agent pane and the Terminal drawer a program keeps the
-/// chord where it reaches the pty (XON, readline's quoted-insert, vim's literal insert), so it goes on and the status
-/// says where to press it instead.
-pub(in crate::ui) fn quit_chord(state: &mut State, event_loop: &ActiveEventLoop, key: KeyPress<'_>, context: help::Context) -> ControlFlow<()> {
-    let KeyPress { event, action, ctrl, alt, shift, super_ } = key;
-    let base = event.key_without_modifiers();
-    let bound_quit = || state.bindings.resolve(&event.logical_key, Some(&base), Modifiers { ctrl, alt, shift, super_ },
-        context.consumes_text(), |a| a == Action::Quit).is_some();
-    let route = quit_chord_route(action, event.repeat, context.pane, bound_quit);
-    quit_chord_continuation(state, route, |state| state.request_quit(event_loop, ExitReason::QuitKey), |state| {
-        let chord = state.bindings.first_label(Action::Quit);
-        state.focus_prompts.show_hint(&chord, std::time::Instant::now);
-        state.window.request_redraw();
-    }, |_| Continue(()))
-}
-
-#[derive(Clone, Copy)]
-pub(in crate::ui) enum QuitChordRoute { Request, Consume, Hint, Next }
-
-pub(in crate::ui) fn quit_chord_route(action: Option<Action>, repeat: bool, pane: help::Pane,
-    bound_quit: impl FnOnce() -> bool) -> QuitChordRoute {
-    if action == Some(Action::Quit) {
-        return if repeat { QuitChordRoute::Consume } else { QuitChordRoute::Request };
-    }
-    if !repeat && matches!(pane, help::Pane::Agent | help::Pane::Terminal) && bound_quit() {
-        return QuitChordRoute::Hint;
-    }
-    QuitChordRoute::Next
-}
-
-/// A rejected quit chord installs its hint and still reaches the next input layer.
-pub(in crate::ui) fn quit_chord_continuation<S>(state: &mut S, route: QuitChordRoute,
-    request: impl FnOnce(&mut S), hint: impl FnOnce(&mut S), next: impl FnOnce(&mut S) -> ControlFlow<()>) -> ControlFlow<()> {
-    match route {
-        QuitChordRoute::Request => { request(state); Break(()) }
-        QuitChordRoute::Consume => Break(()),
-        QuitChordRoute::Hint => { hint(state); next(state) }
-        QuitChordRoute::Next => next(state),
-    }
-}
-
-/// The status when the quit chord, as the platform and the user's bindings label it, did not close the window: it is
-/// not where a program keeps it on every platform (Cmd chords never reach a pty), so it says what the window did.
-pub(in crate::ui) fn quit_hint(chord: &str) -> String {
-    format!("{chord} does not close the window from this pane; press it in the file or preview pane")
+/// Ctrl+Shift+Q: quit from any pane `Scope::Quit` allows, a program's too. A held one's repeats end before this
+/// (`HeldPress::repeat_ends_here`).
+pub(in crate::ui) fn quit_chord(state: &mut State, event_loop: &ActiveEventLoop, key: KeyPress<'_>) -> ControlFlow<()> {
+    if key.action != Some(Action::Quit) { return Continue(()); }
+    state.request_quit(event_loop, ExitReason::QuitKey);
+    Break(())
 }
 
 pub(in crate::ui) fn window_chords(state: &mut State, key: KeyPress<'_>, label: KeyCell) -> ControlFlow<()> {
@@ -221,6 +182,11 @@ pub(in crate::ui) fn window_chords(state: &mut State, key: KeyPress<'_>, label: 
         state.window.request_redraw();
         return Break(());
     }
+    if action == Some(Action::QueueToggle) {
+        state.queue_key();
+        state.last_key = Some(label);
+        return Break(());
+    }
     Continue(())
 }
 
@@ -246,10 +212,13 @@ pub(in crate::ui) fn navigation_chords(state: &mut State, key: KeyPress<'_>, lab
     if let Some(dir) = dir {
         // move_in walks only laid-out panes, so focus never
         // reaches an invisible pty.
-        let preset = state.settings.resolve_preset(state.monitor_aspect);
-        let (columns, drawer) = state.layout_help.spatial_slots(preset, state.focus_prompts.focus());
-        let columns = state.overview_columns(columns);
-        state.focus_prompts.move_focus(dir, &columns, drawer);
+        // The Queue keeps the keys: an arrow its page has no use for moves them nowhere.
+        if !state.overview.queue_open() {
+            let preset = state.settings.resolve_preset(state.monitor_aspect);
+            let (columns, drawer) = state.layout_help.spatial_slots(preset, state.focus_prompts.focus());
+            let columns = state.overview_columns(columns);
+            state.focus_prompts.move_focus(dir, &columns, drawer);
+        }
         // Keymap-driven label (Ctrl+Arrow on Windows/Linux,
         // Cmd+Arrow on macOS) instead of a hard-coded
         // "Ctrl+" prefix, which used to print "Ctrl+Left"

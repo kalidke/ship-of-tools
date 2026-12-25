@@ -402,8 +402,9 @@ impl ChromeView<'_> {
         }
         let cells = end.saturating_sub(start) as usize;
         let keys = overview.unwrap_or(self.focus == slot);
-        let (name, title) = if overview.is_some() { ("overview".to_string(), Title::none()) } else { self.pane_words(slot) };
         let (help_context, help_bindings) = (self.help_context, self.help_bindings);
+        let page = if help_context.queue { "queue" } else { "overview" };
+        let (name, title) = if overview.is_some() { (page.to_string(), Title::none()) } else { self.pane_words(slot) };
         let fitted = border_row::fit(cells, &name, &title, status, |room| keys.then(|| help::border(help_context, help_bindings, room)).flatten());
         write_title(buf, start, y, &fitted.left, cells as u16, if keys { focus_title_style } else { idle_title_style });
         if let Some((at, text)) = fitted.status {

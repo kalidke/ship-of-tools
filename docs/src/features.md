@@ -321,7 +321,7 @@ The setup is in [Going remote](start/remote.md).
   supervisor, and their REPLs under hosts of their own, so a dropped
   connection stops nothing, and with a remote backend neither does closing the
   laptop lid or the window; the next launch reattaches. Closing the last window
-  on the computer that runs the backend ends its sessions; `Ctrl+q` can keep them.
+  on the computer that runs the backend ends its sessions; `Ctrl+Shift+q` can keep them.
   See [Sessions and persistence](concepts/sessions.md).
 
 ```@raw html

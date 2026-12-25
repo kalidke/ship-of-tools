@@ -336,6 +336,7 @@ pub(crate) fn parse_range(hdr: Option<&str>, total: u64) -> RangeReq {
 /// the open fd (never a second path lookup), a single `Range` is honoured, and
 /// `Accept-Ranges: bytes` is always sent. `extra_headers` is zero or more
 /// complete `Name: value\r\n` lines. A 0-byte file sends `Content-Length: 0`.
+/// `tail` follows the file's bytes as part of the body, which is then sent whole whatever range is asked for.
 /// Returns whether the connection carries the next request: not when the request
 /// says so, nor when the body could not be sent whole (the file shrank, the write failed).
 pub(crate) async fn serve_file<S: AsyncWrite + Unpin>(
@@ -345,6 +346,7 @@ pub(crate) async fn serve_file<S: AsyncWrite + Unpin>(
     mut file: tokio::fs::File,
     ctype: &str,
     extra_headers: &str,
+    tail: &str,
 ) -> Result<bool> {
     let keep = request.keep;
     let total = match file_wait(name, "length", file.metadata()).await {
@@ -360,7 +362,8 @@ pub(crate) async fn serve_file<S: AsyncWrite + Unpin>(
             .await
         }
     };
-    let (start, len, partial) = match parse_range(request.range.as_deref(), total) {
+    let range = request.range.as_deref().filter(|_| tail.is_empty());
+    let (start, len, partial) = match parse_range(range, total) {
         RangeReq::Full => (0, total, None),
         RangeReq::Part { start, end } => (start, end - start + 1, Some(end)),
         RangeReq::Unsatisfiable => {
@@ -375,7 +378,8 @@ pub(crate) async fn serve_file<S: AsyncWrite + Unpin>(
     };
     let status = if partial.is_some() { "206 Partial Content" } else { "200 OK" };
     let mut header = format!(
-        "HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\nAccept-Ranges: bytes\r\nContent-Length: {len}\r\n{extra_headers}{}",
+        "HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\nAccept-Ranges: bytes\r\nContent-Length: {}\r\n{extra_headers}{}",
+        len + tail.len() as u64,
         connection_line(keep)
     );
     if let Some(end) = partial {
@@ -408,6 +412,9 @@ pub(crate) async fn serve_file<S: AsyncWrite + Unpin>(
             return Ok(false);
         }
         remaining -= n as u64;
+    }
+    if remaining == 0 && send(stream, tail.as_bytes()).await.is_err() {
+        return Ok(false);
     }
     stream.flush().await.ok();
     Ok(keep && remaining == 0)

@@ -143,8 +143,7 @@ See [How agents use the REPL](@ref agents-repl).
   session; any other command in between cancels.
 - Closing the last window on the computer that runs the backend ends that backend and every session it runs; the next
   window starts with none. A window on another computer never ends them: they keep running, and the next window
-  reattaches. `Ctrl+q`, in any pane but the agent
-  and the Terminal drawer, asks first, in a dialog in the middle of the window: **Keep the
+  reattaches. `Ctrl+Shift+q`, in any pane, asks first, in a dialog in the middle of the window: **Keep the
   daemon and sessions running?** No is the
   default; `Tab` selects Yes, `Enter` confirms, `Esc` cancels. See
   [What keeps running](running.md).

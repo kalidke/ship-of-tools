@@ -19,8 +19,7 @@ pub enum Scope {
     CopyText,
     Picker,
     Nav,
-    /// Every pane whose input is not a program's: not the agent pane or the Terminal drawer, and not while a picker,
-    /// prompt or editor has the keys.
+    /// Every pane, a program's too, but not while a picker, prompt or editor has the keys.
     Quit,
     FileNav,
     Files,
@@ -125,7 +124,6 @@ actions! {
     SessionCreateBare, "session.create_bare", ["Shift+Enter"], "Create without agent", "Create a workspace in the selected folder with a shell and no agent.", "Picker", Picker;
     SessionCreate, "session.create", ["Enter"], "Create with Claude", "Create a workspace in the selected folder with a Claude Code agent.", "Picker", Picker;
     SessionAccountNext, "session.account_next", ["Tab"], "Next account", "Cycle which login account the new session will use. Hidden when only one account is discovered.", "Picker", Picker;
-    Quit, "quit", ["Primary+q"], "Quit SoT", "Close the window from any pane but the agent and the Terminal drawer, whose programs keep Ctrl+q, asking whether to keep the daemon and sessions running.", "Navigation", Quit;
     CopyPath, "files.copy_path", ["Primary+c"], "Copy path", "Copy the selected file's backend path to the clipboard.", "Files", FileNav;
     NewFile, "files.new", ["Primary+n"], "New file or folder", "Create a file, or a folder when the name ends with /, in the selected directory.", "Files", Files;
     DeleteFile, "files.delete", ["Primary+d"], "Delete file", "Delete the selected file after confirmation. Directories are refused. The selection moves to the next row in the folder, else the previous one, else the folder.", "Files", FileNav;
@@ -237,8 +235,11 @@ actions! {
     PickerParent, "picker.parent", ["Backspace"], "Parent folder", "Go to the parent folder in the new-session picker.", "Picker", Picker;
     ReplSubmit, "repl.submit", ["Enter"], "Evaluate", "Evaluate the current Julia input.", "Julia", Repl;
     ReplNewline, "repl.newline", ["Shift+Enter"], "Insert newline", "Continue the Julia input on another line.", "Julia", Repl;
-    // Last, so an action a person binds to the same chord wins it in its own pane (`resolve` takes the first).
+    // Last, so an action a person binds to one of these chords wins it in its own pane (`resolve` takes the first), and the
+    // Queue after the quit, so a keys file that still gives the quit `Ctrl+q` closes the window with it.
     ProjectsToggle, "projects.toggle", ["Primary+p"], "Projects mode, in and out", "Go into Projects mode from any pane, and out of it again: back to the mode the shown session was in and to the pane that had the keys. In the Help drawer the chord prints the cheat sheet.", "Window", Global;
+    Quit, "quit", ["Ctrl+Shift+q"], "Quit SoT", "Close the window from any pane, asking whether to keep the daemon and sessions running.", "Navigation", Quit;
+    QueueToggle, "queue.toggle", ["Ctrl+q"], "Queue", "Show the questions that wait on you, from any pane: the shown session's, again for every session's, again to close it and give the keys back to the pane that had them. Where the window cannot show the page, the status line says why.", "Window", Global;
 }
 
 impl Action {

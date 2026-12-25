@@ -27,16 +27,16 @@ impl State {
     /// The window key that goes into the mode and out of it (`projects.toggle`). In: as `p` does, the keys in the tree. Out: the
     /// shown session's own mode, which the mode keeps beneath it, and the keys in the pane that had them at the entry, where the
     /// layout still shows it. A question, a prompt or the folder picker left standing by a move of the focus takes the keys back
-    /// first, since it is about the tree it stands under.
+    /// first, since it is about the tree it stands under. An open Queue closes first.
     pub(in crate::ui) fn toggle_projects(&mut self) {
+        self.close_queue();
         let mut to = PaneFocus::NavTree;
         if self.focus_prompts.prompt().is_some() || self.workspace_picker.is_some() {
             return self.set_focus(to);
         }
         if self.nav.mode() == Mode::Projects {
             let entry = self.projects.entry_pane(self.layout_help.drawer());
-            let (columns, drawer) = self.layout_help.spatial_slots(self.settings.resolve_preset(self.monitor_aspect), entry);
-            if columns.contains(&entry.slot()) || drawer == Some(entry.slot()) {
+            if self.pane_laid_out(entry) {
                 to = entry;
             }
             self.enter_mode(self.nav.session_mode());
@@ -167,9 +167,9 @@ impl State {
 
     /// A page's select (`projects_select`): an empty node puts the cursor on the root row; any other opens the way to the node's
     /// first path in the tree's order and sets its row open or closed, with the cursor on it. A node the held answer does not
-    /// list moves nothing. Applied only in this mode, while the overview shows; the hub is read after it (rule 8).
+    /// list moves nothing. Applied only in this mode, while the overview shows and not the Queue; the hub is read after it (rule 8).
     pub(in crate::ui) fn projects_select(&mut self, node: &str, open: bool) {
-        if self.nav.mode() != Mode::Projects || !self.overview_shown() {
+        if self.nav.mode() != Mode::Projects || !self.overview_shown() || self.overview.queue_open() {
             return;
         }
         if node.is_empty() {
@@ -320,6 +320,11 @@ mod overview_fixture_tests;
 #[cfg(all(test, feature = "test-window-progress"))]
 #[path = "overview_panes_native_fixture_tests.rs"]
 mod overview_panes_fixture_tests;
+
+/// The Queue's key, over any of those panes.
+#[cfg(all(test, feature = "test-window-progress"))]
+#[path = "queue_native_fixture_tests.rs"]
+mod queue_fixture_tests;
 
 /// Sessions placed in projects, on the same wiring.
 #[cfg(all(test, feature = "test-window-progress"))]

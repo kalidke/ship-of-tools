@@ -147,3 +147,24 @@ fn the_owner_gives_each_address_once_and_says_each_cause_once_at_an_entry() {
     assert_eq!(o.say_once("another why".into()), Some("another why".into()), "again at the next entry");
     assert!(!o.keys_left(false) && !o.keys_left(true) && o.keys_left(false) && !o.keys_left(false));
 }
+
+/// The Queue's key steps one session's questions, every session's, closed, and with no session shown begins at every session's.
+/// What closing gives back is what the first press was told; the session's id is escaped as a row's is; and what the right side was
+/// before the Queue is what a focus on the preview finds after it.
+#[test]
+fn the_queue_steps_from_one_session_to_every_session_to_closed() {
+    use crate::ui::DrawerContent;
+    let (pane, full) = (PaneFocus::Repl, RowDrawer { content: DrawerContent::Chat, full: true });
+    let mut o = Overview::default();
+    o.looked(false);
+    assert!(!o.queue_open() && o.queue_fragment(true).is_none() && o.queue_close().is_none());
+    assert!(o.queue_step(Some("a/b&c".into()), pane, full));
+    assert_eq!(o.queue_fragment(true).as_deref(), Some("queue=a%2Fb%26c&keys"));
+    o.looked(true);
+    assert!(o.queue_step(Some("other".into()), PaneFocus::Preview, RowDrawer::default()));
+    assert_eq!(o.queue_fragment(false).as_deref(), Some("queue"));
+    assert!(!o.queue_step(Some("other".into()), PaneFocus::Preview, RowDrawer::default()), "the third press closes");
+    assert_eq!(o.queue_close(), Some((pane, full)));
+    assert!(!o.queue_open() && !o.is_up(PaneFocus::Preview, true), "the Queue is no overview for the preview's focus to find");
+    assert!(o.queue_step(None, pane, full) && o.queue_fragment(false).as_deref() == Some("queue") && !o.queue_step(None, pane, full));
+}

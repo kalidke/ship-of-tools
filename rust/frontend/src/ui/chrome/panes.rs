@@ -150,8 +150,12 @@ pub(in crate::ui) struct PaneRects {
 }
 
 impl State {
-    /// Delegate ordinary moves without changing prompts or notices.
+    /// Delegate ordinary moves without changing prompts or notices. The Queue has the keys while it is open, so a move to
+    /// another pane (a drawer's key, a press in the chat) ends it.
     pub(in crate::ui) fn set_focus(&mut self, to: PaneFocus) {
+        if to != PaneFocus::Preview {
+            let _ = self.overview.queue_close();
+        }
         self.focus_prompts.set_focus(to);
     }
 
@@ -168,6 +172,12 @@ impl State {
     /// the preview in view keeps it. Words never come here: the status line is on the drawer's border.
     pub(in crate::ui) fn reveal_preview(&mut self) {
         if self.preview_covered() && self.preview_possible() { self.layout_help.uncover_preview(); }
+    }
+
+    /// The layout has `pane` now, a drawer only while it is open.
+    pub(in crate::ui) fn pane_laid_out(&self, pane: PaneFocus) -> bool {
+        let (columns, drawer) = self.layout_help.spatial_slots(self.settings.resolve_preset(self.monitor_aspect), pane);
+        columns.contains(&pane.slot()) || drawer == Some(pane.slot())
     }
 
     /// Whether the layout has a preview pane to show: a preset with no preview column (the portrait preset has one)

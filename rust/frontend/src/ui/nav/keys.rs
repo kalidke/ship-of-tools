@@ -14,7 +14,7 @@ pub(in crate::ui) fn nav_tree_key(state: &mut State, key: KeyPress<'_>, label: K
         state.last_key = Some(label);
         return Break(());
     }
-    // Ctrl+Q quits from every pane but the agent and the Terminal drawer (`quit_chord`), so it is not handled here.
+    // Ctrl+Shift+Q quits from every pane (`quit_chord`), so it is not handled here.
     // Ctrl+C: copy the cursored row's file path to the
     // OS clipboard. Only fires for `files:`-prefixed
     // node ids (Files mode + Modules-mode rows that

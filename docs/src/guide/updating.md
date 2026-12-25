@@ -157,7 +157,7 @@ version stamp (`fe ... · be ...`), for as long as it is true:
 |----------|---------------|
 | `update 0.7.4 found` (gray) | A newer release was found and nothing has begun to prepare it yet, or nothing can here. |
 | `update 0.7.4 preparing` (gray) | The release is being downloaded and its checkout and Julia environments built, which can take many minutes. |
-| `update 0.7.4 ready: quit keeping sessions, then start again` (green) | The release is prepared, and the next start of Ship of Tools on this computer applies it. Do not use the close button to get there: it ends this computer's sessions. Quit with `Ctrl+q` and answer Yes, then start Ship of Tools again; "Applying a ready update", below, says what that start does, and what is different on a Mac. |
+| `update 0.7.4 ready: quit keeping sessions, then start again` (green) | The release is prepared, and the next start of Ship of Tools on this computer applies it. Do not use the close button to get there: it ends this computer's sessions. Quit with `Ctrl+Shift+q` (`Ctrl+q` in a window of 0.7 or earlier) and answer Yes, then start Ship of Tools again; "Applying a ready update", below, says what that start does, and what is different on a Mac. |
 | `update 0.7.4 not applied` (yellow) | The release was found and could not be made ready, or a prepared update no longer fits what is installed. The reason is in this computer's row of `sotd status`, below. |
 | `updates off: install record unreadable` (yellow) | Automatic updates are off because the install's record cannot be read; `sotd status` names the installer run that repairs it. |
 
@@ -182,12 +182,12 @@ update before the window opens, and restarts that computer's daemon on the new v
 - Getting to that start is where sessions are lost. A plain close of the last window on a computer (the close button,
   the system's close, `Cmd+q` on macOS) ends every session on that computer and their agents, as it always does (see
   "What keeps running when the window closes"); the next start still applies the update, to a computer with no
-  sessions. To keep them, quit with `Ctrl+q` and answer Yes to **Keep the daemon and sessions running?** (No is the
+  sessions. To keep them, quit with `Ctrl+Shift+q`, or with `Ctrl+q` where the window that is open is of 0.7 or earlier, and answer Yes to **Keep the daemon and sessions running?** (No is the
   default), then start Ship of Tools again. That is what the mark's words say.
-- On a Mac that runs its own sessions, no way to follow those words is known. The quit key there is `Cmd+q`, which
-  macOS's own Quit takes, and that Quit is a plain close: it ends the sessions without asking. Whether the question
-  can be reached on a Mac has not been tried on one. So on such a Mac the sessions end at the quit, and the next
-  start applies the update. A Mac whose sessions all run on another computer loses nothing by quitting.
+- On a Mac that runs its own sessions, `Ctrl+Shift+q` (Ctrl, not Cmd) should ask the same question; it has not been tried on
+  one. `Cmd+q` is macOS's own Quit, a plain close: it ends the sessions without asking. In a window of 0.7 or earlier the quit
+  key there is `Cmd+q`, which that Quit takes, and no other way to the question is known, so the sessions end at the quit and
+  the next start applies the update. A Mac whose sessions all run on another computer loses nothing by quitting.
 - A computer whose plan lists another computer's daemon (a hub with servers behind it) has a different launcher: it
   applies the update itself while the daemon runs, and restarts the daemon afterward only when no window holds it.
   Quitting with Yes and starting again ends the same way there. With a second window still open, the install is

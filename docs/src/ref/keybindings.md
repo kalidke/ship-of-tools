@@ -23,9 +23,11 @@ their own shortcuts, except the window's own keys, which the agent pane and the 
 `Ctrl+Alt+ArrowRight`, and the chords spelled `Primary` (Ctrl on Windows and Linux, Cmd on a Mac) for the help, the text
 size, the focus moves, the drawers (`Ctrl+j`, `Ctrl+t`, `Ctrl+m`, `Ctrl+k`), Projects mode (`Ctrl+p`, which a shell and most
 other programs read as the previous line; the Up arrow does the same in most of them), the screenshot, the session order and the next
-session with new posts. On a Mac those Ctrl forms still reach the program. `Ctrl+h`, the home page key, is Ctrl on all
-three systems, so the program loses it on a Mac too (a terminal reads it as a second Backspace; the Backspace key still
-deletes). `Escape` is the window's while a maximized pane or the wide preview can be undone. A program keeps `Ctrl+q`.
+session with new posts. On a Mac those Ctrl forms still reach the program. Three keys are Ctrl on all three systems, so the
+program loses them on a Mac too: `Ctrl+h`, the home page (a terminal reads it as a second Backspace; the Backspace key still
+deletes); `Ctrl+q`, [the Queue](../guide/modes.md#the-queue) (a shell reads it as `Ctrl+v`, the next key taken literally; and a
+terminal ends with it a pause that `Ctrl+s` made, so there `Ctrl+c` ends the pause and interrupts, and `stty -ixon` in the shell's startup file turns such
+pauses off); and `Ctrl+Shift+q`, which closes the window. `Escape` is the window's while a maximized pane or the wide preview can be undone.
 
 The copy keys of the agent pane (`Primary+Shift+c`, and `Primary+Shift+l` for one line) never reach a program, also when
 they are held and Shift is let go first: with no text selected they copy nothing, and the status line says
@@ -43,7 +45,7 @@ browser; print it or save it as PDF there.
 When the preview shows a web page (an `.html` file), the page has the keys while the preview pane is focused, and a click
 into it gives it the keyboard too (measured on Linux; on Windows the code is written and no test has seen it work yet). The
 window's own keys still act from inside the page: the Help keys, F5 and F11, the text size keys, the focus moves between
-panes, `Alt+=` and `Alt++` for the layout, the screenshot, the session order, the home page key, the key into Projects mode, the four drawers, the
+panes, `Alt+=` and `Alt++` for the layout, the screenshot, the session order, the home page key, the Queue, the key into Projects mode, the four drawers, the
 quit key and Escape. Each does what it does when typed in the preview pane, and a key that moves the focus (a drawer, a focus move)
 takes the keyboard from the page. Every other key is the page's, `Primary+e` too, so an `.html` file shown in the preview cannot be edited from the window while its page shows. A key you rebind to one of these actions moves with it,
 unless it is one a page view cannot name (Enter, Tab, Space, Home and the like): that one is not passed on.
@@ -53,7 +55,8 @@ keys the same way: it has them from the moment you give them until you take them
 and `Ctrl+ArrowLeft` or `Escape` gives them back to the tree. The overview's page keeps the `Ctrl+Arrow` keys it has a use for. While its Queue has
 the keys, `Ctrl+ArrowUp` and `Ctrl+ArrowDown` go along the cards, `Ctrl+ArrowRight` shows the card's decision page and `Ctrl+ArrowLeft` shuts it;
 with no page shown `Ctrl+ArrowLeft` gives the keys back to the tree, as `Escape` does with a page shown too. Text selected in the shown page is not copied. The two covered panes are one stop for the arrow keys that move the focus, and
-while the focus is on the agent pane the overview does not cover it.
+while the focus is on the agent pane the overview does not cover it. In [the Queue](../guide/modes.md#the-queue) opened with `Ctrl+q` a `Ctrl+Arrow` key
+its page has no use for does nothing, and `Escape` closes it.
 
 Limits, which a page loses to the window: Ctrl+Arrow (so it does not move the cursor by word in the page's text fields; the overview's page alone can keep it),
 F5, Ctrl+`p` (so it does not print the page), and Ctrl+`=`, Ctrl+`-` and Ctrl+`0` (the window's text size, not the page's zoom).
@@ -204,6 +207,8 @@ Normal text entry and terminal-application controls retain their own input handl
 | `strip.cycle_order` | `Primary+Shift+o` | Cycle the session strip's order: by state, alphabetical, by recent activity. |
 | `home.toggle` | `Ctrl+h` | Show the home page in the window; Enter on a session in it shows that session here. Where the window cannot show a page it opens in the browser, and the status line says why. |
 | `projects.toggle` | `Primary+p` | Go into Projects mode from any pane, and out of it again: back to the mode the shown session was in and to the pane that had the keys. In the Help drawer the chord prints the cheat sheet. |
+| `queue.toggle` | `Ctrl+q` | Show the questions that wait on you, from any pane: the shown session's, again for every session's, again to close it and give the keys back to the pane that had them. Where the window cannot show the page, the status line says why. |
+| `quit` | `Ctrl+Shift+q` | Close the window from any pane, asking whether to keep the daemon and sessions running. |
 | `drawer.repl` | `Primary+j` | Show the Julia REPL, again for full height, again to hide it. Changing drawer views keeps Julia running. |
 | `drawer.terminal` | `Primary+t` | Show the frontend-local terminal, again for full height, again to hide it. |
 | `drawer.monitor` | `Primary+m` | Show host resource charts, again for full height, again to hide them. |
@@ -217,7 +222,6 @@ Normal text entry and terminal-application controls retain their own input handl
 | `session.create_bare` | `Shift+Enter` | Create a workspace in the selected folder with a shell and no agent. |
 | `session.create` | `Enter` | Create a workspace in the selected folder with a Claude Code agent. |
 | `session.account_next` | `Tab` | Cycle which login account the new session will use. Hidden when only one account is discovered. |
-| `quit` | `Primary+q` | Close the window from any pane but the agent and the Terminal drawer, whose programs keep Ctrl+q, asking whether to keep the daemon and sessions running. |
 | `files.copy_path` | `Primary+c` | Copy the selected file's backend path to the clipboard. |
 | `files.new` | `Primary+n` | Create a file, or a folder when the name ends with /, in the selected directory. |
 | `files.delete` | `Primary+d` | Delete the selected file after confirmation. Directories are refused. The selection moves to the next row in the folder, else the previous one, else the folder. |

@@ -68,7 +68,11 @@ focus.pane_down = "Primary+ArrowDown"
 workspace.cycle_next = "Shift+ArrowRight"
 workspace.cycle_prev = "Shift+ArrowLeft"
 # Global chrome.
-quit = "Primary+q"               # nav focus only (won't fire in the pty panes)
+# The Queue: the questions that wait on you, from any pane. A file that still gives quit
+# "Primary+q" or "Ctrl+q", the default through 0.7, closes the window with that chord on Windows and
+# Linux and leaves the Queue without a key.
+queue.toggle = "Ctrl+q"
+quit = "Ctrl+Shift+q"            # from every pane
 # NOTE: on macOS the built-in default is actually the bare Cmd+/, not
 # Primary+? applied literally -- Cmd+Shift+/ is the system's own reserved
 # Help-menu shortcut (finding 4). Setting this line active on a Mac

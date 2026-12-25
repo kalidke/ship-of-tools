@@ -1,7 +1,6 @@
 //! Window-wide focus, prompts and close notices. No operation borrows State.
 
 use super::*;
-use std::time::Instant;
 
 /// Immutable prompt observation; storage and editing belong to FocusPrompts.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -51,13 +50,12 @@ pub(in crate::ui) struct FocusPrompts {
     // Leave retains this even after removing the scale prompt.
     scale_entry_prior_focus: Option<PaneFocus>,
     relaunch_stayed: bool,
-    quit_hint: Option<(String, Instant)>,
 }
 
 impl FocusPrompts {
     pub(in crate::ui) fn new(focus: PaneFocus) -> Self {
         Self { focus, nav_prompt: None, scale_entry_prior_focus: None,
-            relaunch_stayed: false, quit_hint: None }
+            relaunch_stayed: false }
     }
     pub(in crate::ui) fn focus(&self) -> PaneFocus { self.focus }
     pub(in crate::ui) fn prompt(&self) -> Option<&NavPrompt> { self.nav_prompt.as_ref() }
@@ -65,8 +63,6 @@ impl FocusPrompts {
         match self.prompt() { Some(NavPrompt::ConfirmQuit { keep }) => Some(*keep), _ => None }
     }
     pub(in crate::ui) fn stayed(&self) -> bool { self.relaunch_stayed }
-    pub(in crate::ui) fn hint(&self) -> Option<&str> { self.quit_hint.as_ref().map(|(h, _)| h.as_str()) }
-    pub(in crate::ui) fn hint_deadline(&self) -> Option<Instant> { self.quit_hint.as_ref().map(|(_, t)| *t) }
 
     pub(in crate::ui) fn set_focus(&mut self, to: PaneFocus) {
         self.focus = to;
@@ -215,16 +211,6 @@ impl FocusPrompts {
     }
     pub(in crate::ui) fn dismiss_stay_press(&mut self) -> bool {
         std::mem::take(&mut self.relaunch_stayed)
-    }
-    pub(in crate::ui) fn show_hint(&mut self, chord: &str, now: impl FnOnce() -> Instant) {
-        let text = global_keys::quit_hint(chord);
-        self.quit_hint = Some((text, now() + crate::ui::app::QUIT_HINT_HOLD));
-    }
-    pub(in crate::ui) fn expire_hint(&mut self, now: Instant) -> bool {
-        if self.hint_deadline().is_some_and(|until| now >= until) {
-            self.quit_hint = None;
-            true
-        } else { false }
     }
 }
 

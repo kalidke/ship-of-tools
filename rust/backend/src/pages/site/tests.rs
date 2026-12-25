@@ -379,6 +379,67 @@ mod prefix_serve_tests {
         (status, ctype, body)
     }
 
+    /// An embed's HTML documents, and nothing else that is served, end with the script that scrolls them at their parent's word:
+    /// not an embed's text, picture or style, not a page saved in UTF-16, and no document of any other grant, the sandboxed ones of
+    /// a grant with a right included. The length is the whole body's, also at a HEAD and where a range is asked for, and the
+    /// sandbox is the one every embed has.
+    #[tokio::test]
+    async fn only_an_embeds_html_document_ends_with_the_scroll_script() {
+        const OWNER: u64 = 8_000_000_063;
+        let root = std::env::temp_dir().join(format!("sot-site-scroll-{}", sot_updater::unique::suffix()));
+        let html = b"<!doctype html><title>t</title><p>words</p>\n".as_slice();
+        let utf16 = [0xFF, 0xFE, b'<', 0, b'p', 0, b'>', 0].as_slice();
+        for (name, bytes) in [("page.html", html), ("other.htm", html), ("wide.html", utf16), ("empty.html", b"".as_slice()), ("notes.txt", b"<p>words"), ("s.css", b"p{}"), ("x.png", b"\x89PNG")] {
+            write_asset(&root, name, bytes);
+        }
+        let mut at = Vec::new();
+        for rights in [false, true] {
+            let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+            at.push(listener.local_addr().unwrap());
+            tokio::spawn(async move {
+                while let Ok((stream, _)) = listener.accept().await {
+                    let mode = if rights { ServeMode::Rights } else { ServeMode::Prefix };
+                    tokio::spawn(async move { let _ = handle_conn(stream, mode, PageVerbs::empty()).await; });
+                }
+            });
+        }
+        let site = || Site::plain(root.clone());
+        let plain = set_root(OWNER, site()).unwrap();
+        let entry = set_root_scoped(OWNER, site(), "page.html", ReplyScope::All, true).unwrap();
+        let embed = embed_grant_path(OWNER, &entry, site(), "page.html").unwrap();
+        let embed = embed.strip_suffix("/page.html").unwrap();
+        let scripted = |bytes: &[u8]| [bytes, SCROLL_SCRIPT.as_bytes()].concat();
+        for addr in &at {
+            for name in ["page.html", "other.htm"] {
+                assert_eq!(get(*addr, &format!("{embed}/{name}")).await.2, scripted(html), "{name}");
+            }
+            assert_eq!(get(*addr, &format!("{embed}/empty.html")).await.2, scripted(b""), "an empty document");
+            assert_eq!(get(*addr, &format!("{embed}/wide.html")).await.2, utf16, "a page in UTF-16 is served as it is");
+            for (name, bytes) in [("notes.txt", b"<p>words".as_slice()), ("s.css", b"p{}"), ("x.png", b"\x89PNG")] {
+                assert_eq!(get(*addr, &format!("{embed}/{name}")).await.2, bytes, "{name}");
+            }
+        }
+        for (addr, nonce) in [(at[0], &plain), (at[1], &entry)] {
+            for name in ["page.html", "other.htm"] {
+                assert_eq!(get(addr, &format!("/{nonce}/{name}")).await.2, html, "{name} of a grant that is no embed");
+            }
+        }
+        for (method, sent) in [("HEAD", Vec::new()), ("GET", scripted(html))] {
+            let mut stream = TcpStream::connect(at[0]).await.unwrap();
+            let head = format!("{method} {embed}/page.html HTTP/1.1\r\nHost: {}\r\nRange: bytes=2-5\r\nConnection: close\r\n\r\n", at[0]);
+            stream.write_all(head.as_bytes()).await.unwrap();
+            let mut raw = Vec::new();
+            tokio::time::timeout(std::time::Duration::from_secs(5), stream.read_to_end(&mut raw)).await.unwrap().unwrap();
+            let end = raw.windows(4).position(|w| w == b"\r\n\r\n").unwrap() + 4;
+            let head = String::from_utf8_lossy(&raw[..end]).to_string();
+            assert!(head.starts_with("HTTP/1.1 200 OK\r\n") && head.contains(&format!("Content-Length: {}\r\n", scripted(html).len())), "{method}: {head}");
+            assert!(head.contains(SANDBOX_HEADERS), "{method}: {head}");
+            assert_eq!(raw[end..], sent, "{method}");
+        }
+        remove_root(OWNER);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     /// Field-report regression: `docs.open`/`o` need the WHOLE site reachable
     /// under one root, not just the entry file — a synthetic site with a
     /// stylesheet, a script, an image, and a nested page all linked

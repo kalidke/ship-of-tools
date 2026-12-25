@@ -204,7 +204,7 @@ fn primary_k_opens_the_chat_drawer_and_primary_shift_k_chooses_its_channel_in_th
 #[test]
 fn preview_reference_rows_match_catalog() {
     let manual = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/src/ref/keybindings.md"));
-    for name in ["agent.copy", "agent.copy_line", "preview.copy_selection", "preview.capture", "preview.capture_copy", "preview.draw", "preview.ink_undo", "preview.ink_clear", "drawer.chat", "chat.latest", "chat.mark_older", "chat.mark_newer", "chat.thread_open", "chat.thread_close", "chat.open_image", "chat.copy_selection", "chat.setup", "chat.send", "chat.newline", "workspace.first", "workspace.last", "chat.next_posts", "home.toggle", "mode.projects", "projects.toggle", "projects.place", "projects.chat", "projects.chat_claude", "projects.chat_codex"] {
+    for name in ["agent.copy", "agent.copy_line", "preview.copy_selection", "preview.capture", "preview.capture_copy", "preview.draw", "preview.ink_undo", "preview.ink_clear", "drawer.chat", "chat.latest", "chat.mark_older", "chat.mark_newer", "chat.thread_open", "chat.thread_close", "chat.open_image", "chat.copy_selection", "chat.setup", "chat.send", "chat.newline", "workspace.first", "workspace.last", "chat.next_posts", "home.toggle", "mode.projects", "projects.toggle", "queue.toggle", "quit", "projects.place", "projects.chat", "projects.chat_claude", "projects.chat_codex"] {
         let spec = ACTIONS.iter().find(|s| s.name == name).expect("preview action");
         let row = manual.lines().find(|line| line.starts_with(&format!("| `{name}` |"))).expect("manual row");
         let shortcuts = spec.defaults.iter().map(|s| format!("`{s}`")).collect::<Vec<_>>().join(" / ");
@@ -785,46 +785,80 @@ fn strip_quotes_table() {
     }
 }
 
-/// Ctrl+Q closes the window from every pane but the two whose programs keep it (XON, readline's quoted-insert, vim's
-/// literal insert): the agent pane and the Terminal drawer. A picker, a prompt, an editor or a confirmation has the
-/// keys first, as before.
+/// The quit chord is Ctrl+Shift+Q on every system and closes the window from every pane, a program's too. A picker, a prompt, an
+/// editor or a confirmation has the keys first.
 #[test]
-fn ctrl_q_quits_from_every_pane_but_the_programs() {
+fn ctrl_shift_q_quits_from_every_pane() {
     use crate::ui::input::help::{Confirmation, Context, Pane};
     let b = KeyBindings::defaults();
-    let q = Key::Character("q".into());
     let resolves = |c: &Context| {
-        b.resolve(&q, None, primary(), c.consumes_text(), |a| c.allows(a)) == Some(Action::Quit)
+        c.resolve(&b, &Key::Character("Q".into()), Some(&Key::Character("q".into())), Modifiers { ctrl: true, shift: true, ..Modifiers::default() }) == Some(Action::Quit)
     };
-    for (pane, want) in [(Pane::Nav, true), (Pane::Preview, true), (Pane::Repl, true), (Pane::Monitor, true), (Pane::Chat, true),
-        (Pane::Help, true), (Pane::Agent, false), (Pane::Terminal, false)] {
-        let c = Context { pane, ..Context::default() };
-        assert_eq!(resolves(&c), want, "Ctrl+Q in the {pane:?} pane");
+    for pane in [Pane::Nav, Pane::Preview, Pane::Repl, Pane::Monitor, Pane::Chat, Pane::Help, Pane::Agent, Pane::Terminal] {
+        assert!(resolves(&Context { pane, ..Context::default() }), "Ctrl+Shift+Q in the {pane:?} pane");
     }
+    assert!(resolves(&Context::web_chords()), "Ctrl+Shift+Q in a page");
     for (what, c) in [
         ("a picker", Context { pane: Pane::Nav, picker: true, ..Context::default() }),
         ("a prompt", Context { pane: Pane::Nav, prompt: true, ..Context::default() }),
         ("the editor", Context { pane: Pane::Preview, editing: true, ..Context::default() }),
         ("a confirmation", Context { pane: Pane::Preview, confirmation: Confirmation::Delete, ..Context::default() }),
     ] {
-        assert!(!resolves(&c), "Ctrl+Q with {what} open");
+        assert!(!resolves(&c), "Ctrl+Shift+Q with {what} open");
     }
 }
 
-/// The hint names the chord the platform and the user's bindings give (Primary is Cmd on macOS, which no pty gets),
-/// and says what the window did, which is true whether or not a program received the key.
+/// The Queue's key is a window key, Ctrl+Q on every system: every pane gives it up, a program's, the editor and a page included,
+/// and a question, a prompt or the folder picker keeps its own keys.
 #[test]
-fn the_quit_hint_names_the_bound_chord() {
-    use crate::ui::input::global_keys::quit_hint;
-    let mut b = KeyBindings::defaults();
-    let default = b.first_label(Action::Quit);
-    // A Mac labels every chord in its glyphs (docs/src/ref/keybindings.md), Command as `⌘`.
-    assert_eq!(default, if cfg!(target_os = "macos") { "⌘q" } else { "Ctrl+q" });
-    assert!(quit_hint(&default).starts_with(&default));
-    b.merge_text("quit = \"Alt+F4\"\n");
-    let rebound = b.first_label(Action::Quit);
-    assert!(quit_hint(&rebound).starts_with(&rebound) && !quit_hint(&rebound).contains(&default));
-    assert!(!quit_hint(&rebound).contains("program"), "no claim about what a program received");
+fn ctrl_q_is_the_queues_key_in_every_pane() {
+    use crate::ui::input::help::{Confirmation, Context, Pane};
+    let spec = Action::QueueToggle.spec();
+    assert_eq!((spec.name, spec.defaults, spec.scope), ("queue.toggle", &["Ctrl+q"][..], Scope::Global));
+    let b = KeyBindings::defaults();
+    let resolves = |c: &Context| {
+        c.resolve(&b, &Key::Character("q".into()), None, Modifiers { ctrl: true, ..Modifiers::default() })
+    };
+    for pane in [Pane::Nav, Pane::Preview, Pane::Repl, Pane::Monitor, Pane::Chat, Pane::Help, Pane::Agent, Pane::Terminal] {
+        assert_eq!(resolves(&Context { pane, ..Context::default() }), Some(Action::QueueToggle), "the {pane:?} pane");
+    }
+    let editor = Context { pane: Pane::Preview, editing: true, ..Context::default() };
+    assert_eq!((resolves(&Context::web_chords()), resolves(&editor)), (Some(Action::QueueToggle), Some(Action::QueueToggle)), "a page and the editor");
+    for c in [
+        Context { picker: true, ..Context::default() },
+        Context { prompt: true, ..Context::default() },
+        Context { confirmation: Confirmation::Discard, ..editor },
+    ] {
+        assert_eq!(resolves(&c), None, "{c:?}");
+    }
+}
+
+/// A person's keys file goes on working: the quit bound to Ctrl+Q, as the old default and the example file had it, closes the window with it
+/// (from a program's pane too) and the Queue then has no key until it is given one; any other action bound to either chord has it in
+/// its own pane, and elsewhere the chord is the window's; and either action moves to the chord it is given.
+#[test]
+fn a_keys_file_that_names_either_action_or_either_chord_goes_on_working() {
+    use crate::ui::input::help::{Context, Pane};
+    let (q, shift_q) = (Modifiers { ctrl: true, ..Modifiers::default() }, Modifiers { ctrl: true, shift: true, ..Modifiers::default() });
+    let resolves = |file: &str, pane: Pane, key: &str, m: Modifiers| {
+        let mut b = KeyBindings::defaults();
+        b.merge_text(file);
+        Context { pane, ..Context::default() }.resolve(&b, &Key::Character(key.into()), Some(&Key::Character(key.into())), m).map(|a| a.spec().name)
+    };
+    for pane in [Pane::Nav, Pane::Agent] {
+        for (file, on_q, on_shift_q) in [
+            ("", Some("queue.toggle"), Some("quit")),
+            ("quit = \"Ctrl+q\"\n", Some("quit"), None),
+            ("quit = \"Alt+F4\"\n", Some("queue.toggle"), None),
+            ("queue.toggle = \"Alt+q\"\n", None, Some("quit")),
+            ("quit = \"Ctrl+q\"\nqueue.toggle = \"Ctrl+Shift+q\"\n", Some("quit"), Some("queue.toggle")),
+            ("view.selfie = \"Ctrl+q\"\n", Some("view.selfie"), Some("quit")),
+        ] {
+            assert_eq!((resolves(file, pane, "q", q), resolves(file, pane, "q", shift_q)), (on_q, on_shift_q), "{pane:?}, {file:?}");
+        }
+        let own = if pane == Pane::Agent { "agent.copy" } else { "quit" };
+        assert_eq!(resolves("agent.copy = \"Ctrl+Shift+q\"\n", pane, "q", shift_q), Some(own), "{pane:?}: another action's own chord");
+    }
 }
 
 /// The Chat border names the chord that changes the channel after the draft's keys, and, while the channel picker is open (where

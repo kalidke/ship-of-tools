@@ -258,7 +258,8 @@ fn enter_on_the_chat_setup_action_opens_the_setup_page() {
 fn help_names_the_overview_and_a_web_page_as_what_they_are() {
     let page = Context { pane: Pane::Preview, web_page: true, ..Default::default() };
     assert_eq!(page.title(), "Preview · web page");
-    assert_eq!(Context { overview: true, image: true, pages: true, ..page }.title(), "Overview");
+    assert_eq!(Context { overview: true, image: true, pages: true, ..page.clone() }.title(), "Overview");
+    assert_eq!(Context { overview: true, queue: true, ..page }.title(), "Queue");
     assert_eq!(Context { pane: Pane::Preview, ..Default::default() }.title(), "Preview · text");
 }
 

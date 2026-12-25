@@ -64,6 +64,8 @@ pub struct Context {
     pub web_page: bool,
     /// The overview has the keys, in the preview's place: a page's keys, under its own name.
     pub overview: bool,
+    /// The overview's page is the Queue, opened by its key.
+    pub queue: bool,
     /// The Projects mode holds a session for placing.
     pub placing: bool,
 }
@@ -110,9 +112,10 @@ impl Context {
     }
     pub fn allows(&self, action: Action) -> bool {
         use Scope::*;
-        // The one window key with exceptions: Help's cheat sheet has its chord there, and a question, a prompt or the folder
-        // picker is about the tree or the edit it stands over, so it keeps its own keys.
-        if action == Action::ProjectsToggle && (self.pane == Pane::Help || self.confirmation != Confirmation::None || self.prompt || self.picker) {
+        // The two window keys with exceptions: a question, a prompt or the folder picker is about the tree or the edit it
+        // stands over, so it keeps its own keys, and Help's cheat sheet has the Projects mode's chord there.
+        let asked = self.confirmation != Confirmation::None || self.prompt || self.picker;
+        if asked && action == Action::QueueToggle || (asked || self.pane == Pane::Help) && action == Action::ProjectsToggle {
             return false;
         }
         if self.confirmation != Confirmation::None {
@@ -153,7 +156,7 @@ impl Context {
             HalfScroll => text || repl,
             Picker => self.pane == Pane::Nav && self.picker,
             Nav => nav,
-            Quit => !self.editing && !self.picker && !self.prompt && !matches!(self.pane, Pane::Agent | Pane::Terminal),
+            Quit => !self.editing && !self.picker && !self.prompt,
             FileNav => nav && file,
             Files => nav && self.mode == Mode::Files,
             Projects => nav && self.mode == Mode::Projects,
@@ -216,6 +219,7 @@ impl Context {
                 Mode::Hosts => "Hosts",
                 Mode::Projects => "Projects",
             },
+            Pane::Preview if self.queue => "Queue",
             Pane::Preview if self.overview => "Overview",
             Pane::Preview if self.editing => "Editor",
             Pane::Preview if self.web_page => "Preview · web page",

@@ -235,6 +235,11 @@ impl ApplicationHandler for FixturesDriver {
             ("a_place_in_a_chat_that_cannot_be_shown_stays_closed_and_the_reason_is_said", State::a_place_in_a_chat_that_cannot_be_shown_stays_closed_and_the_reason_is_said),
             ("the_cursors_row_is_read_whole_whatever_it_is_of_and_a_cut_listings_last_row_previews_nothing", State::the_cursors_row_is_read_whole_whatever_it_is_of_and_a_cut_listings_last_row_previews_nothing),
             ("a_chat_already_shown_is_not_switched_to_again", State::a_chat_already_shown_is_not_switched_to_again),
+            ("the_queues_key_shows_one_sessions_questions_then_every_sessions_then_closes", State::the_queues_key_shows_one_sessions_questions_then_every_sessions_then_closes),
+            ("the_queue_over_the_overview_gives_it_back_its_row", State::the_queue_over_the_overview_gives_it_back_its_row),
+            ("what_closes_the_queue_and_what_leaves_it_open", State::what_closes_the_queue_and_what_leaves_it_open),
+            ("where_the_queue_cannot_show_its_key_says_why", State::where_the_queue_cannot_show_its_key_says_why),
+            ("the_quit_chord_asks_from_a_programs_pane", State::the_quit_chord_asks_from_a_programs_pane),
         ] {
             if self.outcome.as_ref().is_some_and(|r| r.is_ok()) {
                 let result = match self.app.state.as_mut() {

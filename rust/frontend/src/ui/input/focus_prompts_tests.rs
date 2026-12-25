@@ -1,11 +1,9 @@
 use super::*;
 use super::keypress::{input_continuation, stayed_key_continuation, InputRoute};
 use super::mouse::{pointer_continuation, agent_press_continuation};
-use super::global_keys::{quit_chord_route, quit_chord_continuation};
 use crate::ui::{FilePromptContext, confirm_create, confirm_delete};
 use crate::ui::preview::image::overlay::{ScalePromptContext, confirm_scale};
 use std::ops::ControlFlow::{Break, Continue};
-use std::time::{Duration, Instant};
 
 const PANES: [PaneFocus; 4] = [PaneFocus::NavTree, PaneFocus::Preview, PaneFocus::Llm, PaneFocus::Repl];
 
@@ -27,19 +25,16 @@ fn open_variant(p: &mut FocusPrompts, variant: usize) {
 
 #[test]
 fn focus_changes_only_the_selected_pane() {
-    let now = Instant::now();
     for initial in PANES { for to in PANES { for variant in 0..5 {
         let mut p = owner(initial);
-        assert!(p.prompt().is_none() && !p.stayed() && p.hint().is_none());
+        assert!(p.prompt().is_none() && !p.stayed());
         p.begin_scale("files:prior.png".into()); p.begin_leave(); p.set_focus(initial);
         open_variant(&mut p, variant);
-        p.record_stay(LeaveIntent::Handover); p.show_hint("Fixture+Q", || now);
+        p.record_stay(LeaveIntent::Handover);
         let before = p.prompt().cloned();
-        let hint = p.hint().unwrap().to_string(); let deadline = p.hint_deadline();
         p.set_focus(to);
         assert_eq!(p.focus(), to); assert_eq!(p.prompt(), before.as_ref());
-        assert!(p.stayed()); assert_eq!(p.hint(), Some(hint.as_str()));
-        assert_eq!(p.hint_deadline(), deadline);
+        assert!(p.stayed());
         assert!(p.cancel().redraw); assert_eq!(p.focus(), initial);
     } } }
 }
@@ -261,10 +256,9 @@ fn cancellation_reports_the_prompt_that_was_cancelled() {
         let mut p = owner(PaneFocus::Preview);
         open_variant(&mut p, variant);
         p.record_stay(LeaveIntent::Handover);
-        p.show_hint("Fixture+Q", Instant::now);
         p.set_focus(PaneFocus::Repl);
         assert_eq!(p.cancel(), PromptEffect::message(message));
-        assert!(p.prompt().is_none() && p.stayed() && p.hint().is_some());
+        assert!(p.prompt().is_none() && p.stayed());
         assert_eq!(p.focus(), if variant == 2 { PaneFocus::Preview } else { PaneFocus::Repl });
     }
 }
@@ -357,11 +351,9 @@ fn pointer_modals_precede_agent_focus_and_selection() {
 fn leave_clears_only_the_current_leave_prompt_state() {
     for initial in PANES {
         let mut p = owner(initial); p.begin_scale("files:image.png".into()); type_text(&mut p, "2");
-        p.record_stay(LeaveIntent::Handover); p.show_hint("Fixture+Q", Instant::now);
-        let hint = p.hint().unwrap().to_string(); let deadline = p.hint_deadline();
+        p.record_stay(LeaveIntent::Handover);
         p.set_focus(PaneFocus::Llm); p.begin_leave();
         assert!(p.prompt().is_none() && !p.stayed()); assert_eq!(p.focus(), PaneFocus::Llm);
-        assert_eq!(p.hint(), Some(hint.as_str())); assert_eq!(p.hint_deadline(), deadline);
         assert_eq!(p.cancel(), PromptEffect::message("new file · cancelled")); assert_eq!(p.focus(), initial);
         p.set_focus(PaneFocus::Repl); p.cancel(); assert_eq!(p.focus(), PaneFocus::Repl);
     }
@@ -388,51 +380,14 @@ fn a_stayed_notice_preserves_a_text_consumers_next_key() {
 }
 
 #[test]
-fn a_rejected_quit_chord_shows_a_hint_and_continues() {
-    for rebound in [false, true] {
-        let mut bindings = KeyBindings::defaults();
-        if rebound { bindings.merge_text(&format!("{} = \"F12\"", Action::Quit.spec().name)); }
-        let key = if rebound { Key::Named(NamedKey::F12) } else { Key::Character("q".into()) };
-        let mods = Modifiers { ctrl: !rebound && !cfg!(target_os = "macos"),
-            super_: !rebound && cfg!(target_os = "macos"), alt: false, shift: false };
-        let label = bindings.first_label(Action::Quit);
-        for pane in [help::Pane::Agent, help::Pane::Terminal, help::Pane::Nav, help::Pane::Preview] {
-            for repeat in [false, true] {
-                let c = help::Context { pane, ..Default::default() };
-                let action = bindings.resolve(&key, Some(&key), mods, c.consumes_text(), |a| c.allows(a));
-                let route = quit_chord_route(action, repeat, pane, || bindings.resolve(&key, Some(&key), mods,
-                    c.consumes_text(), |a| a == Action::Quit).is_some());
-                let mut s = (owner(PaneFocus::Llm), vec![]);
-                let result = quit_chord_continuation(&mut s, route, |s| s.1.push("request"), |s| {
-                    s.0.show_hint(&label, Instant::now); s.1.push("hint");
-                }, |s| { s.1.push("next"); Continue(()) });
-                let rejected = matches!(pane, help::Pane::Agent | help::Pane::Terminal);
-                assert_eq!(result, if rejected { Continue(()) } else { Break(()) });
-                assert_eq!(s.1, match (rejected, repeat) {
-                    (true, false) => vec!["hint", "next"], (true, true) => vec!["next"],
-                    (false, false) => vec!["request"], (false, true) => vec![],
-                });
-                let hint = (rejected && !repeat).then(|| global_keys::quit_hint(&label));
-                assert_eq!(s.0.hint(), hint.as_deref());
-            }
-        }
-        let mut seen = vec![];
-        let _ = quit_chord_continuation(&mut seen, quit_chord_route(None, false, help::Pane::Preview, || true),
-            |s| s.push("request"), |s| s.push("hint"), |s| { s.push("next"); Continue(()) });
-        assert_eq!(seen, ["next"]);
-    }
-}
-
-#[test]
-fn dialog_priority_preserves_question_leave_stayed_and_hint() {
+fn dialog_priority_preserves_question_leave_and_stayed() {
     let mut p = owner(PaneFocus::Preview);
-    p.show_hint("Fixture+Q", Instant::now);
     fn text<'a>(p: &'a FocusPrompts, line: Option<&'a str>, stay_notice: Option<&'a str>) -> Option<CloseDialogText<'a>> {
-        close_dialog_text(p.prompt(), Some("standing"), line, p.stayed().then_some(stay_notice).flatten(), p.hint())
+        close_dialog_text(p.prompt(), Some("standing"), line, p.stayed().then_some(stay_notice).flatten())
     }
-    assert_eq!(text(&p, None, None), Some(CloseDialogText::Hint(p.hint().unwrap())));
+    assert_eq!(text(&p, None, Some("stayed")), None);
     p.record_stay(LeaveIntent::Handover);
-    assert!(matches!(text(&p, None, None), Some(CloseDialogText::Hint(_))));
+    assert_eq!(text(&p, None, None), None);
     assert_eq!(text(&p, None, Some("stayed")), Some(CloseDialogText::Stayed("stayed")));
     assert_eq!(text(&p, Some("leaving"), Some("stayed")), Some(CloseDialogText::Leave("leaving")));
     p.ask_quit(true);
@@ -442,7 +397,5 @@ fn dialog_priority_preserves_question_leave_stayed_and_hint() {
     assert!(rendered.answers.is_some());
     assert!(rendered.rows.iter().any(|(_, _, row, _)| row.contains(QUIT_QUESTION)));
     p.cancel(); p.begin_leave();
-    assert!(matches!(text(&p, None, Some("stayed")), Some(CloseDialogText::Hint(_))));
-    assert!(p.expire_hint(Instant::now() + Duration::from_secs(5)));
     assert_eq!(text(&p, None, Some("stayed")), None);
 }

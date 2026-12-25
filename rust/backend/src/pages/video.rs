@@ -222,7 +222,7 @@ async fn serve_request(stream: &mut TcpStream, request: &Request) -> Result<bool
             .await
         }
     };
-    serve_file(stream, request, &name, file, content_type(&fs_path), "").await
+    serve_file(stream, request, &name, file, content_type(&fs_path), "", "").await
 }
 
 #[cfg(test)]

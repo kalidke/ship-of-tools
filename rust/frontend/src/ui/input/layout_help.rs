@@ -151,6 +151,10 @@ impl LayoutHelp {
     /// An answer that is the preview shows where the drawer covers it: whatever covers it ends, the full height (as any
     /// return to the drawer's height does; the next full height comes from the drawer's key) and maximize.
     pub(in crate::ui) fn uncover_preview(&mut self) { self.full = false; self.maximized = false; }
+    /// The drawer is `was` again after the Queue, over which its full height ended: full where it was, and still open.
+    pub(in crate::ui) fn full_again(&mut self, was: RowDrawer) {
+        self.full |= was.full && self.drawer == was.content && was.content.is_open();
+    }
     /// What a frame lays out: the full height that is not shown is over first (the next one comes from the drawer's
     /// key), then the preset and whether the drawer is drawn full. The frame's only way to its layout.
     pub(in crate::ui) fn frame_layout(&mut self, base: &LayoutPreset, focus: PaneFocus) -> (LayoutPreset, bool) {

@@ -59,7 +59,7 @@ fn quit_enter_and_tab_use_identity_with_modifiers_and_rebindings() {
     }
 }
 
-/// A second Ctrl+Q is a Ctrl press and then the chord: neither changes the open question, so it stays open
+/// A second Ctrl+Shift+Q is its modifiers' presses and then the chord: none changes the open question, so it stays open
 /// instead of cancelling at the Ctrl and reopening at the Q.
 #[test]
 fn a_second_quit_chord_leaves_the_question_open() {

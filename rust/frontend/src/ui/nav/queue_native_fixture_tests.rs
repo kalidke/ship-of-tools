@@ -1,0 +1,319 @@
+//! The Queue's key on the window's real `State`, on the wiring of the overview's fixtures (`overview_wide`), whose view it is:
+//! what each press tells the page, what closing puts back, what else closes it, and what the key says where the page cannot
+//! show. A `State` exists only inside a native window; these run in the window_minimized target's fixtures child
+//! (`ui/app/native_children.rs`).
+
+use super::native_fixture_tests::{answer, A, B};
+use super::overview_fixture_tests::{at, navigations};
+use super::*;
+use crate::net::transport::{ProjectsPageReply, SharedProjectsReply};
+use crate::ui::control::FeCommand;
+use crate::ui::home_drive::recorder::Call;
+use crate::ui::input::keybindings::Modifiers;
+use crate::ui::input::keypress::{page_chord, send_key};
+use crate::ui::preview::web_drive::PaneView;
+use anyhow::ensure;
+use winit::event_loop::ActiveEventLoop;
+use winit::keyboard::{Key, NamedKey};
+
+const CTRL: Modifiers = Modifiers { ctrl: true, alt: false, shift: false, super_: false };
+
+/// The fragment of the shown session's questions, `alpha`'s, which the fixtures list under this id.
+const ALPHAS: &str = "queue=ws-alpha-0000&keys";
+
+impl State {
+    /// A press, or a held key's repeat, of the Queue's key, and the frame after it.
+    fn press_queue(&mut self, event_loop: &ActiveEventLoop, repeat: bool) -> anyhow::Result<()> {
+        send_key(self, event_loop, Key::Character("q".into()), CTRL, repeat);
+        self.redraw()
+    }
+
+    /// What closing the Queue has to put back.
+    fn queue_beneath(&self) -> (Mode, PaneFocus, RowDrawer, bool, Option<(u16, u16)>, bool) {
+        (self.nav.mode(), self.focus_prompts.focus(), self.layout_help.row_drawer(), self.layout_help.maximized(), self.agent_pane.size(), self.overview_shown())
+    }
+
+    /// From every pane, in Files mode and in Projects mode: the first press shows the page with the keys and the shown session's
+    /// questions, the second every session's, the third closes it, with the mode, the keys' pane, the drawer and its height, and
+    /// the agent's terminal as they were; a held key acts once, and no program is handed the key.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn the_queues_key_shows_one_sessions_questions_then_every_sessions_then_closes(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        type Place = (&'static str, fn(&mut State));
+        fn drawer(s: &mut State, tenant: DrawerContent, full: bool) {
+            let preset = s.settings.resolve_preset(s.monitor_aspect).clone();
+            for _ in 0..if full { 2 } else { 1 } {
+                let _ = s.layout_help.cycle_drawer(tenant, PaneFocus::Repl, &preset);
+            }
+            s.set_focus(PaneFocus::Repl);
+        }
+        let places: [Place; 11] = [
+            ("the tree", |s| s.set_focus(PaneFocus::NavTree)),
+            ("the agent pane", |s| s.set_focus(PaneFocus::Llm)),
+            ("the agent pane, maximized", |s| {
+                s.set_focus(PaneFocus::Llm);
+                let _ = s.layout_help.layout_action(Some(Action::MaximizePane), &help::Context::default(), PaneFocus::Llm, Default::default());
+            }),
+            ("the preview", |s| s.set_focus(PaneFocus::Preview)),
+            ("the editor", |s| {
+                s.overview_edit("one\ntwo");
+                s.set_focus(PaneFocus::Preview);
+            }),
+            ("the Julia drawer", |s| drawer(s, DrawerContent::Repl, false)),
+            ("the Julia drawer at full height", |s| drawer(s, DrawerContent::Repl, true)),
+            ("the Monitor drawer", |s| drawer(s, DrawerContent::Monitor, false)),
+            ("the Chat drawer at full height", |s| drawer(s, DrawerContent::Chat, true)),
+            ("the Terminal drawer", |s| drawer(s, DrawerContent::Terminal, false)),
+            ("the Help drawer", |s| {
+                s.set_focus(PaneFocus::NavTree);
+                s.open_help_drawer(help::Context::default());
+            }),
+        ];
+        for mode in [Mode::Files, Mode::Projects] {
+            for (what, place) in places {
+                let what = format!("{what}, {mode:?} mode");
+                self.overview_wide(|s, _w, made| {
+                    s.enter_mode(mode);
+                    if mode == Mode::Projects {
+                        s.projects_follow_shown_session();
+                    }
+                    place(s);
+                    s.redraw()?;
+                    let (beneath, edited, to_program) = (s.queue_beneath(), s.editor.is_editing(), s.held_press.to_program);
+                    ensure!(!beneath.5, "{what}: the overview showed before the key");
+
+                    s.press_queue(event_loop, false)?;
+                    let probe = made.borrow().first().map(|m| m.probe.clone()).ok_or_else(|| anyhow::anyhow!("{what}: the first press made no view"))?;
+                    let shows = |s: &State, press: &str, fragment: &str| -> anyhow::Result<()> {
+                        ensure!(s.overview_shown() && s.overview_page.keys() && s.help_context().title() == "Queue", "{what}, {press}: shown {}, with the keys {}, titled {}", s.overview_shown(), s.overview_page.keys(), s.help_context().title());
+                        ensure!(navigations(&probe).last() == Some(&at(fragment)), "{what}, {press}: the page was told {:?}", navigations(&probe));
+                        ensure!(s.agent_pane.size() == beneath.4, "{what}, {press}: the agent's terminal was sized {:?}", s.agent_pane.size());
+                        Ok(())
+                    };
+                    shows(s, "the first press", ALPHAS)?;
+                    s.press_queue(event_loop, true)?;
+                    shows(s, "a repeat of it", ALPHAS)?;
+                    s.press_queue(event_loop, false)?;
+                    shows(s, "the second press", "queue&keys")?;
+                    s.press_queue(event_loop, false)?;
+                    s.redraw()?;
+                    ensure!(s.queue_beneath() == beneath, "{what}: closing left {:?}, not {beneath:?}", s.queue_beneath());
+                    ensure!(s.editor.is_editing() == edited && !s.overview_page.keys(), "{what}: closing left the page the keys, or ended the edit");
+                    ensure!(s.held_press.to_program == to_program, "{what}: a program was handed the key");
+                    s.editor.close();
+                    let _ = s.layout_help.enter_row_drawer(RowDrawer::default(), PaneFocus::NavTree, &s.settings.resolve_preset(s.monitor_aspect).clone(), false);
+                    if s.layout_help.maximized() {
+                        let _ = s.layout_help.layout_action(Some(Action::RestoreLayout), &help::Context { restore: true, ..help::Context::default() }, PaneFocus::NavTree, Default::default());
+                    }
+                    s.set_focus(PaneFocus::NavTree);
+                    Ok(())
+                })?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The Queue over the overview, which had the keys or not: closing tells the page the cursor's row again at once, the cursor
+    /// settled or not, and the keys are the overview's where they were. Left hidden on the Queue by another mode, the page is told the
+    /// row in the frame that shows it. The key comes from the page too, and another session's select moves no cursor.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn the_queue_over_the_overview_gives_it_back_its_row(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.overview_wide(|s, _w, made| {
+            s.redraw()?;
+            s.overview_settle()?;
+            let probe = made.borrow()[0].probe.clone();
+            let last = || navigations(&probe).last().cloned();
+            let index = made.borrow()[0].chords.iter().position(|c| c.key == sot_webview::ChordKey::Char('q') && c.ctrl && !c.shift);
+            let chord = made.borrow()[0].chords[index.ok_or_else(|| anyhow::anyhow!("the page keeps the Queue's key"))?];
+            for keys in [false, true] {
+                s.set_focus(if keys { PaneFocus::Preview } else { PaneFocus::NavTree });
+                s.redraw()?;
+                ensure!(s.overview_page.keys() == keys, "the overview's keys: {}", s.overview_page.keys());
+                s.press_queue(event_loop, false)?;
+                ensure!(last() == Some(at(ALPHAS)), "over the overview: {:?}", last());
+                let was = s.projects_cursor();
+                s.projects_select("delta", false);
+                ensure!(s.projects_cursor() == was, "a select moved the cursor under the Queue");
+                for _ in 0..2 {
+                    page_chord(s, event_loop, chord);
+                    s.redraw()?;
+                }
+                let row = if keys { "projects&keys" } else { "projects" };
+                ensure!(last() == Some(at(row)) && s.overview_shown() && s.overview_page.keys() == keys, "closed over the overview: {:?}, its keys {}", last(), s.overview_page.keys());
+            }
+            // over an overview a click took the keys to, a press on the tree goes back to no pane
+            s.set_focus(PaneFocus::NavTree);
+            s.redraw()?;
+            s.click_into_the_overview(made);
+            s.press_queue(event_loop, false)?;
+            s.press_the_tree(event_loop);
+            ensure!(s.overview.queue_open() && s.focus_prompts.focus() == PaneFocus::Preview, "the press on the tree closed the Queue: the focus on {:?}", s.focus_prompts.focus());
+            let _ = s.close_queue();
+            s.set_focus(PaneFocus::NavTree);
+            s.overview_cursor("projects:t/delta")?;
+            s.press_queue(event_loop, false)?;
+            ensure!(s.nav_cursor.is_settling() && last() == Some(at(ALPHAS)), "the Queue waited for the cursor: {:?}", last());
+            let _ = s.close_queue();
+            s.redraw()?;
+            ensure!(last() == Some(at("project=delta")), "the row waited for the cursor: {:?}", last());
+
+            s.enter_mode(Mode::Files);
+            s.press_queue(event_loop, false)?;
+            let _ = s.close_queue();
+            s.redraw()?;
+            ensure!(!s.overview_shown() && last() == Some(at("queue=ws-alpha-0000")), "closed in Files mode: {:?}", last());
+            s.enter_mode(Mode::Projects);
+            s.redraw()?;
+            ensure!(s.overview_shown() && last() == Some(at("project=delta")), "the mode entered after it: {:?}", last());
+            Ok(())
+        })
+    }
+
+    /// Escape closes the Queue before it undoes a layer beneath it. A press on the tree takes the keys and leaves it open, and its
+    /// key gives them back. An arrow the page leaves to the window moves nothing. A drawer's key ends it with the keys in the
+    /// drawer, the Projects mode's key with the mode entered, and a go-to with its session shown. Another computer's session is named by its handle.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn what_closes_the_queue_and_what_leaves_it_open(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.overview_wide(|s, _w, made| {
+            s.enter_mode(Mode::Files);
+            s.set_focus(PaneFocus::Llm);
+            let press = |s: &mut State, key: Key, m: Modifiers| -> anyhow::Result<()> {
+                send_key(s, event_loop, key, m, false);
+                s.redraw()
+            };
+            press(s, Key::Character("=".into()), Modifiers { alt: true, ..Modifiers::default() })?;
+            s.press_queue(event_loop, false)?;
+            let escape = made.borrow()[0].chords.iter().find(|c| c.key == sot_webview::ChordKey::Escape).copied();
+            page_chord(s, event_loop, escape.ok_or_else(|| anyhow::anyhow!("the page keeps Escape"))?);
+            s.redraw()?;
+            ensure!(!s.overview_shown() && s.layout_help.maximized() && s.focus_prompts.focus() == PaneFocus::Llm, "Escape: shown {}, maximized {}, the focus on {:?}", s.overview_shown(), s.layout_help.maximized(), s.focus_prompts.focus());
+            press(s, Key::Named(NamedKey::Escape), Modifiers::default())?;
+            ensure!(!s.layout_help.maximized(), "the next Escape undid nothing");
+
+            s.press_queue(event_loop, false)?;
+            let probe = made.borrow()[0].probe.clone();
+            s.press_the_tree(event_loop);
+            s.redraw()?;
+            ensure!(s.overview_shown() && !s.overview_page.keys() && navigations(&probe).last() == Some(&at("queue=ws-alpha-0000")), "a press on the tree: shown {}, {:?}", s.overview_shown(), navigations(&probe).last());
+            for arrow in [NamedKey::ArrowLeft, NamedKey::ArrowRight, NamedKey::ArrowUp, NamedKey::ArrowDown] {
+                press(s, Key::Named(arrow), CTRL)?;
+                ensure!(s.overview_shown() && s.focus_prompts.focus() == PaneFocus::Preview, "Ctrl with {arrow:?} moved the focus to {:?}", s.focus_prompts.focus());
+            }
+            let given = probe.calls().iter().filter(|c| **c == Call::FocusView).count();
+            s.press_queue(event_loop, false)?;
+            ensure!(s.overview_page.keys() && probe.calls().iter().filter(|c| **c == Call::FocusView).count() == given + 1, "the key did not give the page the keys again");
+
+            press(s, Key::Character("j".into()), CTRL)?;
+            ensure!(!s.overview_shown() && s.focus_prompts.focus() == PaneFocus::Repl && s.layout_help.drawer() == DrawerContent::Repl, "a drawer's key: shown {}, the focus on {:?}", s.overview_shown(), s.focus_prompts.focus());
+            s.press_queue(event_loop, false)?;
+            ensure!(navigations(&probe).last() == Some(&at(ALPHAS)), "the next opening began at {:?}", navigations(&probe).last());
+
+            s.dispatch_fe_command(Some(&A.to_string()), FeCommand::Workspace { slug: Some("bravo".into()) });
+            s.redraw()?;
+            ensure!(!s.overview_shown() && s.selected.workspace_id().as_deref() == Some("bravo"), "a go-to: shown {}, the session {:?}", s.overview_shown(), s.selected.workspace_id());
+
+            // a session of another computer is named by its handle, and one with none says why every session's show
+            for (handle, first) in [("cobalt__boxb", "queue=cobalt__boxb&keys"), ("", "queue&keys")] {
+                let mut row = crate::ui::nav::ws_info("cobalt", "cobalt-session");
+                row.agent_handle = handle.to_string();
+                s.on_workspaces(B.to_string(), vec![row]);
+                s.switch_to_workspace(B.to_string(), Some("cobalt".into()), None, false);
+                s.status.set(String::new());
+                s.press_queue(event_loop, false)?;
+                ensure!(navigations(&probe).last() == Some(&at(first)), "another computer's session, handle {handle:?}: {:?}", navigations(&probe).last());
+                ensure!(s.status.text().contains("runs on another computer") == handle.is_empty(), "handle {handle:?}: the status says {:?}", s.status.text());
+                let _ = s.close_queue();
+            }
+            s.switch_to_workspace(A.to_string(), Some("alpha".into()), None, false);
+
+            s.set_focus(PaneFocus::Llm);
+            s.press_queue(event_loop, false)?;
+            press(s, Key::Character("p".into()), CTRL)?;
+            ensure!(s.nav.mode() == Mode::Projects && s.focus_prompts.focus() == PaneFocus::NavTree && !s.overview.queue_open(), "the Projects mode's key: {:?}, the focus on {:?}", s.nav.mode(), s.focus_prompts.focus());
+            press(s, Key::Character("p".into()), CTRL)?;
+            ensure!(s.nav.mode() == Mode::Files && s.focus_prompts.focus() == PaneFocus::Llm, "the way out of the mode: {:?}, the focus on {:?}", s.nav.mode(), s.focus_prompts.focus());
+
+            // the pane that had the keys went with another session's drawer
+            press(s, Key::Character("j".into()), CTRL)?;
+            s.press_queue(event_loop, false)?;
+            s.switch_to_workspace(A.to_string(), Some("bravo".into()), None, false);
+            s.redraw()?;
+            ensure!(s.overview_shown() && !s.layout_help.drawer().is_open(), "another program's switch closed the Queue, or kept the drawer");
+            let _ = s.close_queue();
+            ensure!(s.focus_prompts.focus() == PaneFocus::NavTree, "the keys went to a drawer that is not there: {:?}", s.focus_prompts.focus());
+            Ok(())
+        })
+    }
+
+    /// Where the page cannot show, the key opens nothing, moves no focus and says why in the words the overview has: no view on
+    /// this system, a hub older than the page, a refusal, a hub that is not dialed, not connected or has not answered. A view that
+    /// ended is made again at the press, and one that ends or cannot be made under the Queue closes it with the words.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn where_the_queue_cannot_show_its_key_says_why(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        type Cause = (&'static str, fn(&mut State, &super::native_fixture_tests::Wired) -> anyhow::Result<()>);
+        let table: [Cause; 6] = [
+            ("web views work only under X11 here", |s, _| {
+                s.overview_page = PaneView::recording_where_none_can_be_made("web views work only under X11 here");
+                Ok(())
+            }),
+            ("the hub's daemon is older than this window and has no overview page", |s, w| s.overview_told(w, A, ProjectsPageReply::Unsupported)),
+            ("this install has no Projects page", |s, w| s.overview_told(w, A, ProjectsPageReply::Refused("this install has no Projects page".into()))),
+            ("the hub elsewhere-hub is not connected from this window", |s, _| {
+                s.overview = Default::default();
+                s.monitor = crate::ui::drawer::monitor::MonitorPane::new(Some("elsewhere-hub".into()));
+                Ok(())
+            }),
+            ("host-a is not connected", |s, _| {
+                s.overview = Default::default();
+                s.hosts.host_connected.insert(A.to_string(), false);
+                Ok(())
+            }),
+            ("the hub has not answered for its page yet", |s, _| {
+                s.overview = Default::default();
+                Ok(())
+            }),
+        ];
+        for (words, cause) in table {
+            self.overview_wide(|s, w, _made| {
+                s.enter_mode(Mode::Files);
+                s.set_focus(PaneFocus::Llm);
+                cause(s, w)?;
+                s.press_queue(event_loop, false)?;
+                ensure!(!s.overview.queue_open() && !s.overview_shown() && s.focus_prompts.focus() == PaneFocus::Llm, "{words}: it opened, or the focus is on {:?}", s.focus_prompts.focus());
+                ensure!(s.status.text() == format!("queue \u{b7} it cannot show: {words}") || s.status.text().ends_with(words) && s.status.text().starts_with("queue \u{b7} "), "{words}: the status says {:?}", s.status.text());
+                Ok(())
+            })?;
+        }
+        self.overview_wide(|s, w, made| {
+            s.enter_mode(Mode::Files);
+            s.set_focus(PaneFocus::Llm);
+            for n in 0..2 {
+                s.press_queue(event_loop, false)?;
+                ensure!(s.overview_shown() && made.borrow().len() == n + 1, "press {n} made {} views", made.borrow().len());
+                made.borrow()[n].events.push(sot_webview::Event::Gone("the engine ended".into()));
+                s.redraw()?;
+                ensure!(!s.overview.queue_open() && s.focus_prompts.focus() == PaneFocus::Llm && s.status.text().contains("the engine ended"), "its end: the focus on {:?}, the status {:?}", s.focus_prompts.focus(), s.status.text());
+            }
+            s.overview_page = PaneView::recording_unable("the engine would not start");
+            s.press_queue(event_loop, false)?;
+            ensure!(!s.overview.queue_open() && s.focus_prompts.focus() == PaneFocus::Llm && s.status.text().contains("would not start"), "no engine: the status {:?}", s.status.text());
+            s.projects_told(w, A, SharedProjectsReply::Tree(answer(8)))
+        })
+    }
+
+    /// The quit chord asks its question from a program's pane, which is handed nothing, as from any other.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn the_quit_chord_asks_from_a_programs_pane(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.overview_wide(|s, _w, _made| {
+            s.enter_mode(Mode::Files);
+            for focus in [PaneFocus::Llm, PaneFocus::NavTree, PaneFocus::Preview] {
+                s.set_focus(focus);
+                let to_program = s.held_press.to_program;
+                send_key(s, event_loop, Key::Character("q".into()), Modifiers { shift: true, ..CTRL }, false);
+                let asked = s.focus_prompts.quit_choice();
+                let _ = s.focus_prompts.cancel();
+                ensure!(asked == Some(false) && s.held_press.to_program == to_program, "{focus:?}: the question {asked:?}, the program handed {}", s.held_press.to_program - to_program);
+            }
+            Ok(())
+        })
+    }
+}

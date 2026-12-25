@@ -19,7 +19,7 @@ fn the_actions_that_repeat_are_exactly_these() {
     ];
     expected.sort_unstable();
     assert_eq!(now, expected);
-    for once in [Action::EditSave, Action::PreviewScalebarToggle, Action::ChatThreadOpen, Action::Quit, Action::HomeToggle] {
+    for once in [Action::EditSave, Action::PreviewScalebarToggle, Action::ChatThreadOpen, Action::Quit, Action::HomeToggle, Action::QueueToggle] {
         assert!(!once.repeats(), "{once:?} acts once");
     }
 }

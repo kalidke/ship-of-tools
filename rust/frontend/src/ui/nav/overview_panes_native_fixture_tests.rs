@@ -31,7 +31,7 @@ fn probe_of(made: &Views) -> Option<Probe> {
 impl State {
     /// `overview_wired` in a layout with the navigation pane, the preview and the agent pane side by side: the laptop preset at
     /// half the text size, which the fixtures' small window has the columns for.
-    fn overview_wide(&mut self, body: impl FnOnce(&mut Self, &mut Wired, &Views) -> anyhow::Result<()>) -> anyhow::Result<()> {
+    pub(super) fn overview_wide(&mut self, body: impl FnOnce(&mut Self, &mut Wired, &Views) -> anyhow::Result<()>) -> anyhow::Result<()> {
         self.overview_wired(|s, w, made| {
             let (preset, scale) = (s.settings.preset, s.canvas.text_scale_mult());
             s.settings.preset = PresetMode::Laptop;
@@ -71,7 +71,7 @@ impl State {
     }
 
     /// The row's file open in edit mode, with `text` in the buffer.
-    fn overview_edit(&mut self, text: &str) {
+    pub(super) fn overview_edit(&mut self, text: &str) {
         self.editor.arm_file("files:notes.txt".into());
         let _ = self.editor.open_file("files:notes.txt", true, text.into(), "v".into());
         self.rebuild_edit_preview();
@@ -321,13 +321,13 @@ impl State {
     }
 
     /// What the overview's view tells of a person's click into its page, heard as the frame hears it.
-    fn click_into_the_overview(&mut self, made: &Views) {
+    pub(super) fn click_into_the_overview(&mut self, made: &Views) {
         made.borrow()[0].events.push(sot_webview::Event::TookKeys);
         let _ = self.drain_overview_view();
     }
 
     /// A left press on the first cell of the navigation pane, through the window's own handler.
-    fn press_the_tree(&mut self, event_loop: &ActiveEventLoop) {
+    pub(super) fn press_the_tree(&mut self, event_loop: &ActiveEventLoop) {
         let nav = self.pane_rects.nav;
         self.pointer.moved_to((self.canvas.origin_x() + (f32::from(nav.x) + 0.5) * self.canvas.cell_w(), self.canvas.origin_y() + (f32::from(nav.y) + 0.5) * self.canvas.cell_h()));
         for state in [winit::event::ElementState::Pressed, winit::event::ElementState::Released] {

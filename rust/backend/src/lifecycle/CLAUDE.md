@@ -33,12 +33,12 @@ of each.
    committed: closing is irreversible, and a later `Keep` or `Handover` does not undo it. A lease's generation fences its own
    removal (an unknown or already-removed one decides nothing). A malformed lease line and a lane connection's end
    depart nothing. The lease ops and bounds are `sot_protocol::ops::lease`'s.
-   Deliberate window closes send `Close` explicitly: the title bar and OS close, Ctrl+Q's No, and a close that
+   Deliberate window closes send `Close` explicitly: the title bar and OS close, Ctrl+Shift+Q's No, and a close that
    supersedes a Keep or Handover all use `State::leave` and await the answer up to `CLOSE_ACK_WAIT` (125 s). A second
    close while already closing forces exit after bounded delivery of the queued Close, without waiting for its
    answer. macOS's native Quit menu bypasses that dispatcher: `App::exiting` calls `native_close` when no leave was
-   chosen, sends Close and waits only for queued delivery, not the daemon's answer. Ctrl+Q's Yes sends Keep; a
-   second Ctrl+Q during that Keep retains the chosen Keep. The Windows
+   chosen, sends Close and waits only for queued delivery, not the daemon's answer. Ctrl+Shift+Q's Yes sends Keep; a
+   second Ctrl+Shift+Q during that Keep retains the chosen Keep. The Windows
    `shutdown-sot.ps1` holds its own lease while removing the windows and supervisor, then sends Close through
    `Close-SotLeases -Intent close`; it does not read the lease answer, but waits for the daemon's exit through the
    stop helper. The Windows launcher's relaunch and converge send Handover through `Close-SotLeases` without
@@ -102,7 +102,7 @@ of each.
    daemon-lifetime harness's, which runs on Linux, so delivery on macOS has no test of its own (registration failure is
    a unit test that runs everywhere Unix).
 8. **The window never gives up an unanswered lease request while its sessions are meant to stay.** A `Keep` or a
-   `Handover` still waiting on an unanswered request when its ack wait ends, or at a Ctrl+Q during that wait, stays open
+   `Handover` still waiting on an unanswered request when its ack wait ends, or at a Ctrl+Shift+Q during that wait, stays open
    (`LeaveStep::Stay`; the frontend's `Leases::stay` decides under the lock `install` takes, so a grant that lands first
    gets the leave and its own ack wait), and the Windows supervisor keeps an unanswered request open (`Open-SotLease`).
    A window started with `--ephemeral`, `--capture` or `--no-lease` never leases (`lease_exempt`). The window's forced

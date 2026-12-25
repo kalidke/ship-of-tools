@@ -1,11 +1,11 @@
-//! The close dialog: the Ctrl+Q question, and a close's wait and outcome, as a panel of cells centred on the window
+//! The close dialog: the Ctrl+Shift+Q question, and a close's wait and outcome, as a panel of cells centred on the window
 //! and drawn over every pane (`prepare_overlays`), so neither is only a line at the foot of the nav pane. A page's
 //! reply offer (the reply bar) is drawn as the same panel, under the close dialog.
 
 use super::*;
 use ratatui::layout::{Position, Rect};
 
-/// What the close dialog shows: the Ctrl+Q question, its selected answer and the lease notice, which says why closing
+/// What the close dialog shows: the Ctrl+Shift+Q question, its selected answer and the lease notice, which says why closing
 /// will not end the sessions or why a keep was not done; or a leave's line (`Leaving::line`), what it waits for and
 /// then how it ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -14,8 +14,6 @@ pub(in crate::ui) enum CloseDialogText<'a> {
     Leave(&'a str),
     /// A relaunch that stayed open: the lease notice saying why, until any key.
     Stayed(&'a str),
-    /// The quit chord went to the program: a hint that takes no keys and ends on its own (`QUIT_HINT_HOLD`).
-    Hint(&'a str),
     /// A reply a page offered, for the person's word: who it is for, the exact line, and what the keys do.
     Reply { to: &'a str, line: &'a str, keys: &'a str },
 }
@@ -40,17 +38,14 @@ const TEXT_MAX: u16 = 60;
 /// row and a wrap drops its spaces, so what shows is no longer the line.
 const TEXT_MIN: u16 = 20;
 
-/// How long the quit hint shows.
-pub(in crate::ui) const QUIT_HINT_HOLD: std::time::Duration = std::time::Duration::from_secs(4);
-
-/// The dialog an open quit prompt, a leave with a line, a relaunch that stayed or the quit hint shows, in that order.
+/// The dialog an open quit prompt, a leave with a line or a relaunch that stayed shows, in that order.
 /// Every other prompt is the nav pane's own.
 pub(in crate::ui) fn close_dialog_text<'a>(prompt: Option<&NavPrompt>, notice: Option<&'a str>,
-    leave_line: Option<&'a str>, stayed: Option<&'a str>, hint: Option<&'a str>) -> Option<CloseDialogText<'a>> {
+    leave_line: Option<&'a str>, stayed: Option<&'a str>) -> Option<CloseDialogText<'a>> {
     match (prompt, leave_line) {
         (Some(NavPrompt::ConfirmQuit { keep }), _) => Some(CloseDialogText::Ask { keep: *keep, notice }),
         (_, Some(line)) => Some(CloseDialogText::Leave(line)),
-        _ => stayed.map(CloseDialogText::Stayed).or_else(|| hint.map(CloseDialogText::Hint)),
+        _ => stayed.map(CloseDialogText::Stayed),
     }
 }
 
@@ -91,10 +86,6 @@ pub(in crate::ui) fn close_dialog(area: Rect, text: CloseDialogText<'_>) -> Clos
             body.push(blank.clone());
             body.extend(wrapped(STAYED_KEYS, style(Color::DarkGray, false)));
             ("The window stayed open", None)
-        }
-        CloseDialogText::Hint(hint) => {
-            body.extend(wrapped(hint, attention));
-            ("Quit", None)
         }
         CloseDialogText::Reply { to, line, keys } => {
             body.extend(wrapped(to, attention));
@@ -156,7 +147,7 @@ impl State {
     fn with_close_dialog_text<R>(&self, f: impl FnOnce(CloseDialogText<'_>) -> R) -> Option<R> {
         let line = self.leaving.as_ref().and_then(crate::lease::Leaving::line);
         let text = close_dialog_text(self.focus_prompts.prompt(), self.leases.notice(), line.as_deref(),
-            self.focus_prompts.stayed().then(|| self.leases.stay_notice()).flatten(), self.focus_prompts.hint())?;
+            self.focus_prompts.stayed().then(|| self.leases.stay_notice()).flatten())?;
         Some(f(text))
     }
 

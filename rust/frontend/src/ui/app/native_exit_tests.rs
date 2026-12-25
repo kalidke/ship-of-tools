@@ -206,7 +206,7 @@ impl CloseDriver<'_> {
                 self.decided = Some(first);
                 state.request_quit(event_loop, ExitReason::QuitKey);
                 if !matches!(state.focus_prompts.prompt(), Some(NavPrompt::ConfirmQuit { .. })) && self.failure.is_none() {
-                    self.failure = Some(anyhow::anyhow!("Ctrl+Q opened no prompt"));
+                    self.failure = Some(anyhow::anyhow!("Ctrl+Shift+Q opened no prompt"));
                 }
                 confirm_quit_key(state, event_loop, quit_prompt_step(false, &Key::Named(NamedKey::Enter), false, false));
             }

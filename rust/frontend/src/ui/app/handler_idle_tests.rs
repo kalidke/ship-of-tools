@@ -25,42 +25,8 @@ fn idle_repaint_deadline_is_not_postponed_by_wakes() {
 }
 
 #[test]
-fn quit_hint_deadlines_wake_and_expire_without_taking_input() {
-    use crate::ui::{FocusPrompts, PaneFocus, Key};
-    use crate::ui::input::keypress::{input_continuation, InputRoute};
-    let start = Instant::now();
-    let mut p = FocusPrompts::new(PaneFocus::Preview);
-    p.show_hint("Fixture+Q", || start);
-    assert_eq!(p.hint_deadline(), Some(start + Duration::from_secs(4)));
-    p.show_hint("Replacement+Q", || start + Duration::from_secs(1));
-    let until = start + Duration::from_secs(5);
-    assert_eq!(p.hint_deadline(), Some(until));
-    let hint = p.hint().unwrap().to_string();
-    assert!(hint.starts_with("Replacement+Q "));
-    let mut slot = None;
-    assert_eq!(arm_idle(&mut slot, start, Duration::from_secs(20), p.hint_deadline()), until);
-    assert!(!p.expire_hint(until - Duration::from_nanos(1)));
-    p.set_focus(PaneFocus::Llm);
-    let keep = p.quit_choice();
-    let mut seen = (p, 0);
-    input_continuation(&mut seen, &Key::Character("x".into()), false, false, true, keep, false,
-        |_| (None, ()), |_| false, |s, route| match route {
-            InputRoute::Next(_, ()) => s.1 += 1,
-            InputRoute::Prompt(_) => panic!("a hint took input"),
-        });
-    assert_eq!(seen.1, 1);
-    assert_eq!(seen.0.hint(), Some(hint.as_str()));
-    assert_eq!(seen.0.hint_deadline(), Some(until));
-    assert!(seen.0.expire_hint(until));
-    assert!(seen.0.hint().is_none() && seen.0.hint_deadline().is_none());
-    assert!(!seen.0.expire_hint(until + Duration::from_secs(1)));
-    seen.0.show_hint("Again+Q", || start);
-    assert!(seen.0.expire_hint(start + Duration::from_secs(6)));
-}
-
-#[test]
 fn peek_deadlines_wake_fade_and_expire_without_postponement() {
-    use crate::ui::{DrawerContent, PaneFocus, FocusPrompts};
+    use crate::ui::DrawerContent;
     use crate::ui::input::{help, layout_help::LayoutHelp};
     let start = Instant::now();
     let mut layout = LayoutHelp::new(DrawerContent::Closed, false, false, false);
@@ -68,11 +34,6 @@ fn peek_deadlines_wake_fade_and_expire_without_postponement() {
     let fade = start + Duration::from_secs(5);
     let fade_span = Duration::from_millis(240);
     assert_eq!(layout.peek_deadline(), Some(fade));
-    let mut focus = FocusPrompts::new(PaneFocus::Preview);
-    focus.show_hint("Fixture+Q", || start);
-    let deadline = || layout.peek_deadline().into_iter().chain(focus.hint_deadline()).min();
-    let mut slot = None;
-    assert_eq!(arm_idle(&mut slot, start, Duration::from_secs(20), deadline()), start + Duration::from_secs(4));
     let mut slot = None;
     for n in 0..100 {
         let now = start + Duration::from_millis(40) * n;
@@ -102,16 +63,16 @@ fn the_chats_next_ask_joins_the_idle_deadlines() {
     let start = Instant::now();
     let second = Duration::from_secs(1);
     let at = |ms: u64| start + Duration::from_millis(ms);
-    let arm = |deadlines: [Option<Instant>; 4]| arm_idle(&mut None, start, second, earliest(deadlines));
-    // Help peek 100 ms, hint 300 ms, reply bar 200 ms, and the chat at 250 ms: the peek still wakes the loop first.
-    assert_eq!(arm([Some(at(100)), Some(at(300)), Some(at(200)), Some(at(250))]), at(100), "an earlier deadline is not delayed");
-    assert_eq!(arm([None, Some(at(300)), Some(at(200)), Some(at(250))]), at(200), "nor is one dropped for the chat's");
+    let arm = |deadlines: [Option<Instant>; 3]| arm_idle(&mut None, start, second, earliest(deadlines));
+    // Help peek 100 ms, reply bar 200 ms, and the chat at 250 ms: the peek still wakes the loop first.
+    assert_eq!(arm([Some(at(100)), Some(at(200)), Some(at(250))]), at(100), "an earlier deadline is not delayed");
+    assert_eq!(arm([None, Some(at(200)), Some(at(250))]), at(200), "nor is one dropped for the chat's");
     // The chat's ask at 250 ms is the earliest: the loop sleeps to it, and to nothing later.
-    assert_eq!(arm([None, Some(at(300)), None, Some(at(250))]), at(250), "an earlier chat ask is honored");
-    assert_eq!(arm([None, None, None, Some(at(250))]), at(250), "alone it wakes the idle loop before its second");
-    assert_eq!(arm([None, None, None, None]), start + second);
+    assert_eq!(arm([None, Some(at(300)), Some(at(250))]), at(250), "an earlier chat ask is honored");
+    assert_eq!(arm([None, None, Some(at(250))]), at(250), "alone it wakes the idle loop before its second");
+    assert_eq!(arm([None, None, None]), start + second);
     // An ask already past is not slept to.
-    assert_eq!(arm_idle(&mut None, at(500), second, earliest([None, None, None, Some(at(250))])), at(500) + second);
+    assert_eq!(arm_idle(&mut None, at(500), second, earliest([None, None, Some(at(250))])), at(500) + second);
 }
 
 /// An ask whose instant passed before the loop went to sleep is not slept to (`arm_idle` takes only a deadline ahead), so it

@@ -63,6 +63,9 @@ impl Grant {
     /// The ordinary grant of a page another page shows in a frame.
     pub fn embedded(site: Site) -> Self { Self { embed: true, ..Self::ordinary(Arc::new(site)) } }
 
+    /// Every document of it is a page another page shows in a frame.
+    pub fn is_embed(&self) -> bool { self.embed }
+
     /// Whether the listener that asked for this grant may serve it: a grant with a right belongs to the rights listener,
     /// one with neither to the plain one, and an embed to either, since it is asked for at its caller's address.
     pub fn serves_on(&self, rights_listener: bool) -> bool {

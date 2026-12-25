@@ -330,7 +330,8 @@ the next card and the one before. `Ctrl+ArrowRight` shows the card's decision pa
 while one is shown the first two keys show the next card's instead; a card with none shuts it. `Ctrl+ArrowLeft` shuts the page, and with none
 shown it gives the keys back to the tree. The answer is given on the card, not in the page: `Enter` on an option, or a reply typed in its box.
 The mouse wheel scrolls the page. The keys stay on the card, after a click into the page too, so text you select in it is not copied.
-`Escape` gives the keys back to the tree and leaves the Queue and the page as they are.
+`Escape` gives the keys back to the tree and leaves the Queue and the page as they are. [`Ctrl+q`](#the-queue) shows the same Queue by itself, from
+any mode.
 
 The page has the right to read and change the shared workspace the hub has joined and to answer any session's
 question, as your home page has. The terminal of the agent pane is not resized and goes on running under it. On the row of the session you are in,
@@ -359,6 +360,42 @@ daemon answers again or when you next enter the mode.
 What you have typed in the page and not sent is still there when you leave the mode and come back. It is lost when the page has to be
 loaded again: when the hub's daemon was started again, when the view has ended, and when you close the window.
 
+## [The Queue, from any pane](@id the-queue)
+
+`Ctrl+q` (Ctrl on a Mac too) shows the questions that wait on you, wherever the keys are: in the navigation pane, the agent pane, the preview, the
+editor, a drawer or a web page in the preview, in every mode. The first press shows those of the session you are in, a second
+press those of every session, and a third closes it; held down, the key acts once. With no session shown the first press shows every session's.
+
+It is the Queue of [the overview](#The-overview), by itself, in the place of the preview and the agent pane. The agent's terminal
+is not resized and goes on running under it. The keys go to the Queue, on one question's card at a time:
+
+| Key | What it does |
+|-----|--------------|
+| `Ctrl+ArrowDown` / `Ctrl+ArrowUp` | go to the next card / the one before |
+| `Ctrl+ArrowRight` / `Ctrl+ArrowLeft` | open / shut the card's decision page |
+| `ArrowUp` / `ArrowDown` / `PageUp` / `PageDown` | scroll the open decision page |
+| `Enter`, or a reply typed on the card | answer the question |
+| `Ctrl+q`, `Escape` | the next view, then closed / close at once |
+
+Closing it puts back what was there: the pane that had the keys has them again, a drawer that was at full height is so again, and
+in Projects mode the overview shows the cursor's row. What you typed in a reply and did not send is still there the next time you open it. Going to a session from its card closes the
+Queue and shows that session. A key that opens a drawer or goes into Projects mode closes it too, and the keys go where that key puts
+them; a click on the window beside it only takes the keys, which the next `Ctrl+q`, or a click on the card, gives back.
+
+A picture or a plain text file shown as a decision page is not scrolled by the keys, nor is a page that forbids scripts in its own content policy, one that
+scrolls a part of itself and not the whole page, or one saved in UTF-16; the mouse wheel scrolls them.
+
+Limit: the hub reads the questions of the sessions on its own computer. A session of another computer has its question in the Queue only as that
+computer's list tells it to a window connected to both, with no answer to give and no decision page: go to the session to answer. Where the window has no
+messaging name for such a session, the first press shows every session's questions and the status line says that it runs on another computer.
+
+Where the page cannot be shown (macOS, Linux under Wayland, a hub that is not connected or whose daemon is older than the page), `Ctrl+q`
+opens nothing and the status line says why. While a question on the status line, a name being typed or the folder picker has the keys, it does nothing.
+
+To close the window, press `Ctrl+Shift+q` ([What keeps running](../start/running.md)). Through 0.7 that was `Ctrl+q`: a
+[keys file](../ref/keybindings.md) that still says `quit = "Primary+q"` closes the window with `Ctrl+q` as before on Windows and Linux, and leaves the
+Queue without a key until you delete that line or give `queue.toggle` another chord.
+
 ## Switching, focus, and layout keys
 
 Mode switches share the keymap with pane focus and layout. The relevant chords:
@@ -371,6 +408,7 @@ Mode switches share the keymap with pane focus and layout. The relevant chords:
 | `Ctrl+ArrowLeft/Right/Up/Down` | move pane focus (4-way, spatial) |
 | `Alt+=` | maximize the focused pane; `Escape` restores |
 | `Ctrl+j` / `Ctrl+t` / `Ctrl+m` | show the REPL / Terminal / Monitor drawer, again for full height, again to hide it |
+| `Ctrl+q` | show [the Queue](#the-queue): this session's questions, then every session's, then closed |
 | `Ctrl+?` | show pane actions briefly; press again for the Help drawer |
 | `F1` | open or close the Help drawer |
 

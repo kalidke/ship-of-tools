@@ -130,7 +130,7 @@ the_cursor_takes_its_own_row_when_the_last_row_is_full, the_inputs_rows_count_wr
 method that has the cell rect, rests on reading: no test reaches it (State needs a display, and the native fixture
 `monitor_native_fixture_tests.rs` calls `layout_drawer_px` without asking what the presentation holds), so a deleted call or a
 width of 0 there fails nothing, while `the_layout_commit_carries_the_width_the_next_build_wraps_for` pins the owner's side of it.
-`input::FocusPrompts` owns window-wide focus, nav prompts, captured scale focus, stayed notice and quit hint.
+`input::FocusPrompts` owns window-wide focus, nav prompts, captured scale focus and stayed notice.
 `input::LayoutHelp` owns drawer selection (the shown row's; each row's is parked in its view), maximize/wide flags, Help browsing, return origin and startup requests.
 `preview::requests::PreviewRequests` owns both request clocks, the fired preview target and its page transport, concept
 follow commitment, the driven-preview hold, and the crop, scale-save and `--roi` aim transactions.
@@ -1167,7 +1167,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   or text-scale change itself (`State::resize`, `apply_text_scale`), even when the layout comes back to the same
   rectangle before anything looks, and the second starts again from the next presented frame. Esc drops it; while the bar is not covered it
   takes every key, plain Enter and Esc by their logical keys and never a binding. Keys follow what is drawn on top:
-  while the close dialog (the quit question, a leave's line, a stayed relaunch's notice or the quit hint) is drawn it
+  while the close dialog (the quit question, a leave's line, or a stayed relaunch's notice) is drawn it
   takes every key and the bar none, and nothing under a covered bar gets one (a stayed notice is dismissed, the hint
   and a leave's line swallow the key; `covered_key_continuation`), so no Enter given to a dialog or typed while the
   bar was hidden sends a reply or reaches a pane. A window too short, too narrow (under 20 text cells) or otherwise
@@ -1859,7 +1859,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   REPL independently of the general UI snapshot. Connected reopening still precedes session on_connected;
   destruction still reconciles the ledger before the move and cache cleanup. The exhaustive router is unchanged.
 - Final window teardown has one shared three-second OS-clock process deadline, independent of the UI and transport runtime; it starts at the terminal decision, after any daemon acknowledgement and notice presentation.
-- `FocusPrompts` privately owns focus, nav prompts, captured scale focus, stayed notice and quit hint. It lends
+- `FocusPrompts` privately owns focus, nav prompts, captured scale focus and stayed notice. It lends
   immutable observations and owned drafts, never takes State or exposes mutable storage. `State::set_focus` only
   delegates; moves preserve prompts/notices. State retains admission, validation, sends, pending markers and redraw.
   Create closes on send success; delete on either outcome. Scale success enables the bar, closes, arms save, then
@@ -2696,6 +2696,29 @@ with its test:
   and found, no request at another address, and the record, the projects and the sessions read, before and after the cursor opens a project;
   skipped and required as the walk is), and `the_first_click_into_the_shipped_page_from_the_tree_acts` (the X server's pointer presses a link of
   that page while the keys are in the tree and lets go once the page has seen `&keys`: the link is told to the window). The page in the Windows view has been run by no one.
+- The Queue, opened by its key (`queue.toggle`, `Ctrl+q`; `State::queue_key`). It is the overview's own view and page, told another
+  fragment: `#queue=<session>` for the shown session's questions at the first press, a session of the hub by its listed workspace id
+  (`RowDirectory::resolve`) and another computer's by its handle, which is all the page knows of it; where there is neither the first press is the
+  second's, and says so for a session of another computer. `#queue` for every session's at the second,
+  escaped and with `&keys` as a row's is, and the third press closes it. While it is open (`Overview::queue`, the one record: the session,
+  the pane that had the keys, the drawer) the decider `overview_wanted` says yes in every mode, so everything the overview has holds
+  of it: the rectangle, no terminal sized (a full-height drawer apart, which stands at its own height meanwhile), one view at a time, the page that stays loaded with the words typed in it, the keys that
+  reach the window and act on nothing beneath. Its pane and the help over it are titled `queue`. Its fragment, and the row's after it,
+  wait for no cursor to settle, so the page never shows the one under the other's name (`Overview::queue_told`). Each press gives the page the keys, also
+  after a press on the window took them (`PaneView::keys_again`). It has the keys while it is open: `State::set_focus` to any other pane ends it, with
+  the keys where they went (a drawer's key, a press in the chat); a press on the tree moves no focus and leaves it open; Ctrl with an
+  arrow that its page's title does not name moves nothing. `close_queue` puts back the pane that had the keys, where the layout still has it
+  (`pane_laid_out`), and the drawer's full height, and what the overview was in Projects mode (`Overview::looked` records nothing meanwhile).
+  It is called by the third press, by Escape before that undoes any layer (a session held for placing is let go first), by a go-to before it shows its session, which
+  counts as a person's there as from the home page, by `projects.toggle` before it moves the mode, and where the page can no
+  longer show. A page's `select` moves no cursor under it. Where the page cannot show, the key opens nothing and the status line says
+  `queue · it cannot show: ` and the overview's cause, or that the hub is not dialed, not connected or has not answered, which the overview
+  itself does not say; a view that ended is made again at the next press. It asks for no joined workspace. Limits: another
+  computer's session has in it at most the text of its question, declared by a window connected to both (pages' contract, `states`); and a hub whose page is older than the `queue` fragment
+  shows what that page makes of a fragment it does not know. Tests (State fixtures, `nav/queue_native_fixture_tests.rs`):
+  `the_queues_key_shows_one_sessions_questions_then_every_sessions_then_closes` (from eleven places, in Files and in Projects mode),
+  `the_queue_over_the_overview_gives_it_back_its_row`, `what_closes_the_queue_and_what_leaves_it_open`,
+  `where_the_queue_cannot_show_its_key_says_why`, and the unit test `the_queue_steps_from_one_session_to_every_session_to_closed`.
 - Places: a project's repositories and folders, opened as files beside its chat. The owner is `nav/places.rs` (`Places`, a private
   field of `ProjectsView`, no `impl State`): what the hub said of each open, the listings of what is open, and every word and row
   made of them; `nav/places_tree.rs` is the glue. A place opens only by a key a person presses on its row, only once a frame has
@@ -2822,7 +2845,7 @@ returns the requests for State to send. Rules, each with its test in `drawer/cha
   full.
   While a watch waits on the short pace, `ChatOwner::next_ask` names the instant of its next ask (`None` when none
   waits, its reply is awaited, the daemon is unsupported, a read is in flight or the state is a gap).
-  The idle loop's `about_to_wait` joins that instant to the other idle deadlines (a help peek's or a preview notice's fade, the quit hint, the reply
+  The idle loop's `about_to_wait` joins that instant to the other idle deadlines (a help peek's or a preview notice's fade, the reply
   bar's arm moment) through `earliest`, so the window sleeps to each ask, draws no frame in between, and the chat delays none
   of them; an ask whose instant passed before the loop went to sleep is a redraw at once (`has_passed`).
   Tests: `a_pending_watch_is_asked_again_soon_and_the_window_is_woken`, `the_drawer_names_the_instant_of_a_first_watchs_next_ask`,

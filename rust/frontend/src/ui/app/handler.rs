@@ -235,9 +235,6 @@ impl ApplicationHandler for App {
                 }
             }
         }
-        if state.focus_prompts.expire_hint(std::time::Instant::now()) {
-            state.window.request_redraw();
-        }
         let floating = floating_idle(&mut state.layout_help, &mut state.preview_notice, std::time::Instant::now());
         if floating.redraw {
             state.window.request_redraw();
@@ -309,7 +306,6 @@ impl ApplicationHandler for App {
             let interval = idle_interval(floating.fading, state.row_presentation.has_flashes());
             let fade_at = earliest([
                 floating.deadline,
-                state.focus_prompts.hint_deadline(),
                 state.reply_bar.arm_deadline(std::time::Instant::now()),
                 owed_frame_due(state),
             ]);
@@ -417,8 +413,8 @@ pub(in crate::ui) fn owed_frame_due(state: &State) -> Option<std::time::Instant>
     earliest([state.chat.next_ask(), state.shown.next_due(), state.pane_web.due()])
 }
 
-/// The earliest of the instants a part of the window wants a frame at while it is idle: a floating box's fade, the quit hint's
-/// expiry, the reply bar's arm moment and the chat's next watch.
+/// The earliest of the instants a part of the window wants a frame at while it is idle: a floating box's fade,
+/// the reply bar's arm moment and the chat's next watch.
 fn earliest(deadlines: impl IntoIterator<Item = Option<std::time::Instant>>) -> Option<std::time::Instant> {
     deadlines.into_iter().flatten().min()
 }

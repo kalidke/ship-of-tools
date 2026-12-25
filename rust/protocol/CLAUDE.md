@@ -356,8 +356,8 @@ name is in this crate's one op table.
     `updates off`. The words of ready say the way to apply it that keeps the sessions and not that a start applies it:
     read as only a next start they lead a person to close the last window, and a plain close of the last window ends
     every session on that computer (lifecycle's contract); they hold where the sessions run elsewhere, since any quit
-    keeps them there, and on Linux and Windows through the quit key's question; on a Mac that runs its own sessions no
-    way to follow them is known (the quit key there is the system's Quit, a plain close; `docs/defects.md`,
+    keeps them there, and on Linux and Windows through the quit key's question (`Ctrl+Shift+q`); on a Mac that runs its own sessions the
+    same key is expected to ask it and has not been tried there, the system's own Quit being a plain close (`docs/defects.md`,
     MAC-NO-QUIT-KEEPING-SESSIONS) (`the_ready_mark_says_to_quit_keeping_sessions_and_never_only_a_next_start`). They name no
     computer and no command: a window draws the mark of its own computer's update alone, and the command that says why
     a release was not applied differs by computer (`sotd status` prints nothing of updates where there is no
