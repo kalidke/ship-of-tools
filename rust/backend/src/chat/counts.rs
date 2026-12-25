@@ -10,7 +10,7 @@ use sot_chat::config::Resolution;
 use sot_protocol::ops::{ChatChannel, ChatCount, ChatCounts, MAX_COUNTED, MAX_COUNT_ROWS};
 use tokio::sync::broadcast;
 
-use super::watch::Hub;
+use super::watch::{Counted, Hub};
 use super::{Chat, Listener};
 use crate::rows::{WorkspaceChanged, Workspaces};
 
@@ -67,16 +67,17 @@ async fn publish<L: Listener>(weak: Weak<Chat<L>>, hub: Arc<Hub>, rows: Workspac
 
 /// The channels with a count and a session, each with at most `MAX_COUNT_ROWS` sessions, and the first `MAX_COUNTED` of
 /// them in workspace and channel order: the event says nothing of the channels past them, and a window's total may be short.
-fn counts_of(counted: &[(String, String, sot_chat::count::Count)], sessions: &[(String, String, String)]) -> ChatCounts {
+fn counts_of(counted: &[Counted], sessions: &[(String, String, String)]) -> ChatCounts {
     let channels = counted
         .iter()
-        .filter_map(|(workspace, channel, count)| {
+        .filter_map(|(workspace, channel, count, unread)| {
             let rows: Vec<String> = sessions.iter().filter(|(_, w, c)| w == workspace && c == channel).map(|(id, _, _)| id.clone()).take(MAX_COUNT_ROWS).collect();
             let channel = ChatChannel::try_from(channel.clone()).ok()?;
             let n = |n: usize| u16::try_from(n).ok();
             (!rows.is_empty()).then_some(ChatCount {
                 workspace: workspace.clone(), channel, posts: n(count.posts)?, mentions: n(count.mentions)?,
-                replies: n(count.replies)?, reply_mentions: n(count.reply_mentions)?, more: count.more, rows, marks: count.marks,
+                replies: n(count.replies)?, reply_mentions: n(count.reply_mentions)?,
+                first: unread.first.clone(), threads: unread.threads.clone(), more: count.more, rows, marks: count.marks,
             })
         })
         .take(MAX_COUNTED)

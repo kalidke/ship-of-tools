@@ -1,6 +1,7 @@
 use super::owner::{ChatOwner, Out};
 use super::mrkdwn::{BOLD, CODE, ITALIC, STRIKE};
-use super::project::{project, Kind};
+use super::project::{project, Kind, New};
+use crate::ui::chrome::STRIP_COUNT_RGB;
 use super::view::*;
 use crate::ui::render::text::EXTRA_TOP_PAD_PX;
 use crate::ui::render::cells::CellQuad;
@@ -97,7 +98,7 @@ fn the_view_shows_the_held_records_newest_at_the_bottom_and_shapes_only_what_it_
     assert!(areas.iter().any(|a| a.y + EXTRA_TOP_PAD_PX < body.y), "one record crosses the top");
     // Scrolling through the history keeps up to 64 others, the nearest to the position: the last positions' records stay and
     // the first positions' are gone.
-    let spans = |i: usize| project(records[i], i.checked_sub(1).map(|j| records[j]), 1_700_000_000, offset, false);
+    let spans = |i: usize| project(records[i], i.checked_sub(1).map(|j| records[j]), 1_700_000_000, offset, false, New::default());
     for from in (0..=240).step_by(8) {
         view.anchor = Some((records[from].ts.clone(), 0.0));
         view.layout(&mut fonts, &plain(&records), body, 1.0, 1_700_000_000, offset);
@@ -112,13 +113,13 @@ fn the_view_shows_the_held_records_newest_at_the_bottom_and_shapes_only_what_it_
     assert!(view.areas().is_empty());
 
     // Each kind has its own style; a body line that imitates a header keeps the body's.
-    let kinds = [Kind::Day, Kind::Name, Kind::Time, Kind::Badge, Kind::Body, Kind::Markup, Kind::Mention, Kind::Meta, Kind::Replies, Kind::Last];
+    let kinds = [Kind::Day, Kind::Name, Kind::Time, Kind::Badge, Kind::Body, Kind::Markup, Kind::Mention, Kind::Meta, Kind::Replies, Kind::Last, Kind::New, Kind::NewReplies];
     for (i, a) in kinds.iter().enumerate() {
         for b in &kinds[i + 1..] {
             assert_ne!(attrs(*a, 1.0), attrs(*b, 1.0), "{a:?} {b:?}");
         }
     }
-    let spans = project(&rec(1), None, 1_700_000_000, offset, false);
+    let spans = project(&rec(1), None, 1_700_000_000, offset, false, New::default());
     assert_eq!((spans[0].kind, spans[1].kind), (Kind::Day, Kind::Name));
 }
 
@@ -1485,6 +1486,65 @@ fn a_thread_summary_is_its_own_line_in_the_accent_and_the_muted_color() {
     assert!(near(count.font_size, 13.0) && near(rest.font_size, 13.0) && near(run.line_height, BODY_LINE_H));
     assert_eq!(attrs(Kind::Replies, 1.0).weight, cosmic_text::Weight::BOLD);
     assert_ne!(attrs(Kind::Last, 1.0).weight, cosmic_text::Weight::BOLD);
+}
+
+/// The records of `held` whose divider's line says `New`, by index.
+fn new_lines(view: &ChatView) -> Vec<usize> {
+    view.placed_buffers().iter().enumerate().filter(|(_, b)| b.lines[0].text().trim_matches('\u{a0}').ends_with("New")).map(|(i, _)| i).collect()
+}
+
+/// The `New` line is above the first record at or after the post it names whose older neighbor is before it: that post's, or the
+/// next one's when it is gone; and nowhere while the records it belongs between are not held.
+#[test]
+fn the_new_line_is_above_the_first_new_record_held() {
+    let mut fonts = FontSystem::new();
+    let held = [by_ada(0, "a"), by_ada(10, "b"), by_ada(30, "c")];
+    let mut view = ChatView::default();
+    for (from, want) in [(Some(10), vec![1]), (Some(20), vec![2]), (Some(0), vec![0]), (Some(-10), vec![]), (Some(40), vec![]), (None, vec![])] {
+        view.news.from = from.map(|s| by_ada(s, "").ts);
+        lay_drawer(&mut view, &mut fonts, &held);
+        assert_eq!(new_lines(&view), want, "{from:?}");
+    }
+}
+
+/// The `New` line and its rules, and a thread's new replies, are in the ink of the number beside a session's name; a day alone
+/// keeps its own.
+#[test]
+fn what_is_new_is_in_the_counts_ink() {
+    let mut fonts = FontSystem::new();
+    let mut held = [by_ada(0, "alpha"), by_ada(10, "beta")];
+    held[1].reply_count = 3;
+    let mut view = ChatView::default();
+    lay_drawer(&mut view, &mut fonts, &held);
+    assert!(of_color(&view.backs(DRAWER), STRIP_COUNT_RGB).is_empty());
+    view.news.from = Some(held[1].ts.clone());
+    view.news.threads = vec![sot_protocol::ops::ChatThreadCount { thread: held[1].ts.clone(), first: held[1].ts.clone(), replies: 2, mentions: 0 }];
+    lay_drawer(&mut view, &mut fonts, &held);
+    let quads = view.backs(DRAWER);
+    assert_eq!(of_color(&quads, STRIP_COUNT_RGB).len(), 3, "the pill's border and the rule to each side of it");
+    let (r, g, b) = STRIP_COUNT_RGB;
+    let inked: String = view.placed_buffers()[1].layout_runs().flat_map(|run| run.glyphs.iter().filter(|g_| g_.color_opt == Some(cosmic_text::Color::rgb(r, g, b))).map(|g| run.text[g.start..g.end].to_string()).collect::<Vec<_>>()).collect();
+    assert_eq!(inked.replace('\u{a0}', " ").split_whitespace().collect::<Vec<_>>(), ["New", "2", "new"]);
+}
+
+/// Neither marker is selected or copied: a press on the `New` line selects nothing, and a thread's line is copied up to its new
+/// replies.
+#[test]
+fn what_is_new_is_never_selected_or_copied() {
+    let mut fonts = FontSystem::new();
+    let mut held = [by_ada(0, "alpha"), by_ada(10, "beta")];
+    held[1].reply_count = 3;
+    let mut view = ChatView::default();
+    view.news.from = Some(held[1].ts.clone());
+    view.news.threads = vec![sot_protocol::ops::ChatThreadCount { thread: held[1].ts.clone(), first: held[1].ts.clone(), replies: 2, mentions: 0 }];
+    lay_drawer(&mut view, &mut fonts, &held);
+    assert_eq!(selects(&mut view, &held[1].ts, 0), None, "the `New` line");
+    let last = view.placed_buffers()[1].lines[3].text().len() - 1;
+    assert_eq!(drag(&mut view, &held[1].ts, (2, 0), (3, last)).as_deref(), Some("beta\n3 replies"));
+    view.mark(true, Instant::now(), Duration::ZERO);
+    lay_drawer(&mut view, &mut fonts, &held);
+    view.clear_selection();
+    assert_eq!(view.copy_text().as_deref(), Some("beta\n3 replies"));
 }
 
 /// A drawer too narrow for the label wraps it into more lines, and the tile and the band start below all of them.

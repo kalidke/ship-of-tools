@@ -3,10 +3,10 @@
 use std::time::Instant;
 
 use sot_protocol::chat::{ChatAuthor, ChatRecord, Origin, Ts};
-use sot_protocol::ops::ChatMarks;
+use sot_protocol::ops::{ChatMarks, ChatThreadCount};
 
 use crate::api::ApiError;
-use crate::count::{AskPace, Count, Counter, MAX_POSTS, MAX_THREADS};
+use crate::count::{AskPace, Count, Counter, Unread, MAX_POSTS, MAX_THREADS};
 use crate::normalize::Normalized;
 
 const C: &str = "C0AAAA";
@@ -552,6 +552,29 @@ fn a_threads_seen_clears_its_replies() {
     c.seen(C, Some(&at(1)), &at(13));
     c.seen(C, Some(&at(2)), &at(13));
     assert_eq!(c.count(C), Count::default());
+}
+
+/// Beside its sums the counter says where the counted posts are: the oldest of the channel's, and each thread that has a counted
+/// reply, with its oldest, their number and the mentions among them. A read moves the oldest on, and a place read whole says nothing.
+#[test]
+fn the_oldest_counted_post_and_each_threads_replies_are_told() {
+    let thread = |root, first, replies, mentions| ChatThreadCount { thread: at(root), first: at(first), replies, mentions };
+    let mut c = counter();
+    assert_eq!((c.unread(C), c.unread("C0ZZZZ")), (Unread::default(), Unread::default()));
+    for root in [1, 2, 3] {
+        c.record(&own(root));
+    }
+    for (ts, root) in [(12, 2), (11, 1), (13, 1)] {
+        c.record(&rec(Origin::Row, OTHER, ts, root));
+    }
+    c.record(&ChatRecord { text: "<@U0PERS> see".into(), ..rec(Origin::Member, OTHER, 14, 2) });
+    c.record(&post(21));
+    c.record(&post(20));
+    assert_eq!(c.unread(C), Unread { first: Some(at(20)), threads: vec![thread(1, 11, 2, 0), thread(2, 12, 2, 1)] });
+    c.seen(C, None, &at(20));
+    c.seen(C, Some(&at(1)), &at(11));
+    c.seen(C, Some(&at(2)), &at(14));
+    assert_eq!(c.unread(C), Unread { first: Some(at(21)), threads: vec![thread(1, 13, 1, 0)] });
 }
 
 /// At most `MAX_THREADS` threads are kept, the one read longest ago leaving with its replies, and a channel says at most

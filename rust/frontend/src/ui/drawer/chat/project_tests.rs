@@ -1,6 +1,7 @@
 use super::mrkdwn::{BOLD, CODE, ITALIC};
 use super::project::*;
-use sot_protocol::chat::ChatRecord;
+use sot_protocol::chat::{ChatRecord, Ts};
+use sot_protocol::ops::ChatThreadCount;
 
 const NOW: i64 = 1_700_000_000;
 
@@ -12,6 +13,11 @@ fn rec(text: &str) -> ChatRecord {
 
 fn utc() -> chrono::FixedOffset {
     chrono::FixedOffset::east_opt(0).unwrap()
+}
+
+/// A record's spans where nothing is new.
+fn project(r: &ChatRecord, prev: Option<&ChatRecord>, now: i64, offset: chrono::FixedOffset, deleted: bool) -> Vec<Span> {
+    super::project::project(r, prev, now, offset, deleted, New::default())
 }
 
 /// The spans of a record with no divider: these tests are about the header, the body and the meta lines.
@@ -387,6 +393,46 @@ fn the_thread_summary_reads_as_slacks() {
     r.truncated = true;
     let s: Vec<_> = project(&r, Some(&at("1699999990.000000")), NOW, utc(), false).into_iter().map(|s| (s.kind, s.text)).collect();
     assert_eq!(s, [(Kind::Body, "x".to_string()), (Kind::Replies, "\n2 replies".to_string()), (Kind::Meta, "\n(cut)".to_string())]);
+}
+
+/// A thread's new replies end its summary's line as the strip says a count: their number, the mentions alone where a reply
+/// names the person, and `99+` past 99. The replies before it are never fewer than the new ones, whatever the message was read
+/// with, and a last reply older than the new ones is not told.
+#[test]
+fn a_threads_new_replies_end_its_summary() {
+    let line = |replies, mentions, reply_count| {
+        let mut r = at("1700000000.000000");
+        r.reply_count = reply_count;
+        let n = ChatThreadCount { thread: r.ts.clone(), first: r.ts.clone(), replies, mentions };
+        let new = New { line: false, replies: Some(&n) };
+        super::project::project(&r, Some(&at("1699999990.000000")), NOW, utc(), false, new).into_iter().skip(1).map(|s| (s.kind, s.text)).collect::<Vec<_>>()
+    };
+    let says = |replies: &str, words: &str| vec![(Kind::Replies, format!("\n{replies}")), (Kind::NewReplies, format!("   {words}\u{a0}new"))];
+    assert_eq!(line(2, 0, 3), says("3 replies", "2"));
+    assert_eq!(line(2, 1, 3), says("3 replies", "@1"));
+    assert_eq!(line(100, 0, 3), says("100 replies", "99+"));
+    assert_eq!(line(1, 0, 0), says("1 reply", "1"), "the first reply, to a message read before it");
+    assert_eq!(line(3, 0, 1), says("3 replies", "3"));
+    let last = |latest: &str| {
+        let mut r = at("1700000000.000000");
+        (r.reply_count, r.latest_reply) = (1, Some(Ts::try_from(latest.to_string()).unwrap()));
+        let n = ChatThreadCount { thread: r.ts.clone(), first: at("1700000020.000000").ts, replies: 1, mentions: 0 };
+        super::project::project(&r, None, NOW, utc(), false, New { line: false, replies: Some(&n) }).iter().any(|s| s.kind == Kind::Last)
+    };
+    assert_eq!(["1700000010.000000", "1700000020.000000", "1700000030.000000"].map(last), [false, true, true]);
+}
+
+/// The `New` line is a divider's line above the record: alone, or after the day on the one line both share. The record under it
+/// says its author again, also where it would continue the one before it.
+#[test]
+fn the_new_line_is_a_dividers_and_shares_the_days() {
+    let lines = |prev: &ChatRecord| {
+        let new = New { line: true, replies: None };
+        super::project::project(&at("1700000000.000000"), Some(prev), NOW, utc(), false, new).into_iter().take(3).map(|s| (s.kind, s.text.replace('\u{a0}', ""))).collect::<Vec<_>>()
+    };
+    let (new, name) = ((Kind::New, "New\n".to_string()), (Kind::Name, "Ada  ".to_string()));
+    assert_eq!(lines(&at("1699999990.000000"))[..2], [new, name.clone()]);
+    assert_eq!(lines(&at("1699900000.000000")), [(Kind::Day, "Today".to_string()), (Kind::New, " · New\n".to_string()), name]);
 }
 
 /// `(edited)` ends the body of a message Slack marked edited, on the line of its last word, or on its own line after a

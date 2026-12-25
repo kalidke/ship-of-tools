@@ -76,6 +76,7 @@ impl State {
             .then(|| cells_to_px(ratatui::layout::Rect { height: repl_cells.height.saturating_sub(foot), ..repl_cells }));
         let chat_backs = match chat_body {
             Some(body) => {
+                self.chat.mark_new(&self.post_counts);
                 let (chat, scale, inside) = (&mut self.chat, (self.canvas.cell_h() / BASE_CELL_H), cells_to_px(repl_cells));
                 self.canvas.shape(|fonts| chat.layout(fonts, body, scale, inside))
             }

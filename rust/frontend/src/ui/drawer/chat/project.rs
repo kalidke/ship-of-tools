@@ -5,6 +5,10 @@ use chrono::{DateTime, Datelike, FixedOffset, NaiveDate, NaiveDateTime};
 use super::mrkdwn::{styled, Role, BLOCK, QUOTE};
 use sot_protocol::page_reply::unsafe_char;
 use sot_protocol::chat::{ChatRecord, Origin, TextSegment, text_segments};
+use sot_protocol::ops::ChatThreadCount;
+use super::counts::NewPosts;
+use super::owner::ts_order;
+use crate::ui::chrome::strip_count;
 
 /// A badge's padding left and right of its word: no-break spaces, which the badge's rectangle (the span's run of glyphs)
 /// includes, so the padding scales with the text and stays whole where a wrap starts a line with the badge.
@@ -14,6 +18,8 @@ const BADGE_PAD: &str = "\u{a0}\u{a0}";
 pub(super) enum Kind {
     /// A day divider's label, the first line of a record that starts a local day.
     Day,
+    /// The `New` line's label: a divider's, alone or after a day's on its line.
+    New,
     /// The header's author name.
     Name,
     /// The header's time.
@@ -32,6 +38,24 @@ pub(super) enum Kind {
     /// A thread summary's reply count, and what follows it on the line.
     Replies,
     Last,
+    /// The new replies the hub counts in the thread, the end of its summary.
+    NewReplies,
+}
+
+impl Kind {
+    /// A divider's label, on the line above the record.
+    pub(super) fn divides(self) -> bool {
+        matches!(self, Kind::Day | Kind::New)
+    }
+}
+
+/// What the hub counts as new at a record.
+#[derive(Debug, Default, Clone, Copy)]
+pub(super) struct New<'a> {
+    /// The `New` line is above it.
+    pub line: bool,
+    /// Its thread's new replies.
+    pub replies: Option<&'a ChatThreadCount>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -101,14 +125,19 @@ fn last_reply(ts: &str, now: i64, offset: FixedOffset) -> String {
 }
 
 /// The header is `name badge time` and ends its line, unless `prev` (the record before it, if one is held) makes this a
-/// continuation, which has none, and a divider's line comes first when the record starts a local day; the body follows, then each meta item on its own line. A deleted message (the owner
+/// continuation, which has none, and a divider's line comes first when the record starts a local day or `new` puts the `New` line
+/// above it (one line for both; no record under it is a continuation); the body follows, then each meta item on its own line. A deleted message (the owner
 /// knows it) is its header, if any, and `(message deleted)` alone.
-pub(super) fn project(r: &ChatRecord, prev: Option<&ChatRecord>, now: i64, offset: FixedOffset, deleted: bool) -> Vec<Span> {
+pub(super) fn project(r: &ChatRecord, prev: Option<&ChatRecord>, now: i64, offset: FixedOffset, deleted: bool, new: New<'_>) -> Vec<Span> {
     let span = |kind, text: String| Span { kind, style: 0, text };
     let mut out = Vec::new();
-    if !continues(r, prev, offset) {
-        if starts_day(r, prev, offset) {
-            out.push(span(Kind::Day, format!("{DAY_PAD}{}{DAY_PAD}\n", day_label(r.ts.as_str(), now, offset))));
+    if new.line || !continues(r, prev, offset) {
+        let day = starts_day(r, prev, offset).then(|| day_label(r.ts.as_str(), now, offset));
+        match (day, new.line) {
+            (Some(day), false) => out.push(span(Kind::Day, format!("{DAY_PAD}{day}{DAY_PAD}\n"))),
+            (Some(day), true) => out.extend([span(Kind::Day, format!("{DAY_PAD}{day}")), span(Kind::New, format!(" · New{DAY_PAD}\n"))]),
+            (None, true) => out.push(span(Kind::New, format!("{DAY_PAD}New{DAY_PAD}\n"))),
+            (None, false) => {}
         }
         out.push(span(Kind::Name, format!("{}  ", header_text(&r.author.name))));
         let badge = match r.origin {
@@ -151,12 +180,21 @@ pub(super) fn project(r: &ChatRecord, prev: Option<&ChatRecord>, now: i64, offse
     if r.files_omitted > 0 {
         meta.push(vec![(Kind::Meta, format!("[+{} files]", r.files_omitted))]);
     }
-    if r.reply_count > 0 {
-        let mut summary = vec![(Kind::Replies, match r.reply_count {
+    // The hub's count of new replies moves while the record stands as it was read: the line says the larger number, and no time of
+    // a last reply that is older than the new ones.
+    let replies = r.reply_count.max(new.replies.map_or(0, |n| u32::from(n.replies)));
+    if replies > 0 {
+        let mut summary = vec![(Kind::Replies, match replies {
             1 => "1 reply".to_string(),
             n => format!("{n} replies"),
         })];
-        summary.extend(r.latest_reply.as_ref().map(|t| (Kind::Last, format!("   Last reply {}", last_reply(t.as_str(), now, offset)))));
+        let last = r.latest_reply.as_ref().filter(|t| new.replies.is_none_or(|n| ts_order(t) >= ts_order(&n.first)));
+        summary.extend(last.map(|t| (Kind::Last, format!("   Last reply {}", last_reply(t.as_str(), now, offset)))));
+        // The number the strip would draw for these replies, `2 new` or, where one names the person, `@1 new`.
+        summary.extend(new.replies.map(|n| {
+            let count = strip_count(NewPosts { posts: n.replies, mentions: n.mentions });
+            (Kind::NewReplies, format!("   {}\u{a0}new", count.trim_start_matches([' ', '#'])))
+        }));
         meta.push(summary);
     }
     if r.truncated {

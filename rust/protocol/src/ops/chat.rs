@@ -40,6 +40,8 @@ pub const MAX_COUNTED: usize = 64;
 pub const MAX_COUNT_POSTS: u16 = 100;
 /// The most sessions a channel's count names.
 pub const MAX_COUNT_ROWS: usize = 16;
+/// The most threads a channel's count names: as many as the hub keeps for a channel, so none with a new reply is left out.
+pub const MAX_COUNT_THREADS: usize = 64;
 const MAX_ROW: usize = 256;
 
 /// A channel id: 1 to 64 ASCII letters, digits, `_` and `-`.
@@ -1083,8 +1085,9 @@ pub enum ChatMarks {
 /// `MAX_COUNT_POSTS`, `more` says older ones were dropped, `mentions` (at most `posts`) are those naming the person,
 /// `replies` and `reply_mentions` are the same of the new replies in the threads the person posted or was mentioned in (apart from `posts`, for
 /// showing the channel's newest post reads no thread, and a reader of the last release, which can clear none, counts none), and
-/// `rows` are the hub's sessions whose project is this channel, at most `MAX_COUNT_ROWS` of 256 bytes. Decoding refuses a
-/// count past any of these.
+/// `rows` are the hub's sessions whose project is this channel, at most `MAX_COUNT_ROWS` of 256 bytes. `first` is the time of the
+/// oldest of `posts`, and `threads` are the threads the `replies` are in, at most `MAX_COUNT_THREADS`; a hub that says neither
+/// tells the sums alone. Decoding refuses a count past any of these.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "ChatCountWire")]
 pub struct ChatCount {
@@ -1096,10 +1099,25 @@ pub struct ChatCount {
     pub replies: u16,
     #[serde(skip_serializing_if = "is_zero")]
     pub reply_mentions: u16,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub first: Option<Ts>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub threads: Vec<ChatThreadCount>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub more: bool,
     pub rows: Vec<String>,
     pub marks: ChatMarks,
+}
+
+/// One thread's new replies: its first message's time, the oldest new reply's, how many there are (at most `MAX_COUNT_POSTS`)
+/// and how many of them name the person.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChatThreadCount {
+    pub thread: Ts,
+    pub first: Ts,
+    pub replies: u16,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub mentions: u16,
 }
 
 fn is_zero(n: &u16) -> bool {
@@ -1119,6 +1137,10 @@ struct ChatCountWire {
     #[serde(default)]
     reply_mentions: u16,
     #[serde(default)]
+    first: Option<Ts>,
+    #[serde(default, deserialize_with = "at_most::<_, _, MAX_COUNT_THREADS>")]
+    threads: Vec<ChatThreadCount>,
+    #[serde(default)]
     more: bool,
     #[serde(default, deserialize_with = "count_rows")]
     rows: Vec<String>,
@@ -1129,10 +1151,11 @@ struct ChatCountWire {
 impl TryFrom<ChatCountWire> for ChatCount {
     type Error = String;
     fn try_from(w: ChatCountWire) -> Result<Self, String> {
-        if w.posts.max(w.replies) > MAX_COUNT_POSTS || w.mentions > w.posts || w.reply_mentions > w.replies {
+        let over = |posts: u16, mentions: u16| posts > MAX_COUNT_POSTS || mentions > posts;
+        if over(w.posts, w.mentions) || over(w.replies, w.reply_mentions) || w.threads.iter().any(|t| over(t.replies, t.mentions)) {
             return Err(format!("a count of at most {MAX_COUNT_POSTS} posts, and no more mentions than posts"));
         }
-        Ok(ChatCount { workspace: w.workspace, channel: w.channel, posts: w.posts, mentions: w.mentions, replies: w.replies, reply_mentions: w.reply_mentions, more: w.more, rows: w.rows, marks: w.marks })
+        Ok(ChatCount { workspace: w.workspace, channel: w.channel, posts: w.posts, mentions: w.mentions, replies: w.replies, reply_mentions: w.reply_mentions, first: w.first, threads: w.threads, more: w.more, rows: w.rows, marks: w.marks })
     }
 }
 

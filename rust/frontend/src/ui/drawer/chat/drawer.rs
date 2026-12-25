@@ -19,7 +19,7 @@ use super::picker::{invite, pair_words, Body, Pick, Picker};
 use super::pictures::ChatPictures;
 use super::row_channel::{computer, RowChannel, Stand};
 use super::thread::Thread;
-use super::view::{ChatHit, ChatView, Step};
+use super::view::{ChatHit, ChatView, News, Step};
 use crate::ui::input::keybindings::Action;
 use crate::ui::motion::ScrollMotion;
 
@@ -1006,6 +1006,18 @@ impl ChatDrawer {
         format!(" chat · {channel}{thread}{}", if phrases.is_empty() { String::new() } else { format!("{} ", phrases.join(" · ")) })
     }
 
+    /// What is new among the records the next layout draws, as the hub counts it (`view::News`). An open thread's own summary says no
+    /// count: its replies are on the screen, and their line says which are new.
+    pub(in crate::ui) fn mark_new(&mut self, counts: &super::PostCounts) {
+        self.view.news = match &mut self.thread {
+            Some(t) => News { from: t.new_from(counts), threads: Vec::new() },
+            None => News {
+                from: self.owner.new_from(counts),
+                threads: self.owner.target().map_or_else(Vec::new, |t| counts.new_replies(self.rows.host(), t)),
+            },
+        };
+    }
+
     /// Places the held records in `body` (the drawer's pixels) and shapes those that reach it, and returns the frame's
     /// rectangles for the drawer's `inside` (`view::ChatView::backs`), in painting order. They come only from this layout, so
     /// the frame cannot take the last frame's.
@@ -1027,8 +1039,12 @@ impl ChatDrawer {
             self.owner.anchored(self.view.anchor.as_ref().map(|a| a.0.clone()));
             self.owner.reaches(self.view.at_oldest);
         }
-        // A body with no height places no text, so nothing of the channel is on screen to have been read.
-        self.owner.shown(self.thread.is_none() && self.modal.is_none() && body.h > 0.0);
+        // A body with no height places no text, so nothing of the channel, or of the thread, is on screen to have been read.
+        let read = self.modal.is_none() && body.h > 0.0;
+        self.owner.shown(self.thread.is_none() && read);
+        if let Some(t) = self.thread.as_mut().filter(|_| !read || self.view.anchor.is_some()) {
+            t.look_away();
+        }
         self.view.backs(inside)
     }
 

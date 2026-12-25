@@ -97,6 +97,14 @@ the old messages disappear when the computer that runs your sessions answers. Yo
 line names; sending waits for that answer. A message begun in a channel the project no longer has is refused when you send
 it (the status line says `not posted:` and why), and the panel keeps it in that channel: delete it with Backspace and write it again.
 
+What is new to you is marked in amber, the color of the number beside a session's name
+([New posts in the session strip](#New-posts-in-the-session-strip)). When you come to a channel that has posts you have not
+read, a line that says `New` is above the first of them. It stays there while you look at the channel, though the number goes
+away as soon as the newest post shows, and it is gone when you come back and nothing more has been posted. A message that arrives
+while you have the newest one before you gets no line; one that arrives while you are scrolled up, in a thread or disconnected
+does. If the first new post is older than the messages shown, scroll up: the line is there once the
+panel has read that far. With more than 100 new posts, the line is above the oldest of the newest 100.
+
 ## Threads
 
 Mark a message with `ArrowUp` and press `ArrowRight`: the panel shows the message and its replies, oldest first, and
@@ -109,7 +117,15 @@ open shows when you open the thread again. A very long thread shows its oldest m
 `the rest of this thread is not shown`.
 
 A message that has replies ends with a line in Slack's style: `2 replies` (`1 reply`) and, when Slack gives its time,
-`Last reply today at 2:44 PM`.
+`Last reply today at 2:44 PM`. While the thread has replies that are new to you, the line ends with their number, `2 new`, or
+with the number of those that name you, `@1 new`. That goes when you have read the thread here or in Slack, or replied in it.
+If you see a number beside the session's name and no mark in the panel, the thread's first message is older than the messages
+shown: scroll up to it. The number of replies is from when the panel last read the channel, or the number of new ones if that is
+larger, so it can be low.
+In the open thread the `New` line is above the first of those replies until you close the thread. Only the
+threads that count for you are marked, those you started, replied in or were named in
+([New posts in the session strip](#New-posts-in-the-session-strip)). Both marks need the computer that runs your sessions to
+run this version of Ship of Tools or a later one; with an older one there, neither shows.
 
 ## Writing and posting
 
@@ -424,7 +440,8 @@ A reply in a thread counts too, a session's as anyone's, but only in a thread th
 started (below): one you started, one you replied in, or one where a reply names you, from that reply on. A reply that names
 you is counted after `@`, as a post that names you is. To clear a thread's replies, open the thread in the Chat panel (Up to
 its first message, then Right) with its newest reply showing, reply there yourself, or read the thread in Slack's own app
-(below). Looking at the channel does not clear them. With the thread left open, a new reply shows
+(below). Looking at the channel does not clear them; there, the line under a thread's first message says how many
+of its replies are new ([Threads](#Threads)). With the thread left open, a new reply shows
 in it within about 5 seconds and clears itself. In a thread of more than 155 replies the panel shows the oldest ones, so a
 newer reply stays counted until you read it in Slack or reply there.
 

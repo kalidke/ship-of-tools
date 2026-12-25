@@ -8,7 +8,8 @@ use std::collections::HashMap;
 use crate::ui::State;
 
 use crate::net::dial::HostKey;
-use sot_protocol::ops::{ChatCount, ChatCounts, ChatMarks, ChatTarget};
+use sot_protocol::chat::Ts;
+use sot_protocol::ops::{ChatCount, ChatCounts, ChatMarks, ChatTarget, ChatThreadCount};
 
 /// The hub's count of a session's channel, or the window's total: the new posts, and how many of them mention the person.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -47,10 +48,10 @@ impl PostCounts {
     /// while it does, or while the host has not said. Of the channel it is what the host last said, since showing the channel
     /// takes it out of the state; of its threads, whose replies that clears not, what the state says now, while it counts a reply.
     pub(super) fn why_kept(&self, host: &str, target: &ChatTarget) -> Option<&'static str> {
-        let refused = |c: &ChatCount| c.workspace == target.workspace && c.channel == target.channel && c.replies > 0 && c.marks == ChatMarks::NoThreadScope;
+        let refused = |c: &ChatCount| c.replies > 0 && c.marks == ChatMarks::NoThreadScope;
         match self.marks.get(&(host.into(), target.workspace.clone(), target.channel.as_str().into()))? {
             ChatMarks::NoScope => Some("Reading this channel in Slack does not clear its count of new posts here: your Slack app lacks two permissions, channels:read and groups:read. The manual's page Setting up Slack says how to add them."),
-            ChatMarks::NoThreadScope if self.hosts.get(host).is_some_and(|cs| cs.iter().any(refused)) => Some("Reading a thread in Slack does not clear its new replies here: your Slack app lacks two permissions, channels:history and groups:history. The manual's page Setting up Slack says how to add them."),
+            ChatMarks::NoThreadScope if self.of_channel(host, target).is_some_and(refused) => Some("Reading a thread in Slack does not clear its new replies here: your Slack app lacks two permissions, channels:history and groups:history. The manual's page Setting up Slack says how to add them."),
             ChatMarks::NoMarker => Some("Reading this channel in Slack does not clear its count of new posts here: Slack does not say what you have read in it."),
             _ => None,
         }
@@ -69,6 +70,25 @@ impl PostCounts {
     /// Whether the hub counts a new reply in a thread of the channel of session `row` of `host`.
     pub(super) fn has_replies(&self, host: &HostKey, row: &str) -> bool {
         self.count(host, row).is_some_and(|c| c.replies > 0)
+    }
+
+    /// What `host` states of `target`'s channel: none when it counts nothing there.
+    fn of_channel(&self, host: &str, target: &ChatTarget) -> Option<&ChatCount> {
+        self.hosts.get(host)?.iter().find(|c| c.workspace == target.workspace && c.channel == target.channel)
+    }
+
+    /// The oldest post `host` counts as new in `target`'s channel, or in its `thread`, if it counts one.
+    pub(super) fn first_new(&self, host: &str, target: &ChatTarget, thread: Option<&Ts>) -> Option<Ts> {
+        let count = self.of_channel(host, target)?;
+        match thread {
+            None => count.first.clone(),
+            Some(root) => count.threads.iter().find(|t| t.thread == *root).map(|t| t.first.clone()),
+        }
+    }
+
+    /// The threads of `target`'s channel with new replies, as `host` states them.
+    pub(super) fn new_replies(&self, host: &str, target: &ChatTarget) -> Vec<ChatThreadCount> {
+        self.of_channel(host, target).map_or_else(Vec::new, |c| c.threads.clone())
     }
 
     /// What a window draws of `count` on `host`: its posts, its replies and the mentions among them, and the replies alone for

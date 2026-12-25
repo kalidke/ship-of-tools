@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::time::{Duration, Instant};
 
 use sot_protocol::chat::{text_segments, ChatRecord, TextSegment, Ts};
-use sot_protocol::ops::ChatMarks;
+use sot_protocol::ops::{ChatMarks, ChatThreadCount};
 
 use crate::api::ApiError;
 use crate::mail::by_owner;
@@ -16,8 +16,9 @@ use crate::normalize::{ts_key, Normalized};
 /// Counted posts kept per channel; the oldest leave first, and the count says there are more. The wire's bound, so a
 /// window never refuses what this holds.
 pub const MAX_POSTS: usize = sot_protocol::ops::MAX_COUNT_POSTS as usize;
-/// The person's threads kept per channel; past it the one read longest ago leaves with its replies.
-pub const MAX_THREADS: usize = 64;
+/// The person's threads kept per channel; past it the one read longest ago leaves with its replies. The wire's bound, as
+/// `MAX_POSTS` is.
+pub const MAX_THREADS: usize = sot_protocol::ops::MAX_COUNT_THREADS;
 
 /// How often Slack is asked for the person's read marker of a place that has a count: a channel's top level, or a thread.
 #[derive(Clone, Copy, Debug)]
@@ -52,6 +53,15 @@ pub struct Count {
     pub more: bool,
     /// Whether Slack gives the person's read markers of the channel and its threads.
     pub marks: ChatMarks,
+}
+
+/// Where a channel's counted posts are, beside their sums (`Count`).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Unread {
+    /// The oldest counted post of the channel's top level.
+    pub first: Option<Ts>,
+    /// The threads with counted replies, by their first message's time.
+    pub threads: Vec<ChatThreadCount>,
 }
 
 /// Posts read together, under one mark: a channel's top level, or one thread.
@@ -290,6 +300,15 @@ impl Counter {
             more: replies > MAX_POSTS || c.places().any(|(_, p)| p.dropped > p.mark),
             marks: self.marks(c),
         }
+    }
+
+    /// Where a channel's counted posts are; nothing for a channel not counted.
+    pub fn unread(&self, channel: &str) -> Unread {
+        let Some(c) = self.channels.get(channel) else { return Unread::default() };
+        let first = |p: &Place| p.posts.keys().next().map(|at| ts_of(*at));
+        // A place holds at most `MAX_POSTS`, which is a u16.
+        let thread = |(root, t): (&Key, &Place)| Some(ChatThreadCount { thread: ts_of(*root), first: first(t)?, replies: t.posts.len() as u16, mentions: t.mentions() as u16 });
+        Unread { first: first(&c.top), threads: c.threads.iter().filter_map(thread).collect() }
     }
 }
 

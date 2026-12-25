@@ -252,6 +252,14 @@ fn every_request_reply_and_event_keeps_its_shape() {
             {"workspace": "T1", "channel": "C1", "posts": 100, "mentions": 0, "more": true, "rows": [], "marks": "unknown"},
         ]}),
     );
+    let threads = vec![thread_count(1, 0), ChatThreadCount { thread: ts("4.000004"), ..thread_count(2, 1) }];
+    pinned(
+        ChatCount { first: Some(ts("3.000003")), threads, replies: 3, reply_mentions: 1, ..count(1, 0, false, &[], ChatMarks::Slack) },
+        json!({"workspace": "T1", "channel": "C1", "posts": 1, "mentions": 0, "replies": 3, "reply_mentions": 1, "first": "3.000003", "threads": [
+            {"thread": "1.000001", "first": "2.000002", "replies": 1},
+            {"thread": "4.000004", "first": "2.000002", "replies": 2, "mentions": 1},
+        ], "rows": [], "marks": "slack"}),
+    );
 }
 
 /// An absent channel unpairs as a null one does.
@@ -1104,7 +1112,11 @@ fn the_read_pair_keeps_its_shape_and_its_bounds() {
 }
 
 fn count(posts: u16, mentions: u16, more: bool, rows: &[&str], marks: ChatMarks) -> ChatCount {
-    ChatCount { workspace: "T1".into(), channel: target().channel, posts, mentions, replies: 0, reply_mentions: 0, more, rows: rows.iter().map(|r| r.to_string()).collect(), marks }
+    ChatCount { workspace: "T1".into(), channel: target().channel, posts, mentions, replies: 0, reply_mentions: 0, first: None, threads: vec![], more, rows: rows.iter().map(|r| r.to_string()).collect(), marks }
+}
+
+fn thread_count(replies: u16, mentions: u16) -> ChatThreadCount {
+    ChatThreadCount { thread: ts("1.000001"), first: ts("2.000002"), replies, mentions }
 }
 
 #[test]
@@ -1115,9 +1127,10 @@ fn the_counts_stop_at_their_bounds() {
         v
     };
     let ok = |v: Value| serde_json::from_value::<ChatCount>(v).is_ok();
-    // A count older than its marks and mentions reads with their defaults.
+    // A count older than its marks, mentions and places reads with their defaults.
     let bare: ChatCount = serde_json::from_value(one(json!({}))).unwrap();
     assert_eq!((bare.mentions, bare.more, bare.rows.len(), bare.marks), (0, false, 0, ChatMarks::Unknown));
+    assert_eq!((bare.first, bare.threads), (None, vec![]));
     assert!(ok(one(json!({"posts": 100, "mentions": 100}))));
     assert!(!ok(one(json!({"posts": 101}))), "101 posts");
     assert!(!ok(one(json!({"posts": 2, "mentions": 3}))), "more mentions than posts");
@@ -1125,6 +1138,12 @@ fn the_counts_stop_at_their_bounds() {
     assert!(ok(one(json!({"posts": 0, "replies": 100, "reply_mentions": 100}))), "a channel whose only news is replies");
     assert!(!ok(one(json!({"replies": 101}))), "101 replies");
     assert!(!ok(one(json!({"replies": 1, "reply_mentions": 2}))), "more mentions than replies");
+    let threads = |n: usize, of: ChatThreadCount| one(json!({"threads": vec![of; n]}));
+    assert!(ok(threads(MAX_COUNT_THREADS, thread_count(100, 100))));
+    assert!(!ok(threads(MAX_COUNT_THREADS + 1, thread_count(1, 0))), "65 threads");
+    assert!(!ok(threads(1, thread_count(101, 0))), "101 replies of one thread");
+    assert!(!ok(threads(1, thread_count(1, 2))), "more mentions than replies of one thread");
+    assert!(!ok(one(json!({"first": "3"}))), "a first that is no timestamp");
     assert!(ok(one(json!({"rows": vec!["r"; MAX_COUNT_ROWS]}))));
     assert!(!ok(one(json!({"rows": vec!["r"; MAX_COUNT_ROWS + 1]}))), "17 sessions");
     assert!(ok(one(json!({"rows": ["r".repeat(256)]}))));
@@ -1138,7 +1157,10 @@ fn the_counts_stop_at_their_bounds() {
     // The worst event, every row at its bound and every byte a character JSON escapes twice, fits one frame.
     let row = "\"".repeat(256);
     let rows: Vec<&str> = vec![&row; MAX_COUNT_ROWS];
-    let full = ChatCounts { channels: vec![ChatCount { workspace: "T".repeat(64), replies: 100, reply_mentions: 100, ..count(100, 100, true, &rows, ChatMarks::NoScope) }; MAX_COUNTED] };
+    let long = ts("12345678901234567890.123456");
+    let threads = vec![ChatThreadCount { thread: long.clone(), first: long.clone(), ..thread_count(100, 100) }; MAX_COUNT_THREADS];
+    let channel = ChatChannel::try_from("C".repeat(64)).unwrap();
+    let full = ChatCounts { channels: vec![ChatCount { workspace: "T".repeat(64), channel, replies: 100, reply_mentions: 100, first: Some(long), threads, ..count(100, 100, true, &rows, ChatMarks::NoThreadScope) }; MAX_COUNTED] };
     let bytes = serde_json::to_vec(&full).unwrap().len();
     assert!(bytes < crate::codec::MAX_ENVELOPE_BYTES, "{bytes} bytes of a full counts event");
 }

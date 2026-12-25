@@ -1011,9 +1011,10 @@ fn mention_evt(row: &str, channel: &str, posts: u16, mentions: u16) -> IncomingE
     IncomingEvt::ChatCounts(serde_json::from_value(serde_json::json!({ "channels": channels })).unwrap())
 }
 
-/// `counts` as the hub's `chat.counts` carries them: each is `(session id, channel, posts)`.
+/// `counts` as the hub's `chat.counts` carries them: each is `(session id, channel, posts)`, the channel's third message the oldest
+/// new one.
 fn counts_evt(counts: &[(&str, &str, u16)]) -> IncomingEvt {
-    let channels: Vec<_> = counts.iter().map(|(row, channel, posts)| serde_json::json!({ "workspace": "WS1", "channel": channel, "posts": posts, "rows": [row] })).collect();
+    let channels: Vec<_> = counts.iter().map(|(row, channel, posts)| serde_json::json!({ "workspace": "WS1", "channel": channel, "posts": posts, "first": ts(3), "rows": [row] })).collect();
     IncomingEvt::ChatCounts(serde_json::from_value(serde_json::json!({ "channels": channels })).unwrap())
 }
 
@@ -1060,6 +1061,8 @@ impl State {
         self.redraw()?;
         self.witness_pump(events, sent, &mut daemon)?;
         anyhow::ensure!(daemon.seen.told == [ts(3).as_str().to_string()], "the hub was told {:?}", daemon.seen.told);
+        let marked: Vec<bool> = self.chat.placed_text().iter().map(|t| t.contains("New")).collect();
+        anyhow::ensure!(marked.split_last().is_some_and(|(newest, older)| *newest && !older.contains(&true)), "the `New` line is above {marked:?}");
         let read = self.count_ink("read")?.0;
         anyhow::ensure!(read == 0, "the strip draws a count for the channel the drawer reads: {read}");
         // The hub's counts are the window's, not this fixture's: leave none behind for the next.

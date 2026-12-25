@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use sot_chat::api::{ApiError, Bounds, HistoryQuery};
-use sot_chat::count::Counter;
+use sot_chat::count::{Count, Counter, Unread};
 use sot_chat::delivery::{Action, Delivery, Filing, Timing, Verdict};
 use sot_chat::mail::Filed;
 use sot_chat::service::{Service, Status};
@@ -156,6 +156,9 @@ impl FilingSlot {
     }
 }
 
+/// A counted channel: its workspace, the channel, its count and where the counted posts are.
+pub(super) type Counted = (String, String, Count, Unread);
+
 pub(crate) struct Hub {
     table: Mutex<Table>,
     events: broadcast::Sender<Evt>,
@@ -252,10 +255,10 @@ impl Hub {
         self.events.subscribe()
     }
 
-    /// Every channel of every running workspace that has a count, as (workspace, channel, count).
-    pub(super) fn counted(&self) -> Vec<(String, String, sot_chat::count::Count)> {
+    /// Every channel of every running workspace that has a count.
+    pub(super) fn counted(&self) -> Vec<Counted> {
         let counters = lock(&self.counters);
-        counters.iter().flat_map(|(w, c)| c.counted().into_iter().map(move |(ch, n)| (w.clone(), ch.to_string(), n))).collect()
+        counters.iter().flat_map(|(w, c)| c.counted().into_iter().map(move |(ch, n)| (w.clone(), ch.to_string(), n, c.unread(ch)))).collect()
     }
 
     /// The state the windows are told, replaced only when it differs.
@@ -276,7 +279,7 @@ impl Hub {
 
     /// A channel's count in the workspace's counter, as the model holds it.
     #[cfg(test)]
-    pub(crate) fn count_of(&self, workspace: &str, channel: &str) -> Option<sot_chat::count::Count> {
+    pub(crate) fn count_of(&self, workspace: &str, channel: &str) -> Option<Count> {
         lock(&self.counters).get(workspace).map(|c| c.count(channel))
     }
 

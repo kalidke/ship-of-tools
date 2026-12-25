@@ -35,13 +35,16 @@ pub(super) struct Thread {
     cut: bool,
     /// The newest reply the hub was last told was seen, and the count of the hub's states then (`owner::tells`).
     told: Option<(Ts, u64)>,
+    /// The oldest reply the hub counted as new when the thread was last come to, if it counted one: where the `New` line stays
+    /// until the thread closes (`new_from`). `None` until it is asked, and again after `look_away` with no line.
+    new_from: Option<Option<Ts>>,
     /// The hub's states when the thread was last read, and when: a later one that counts a reply asks for the new ones.
     heard: Option<(u64, Instant)>,
 }
 
 impl Thread {
     pub fn new(host: HostKey, target: ChatTarget, parent: ChatRecord, deleted: bool, parked: ChatView) -> Self {
-        Thread { host, target, parent, deleted, parked, replies: Vec::new(), reading: None, refused: None, unsupported: false, cut: false, told: None, heard: None }
+        Thread { host, target, parent, deleted, parked, replies: Vec::new(), reading: None, refused: None, unsupported: false, cut: false, told: None, new_from: None, heard: None }
     }
 
     pub fn host(&self) -> &HostKey {
@@ -60,6 +63,7 @@ impl Thread {
     /// The walk from its first page, with nothing held.
     pub fn start(&mut self) -> Vec<Out> {
         (self.replies, self.cut, self.refused, self.unsupported) = (Vec::new(), false, None, false);
+        self.look_away();
         self.ask(None, None)
     }
 
@@ -98,7 +102,7 @@ impl Thread {
     /// reply in this channel, come since the last read, may be of this thread: the replies after the newest held are read, at
     /// most once in `PACE`. Else, at the newest, the hub is told the newest reply was seen (`tells`), so its count clears.
     pub fn shown(&mut self, counts: &PostCounts, at_newest: bool, now: Instant) -> Vec<Out> {
-        if self.reading.is_some() || self.refused.is_some() || self.unsupported {
+        if !self.whole() {
             return Vec::new();
         }
         let (changes, counted) = (counts.changes(), counts.has_replies(&self.host, &self.target.row));
@@ -112,6 +116,25 @@ impl Thread {
             Some(ts) => vec![(self.host.clone(), OutgoingReq::ChatSeen { req: ChatSeenReq { target: self.target.clone(), thread: Some(self.parent.ts.clone()), ts } })],
             None => Vec::new(),
         }
+    }
+
+    /// The newest reply is not before the person: that nothing was new is forgotten, so a reply that comes meanwhile gets the
+    /// `New` line (`ChatOwner::shown`'s rule, in the thread).
+    pub fn look_away(&mut self) {
+        self.new_from.take_if(|from| from.is_none());
+    }
+
+    /// The reply the thread's `New` line is above, if any (`ChatOwner::new_from`'s rule, in the thread).
+    pub fn new_from(&mut self, counts: &PostCounts) -> Option<Ts> {
+        if self.new_from.is_none() && self.whole() {
+            self.new_from = Some(counts.first_new(&self.host, &self.target, Some(&self.parent.ts)));
+        }
+        self.new_from.clone().flatten()
+    }
+
+    /// No read of the thread is in flight, owed or impossible.
+    fn whole(&self) -> bool {
+        self.reading.is_none() && self.refused.is_none() && !self.unsupported
     }
 
     /// The hub refused the read (`Some`), or its daemon does not know it (`None`): nothing more is asked until the pace.

@@ -7,10 +7,12 @@ use std::time::{Duration, Instant};
 use chrono::FixedOffset;
 use cosmic_text::{Align, Attrs, Buffer, BufferLine, Color, Cursor, Family, FontSystem, Metrics, Shaping, Style, Weight};
 use sot_protocol::chat::{ChatAuthor, ChatFile, ChatRecord, Ts};
+use sot_protocol::ops::ChatThreadCount;
 
 use super::owner::ts_order;
 use super::mrkdwn::{ALT, BLOCK, BOLD, CODE, FILL, ITALIC, QUOTE, STRIKE};
-use super::project::{clock, project, Kind, Span};
+use super::project::{clock, project, Kind, New, Span};
+use crate::ui::chrome::STRIP_COUNT_RGB;
 use crate::ui::flowed_selection::{FlowedSelection, FlowedText};
 use crate::ui::motion::ScrollMotion;
 use crate::ui::preview::markdown::{BODY_LINE_H, BODY_SIZE};
@@ -22,7 +24,8 @@ use crate::ui::render::text::{flagged_runs, set_buffer_rich_text, ExtraArea, EXT
 const SPARE: usize = 64;
 
 // The palette: Slack Kit's dark mode chart is the source of every value but the selection's tint, which is the chart's
-// Sky Blue at 30% over the background. Every rectangle is opaque on `BG`.
+// Sky Blue at 30% over the background. Every rectangle is opaque on `BG`. What is new takes the ink of the number beside a
+// session's name, `STRIP_COUNT_RGB`.
 const BG: (u8, u8, u8) = (0x1A, 0x1D, 0x21);
 const TEXT: (u8, u8, u8) = (0xD1, 0xD2, 0xD3);
 const MUTED: (u8, u8, u8) = (0x9A, 0x9C, 0x9E);
@@ -61,8 +64,8 @@ const QUOTE_RUN: usize = 0x20;
 const BLOCK_RUN: usize = 0x40;
 const ALT_RUN: usize = 0x80;
 const FILL_RUN: usize = 0x100;
-/// The flag of `(edited)`, which a copy leaves out: it is Slack's mark, not the poster's text.
-const EDITED_RUN: usize = 0x200;
+/// The flag of what a copy leaves out: `(edited)`, which is Slack's mark and not the poster's text, and a thread's new replies.
+const UNCOPIED_RUN: usize = 0x200;
 /// A code block's panel starts this far left of the text (in the gutter) and runs to the body's right edge; a quote's bar is
 /// this wide, this far left of the text. In pixels at text scale 1.
 const BLOCK_LEFT_PX: f32 = 6.0;
@@ -198,15 +201,17 @@ pub(super) fn attrs(kind: Kind, scale: f32) -> Attrs<'static> {
     match kind {
         Kind::Name => a.weight(Weight::BOLD),
         Kind::Day => a.weight(Weight::BOLD).metrics(Metrics::new(BODY_SIZE * scale * DAY_SIZE / 15.0, DAY_PX * scale)).metadata(DAY),
+        Kind::New => attrs(Kind::Day, scale).color(rgb(STRIP_COUNT_RGB)),
         Kind::Time => a.color(rgb(MUTED)).metrics(small(12.0)),
         Kind::Replies => a.weight(Weight::BOLD).color(rgb(SKY)).metrics(small(DAY_SIZE)),
         Kind::Last => a.color(rgb(MUTED)).metrics(small(DAY_SIZE)),
+        Kind::NewReplies => a.weight(Weight::BOLD).color(rgb(STRIP_COUNT_RGB)).metrics(small(DAY_SIZE)).metadata(UNCOPIED_RUN),
         Kind::Badge => a.weight(Weight::BOLD).color(rgb(MUTED)).metrics(small(10.0)).metadata(BADGE),
         Kind::Body => a,
         Kind::Markup | Kind::Link => a.color(rgb(SKY)),
         Kind::Mention => a.color(rgb(SKY)).metadata(MENTION_RUN),
         Kind::Meta => a.style(Style::Italic).color(rgb(MUTED)),
-        Kind::Edited => a.color(rgb(MUTED)).metrics(small(12.0)).metadata(EDITED_RUN),
+        Kind::Edited => a.color(rgb(MUTED)).metrics(small(12.0)).metadata(UNCOPIED_RUN),
     }
 }
 
@@ -237,13 +242,13 @@ pub(super) fn styled_attrs(kind: Kind, style: u8, scale: f32) -> Attrs<'static> 
 }
 
 /// A line as a copy shows it: the space an empty line in a block or a quote is shaped as is no part of the text, nor is
-/// `(edited)` with its space (a line is cut at the first span carrying the flag).
+/// `(edited)` or the count of new replies, each with its spaces (a line is cut at the first span carrying the flag).
 fn shown_line(line: &BufferLine) -> &str {
     let (text, list) = (line.text(), line.attrs_list());
     if text == " " && list.get_span(0).metadata & FILL_RUN != 0 {
         return "";
     }
-    list.spans().iter().filter(|(_, a)| a.metadata & EDITED_RUN != 0).map(|(r, _)| r.start).min().map_or(text, |at| &text[..at])
+    list.spans().iter().filter(|(_, a)| a.metadata & UNCOPIED_RUN != 0).map(|(r, _)| r.start).min().map_or(text, |at| &text[..at])
 }
 
 /// The stretches of consecutive buffer lines whose first span carries `flag`, one block's lines together, as `(top, height)`
@@ -325,8 +330,28 @@ struct Shaped {
     at: usize,
 }
 
+/// What the hub counts as new among the records shown (`ChatDrawer::mark_new` sets it before each layout): the post the `New`
+/// line is above, and the threads with new replies.
+#[derive(Default)]
+pub(super) struct News {
+    pub from: Option<Ts>,
+    pub threads: Vec<ChatThreadCount>,
+}
+
+/// The spans of record `at`. The `New` line is above the first record at or after `news.from` whose older neighbor is before it, so
+/// none is drawn while the records it belongs between are not held.
+fn spans(records: &[(&ChatRecord, bool)], at: usize, now: i64, offset: FixedOffset, news: &News) -> Vec<Span> {
+    let ((r, deleted), prev) = (records[at], at.checked_sub(1).map(|i| records[i].0));
+    let line = news.from.as_ref().is_some_and(|from| match prev {
+        Some(p) => ts_order(&p.ts) < ts_order(from) && ts_order(from) <= ts_order(&r.ts),
+        None => r.ts == *from,
+    });
+    project(r, prev, now, offset, deleted, New { line, replies: news.threads.iter().find(|t| t.thread == r.ts) })
+}
+
 #[derive(Default)]
 pub(in crate::ui) struct ChatView {
+    pub(super) news: News,
     /// The record at the body's top (by its time) and its top's distance below the body's top; `None` follows the newest.
     pub(super) anchor: Option<(Ts, f32)>,
     /// What keys and the wheel asked since the last frame, toward older records: lines and pages, turned into pixels by
@@ -378,12 +403,12 @@ impl ChatView {
         let ended = self.body.zip(marked).is_some_and(|(b, (key, top, _, _, band))| {
             (b.w, b.h, self.scale) != (body.w, body.h, scale) && top + self.cache[key].height + band.geometry.height <= b.h + FOLLOW_SLACK_PX
         });
-        let cache = &mut self.cache;
+        let (cache, news) = (&mut self.cache, &self.news);
         let mut used: HashMap<usize, Key> = HashMap::new();
         // The mark passes on like the anchor: to the nearest newer held record, or to none.
         let held_mark = self.mark.as_ref().map(|ts| find(records, ts)).filter(|i| *i < records.len());
         let mut height = |at: usize| {
-            let key = (project(records[at].0, at.checked_sub(1).map(|i| records[i].0), now, offset, records[at].1), width.to_bits(), scale.to_bits());
+            let key = (spans(records, at, now, offset, news), width.to_bits(), scale.to_bits());
             let shaped = cache.entry(key.clone()).or_insert_with(|| shape(fonts, &key.0, width, scale));
             shaped.at = at;
             used.insert(at, key);
@@ -528,7 +553,7 @@ impl ChatView {
         let live = self.selected.as_ref().is_none_or(|(ts, key)| {
             let i = find(records, ts);
             i < records.len() && records[i].0.ts == *ts && self.cache.contains_key(key)
-                && key.0 == project(records[i].0, i.checked_sub(1).map(|j| records[j].0), now, offset, records[i].1) && key.1 == width.to_bits() && key.2 == scale.to_bits()
+                && key.0 == spans(records, i, now, offset, news) && key.1 == width.to_bits() && key.2 == scale.to_bits()
         });
         if !live {
             self.clear_selection();
@@ -597,7 +622,7 @@ impl ChatView {
         let ts = self.mark.as_ref()?;
         let key = &self.placed.iter().find(|p| &p.2 == ts)?.0;
         // The line `(edited)` alone is on, after a block or a quote, is no line of the text.
-        let alone = |l: &&BufferLine| l.attrs_list().get_span(0).metadata & EDITED_RUN != 0;
+        let alone = |l: &&BufferLine| l.attrs_list().get_span(0).metadata & UNCOPIED_RUN != 0;
         let text = self.cache[key].buffer.lines.iter().skip(self.cache[key].lead).filter(|l| !alone(l)).map(shown_line).collect::<Vec<_>>().join("\n");
         (!text.is_empty()).then_some(text)
     }
@@ -741,7 +766,8 @@ impl ChatView {
         for (i, (key, top, ts, tile, band)) in self.placed.iter().enumerate() {
             let shaped = &self.cache[key];
             let scale = f32::from_bits(key.2);
-            let boxed = |r: ScreenRect, fill| [quad(r, LOW), quad(ScreenRect { x: r.x + scale, y: r.y + scale, w: r.w - 2.0 * scale, h: r.h - 2.0 * scale }, fill)].into_iter().flatten();
+            let edged = |r: ScreenRect, edge, fill| [quad(r, edge), quad(ScreenRect { x: r.x + scale, y: r.y + scale, w: r.w - 2.0 * scale, h: r.h - 2.0 * scale }, fill)].into_iter().flatten();
+            let boxed = |r: ScreenRect, fill| edged(r, LOW, fill);
             let all = ScreenRect { x: body.x, y: body.y + top, w: body.w, h: shaped.height + band.geometry.height };
             let at = ScreenRect { y: all.y + shaped.day, h: all.h - shaped.day, ..all };
             // A rule across the body, gutter included, in the top pixel of every record but the first placed and one a divider
@@ -757,14 +783,15 @@ impl ChatView {
                 out.extend(quad(ScreenRect { x: body.x + TILE_LEFT_PX * scale, y: at.y + TILE_TOP_PX * scale, w: TILE_PX * scale, h: TILE_PX * scale }, *color));
             }
             // A divider's pill is its label's run with its padding, a body line tall: a border and the ground inside it, and the
-            // rule runs to each side of it.
+            // rule runs to each side of it, all in the count's ink where the line says `New`.
+            let ink = if key.0.iter().any(|s| s.kind == Kind::New) { STRIP_COUNT_RGB } else { LOW };
             for (x, y, w, h) in flagged_runs(&shaped.buffer, |m| m & DAY != 0) {
                 let line = BODY_LINE_H * scale;
                 let pill = ScreenRect { x: text.x + x, y: all.y + y + (h - line) / 2.0, w, h: line };
                 let rule = |from: f32, to: f32| ScreenRect { x: from, y: pill.y + line / 2.0 - scale / 2.0, w: to - from, h: scale };
-                out.extend(quad(rule(body.x + TILE_LEFT_PX * scale, pill.x), LOW));
-                out.extend(quad(rule(pill.x + w, body.x + body.w - TILE_LEFT_PX * scale), LOW));
-                out.extend(boxed(pill, BG));
+                out.extend(quad(rule(body.x + TILE_LEFT_PX * scale, pill.x), ink));
+                out.extend(quad(rule(pill.x + w, body.x + body.w - TILE_LEFT_PX * scale), ink));
+                out.extend(edged(pill, ink, BG));
             }
             // Inline code is a bordered fill around its run, padded left and right, and a mention's slug a fill around its; strike is a rule through the middle of its.
             for (x, y, w, h) in flagged_runs(&shaped.buffer, |m| m & CODE_RUN != 0) {
@@ -856,12 +883,13 @@ fn shape(fonts: &mut FontSystem, spans: &[Span], width: f32, scale: f32) -> Shap
     buffer.set_size(fonts, Some(width), None);
     let default = Attrs::new().family(Family::SansSerif);
     set_buffer_rich_text(&mut buffer, fonts, spans.iter().map(|s| (s.text.as_str(), styled_attrs(s.kind, s.style, scale))), default, Shaping::Advanced);
-    if spans.first().is_some_and(|s| s.kind == Kind::Day) {
+    let divider = spans.iter().take_while(|s| s.kind.divides()).count();
+    let day = divider > 0;
+    if day {
         buffer.lines[0].set_align(Some(Align::Center));
     }
     buffer.shape_until_scroll(fonts, false);
-    let day = spans.first().is_some_and(|s| s.kind == Kind::Day);
-    let lead = usize::from(day) + usize::from(spans.get(usize::from(day)).is_some_and(|s| s.kind == Kind::Name));
+    let lead = usize::from(day) + usize::from(spans.get(divider).is_some_and(|s| s.kind == Kind::Name));
     // The divider's height is what its line takes where it is shaped: a narrow drawer wraps the label into more than one.
     let day = if day { buffer.layout_runs().filter(|r| r.line_i == 0).map(|r| r.line_height).sum() } else { 0.0 };
     // A group's first record is at least as tall as its tile, so a header alone (empty text) does not run it into the next.

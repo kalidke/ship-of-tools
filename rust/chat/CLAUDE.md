@@ -1406,7 +1406,10 @@ bot identity, workspace name, read-pacing instant, name cache, member list (guar
    (`a_reply_that_mentions_the_person_makes_its_thread_theirs`). At most `MAX_THREADS`, 64, threads a channel are kept, whichever
    way each came in; past it the one read longest ago leaves with its replies
    (`the_threads_and_their_replies_stop_at_their_bounds`). `Count.posts` and `Count.mentions` are the top level's,
-   `Count.replies` and `Count.reply_mentions` the threads' together, at most `MAX_POSTS`. Whether a post is the person's own is `mail::by_owner`, the one function the mail's first line
+   `Count.replies` and `Count.reply_mentions` the threads' together, at most `MAX_POSTS`. Beside the sums, `Counter::unread` says
+   where the counted posts are: the oldest of the top level's, and each thread that has one, by its first message's time, with its
+   oldest, their number and the mentions among them (`the_oldest_counted_post_and_each_threads_replies_are_told`); past
+   `MAX_POSTS` the oldest is the oldest kept. `MAX_THREADS` is the wire's bound of the threads a channel's count names, so none is left out. Whether a post is the person's own is `mail::by_owner`, the one function the mail's first line
    uses too. A place's mark moves only forward: by the person's own post in that place to that post's `ts`, and by a `seen` of it to
    its `ts`, since every post at or before the newest one a drawer shows is one it showed or an older one; a reply moves
    its thread's mark alone and a top-level post the channel's alone, since a person can answer in a thread without having

@@ -174,6 +174,9 @@ struct Watch {
     shown: bool,
     /// The newest record the hub was last told was seen (`seen`), and the count of the hub's states then (`PostCounts`).
     told: Option<(Ts, u64)>,
+    /// The oldest post the hub counted as new when the channel was last come to, if it counted one: where the `New` line stays
+    /// for the visit (`new_from`). `None` until it is asked, and again while the channel is not at its newest with no line (`shown`).
+    new_from: Option<Option<Ts>>,
     /// What the open thread holds of the drawer's `KEPT` records: the channel keeps the rest.
     reserved: usize,
     /// The one page read in flight, apart from the snapshot's `reading`: it never delays a watch.
@@ -335,7 +338,7 @@ impl ChatOwner {
         let mut out: Vec<Out> = self.watch.take().filter(|w| !same(w)).map(|w| (w.host, OutgoingReq::ChatUnwatch { target: w.target })).into_iter().collect();
         // What the stopped watch knew of the channel stays true: its records, floor and reach, and that Slack's plan hides what is older.
         let (records, floor, reach, stop) = self.parked.iter().position(same).map(|i| self.parked.remove(i)).map_or_else(Default::default, |p| (p.records, p.floor, p.reach, p.stop.filter(|s| *s == Stop::Hides)));
-        self.watch = Some(Watch { host, target, registered: false, fill: Fill::Needed, reading: None, stale: false, last_try: None, began: now, admitted: None, in_flight: false, read_refused: None, records, floor, reach, anchor: None, reaches: false, shown: false, told: None, reserved: 0, paging: None, stop, overlay: Vec::new() });
+        self.watch = Some(Watch { host, target, registered: false, fill: Fill::Needed, reading: None, stale: false, last_try: None, began: now, admitted: None, in_flight: false, read_refused: None, records, floor, reach, anchor: None, reaches: false, shown: false, told: None, new_from: None, reserved: 0, paging: None, stop, overlay: Vec::new() });
         out.extend(self.drive(now));
         out
     }
@@ -380,10 +383,14 @@ impl ChatOwner {
         }
     }
 
-    /// The drawer shows the channel's records (none: a thread or a modal screen has them, or the drawer is not showing).
+    /// The drawer shows the channel's records (none: a thread or a modal screen has them, or the drawer is not showing). While the
+    /// person is not at the newest, that nothing was new is forgotten, so a post that comes meanwhile gets the `New` line.
     pub(super) fn shown(&mut self, yes: bool) {
         if let Some(w) = self.watch.as_mut() {
             w.shown = yes;
+        }
+        if self.at_newest().is_none() {
+            self.watch.iter_mut().for_each(|w| drop(w.new_from.take_if(|from| from.is_none())));
         }
     }
 
@@ -405,6 +412,17 @@ impl ChatOwner {
             return None;
         }
         Some((w.host.clone(), OutgoingReq::ChatSeen { req: ChatSeenReq { target: w.target.clone(), thread: None, ts: newest } }))
+    }
+
+    /// The post the channel's `New` line is above, if any, for as long as the channel is watched: the oldest the hub counts as new
+    /// at a frame of a whole state, before that frame tells the hub it was seen (`seen`). It is asked at the first such frame, and
+    /// while it is none again at each until the person has the newest before them (`shown`).
+    pub(super) fn new_from(&mut self, counts: &PostCounts) -> Option<Ts> {
+        let w = self.watch.as_mut()?;
+        if w.new_from.is_none() && w.fill == Fill::Complete {
+            w.new_from = Some(counts.first_new(&w.host, &w.target, None));
+        }
+        w.new_from.clone().flatten()
     }
 
     /// The open thread holds `held` of the `KEPT` records (none once closed): the channel's oldest give way to it.

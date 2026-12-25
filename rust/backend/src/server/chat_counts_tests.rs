@@ -195,7 +195,8 @@ async fn the_persons_own_post_clears_what_came_before_it() {
     let mut window = connect_counting(rig.services.clone()).await;
     post(&lv, "C0AAAA", 1);
     post(&lv, "C0AAAA", 2);
-    told(&mut window, |c| c.channels.first().is_some_and(|c| c.posts == 2)).await;
+    let counts = told(&mut window, |c| c.channels.first().is_some_and(|c| c.posts == 2)).await;
+    assert_eq!(counts.channels[0].first.as_ref().map(|t| t.as_str()), Some(stamp(1).as_str()), "the oldest new post is named");
     let mut own = message("C0AAAA", 3);
     own["payload"]["event"]["user"] = json!("U0OWNER");
     lv.feed.send(own).unwrap();
@@ -222,7 +223,9 @@ async fn a_reply_in_the_persons_thread_is_counted_until_the_thread_is_seen() {
     let replies = |c: &ChatCounts, n: u16| c.channels.first().is_some_and(|c| (c.posts, c.replies) == (0, n));
     say(&lv, 1, "U0OWNER", None);
     say(&lv, 2, "U0MEMBER", Some(1));
-    told(&mut a, |c| replies(c, 1)).await;
+    let counts = told(&mut a, |c| replies(c, 1)).await;
+    let threads: Vec<_> = counts.channels[0].threads.iter().map(|t| (t.thread.as_str().to_string(), t.first.as_str().to_string(), t.replies)).collect();
+    assert_eq!((&counts.channels[0].first, threads), (&None, vec![(stamp(1), stamp(2), 1)]), "the thread and its oldest new reply are named");
     assert_eq!(code(&seen(&mut a, 7, &rig.alpha, "C0AAAA", &stamp(9)).await), "none");
     assert_eq!(rig.services.chat.hub().count_of("T0AAAA", "C0AAAA").unwrap().replies, 1, "the channel's seen read the reply");
     let thread = a.ask(8, op::CHAT_SEEN, json!({"target": target(&rig.alpha, "C0AAAA"), "thread": stamp(1), "ts": stamp(2)})).await;

@@ -980,6 +980,206 @@ fn the_thread_view_tells_the_hub_its_newest_reply() {
     assert!(d.seen(&counts, later + super::owner::PACE).is_empty(), "nothing is on the screen");
 }
 
+/// A state of the hub's: the channel's oldest new post, and its thread `root`'s oldest new reply of two.
+fn news(first: Option<&Ts>, thread: Option<(&Ts, &Ts)>) -> sot_protocol::ops::ChatCounts {
+    let threads: Vec<_> = thread.iter().map(|(root, first)| serde_json::json!({ "thread": root, "first": first, "replies": 2 })).collect();
+    let channel = serde_json::json!({ "workspace": "WS1", "channel": "CH1", "posts": first.iter().len(), "first": first, "replies": 2 * threads.len(), "threads": threads, "rows": ["ROW1"] });
+    serde_json::from_value(serde_json::json!({ "channels": [channel] })).unwrap()
+}
+
+/// The next frame, as State draws it: what is new is asked, the records are laid out and the hub is told what was seen. Which
+/// messages the `New` line is above, by their text.
+fn frame(d: &mut ChatDrawer, fonts: &mut FontSystem, counts: &super::PostCounts, at: Instant) -> Vec<String> {
+    d.mark_new(counts);
+    d.layout(fonts, body(), 1.0, body());
+    d.seen(counts, at);
+    d.placed_text().into_iter().filter(|t| t.lines().next().is_some_and(|l| l.contains("New"))).map(|t| t.lines().nth(2).unwrap_or_default().to_string()).collect()
+}
+
+/// Leaves the row for another and comes back to it, the channel read whole again as `held`.
+fn come_back(d: &mut ChatDrawer, held: &[ChatRecord], at: Instant) -> Instant {
+    d.tick(None, at);
+    read_again(d, held, at)
+}
+
+/// The row's channel is asked and watched again, and read whole as `held`.
+fn read_again(d: &mut ChatDrawer, held: &[ChatRecord], at: Instant) -> Instant {
+    d.tick(shown("ROW1"), at + Duration::from_millis(1));
+    d.tick(shown("ROW1"), at + Duration::from_millis(300));
+    let at = at + Duration::from_millis(310);
+    d.on_evt(&host(), answer("ROW1", serde_json::json!({ "state": "mapped", "workspace": "WS1", "channel": "CH1", "delivers": false })), at);
+    let reply = ChatReply::Done(ChatWatchRes { state: ChatWatchState::Complete });
+    let outs = d.on_evt(&host(), ChatEvt::Watched { target: target(), reply }, at);
+    on(d, &history(&outs), page(held, None), at);
+    at
+}
+
+/// The channel's `New` line is above the oldest post the hub counted when the person came: it stays there once the count has
+/// cleared and through a message that comes while they look, which gets no line of its own; leaving and coming back with nothing
+/// new draws none.
+#[test]
+fn the_channels_new_line_stays_for_the_visit_and_goes_with_it() {
+    let mut fonts = FontSystem::new();
+    let held = [top(1), top(2), top(3)];
+    let (mut d, at) = channel(&held);
+    let mut counts = super::PostCounts::default();
+    counts.told(&host(), news(Some(&held[1].ts), None));
+    assert_eq!(frame(&mut d, &mut fonts, &counts, at), ["message 2"]);
+    counts.told(&host(), nothing_new());
+    assert_eq!(frame(&mut d, &mut fonts, &counts, at), ["message 2"], "the count cleared");
+    let put = serde_json::json!({ "workspace": "WS1", "channel": "CH1", "put": [top(4)], "deleted": [] });
+    d.on_evt(&host(), ChatEvt::Changed(serde_json::from_value(put).unwrap()), at);
+    counts.told(&host(), news(Some(&top(4).ts), None));
+    assert_eq!(frame(&mut d, &mut fonts, &counts, at), ["message 2"], "a message came while the person looks");
+    counts.told(&host(), nothing_new());
+    let held = [top(1), top(2), top(3), top(4)];
+    let at = come_back(&mut d, &held, at);
+    assert_eq!(frame(&mut d, &mut fonts, &counts, at), Vec::<String>::new(), "back with nothing new");
+    counts.told(&host(), news(Some(&held[3].ts), None));
+    assert_eq!(frame(&mut d, &mut fonts, &counts, at), Vec::<String>::new(), "a count that comes after is of what is looked at");
+    let at = come_back(&mut d, &held, at);
+    assert_eq!(frame(&mut d, &mut fonts, &counts, at), ["message 4"], "back with something new");
+}
+
+/// A thread's new replies are on its line while the hub counts them, and its own `New` line is above the oldest of them from its
+/// first whole read until it closes. An open thread's own summary says no count.
+#[test]
+fn a_threads_new_line_stays_until_it_closes_and_its_words_follow_the_count() {
+    let mut fonts = FontSystem::new();
+    let held = [top(1), ChatRecord { reply_count: 3, ..top(2) }];
+    let (mut d, at) = channel(&held);
+    let parent = held[1].ts.clone();
+    let replies = [1, 2, 3].map(|n| reply_to(&parent, n));
+    let mut counts = super::PostCounts::default();
+    counts.told(&host(), news(None, Some((&parent, &replies[1].ts))));
+    assert_eq!(frame(&mut d, &mut fonts, &counts, at), Vec::<String>::new(), "no post of the channel is new");
+    assert!(joined(&d).ends_with("3 replies   2\u{a0}new"), "{}", joined(&d));
+    // The mark that opened it is still on its message when it is opened again.
+    for (open_again, keys, want) in [(false, &[true][..], vec!["reply 2"]), (true, &[], vec![])] {
+        let outs = open(&mut d, &mut fonts, keys);
+        on(&mut d, &history(&outs), page(&replies, None), at);
+        assert_eq!(frame(&mut d, &mut fonts, &counts, at), want, "again: {open_again}");
+        assert!(joined(&d).contains("reply 3") && !joined(&d).contains("\u{a0}new"), "{}", joined(&d));
+        counts.told(&host(), nothing_new());
+        assert_eq!(frame(&mut d, &mut fonts, &counts, at), want, "the count cleared, again: {open_again}");
+        d.close_thread();
+        frame(&mut d, &mut fonts, &counts, at);
+        assert!(joined(&d).ends_with("3 replies"), "the hub counts none now: {}", joined(&d));
+    }
+}
+
+/// A state of the hub's that counts nothing.
+fn nothing_new() -> sot_protocol::ops::ChatCounts {
+    serde_json::from_value(serde_json::json!({ "channels": [] })).unwrap()
+}
+
+/// A message read before its first reply gets the thread's line with the reply, though nothing tells the window its reply count.
+#[test]
+fn a_first_reply_is_marked_while_the_channel_is_watched() {
+    let mut fonts = FontSystem::new();
+    let held = [top(1), top(2)];
+    let (mut d, at) = channel(&held);
+    let mut counts = super::PostCounts::default();
+    counts.told(&host(), nothing_new());
+    frame(&mut d, &mut fonts, &counts, at);
+    assert!(joined(&d).ends_with("message 2"), "{}", joined(&d));
+    counts.told(&host(), news(None, Some((&held[1].ts, &reply_to(&held[1].ts, 1).ts))));
+    frame(&mut d, &mut fonts, &counts, at);
+    assert!(joined(&d).ends_with("2 replies   2\u{a0}new"), "{}", joined(&d));
+}
+
+/// A post that comes while the channel's newest is not before the person gets the `New` line, though nothing was new when they
+/// came: with a thread open over it, over a lost connection, and scrolled up. A later one leaves the line where it is.
+#[test]
+fn a_post_that_comes_while_the_channel_is_not_looked_at_gets_the_new_line() {
+    let mut fonts = FontSystem::new();
+    let held: Vec<ChatRecord> = (1..=19).map(top).collect();
+    for away in ["thread", "link", "scroll"] {
+        let (mut d, at) = channel(&held);
+        let mut counts = super::PostCounts::default();
+        counts.told(&host(), nothing_new());
+        assert_eq!(frame(&mut d, &mut fonts, &counts, at), Vec::<String>::new(), "{away}");
+        match away {
+            "thread" => {
+                let outs = open(&mut d, &mut fonts, &[true]);
+                on(&mut d, &history(&outs), page(&[], None), at);
+            }
+            "link" => {
+                counts.gone(&host());
+                d.on_connection(&host(), false, false, at);
+            }
+            _ => d.scroll(true, Step::Page, Instant::now(), Duration::ZERO),
+        }
+        frame(&mut d, &mut fonts, &counts, at);
+        counts.told(&host(), news(Some(&top(20).ts), None));
+        let after: Vec<ChatRecord> = (1..=21).map(top).collect();
+        let at = if away == "link" {
+            d.on_connection(&host(), true, false, at);
+            read_again(&mut d, &after, at)
+        } else {
+            let put = serde_json::json!({ "workspace": "WS1", "channel": "CH1", "put": after[19..], "deleted": [] });
+            d.on_evt(&host(), ChatEvt::Changed(serde_json::from_value(put).unwrap()), at);
+            frame(&mut d, &mut fonts, &counts, at);
+            d.close_thread();
+            d.latest();
+            at
+        };
+        assert_eq!(frame(&mut d, &mut fonts, &counts, at), ["message 20"], "{away}");
+        counts.told(&host(), news(Some(&top(21).ts), None));
+        d.scroll(true, Step::Page, Instant::now(), Duration::ZERO);
+        frame(&mut d, &mut fonts, &counts, at);
+        d.latest();
+        assert_eq!(frame(&mut d, &mut fonts, &counts, at), ["message 20"], "{away}: the line stays");
+    }
+}
+
+/// The same in an open thread: over a lost connection, scrolled up, and in a drawer with no height for its body. A reply that comes
+/// while the newest is before the person gets no line.
+#[test]
+fn a_reply_that_comes_while_its_thread_is_not_looked_at_gets_the_new_line() {
+    let mut fonts = FontSystem::new();
+    let held = [top(1), ChatRecord { reply_count: 20, ..top(2) }];
+    let parent = held[1].ts.clone();
+    let replies: Vec<ChatRecord> = (1..=21).map(|n| reply_to(&parent, n)).collect();
+    for (away, want) in [("link", &["reply 21"][..]), ("scroll", &["reply 21"]), ("no height", &["reply 21"]), ("looking", &[])] {
+        let (mut d, at) = channel(&held);
+        let mut counts = super::PostCounts::default();
+        counts.told(&host(), nothing_new());
+        let outs = open(&mut d, &mut fonts, &[true]);
+        on(&mut d, &history(&outs), page(&replies[..20], None), at);
+        assert_eq!(frame(&mut d, &mut fonts, &counts, at), Vec::<String>::new(), "{away}");
+        let news = news(None, Some((&parent, &replies[20].ts)));
+        let at = at + super::owner::PACE;
+        let read = match away {
+            "link" => {
+                counts.gone(&host());
+                d.on_connection(&host(), false, false, at);
+                frame(&mut d, &mut fonts, &counts, at);
+                counts.told(&host(), news);
+                d.on_connection(&host(), true, false, at)
+            }
+            _ => {
+                match away {
+                    "scroll" => d.scroll(true, Step::Page, Instant::now(), Duration::ZERO),
+                    "no height" => drop(d.layout(&mut fonts, ScreenRect { h: 0.0, ..body() }, 1.0, body())),
+                    _ => {}
+                }
+                if away != "no height" {
+                    frame(&mut d, &mut fonts, &counts, at);
+                }
+                counts.told(&host(), news);
+                d.mark_new(&counts);
+                d.layout(&mut fonts, body(), 1.0, body());
+                d.seen(&counts, at)
+            }
+        };
+        let req = read.iter().find_map(|(_, r)| match r { OutgoingReq::ChatHistory { req } if req.thread.is_some() => Some(req.clone()), _ => None }).unwrap();
+        on(&mut d, &req, page(if req.after.is_some() { &replies[20..] } else { &replies }, None), at);
+        d.latest();
+        assert_eq!(frame(&mut d, &mut fonts, &counts, at), want, "{away}");
+    }
+}
+
 /// The foot says why reading the channel in Slack does not clear its count, for a login without the two permissions and for a
 /// channel Slack gives no marker of, and goes on saying it once the count is cleared; it says nothing where Slack's marker clears
 /// it, nor of another channel, nor of a hub that has not said or whose link went.

@@ -5071,3 +5071,24 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       and `control_session`, 54; the three lints; the macOS cross-check; the defects check; the run with a real daemon the closed
       item tells.
     - Not run: a window on a screen, Windows and macOS.
+- The Chat panel shows what is new, on the branch `line/0.8`, 2026-12-25, not on `main` (CHAT-PANEL-SHOWED-NOT-WHAT-WAS-NEW,
+    Closed), after the maintainer asked that day how the panel shows which message or thread has something unread, and decided to have
+    two marks: a `New` line above the first new message of the channel or the open thread, and `2 new` on a thread's line.
+    - The hub's counter already held both answers. The state it tells its windows gained the time of a channel's oldest new post, and
+      the threads with new replies, each with its oldest and its counts; the window counts nothing. The bound on the threads named is the
+      counter's own, 64 a channel, so none is left out, and the worst state still fits a frame.
+    - The line is a day's divider with another word and color, and where both fall on one message they share it. Its place is taken at a
+      frame of the channel or thread read whole, before that frame tells the hub it was seen, and is kept with the watch, or with the
+      thread, which end when the person leaves. That nothing was new is kept only while the newest is before the person.
+    - A review of the first form found two cases without a mark: the first reply to a message read before it, since nothing raises a held
+      message's reply count, and a post that came while the person was scrolled up, in a thread or disconnected, since the place was taken
+      once for the whole visit. The thread's line now counts the larger of the two numbers, and the place is asked again after each such time.
+    - Product 243 lines in, 53 out, comments included; tests 376 in, 19 out. Each rule's test was seen red with the rule left out.
+    - In the built window under a virtual display on Linux with real key presses, at 2880 by 1800 and scale 2, with the tests' fake Slack:
+      two new posts and a thread with two new replies, before the panel was opened, with it open, in the thread, after reading, and after
+      leaving and coming back; a message that came while the panel was shown; a first reply and two more while the person looked at the
+      channel; two posts while a thread was open; a post while the reader was scrolled up; a mention; a channel whose first message was new; and a panel of
+      a quarter of the window's width, where the words wrap whole.
+    - Checks, none failing: the chat crate's tests, the protocol's, the daemon's chat tests and all the window's unit tests; the State
+      fixtures, 209, without the web view helper, whose four fixtures were skipped; the three lints; the defects check. Not run: real
+      Slack, Windows and macOS.
