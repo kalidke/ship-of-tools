@@ -5206,3 +5206,7 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     - Checks, none failing: the window's unit tests, 1,866; its State fixtures, 224, with the web view helper; the lints; the Windows and
       macOS cross-checks; the defects check.
     - Not run: a window on a screen, Windows and macOS.
+- A mail test let its held offer go before it was held, on the branch `line/0.8`, 2026-12-25, not on `main`. `an_offer_is_answered_without_waiting_behind_another`
+    released the first offer as soon as the second was answered, which on a loaded computer was before the first had come to its lock wait. The release
+    was then refused, and the hold it left behind ran out the wait of `a_stuck_inbox_never_holds_the_registry_lock`, which arms the same point: a gate was red in both.
+    - The test now waits for the first offer to be held, with the runtime's thread free, and then lets it go. Tests alone changed.

@@ -177,7 +177,7 @@ async fn fake_hub(rx: tokio::io::DuplexStream, mut tx: tokio::io::DuplexStream, 
 
 /// The answers a link gives, in the order they arrive, to one offer for each of `handles` (request ids from 100),
 /// from a hub that answers its hello. Each answer comes within 20 s; `after_first` runs once the first has.
-async fn answers_to_offers(env: &Env, self_host: &str, handles: &[&str], mut after_first: impl FnMut()) -> Vec<(u64, serde_json::Value)> {
+async fn answers_to_offers(env: &Env, self_host: &str, handles: &[&str], mut after_first: impl AsyncFnMut()) -> Vec<(u64, serde_json::Value)> {
     let (link_tx, hub_rx) = tokio::io::duplex(64 * 1024);
     let (mut hub_tx, link_rx) = tokio::io::duplex(64 * 1024);
     let (host, env) = (self_host.to_string(), env.clone());
@@ -199,7 +199,7 @@ async fn answers_to_offers(env: &Env, self_host: &str, handles: &[&str], mut aft
         if frame.kind == Kind::Res && frame.op == op::COMM_FILE {
             answers.push((frame.id, frame.payload));
             if answers.len() == 1 {
-                after_first();
+                after_first().await;
             }
         }
     }
@@ -238,7 +238,7 @@ fn a_link_answers_not_here_for_a_handle_its_box_does_not_hold() {
         "here": { "host": "a-guest", "last_seen": "2026-01-01T00:00:00Z" },
     });
     let (_home, env) = link_home(agents, false);
-    let mut answers = runtime().block_on(answers_to_offers(&env, "a-guest", &["stale", "nobody", "here"], || {}));
+    let mut answers = runtime().block_on(answers_to_offers(&env, "a-guest", &["stale", "nobody", "here"], async || {}));
     answers.sort_by_key(|(id, _)| *id);
     let not_here = |h: &str| serde_json::json!({ "error": format!("no box knows that handle: {h}"), "code": "not_here" });
     assert_eq!(answers[0].1, not_here("stale"), "a handle another box holds");
@@ -261,7 +261,12 @@ fn an_offer_is_answered_without_waiting_behind_another() {
     let held = std::fs::OpenOptions::new().read(true).create(true).append(true).open(home.path().join("inbox/held.lock")).unwrap();
     held.lock().unwrap();
     let waits = Holds::here().arm("comm.inbox.wait").key(home.path().join("inbox/held").display()).hold(1);
-    let answers = runtime().block_on(answers_to_offers(&env, "a", &["held", "free"], || waits.release(0)));
+    let let_go = async || {
+        // The free offer can be answered before the held one has come to its lock wait.
+        waits.reached_async(0).await;
+        waits.release(0);
+    };
+    let answers = runtime().block_on(answers_to_offers(&env, "a", &["held", "free"], let_go));
     assert_eq!(answers[0], (101, serde_json::json!({ "ok": true })), "the free offer was answered first: {answers:?}");
     assert_eq!(
         answers[1],
