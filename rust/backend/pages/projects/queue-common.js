@@ -271,7 +271,7 @@ const createList = ({ openPage, onCurrent = () => {}, blocked: blockedGroup, pro
     card.check.disabled = !live || !direct || card.busy || !!card.pending;
   };
   // own: by an act of the person's on the card, which also ends what it told them (but not what the keys still wait for)
-  const clearNotice = (card, own = true) => { card.notice.hidden = true; card.notice.textContent = ''; if (own && !(hold && said === card)) tell(card, ''); };
+  const clearNotice = (card, own = true) => { card.unsure = null; card.notice.hidden = true; card.notice.textContent = ''; if (own && !(hold && said === card)) tell(card, ''); };
   const showNotice = (card, text, unknown = false) => {
     clearTimeout(card.resultTimer);
     card.result.textContent = card.feedback.textContent = '';
@@ -319,6 +319,45 @@ const createList = ({ openPage, onCurrent = () => {}, blocked: blockedGroup, pro
     if (!other && from.isConnected && !from.disabled) { focusCard(from); return; }
     focusCurrent(from); if (other && card.notice.hidden && !hold.typed) tell(card, CHANGED);
   };
+  // An answer waits for its outcome: held for the session, or being checked where Ship of Tools gave no word; none by 30 s after the
+  // press is a doubt, which the card says.
+  const awaitOutcome = (card, pending, outcome) => {
+    pending.outcome = outcome; pending.heldAtState = freshStates; card.pending = pending; pendingCards.add(card);
+    showResult(card, outcome === 'held' ? 'Held: it goes in when the session is free' : 'Checking…', false, true);
+    if (outcome === 'checking') pending.timer = setTimeout(() => {
+      if (card.pending === pending) accept(card, pending, null);
+    }, Math.max(0, 30000 - (Date.now() - pending.started)));
+  };
+  // An answer with no outcome (on its way, held, being checked, or in doubt), and words typed and not sent, outlive the page being loaded again, as a window that finds its hub
+  // again loads it at a new address. They are kept with their question in this tab's session storage, before an answer is sent and as
+  // the page goes, and the first live rows take them up where the card still asks the same. Until then what is kept stays as it is.
+  // They are kept too as the rows stop being live: a hub started again says that the old address is ended before the window loads the
+  // new one, and no card is there by then. A card that stands until the rows are live again, with the same question all along, has them itself (stood).
+  const keptStore = 'waiting-queue-kept';
+  let tookUp = false;
+  const keep = () => {
+    if (!tookUp) return;
+    const kept = [];
+    for (const card of cards.values()) {
+      const p = card.sentFor === card.asks && (card.pending || card.sending || card.unsure), words = card.input.value;
+      if (p || words) kept.push({ handle: card.handle, asks: card.asks, words, answer: p ? { id: p.id, statusAt: p.statusAt, hide: p.hide, started: p.started, outcome: p.outcome } : null });
+    }
+    try { if (kept.length) sessionStorage.setItem(keptStore, JSON.stringify(kept)); else sessionStorage.removeItem(keptStore); } catch (_) {}
+  };
+  window.addEventListener('pagehide', keep);
+  const takeUp = (rows) => {
+    let kept = null; try { kept = JSON.parse(sessionStorage.getItem(keptStore)); } catch (_) {}
+    tookUp = true;
+    for (const { handle, asks, words, answer: sent } of Array.isArray(kept) ? kept : []) {
+      const row = rows.find((item) => item.handle === handle && waits(item));
+      if (!row) continue;
+      if (!cards.has(handle)) cards.set(handle, makeCard(handle));
+      const card = cards.get(handle); updateCard(card, row);
+      if (card.asks !== asks || card.stood) continue;
+      card.input.value = words;
+      if (sent) { card.sentFor = asks; awaitOutcome(card, { ...sent, row: { ...row } }, sent.outcome === 'held' ? 'held' : 'checking'); }
+    }
+  };
   // Only a correlated receipt can accept an answer.
   const accept = (card, pending, receipt) => {
     clearTimeout(pending.timer);
@@ -327,8 +366,7 @@ const createList = ({ openPage, onCurrent = () => {}, blocked: blockedGroup, pro
     pendingCards.delete(card);
     clearNotice(card);
     if (outcome === 'held') {
-      pending.outcome = 'held'; pending.heldAtState = freshStates; card.pending = pending; pendingCards.add(card);
-      showResult(card, 'Held: it goes in when the session is free', false, true);
+      awaitOutcome(card, pending, 'held');
     } else if (outcome === 'refused') {
       if (!pending.hide) card.making = false;
       showNotice(card, refusal(receipt.detail));
@@ -338,6 +376,7 @@ const createList = ({ openPage, onCurrent = () => {}, blocked: blockedGroup, pro
     } else if (outcome !== 'sent') {
       if (!pending.hide) card.making = false;
       showNotice(card, "look at the session's pane.", true);
+      card.unsure = pending;
     } else {
       showResult(card, card.statusAt === pending.statusAt ? 'Sent to ' + card.handle + '.' : '', false, true);   // not under a question asked since
       if (pending.hide && cards.get(card.handle) === card && card.statusAt === pending.statusAt) {
@@ -360,8 +399,9 @@ const createList = ({ openPage, onCurrent = () => {}, blocked: blockedGroup, pro
     const wasDirect = direct;
     pendingCards.add(card);
     card.from = card.node.contains(document.activeElement) ? document.activeElement : null; card.sentFor = card.asks;
-    card.busy = true; controls(card);
+    card.busy = true; card.sending = pending; controls(card);
     showResult(card, 'Sending…', false, true);
+    keep();
     try {
       const response = await channel('reply', card.handle, text, pending.id);
       return accept(card, pending, response.receipt);
@@ -369,15 +409,10 @@ const createList = ({ openPage, onCurrent = () => {}, blocked: blockedGroup, pro
       if (error.noReplyScope) {
         scopeRefused = true; direct = false;
         showNotice(card, error.message);
-      } else if (wasDirect && error.checkReply) {
-        card.pending = pending; pending.outcome = 'checking';
-        showResult(card, 'Checking…', false, true);
-        pending.timer = setTimeout(() => {
-          if (card.pending === pending) accept(card, pending, null);
-        }, Math.max(0, 30000 - (Date.now() - pending.started)));
-      } else showResult(card, error.message, true);
+      } else if (wasDirect && error.checkReply) awaitOutcome(card, pending, 'checking');
+      else showResult(card, error.message, true);
     } finally {
-      card.busy = false;
+      card.busy = false; card.sending = null;
       if (!card.pending) pendingCards.delete(card);
       render(latestRows, live);
       controls(card); keepKeys(card);
@@ -399,6 +434,7 @@ const createList = ({ openPage, onCurrent = () => {}, blocked: blockedGroup, pro
   // a page comes with a stamp of its own, never the stamp of a question this Queue showed (answered, it is not offered)
   const questionStamps = new Map();
   const offered = (row) => !!offeredPage(row) && !seenPages.has(pageKey(row)) && questionStamps.get(row.handle) !== row.status_at;
+  const waits = (row) => ['blocked', 'prompt', 'dialog'].includes(row.state) || offered(row);
   const forgetPage = (card) => {
     seenPages.add(pageKey(card.data));
     try { localStorage.setItem(seenKey, JSON.stringify(Array.from(seenPages).slice(-200))); } catch (_) {}
@@ -471,7 +507,7 @@ const createList = ({ openPage, onCurrent = () => {}, blocked: blockedGroup, pro
     const acknowledgement = JSON.stringify([card.statusAt, parsed.question, card.irreversible, card.paneOnly]);
     const asks = JSON.stringify([row.question || row.summary, row.options, row.recommend, card.irreversible, card.paneOnly]), questionKey = row.status_at + asks;
     card.changed = row.state === 'blocked' && card.asks !== undefined && card.asks !== asks; card.asks = asks;   // another question, and not the same one stamped again
-    if (card.questionKey !== questionKey) { clearNotice(card, false); card.feedback.textContent = card.result.textContent = ''; card.questionKey = questionKey; }
+    if (card.questionKey !== questionKey) { clearNotice(card, false); card.feedback.textContent = card.result.textContent = ''; card.questionKey = questionKey; card.stood = false; }
     // A new question on a gated card clears the tick and any reply typed for the old question.
     if (card.acknowledgement !== acknowledgement) {
       card.check.checked = false;
@@ -521,10 +557,12 @@ const createList = ({ openPage, onCurrent = () => {}, blocked: blockedGroup, pro
     scope = inScope;
     const previous = current, previousIndex = visible.indexOf(current), previousOrder = visible;
     const freshState = state && state !== latestState;
+    if (live && !isLive) { keep(); tookUp = false; for (const card of cards.values()) card.stood = true; }
     live = isLive; latestRows = rows;
     if (state) latestState = state;
     direct = live && !scopeRefused && latestState.reply_scope && latestState.reply_scope.scope === 'all';
     if (live && freshState) freshStates++;
+    if (live && freshState && !tookUp) takeUp(rows);
     if (live && freshState) for (const card of Array.from(pendingCards)) {
       const pending = card.pending;
       if (!pending) continue;
@@ -543,7 +581,7 @@ const createList = ({ openPage, onCurrent = () => {}, blocked: blockedGroup, pro
     const selection = focused instanceof HTMLInputElement && focused.type === 'text' ? [focused.selectionStart, focused.selectionEnd, focused.selectionDirection] : null;
     const stamp = (row) => Date.parse(row.status_at || row.last_seen) || 0;
     for (const row of rows) if (row.state === 'blocked') questionStamps.set(row.handle, row.status_at);
-    const allWaiting = rows.filter((row) => ['blocked', 'prompt', 'dialog'].includes(row.state) || offered(row) || cards.get(row.handle)?.pending)
+    const allWaiting = rows.filter((row) => waits(row) || cards.get(row.handle)?.pending)
       .map((row) => cards.get(row.handle)?.pending ? cards.get(row.handle).pending.row : row)
       .sort((a, b) => stamp(b) - stamp(a) || String(a.handle).localeCompare(String(b.handle)));   // newest first
     const present = new Set(allWaiting.map((row) => row.handle));

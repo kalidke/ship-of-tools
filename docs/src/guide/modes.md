@@ -409,7 +409,8 @@ the mode. After the view has ended, as it does when you enter the mode while the
 daemon answers again or when you next enter the mode.
 
 What you have typed in the page and not sent is still there when you leave the mode and come back. It is lost when the page has to be
-loaded again: when the hub's daemon was started again, when the view has ended, and when you close the window.
+loaded again: when the hub's daemon was started again, when the view has ended, and when you close the window. A reply typed in the
+Queue is kept when the daemon was started again (below).
 
 ## [The Queue, from any pane](@id the-queue)
 
@@ -429,7 +430,9 @@ is not resized and goes on running under it. The keys go to the Queue, on one qu
 | `Ctrl+q`, `Escape` | the next view, then closed / close at once |
 
 Closing it puts back what was there: the pane that had the keys has them again, a drawer that was at full height is so again, and
-in Projects mode the overview shows the cursor's row. What you typed in a reply and did not send is still there the next time you open it. Going to a session from its card closes the
+in Projects mode the overview shows the cursor's row. What you typed in a reply and did not send is still there the next time you open it, also after the hub's daemon was started again. An answer
+sent while the daemon was away says `Checking...` until it is known whether it arrived; 30 seconds after you sent it the card says `Not sure it arrived` if nothing is known, and you look in the
+session's pane. Neither is ever sent again by itself. Where the daemon comes back on another port, as it can on a computer that several people share, both are lost and the card says nothing. Going to a session from its card closes the
 Queue and shows that session. A key that opens a drawer or goes into Projects mode closes it too, and the keys go where that key puts
 them; a click on the window beside it only takes the keys, which the next `Ctrl+q`, or a click on the card, gives back; until then a letter you type
 does nothing. The Help drawer closes it as well, and `Escape` there gives the keys back to the pane that had them before the Queue.

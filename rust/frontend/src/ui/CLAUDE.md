@@ -2708,7 +2708,8 @@ with its test:
   cursor row's fragment, never at the window's start; leaving the mode hides it and leaves its page as it is, as a hidden
   pane's is, since the page may hold words the person has typed and not sent, which no other program keeps; the next entry shows that page and tells it the
   cursor's row and the keys' place where they differ from the last told. The hidden page asks its hub for nothing (its own contract: it reads while it is seen). Its
-  words are lost where the page is loaded anew: at a new grant's address, which the hub's daemon gives after it was started again, after the view's end and with the window; after the view's end (`Gone`) the panes show, and
+  words are lost where the page is loaded anew: at a new grant's address, which the hub's daemon gives after it was started again (but for the words of a reply in the Queue and an
+  answer there with no outcome yet, which the page keeps in the view's session storage where the address has the same port, `rust/backend/pages/CLAUDE.md`), after the view's end and with the window; after the view's end (`Gone`) the panes show, and
   the next entry or the hub's next answer, whichever is first, makes another: the end is one of the values of `Page`, so it cannot outlive what the hub says next
   (`the_overview_is_back_when_the_hub_answers_after_the_views_end`). Rule 4, the address: the page is told the cursor's row in the address's fragment, by the one
   function `overview::fragment`, in four forms: `#projects` on the root row or none, `#others` on `Others`, `#sandbox` on the

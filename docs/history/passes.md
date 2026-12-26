@@ -5424,3 +5424,14 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     - In the built window under a virtual display on Linux, with the screen read every 3 to 13 ms and the daemon stopped for 5 s: the Queue's key pressed twice, the close dialog opened and shut, Escape and the key again, and the cursor of
       Projects mode moved a row, no white and no black, where the code before the review had one of them in each. The Queue as the window's first page came 518 to 614 ms after its key (the base 523 to 1006), a page with five pictures answered after 400 ms 989 to 1031 ms (the base 564 to 1069).
     - Not run: anything on Windows, macOS, hardware drawing.
+- An answer in the Queue, and words typed in a reply, outlive the hub's daemon being started again, on the branch `line08/page-answer`, 2026-12-26, not on `main`, after a session operating
+    the built window saw that an answer sent while the daemon was stopped left no trace on its card once it was back (QUEUE-ANSWER-LOST-AT-THE-HUBS-RETURN).
+    - A delivery of the page's owner, put in as it came: `queue-common.js`, the page's contract and its checks. Both are kept in the page's session storage with their question and taken up by the first live
+      rows where the card still asks the same. A card that stood through the break with its question unchanged takes nothing up, since it has its words and its answer itself.
+    - The page's first form passed its checks and lost both in the built window: the daemon that is back answers the old address as ended before the window loads the new one, so the old page had no
+      card left as it went and kept nothing over what it had. What is kept is now written as the rows stop being live, and left alone until rows are live again. The checks have that order now.
+    - Checks, none failing: the page's cases under node, 387, and in a headless browser, 498; the window's State fixtures, 240, those that load this page through the web view helper among them; the
+      daemon's tests of its pages, 137, and of the page channel, 44; the defects check.
+    - In the built window under a virtual display on Linux, with a daemon stopped and started: the words were in the box, unsent; the card went on with `Checking...` and said after 30 s that the answer may
+      not have arrived; an ordinary answer went in once.
+    - Not run: Windows, macOS.

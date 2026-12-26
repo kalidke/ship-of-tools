@@ -138,6 +138,16 @@ refused.
 offered pages the person dismissed. Both are in local storage. Without storage the page works: it says that the top level
 lasts until a reload, and a dismissed page may come back. It sets no cookie.
 
+In session storage it keeps `waiting-queue-kept`, for the window that loads the page again at a new address when its hub is back:
+an answer that has no outcome yet, and words typed in a reply and not sent, each with its question. A card that still asks the
+same shows them again. The answer goes on being checked, or held, and the receipt in `states` says its outcome; with none by 30 s
+after the press the card says that it may not have arrived. The page never sends either by itself. Both are kept as an answer is
+sent, as the page goes, and as the page's own address is answered as ended (404 or 405), which a hub started again does before
+the window has loaded the new address; what is kept then stays until rows are live again, on a new page or on this one.
+
+The limit: what is kept belongs to the page's origin, the port included, and to the view. Where a hub started again takes another
+port, or the view is made anew, both are lost, and nothing is said.
+
 ## Its tests
 
 - `node tests/run.mjs` runs the worked cases of `view.js` and `link.js` in node alone. `tests/cases/README.md` says how a case
