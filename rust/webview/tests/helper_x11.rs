@@ -451,6 +451,28 @@ fn helper_focus_calls_move_the_keys() {
     assert_eq!(rig.server.reports("key"), ["a"], "the page got a key after the focus left it");
 }
 
+/// A view given the keys before its first page has loaded, as the window gives them with the show, is not mapped yet, so the window
+/// keeps them until the page shows, and the page has them then; taken back meanwhile, they stay the window's.
+#[test]
+fn keys_given_before_the_first_page_has_loaded_are_the_pages_as_it_shows() {
+    for taken_back in [false, true] {
+        let mut rig = Rig::start(None);
+        let url = rig.page_url("/page");
+        rig.open_helper(&url);
+        rig.tell(Tell::Show);
+        rig.tell(Tell::FocusView);
+        if taken_back {
+            rig.tell(Tell::FocusParent);
+        }
+        rig.wait_page(RECT);
+        std::thread::sleep(Duration::from_millis(150));
+        rig.screen.key("a", &[]);
+        let at_window = host_keys(&mut rig).len();
+        let at_page = rig.server.reports("key");
+        assert_eq!((at_window, at_page.len()), if taken_back { (1, 0) } else { (0, 1) }, "taken back {taken_back}: the page got {at_page:?}");
+    }
+}
+
 /// A view that does not hold the keys takes none, though the pointer rests over it: X gives a key to the deepest window under
 /// the pointer that selects it, so the view's X windows select none until the window gives the view the keys (a click into
 /// the page gives them, `a_click_into_the_page_gives_it_the_keys`). The view is at a pane's rectangle, offset in the window.

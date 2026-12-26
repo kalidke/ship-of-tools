@@ -6,16 +6,17 @@ use std::rc::Rc;
 
 use raw_window_handle::HasWindowHandle;
 use webview2_com::Microsoft::Web::WebView2::Win32::{
-    COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN,
+    ICoreWebView2Controller, ICoreWebView2Controller2, ICoreWebView2_2, COREWEBVIEW2_COLOR, COREWEBVIEW2_KEY_EVENT_KIND,
+    COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN,
     COREWEBVIEW2_PHYSICAL_KEY_STATUS, COREWEBVIEW2_PROCESS_FAILED_KIND, COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED,
     COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED, COREWEBVIEW2_WEB_ERROR_STATUS,
     COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED,
 };
 use webview2_com::{
-    AcceleratorKeyPressedEventHandler, FocusChangedEventHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler,
-    ProcessFailedEventHandler, SourceChangedEventHandler, WindowCloseRequestedEventHandler,
+    take_pwstr, AcceleratorKeyPressedEventHandler, DOMContentLoadedEventHandler, FocusChangedEventHandler, NavigationCompletedEventHandler,
+    NavigationStartingEventHandler, ProcessFailedEventHandler, SourceChangedEventHandler, WindowCloseRequestedEventHandler,
 };
-use windows::core::{BOOL, HRESULT};
+use windows::core::{Interface, BOOL, HRESULT, PWSTR};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetKeyState, VIRTUAL_KEY, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
 };
@@ -32,10 +33,18 @@ pub(crate) struct WindowsView {
     origin: Rc<RefCell<Origin>>,
     /// The loads still to come, so that one a later load overtook is not told as the view's end.
     loads: Rc<RefCell<Loads>>,
+    /// The window's own background, which the engine draws where it has no page; none where WebView2 does not tell when a page has come.
+    background: Option<[u8; 3]>,
 }
 
 fn rect(b: Bounds) -> Rect {
     Rect { position: PhysicalPosition::new(b.x, b.y).into(), size: PhysicalSize::new(b.width, b.height).into() }
+}
+
+/// What the engine draws under every page, so where it has none too, and where a page sets no background of its own.
+fn set_background(controller: &ICoreWebView2Controller, [r, g, b]: [u8; 3]) {
+    // SAFETY: sets a property of the view's own controller.
+    let _ = unsafe { controller.cast::<ICoreWebView2Controller2>().and_then(|c| c.SetDefaultBackgroundColor(COREWEBVIEW2_COLOR { A: 255, R: r, G: g, B: b })) };
 }
 
 fn held(key: VIRTUAL_KEY) -> bool {
@@ -193,6 +202,22 @@ pub(crate) fn open(window: &dyn HasWindowHandle, spec: Spec) -> Result<WindowsVi
             Ok(())
         }
     }));
+    // WebView2 tells of no draw, so a view can be shown before its page has drawn, and the engine then draws its background, which is
+    // the window's until a page's document has been read. From there on it is the engine's own white, for a page that sets none. The
+    // empty page keeps the window's (`navigate`).
+    let on_read = DOMContentLoadedEventHandler::create(Box::new({
+        let controller = view.controller();
+        move |core, _| {
+            let Some(core) = core else { return Ok(()) };
+            let mut at = PWSTR::null();
+            // SAFETY: reads the view's own address, which `take_pwstr` frees.
+            unsafe { core.Source(&mut at)? };
+            if take_pwstr(at) != BLANK {
+                set_background(&controller, [255; 3]);
+            }
+            Ok(())
+        }
+    }));
     let on_process_failed = ProcessFailedEventHandler::create(Box::new({
         let events = events.clone();
         move |_, args| {
@@ -236,7 +261,14 @@ pub(crate) fn open(window: &dyn HasWindowHandle, spec: Spec) -> Result<WindowsVi
             .and_then(|()| core.add_WindowCloseRequested(&on_close, &mut token))
     };
     registered.map_err(|e| failed(&e))?;
-    Ok(WindowsView { view, origin, loads })
+    // A view is never lost for its color: one whose WebView2 does not tell when a page has come keeps the engine's white.
+    // SAFETY: as above.
+    let told = core.cast::<ICoreWebView2_2>().and_then(|core| unsafe { core.add_DOMContentLoaded(&on_read, &mut token) });
+    let background = told.is_ok().then_some(spec.background);
+    if let Some(color) = background {
+        set_background(&controller, color);
+    }
+    Ok(WindowsView { view, origin, loads, background })
 }
 
 impl View for WindowsView {
@@ -253,6 +285,9 @@ impl View for WindowsView {
     fn set_zoom(&mut self, _scale: f64) {}
     fn navigate(&mut self, url: &str) {
         if url == BLANK {
+            if let Some(color) = self.background {
+                set_background(&self.view.controller(), color);
+            }
             self.loads.borrow_mut().asked();
             let _ = self.view.load_url(BLANK);
             return;

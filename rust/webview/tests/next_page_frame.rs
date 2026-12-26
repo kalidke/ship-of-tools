@@ -4,8 +4,8 @@
 //! loading, of a page that redirects, of an address with a fragment and of a navigation inside the page held, and what
 //! becomes of a parked view no show asks for, and of a rectangle given to one. Run as the helper's tests are:
 //! `scripts/build-webview-helper.sh test -p sot-webview --features helper --test next_page_frame -- --test-threads 1`
-//! (the stand-in window is built with them; alone, build it first with `--example stand_in_window`). The eleven tests take
-//! about 35 seconds in all, of one thread. They assert the order and the absence of a wrong frame, and a margin against the
+//! (the stand-in window is built with them; alone, build it first with `--example stand_in_window`). The fifteen tests take
+//! about 65 seconds in all, of one thread. They assert the order and the absence of a wrong frame, and a margin against the
 //! bound of 1.5 s; the tight times are printed (`-- --nocapture`).
 #![cfg(target_os = "linux")]
 
@@ -42,17 +42,40 @@ fn hex(c: [u8; 3]) -> String {
 /// 50 ms from a script (the count of those asks is the returned counter), and with `&drop=1` closes the connection after the
 /// delay with no answer (the load fails). `/r/RRGGBB?delay=MS` answers, after MS, a redirect to the page `/c/RRGGBB`.
 /// `/v?...` answers the page `ONE` the first time that address (query included) is asked and the page `TWO` at each time after:
-/// the page as it was and the page as it changed.
-fn serve() -> (u16, Arc<AtomicUsize>) {
+/// the page as it was and the page as it changed. `&pics=N` gives the page N pictures, none answered before all are asked for (or 5 s).
+struct Pages {
+    port: u16,
+    beats: Arc<AtomicUsize>,
+    /// When each page was asked for.
+    asked: Arc<Mutex<Vec<Instant>>>,
+}
+
+impl Pages {
+    /// Waits until the `n`th page was asked for: when that was.
+    fn asked(&self, n: usize) -> Instant {
+        let end = Instant::now() + Duration::from_secs(20);
+        loop {
+            if let Some(at) = self.asked.lock().unwrap().get(n - 1) {
+                return *at;
+            }
+            assert!(Instant::now() < end, "page {n} was never asked for");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+}
+
+fn serve() -> Pages {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     let beats = Arc::new(AtomicUsize::new(0));
     let counted = beats.clone();
+    let asked: Arc<Mutex<Vec<Instant>>> = Arc::default();
+    let (noted, pictures) = (asked.clone(), Arc::new(AtomicUsize::new(0)));
     let versions: Arc<Mutex<HashMap<String, usize>>> = Arc::default();
     std::thread::spawn(move || {
         for stream in listener.incoming() {
             let Ok(mut s) = stream else { continue };
-            let beats = counted.clone();
+            let (beats, noted, pictures) = (counted.clone(), noted.clone(), pictures.clone());
             let versions = versions.clone();
             std::thread::spawn(move || {
                 let mut buf = [0u8; 4096];
@@ -60,7 +83,20 @@ fn serve() -> (u16, Arc<AtomicUsize>) {
                 let head = String::from_utf8_lossy(&buf[..n]).to_string();
                 let path = head.split(' ').nth(1).unwrap_or("/").to_string();
                 let delay = path.split("delay=").nth(1).and_then(|d| d.split('&').next()).and_then(|d| d.parse::<u64>().ok()).unwrap_or(0);
+                if ["/c/", "/r/", "/v"].iter().any(|page| path.starts_with(page)) {
+                    noted.lock().unwrap().push(Instant::now());
+                }
                 std::thread::sleep(Duration::from_millis(delay));
+                let number = |name: &str| path.split(name).nth(1).and_then(|d| d.split('&').next()).and_then(|d| d.parse::<usize>().ok()).unwrap_or(0);
+                if path.starts_with("/pic?") {
+                    pictures.fetch_add(1, Ordering::SeqCst);
+                    let end = Instant::now() + Duration::from_secs(5);
+                    while pictures.load(Ordering::SeqCst) < number("of=") && Instant::now() < end {
+                        std::thread::sleep(Duration::from_millis(1));
+                    }
+                    let _ = write!(s, "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                    return;
+                }
                 if path.contains("drop=1") {
                     return;
                 }
@@ -84,8 +120,9 @@ fn serve() -> (u16, Arc<AtomicUsize>) {
                     return;
                 }
                 let img = if path.contains("img=hang") { format!("<img src='/hang?n={}' width=1 height=1>", path.len()) } else { String::new() };
+                let pics: String = (0..number("pics=")).map(|i| format!("<img src='/pic?of={}&i={i}' width=1 height=1>", number("pics="))).collect();
                 let beat = if path.contains("beat=1") { "<script>setInterval(() => fetch('/beat?t=' + Date.now()), 50)</script>" } else { "" };
-                let body = format!("<!doctype html><html style='background:#{color}'><body style='margin:0;background:#{color}'>{img}{beat}</body></html>");
+                let body = format!("<!doctype html><html style='background:#{color}'><body style='margin:0;background:#{color}'>{img}{pics}{beat}</body></html>");
                 let _ = write!(
                     s,
                     "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{body}",
@@ -94,10 +131,10 @@ fn serve() -> (u16, Arc<AtomicUsize>) {
             });
         }
     });
-    (port, beats)
+    Pages { port, beats, asked }
 }
 
-/// What the rectangle's middle row reads: `left` (the page the pane left), `next`, `white`, `frame` (the window's own),
+/// What the rectangle's middle row reads: `left` (the page the pane left), `next`, `white`, `black`, `frame` (the window's own),
 /// another color, or a mix.
 fn read_row(shot: &Shot, left: [u8; 3], next: [u8; 3]) -> String {
     let mut counts: HashMap<[u8; 3], usize> = HashMap::new();
@@ -108,6 +145,7 @@ fn read_row(shot: &Shot, left: [u8; 3], next: [u8; 3]) -> String {
         c if c == left => "left".to_string(),
         c if c == next => "next".to_string(),
         WHITE => "white".to_string(),
+        BLACK => "black".to_string(),
         FRAME_B => "frame".to_string(),
         c => format!("#{}", hex(c)),
     };
@@ -190,6 +228,15 @@ impl Reads {
         bad
     }
 
+    /// The reads of a view's first page, but for the black that can stand in its last second before it: on some computers, and on a busy
+    /// one, the engine's first draw of a view carries no frame. Black that stands longer is a view shown before its page.
+    fn of_a_first_page(mut self) -> Reads {
+        if let Some(page) = self.seen.iter().find(|(_, s)| s == "next").map(|(t, _)| *t) {
+            self.seen.retain(|(t, s)| s != "black" || *t > page || page - *t > Duration::from_secs(1));
+        }
+        self
+    }
+
     /// When the row first reads `what` after `shown`, in milliseconds from it.
     fn first(&self, shown: Instant, what: &str) -> Option<f64> {
         self.seen.iter().find(|(t, s)| s == what && self.origin + *t >= shown).map(|(t, _)| (self.origin + *t).duration_since(shown).as_secs_f64() * 1000.0)
@@ -237,8 +284,9 @@ fn page_change(rig: &mut Rig, port: u16, left: [u8; 3], next: [u8; 3], gap: u64,
 }
 
 /// A rig whose view shows the page `ONE` (at the address `tail` follows), with the page server's port and its count of beats.
-fn rig_on_one_at(tail: &str) -> (Rig, u16, Arc<AtomicUsize>) {
-    let (port, beats) = serve();
+fn rig_on_one_at(tail: &str) -> (Rig, Pages) {
+    let pages = serve();
+    let port = pages.port;
     let mut rig = Rig::start(None);
     rig.open_helper_with(&[], RECT, &format!("http://127.0.0.1:{port}/c/{}{tail}", hex(ONE)), vec![]);
     rig.tell(Tell::Show);
@@ -248,13 +296,13 @@ fn rig_on_one_at(tail: &str) -> (Rig, u16, Arc<AtomicUsize>) {
         std::thread::sleep(Duration::from_millis(10));
     }
     std::thread::sleep(Duration::from_millis(500));
-    (rig, port, beats)
+    (rig, pages)
 }
 
 /// A rig whose view shows the page `ONE`, with the page server's port.
 fn rig_on_one() -> (Rig, u16) {
-    let (rig, port, _) = rig_on_one_at("");
-    (rig, port)
+    let (rig, pages) = rig_on_one_at("");
+    (rig, pages.port)
 }
 
 /// Six page changes in the window's order, three with the grant and the show at once, two whose next page answers after
@@ -351,11 +399,115 @@ fn a_page_whose_load_fails_shows_no_frame_of_the_page_left() {
     assert!(bad.is_empty(), "{}", bad.join(", "));
 }
 
-/// A page that never finishes loading is shown at the bound, as far as it has come (this one has drawn its color), and an
-/// address that is never answered at the bound shows the empty page's white: never the page left, and not before the
-/// bound. Two page changes of about 3 seconds each, the bound being 2.
+/// A view opened on a page of `TWO` with the show at once, as the window sends it for a page a key opens: the reads, but for the black
+/// that can stand before a first page, and the moment of the show. `meanwhile` runs after the show.
+fn first_page(rig: &mut Rig, address: &str, meanwhile: impl FnOnce(&mut Rig)) -> (Reads, Instant) {
+    let (reads, shown) = observe(rig, ONE, TWO, |rig| {
+        rig.open_helper_with(&[], RECT, address, vec![]);
+        let shown = Instant::now();
+        rig.tell(Tell::Show);
+        meanwhile(rig);
+        wait_row(rig, TWO, 30);
+        shown
+    });
+    (reads.of_a_first_page(), shown)
+}
+
+/// A view shown for the first time shows the window's frame until its page, and never the engine's white: whose answer comes at once,
+/// after 400 ms or later than the bound, and one that never finishes loading.
 #[test]
-fn a_page_that_never_finishes_is_shown_at_the_bound() {
+fn a_view_shown_for_the_first_time_shows_no_white_before_its_page() {
+    for how in ["delay=0", "delay=400", "delay=3000", "img=hang"] {
+        let pages = serve();
+        let (reads, shown) = first_page(&mut Rig::start(None), &format!("http://127.0.0.1:{}/c/{}?{how}", pages.port, hex(TWO)), |_| ());
+        println!("a first show, {how}: the page was at the rectangle {:.0} ms from the show", reads.first(shown, "next").expect("shown"));
+        let bad = reads.faults(shown, true);
+        assert!(bad.is_empty(), "{how}: {}", bad.join(", "));
+    }
+}
+
+/// An address whose fragment changes while its page is on its way (the window tells its overview a new one): the engine ends the load and
+/// asks again, and the window's frame stands until the page draws, for a first page and for a later one, however long the answer takes.
+#[test]
+fn a_page_given_a_new_fragment_on_its_way_is_shown_at_its_draw() {
+    let again = |rig: &mut Rig, pages: &Pages, n: usize, address: &str| {
+        // the load has begun once the server has the request
+        pages.asked(n);
+        std::thread::sleep(Duration::from_millis(20));
+        rig.tell(Tell::Navigate(format!("{address}#queue")));
+    };
+    for delay in [400, 3000] {
+        let pages = serve();
+        let mut rig = Rig::start(None);
+        let address = format!("http://127.0.0.1:{}/c/{}?delay={delay}", pages.port, hex(TWO));
+        let (reads, shown) = first_page(&mut rig, &format!("{address}#queue&keys"), |rig| again(rig, &pages, 1, &address));
+        let bad = reads.faults(shown, true);
+        assert!(bad.is_empty(), "a first page answered after {delay} ms: {}", bad.join(", "));
+    }
+    let (mut rig, pages) = rig_on_one_at("");
+    let address = format!("http://127.0.0.1:{}/c/{}?delay=3000", pages.port, hex(TWO));
+    let (reads, shown) = observe(&mut rig, ONE, TWO, |rig| {
+        rig.tell(Tell::Hide);
+        rig.tell(Tell::Navigate("about:blank".into()));
+        std::thread::sleep(Duration::from_millis(20));
+        rig.tell(Tell::Navigate(format!("{address}#queue&keys")));
+        let shown = Instant::now();
+        rig.tell(Tell::Show);
+        again(rig, &pages, 2, &address);
+        wait_row(rig, TWO, 30);
+        shown
+    });
+    let bad = reads.faults(shown, true);
+    assert!(bad.is_empty(), "a later page: {}", bad.join(", "));
+}
+
+/// A first page with pictures is laid out where the engine asks for them all at once, as in a view in sight, and is at the rectangle as
+/// they come, not at the bound: the server answers none before it has been asked for all.
+#[test]
+fn a_first_page_with_pictures_asks_for_them_all_and_is_shown_as_they_come() {
+    let pages = serve();
+    let (reads, shown) = first_page(&mut Rig::start(None), &format!("http://127.0.0.1:{}/c/{}?pics=5", pages.port, hex(TWO)), |_| ());
+    let bad = reads.faults(shown, true);
+    assert!(bad.is_empty(), "{}", bad.join(", "));
+    let at = reads.first(shown, "next").expect("shown") - (pages.asked(1) - shown).as_secs_f64() * 1000.0;
+    println!("a first page with five pictures: at the rectangle {at:.0} ms after it was asked for");
+    assert!(at < BY_ITS_LOAD, "the page was at the rectangle {at:.0} ms after it was asked for, not as its pictures came");
+}
+
+/// A page asked for right after the empty page, and again while it is on its way (its file changed): it comes, though the view at times
+/// tells another address than the page's right after an ask.
+#[test]
+fn a_page_asked_for_again_on_its_way_comes() {
+    let (mut rig, pages) = rig_on_one_at("");
+    let mut left = ONE;
+    for (i, gap) in [0, 1, 2, 0, 1, 2].into_iter().enumerate() {
+        let next = if left == ONE { TWO } else { ONE };
+        let before = pages.asked.lock().unwrap().len();
+        let (reads, shown) = observe(&mut rig, left, next, |rig| {
+            let address = format!("http://127.0.0.1:{}/c/{}?delay=60&n={i}", pages.port, hex(next));
+            rig.tell(Tell::Hide);
+            rig.tell(Tell::Navigate("about:blank".into()));
+            std::thread::sleep(Duration::from_millis(gap));
+            rig.tell(Tell::Navigate(address.clone()));
+            let shown = Instant::now();
+            rig.tell(Tell::Show);
+            pages.asked(before + 1);
+            std::thread::sleep(Duration::from_millis(50));
+            rig.tell(Tell::Navigate(address));
+            wait_row(rig, next, 6);
+            shown
+        });
+        let bad = reads.faults(shown, true);
+        assert!(bad.is_empty(), "change {i}, the page {gap} ms after the empty page: {}", bad.join(", "));
+        left = next;
+    }
+}
+
+/// A page that never finishes loading is shown at the bound, as far as it has come (this one has drawn its color), and an
+/// address answered later than the bound leaves the window's frame until its page: never the page left, and never the empty page's
+/// white. Two page changes of about 3 seconds each, the bound being 2.
+#[test]
+fn a_page_that_never_finishes_is_shown_at_the_bound_and_one_that_has_not_come_is_not() {
     let (mut rig, port) = rig_on_one();
     // the page draws and an image of it is never answered
     let (reads, shown) = observe(&mut rig, ONE, TWO, |rig| {
@@ -374,23 +526,8 @@ fn a_page_that_never_finishes_is_shown_at_the_bound() {
     let at = reads.first(shown, "next").expect("shown");
     println!("a page that never finishes: at the rectangle {at:.0} ms from the show");
     assert!(at >= NOT_BEFORE_THE_BOUND, "the page that never finishes was shown at {at:.0} ms from the show, before its load could have ended");
-    // the address that is never answered: the empty page
-    let (reads, shown) = observe(&mut rig, TWO, ONE, |rig| {
-        rig.tell(Tell::Hide);
-        rig.tell(Tell::Navigate("about:blank".into()));
-        std::thread::sleep(Duration::from_millis(20));
-        rig.tell(Tell::Navigate(format!("http://127.0.0.1:{port}/c/{}?delay=60000", hex(ONE))));
-        std::thread::sleep(Duration::from_millis(8));
-        let shown = Instant::now();
-        rig.tell(Tell::Show);
-        wait_row(rig, WHITE, 12);
-        shown
-    });
-    let hidden = reads.seen.iter().position(|(_, s)| s == "frame").expect("the hide never showed the window's frame");
-    assert!(reads.seen[hidden..].iter().all(|(_, s)| s != "left"), "the page left showed: {:?}", reads.seen);
-    let at = reads.first(shown, "white").expect("the empty page was never shown");
-    println!("an address never answered: the empty page at the rectangle {at:.0} ms from the show");
-    assert!(at >= NOT_BEFORE_THE_BOUND, "the empty page was shown at {at:.0} ms from the show, before the bound of 2000: {:?}", reads.seen);
+    let bad = page_change(&mut rig, port, TWO, ONE, 20, 8, 3000, 0);
+    assert!(bad.is_empty(), "answered after 3 s: {}", bad.join(", "));
 }
 
 /// One page change in the window's order to `address` (the page `next`): the row reads the window's frame until the
@@ -425,19 +562,20 @@ fn a_page_that_redirects_is_shown_at_its_draw_and_not_at_the_bound() {
     change_is_shown_by_its_load(&mut rig, ONE, TWO, &format!("http://127.0.0.1:{port}/r/{}?n=3#section", hex(TWO)), "a redirect, with a fragment");
 }
 
-/// An address given with a fragment (the window keeps the fragment of the page it returns to): the engine's main resource
-/// may carry none, and the page is moved in at its draw all the same.
+/// An address given with a fragment (the window keeps the fragment of the page it returns to), and one with characters the engine
+/// spells another way than it was given them: the page is moved in at its draw all the same.
 #[test]
-fn an_address_with_a_fragment_is_shown_at_its_draw_and_not_at_the_bound() {
+fn an_address_with_a_fragment_or_another_spelling_is_shown_at_its_draw() {
     let (mut rig, port) = rig_on_one();
     change_is_shown_by_its_load(&mut rig, ONE, TWO, &format!("http://127.0.0.1:{port}/c/{}?n=1#section", hex(TWO)), "a fragment");
+    change_is_shown_by_its_load(&mut rig, TWO, ONE, &format!("http://127.0.0.1:{port}/c/{}/a|b^c[d]{{e}}.html?x=1|2'3", hex(ONE)), "characters of other spellings");
 }
 
 /// A navigation inside the page the view holds (the same address with a fragment, which the engine does with no load) of
 /// a hidden view, then shown: the page, as it is, at once, never the window's frame for the bound.
 #[test]
 fn a_navigation_inside_the_same_page_is_shown_at_once() {
-    let (mut rig, port, _) = rig_on_one_at("?n=0#start");
+    let (mut rig, Pages { port, .. }) = rig_on_one_at("?n=0#start");
     let (reads, shown) = observe(&mut rig, ONE, ONE, |rig| {
         rig.tell(Tell::Hide);
         rig.tell(Tell::Navigate(format!("http://127.0.0.1:{port}/c/{}?n=0#elsewhere", hex(ONE))));
@@ -458,7 +596,7 @@ fn a_navigation_inside_the_same_page_is_shown_at_once() {
 /// are counted while the view is parked (it draws and asks) and over 3 s after the bound; both are printed.
 #[test]
 fn a_parked_view_that_no_show_asks_for_is_unmapped_at_the_bound() {
-    let (mut rig, port, beats) = rig_on_one_at("");
+    let (mut rig, Pages { port, beats, .. }) = rig_on_one_at("");
     rig.tell(Tell::Hide);
     rig.tell(Tell::Navigate("about:blank".into()));
     std::thread::sleep(Duration::from_millis(20));
@@ -501,7 +639,7 @@ fn a_rectangle_given_to_a_parked_view_does_not_bring_it_into_the_window() {
 /// `ONE` and the second `TWO`.
 #[test]
 fn a_hidden_view_given_the_same_address_and_fragment_shows_the_page_as_it_changed() {
-    let (port, _) = serve();
+    let Pages { port, .. } = serve();
     let mut rig = Rig::start(None);
     let address = format!("http://127.0.0.1:{port}/v?n=1#start");
     rig.open_helper_with(&[], RECT, &address, vec![]);

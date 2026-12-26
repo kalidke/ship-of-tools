@@ -90,6 +90,9 @@ pub struct Spec {
     /// The page may leave Ctrl with an arrow out of `chords` by its title, while the title stands (`rules::title_arrows`). The
     /// window allows it to its own overview alone, so no page a person opens can keep the window's keys.
     pub title_arrows: bool,
+    /// The window's own background (red, green, blue): what WebView2 draws where it has no page. The Linux view is not in the window
+    /// until its page is, so it has no use for it.
+    pub background: [u8; 3],
     pub events: Events,
 }
 

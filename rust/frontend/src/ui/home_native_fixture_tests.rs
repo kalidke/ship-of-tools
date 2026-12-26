@@ -76,6 +76,15 @@ impl State {
         anyhow::ensure!(!made.borrow()[0].title_arrows, "the home page's title may keep the window's arrows");
         self.home_event(home::Event::Toggle);
         anyhow::ensure!(self.home.shown() && probe.calls()[1..] == [Call::Show, Call::FocusView], "the press: {:?}", probe.calls());
+        // Nothing is drawn while the page shows, so the last frame, seen until the page has come, holds the words with the bound key.
+        let words = format!("The home page has not come yet. {} goes back.", self.bindings.first_label(Action::HomeToggle));
+        let drawn = |state: &Self| state.canvas.chrome().project_lines(0.0, 0.0, 1.0, 1.0).into_iter().map(|line| line.text).collect::<Vec<_>>().join(" ");
+        self.redraw()?;
+        anyhow::ensure!(words.contains("+h") && drawn(self).contains(&words), "the last frame does not say that the page has not come: {:?}", drawn(self));
+        self.home_event(home::Event::Toggle);
+        self.redraw()?;
+        anyhow::ensure!(!drawn(self).contains("has not come"), "the words stand after the way back");
+        self.home_event(home::Event::Toggle);
 
         let (shown_calls, in_window) = (probe.calls().len(), self.selected.workspace_id().clone());
         self.dispatch_fe_command(Some(&HUB.to_string()), goto("id-other"));

@@ -65,6 +65,11 @@ impl HomeBase {
         self.shown
     }
 
+    /// The next press shows the page, or a view that waits for it.
+    pub(in crate::ui) fn opens(&self) -> bool {
+        !self.shown && self.refusal.is_none() && self.url.is_some()
+    }
+
     #[must_use]
     pub(in crate::ui) fn on(&mut self, event: Event) -> Vec<Effect> {
         match event {

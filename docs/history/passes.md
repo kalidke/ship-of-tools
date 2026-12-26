@@ -5402,3 +5402,25 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       where the other server has a connection with no request in it. A third met a virtual display that did not open, and passed twice alone. The rule's test was seen red with no count, with either half of it left out, and the
       fixture with the view built on the address without `&keys`.
     - Not run: anything on Windows. The desktop test for it is compiled only.
+- The area of the Queue and of the Projects overview shows the window's background until its page draws, on the branch `line08/page-answer`, 2026-12-26, not on `main`, after a
+    session operating the built window saw it plain white, for as long as the hub did not answer (OVERVIEW-WHITE-UNTIL-ITS-PAGE-DREW).
+    - What is removed is the show of a view before its page has drawn. The Linux helper already kept a view out of sight between pages, but not before the first,
+      and for 2 s from the address at most; it keeps the first one back too, and the 2 s count from the document. No color was added there.
+    - When the first view may be mapped out of sight was found in three tries. At the build, or as the load starts, it cost 0.5 s each time: WebKit holds the helper in the first draw while its web process
+      starts. Once the page had loaded, a page with pictures came up to 2 s late, since WebKit asks for the pictures of an unmapped view a few at a time. From the arrival of the document on it costs neither.
+    - A review operated the second of these and said fix first. A new fragment given while the page is on its way ends the load, which the engine tells as finished under the page's own address, and the view was shown
+      white; four ordinary orders in the window did that. The tests had sent their fragment before the load had begun, so they passed. A load now counts as finished only after its document came, and the test waits for the server to have the request.
+    - The same review found a page that never showed, where the engine told its spelling of the address too late. The address given counts beside that spelling, and a document known by no name sets the 2 s.
+    - On some computers no draw follows a first page's load, so it is shown 0.3 s after it at the latest. That makes a page of one flat color up to 0.3 s later than before on one of two computers, and sooner on the other.
+    - What is promised is no white, and never the page left. Black can stand for up to about 0.4 s before a first page on a busy computer where the engine's first draw carries no frame; the tests let that pass and nothing else.
+    - The window draws nothing while the home page shows, so with a home page that could not come it stood still and said nothing. Its last frame now says so, with the key that goes back.
+    - On Windows the engine tells of no draw, so nothing says when a view held back may show. It is given the window's background to draw where it has no page, from its documentation. No view fails to be built for that.
+    - Product 208 lines in, 81 out, comments included; tests 345 in, 64 out. Seen red on the code before the review: the new fragment (black at 773 ms, with the answer due at 3 s), the five pictures (2025 ms after the page was asked for, 29 to 36 ms now), the page asked for again
+      (never shown). Seen red on the rule before the change: white 229 to 292 ms after the show, and at the 2 s. The home page's words were seen red with the frame left out.
+    - Checks, none failing on the first of two computers: the workspace build; the web view crate's tests, 22 without the helper, and 33, 64, 1 and 15 with it; the window's unit tests, 1,871, and its State fixtures, those through the
+      web view helper among them; the lints; the Windows cross-check; the defects check. On the second, which has an NVIDIA graphics library: the 15 page-frame tests three times, and 62 of the 64 helper tests. The other two fail there
+      without the change too: the library keeps a cache folder, and WebKit opens a connection ahead of a click on a link.
+    - By hand with the helper alone: 340 random orders of the window's calls with no white, where the base showed white in 49 of 160; 69 kinds of page and of address, each as a first page and as a later one.
+    - In the built window under a virtual display on Linux, with the screen read every 3 to 13 ms and the daemon stopped for 5 s: the Queue's key pressed twice, the close dialog opened and shut, Escape and the key again, and the cursor of
+      Projects mode moved a row, no white and no black, where the code before the review had one of them in each. The Queue as the window's first page came 518 to 614 ms after its key (the base 523 to 1006), a page with five pictures answered after 400 ms 989 to 1031 ms (the base 564 to 1069).
+    - Not run: anything on Windows, macOS, hardware drawing.

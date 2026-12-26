@@ -1422,7 +1422,9 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   that ended is dropped after the cut, which gives the window the keys through it, and each view built has an `Events`
   of its own, so a late event of a dropped view reaches no later one. While the page shows the frame is the upkeep alone: `redraw_at` returns after `frame_upkeep` (the
   daemon's events and the view's still drain) and before any draw, so nothing is presented, acknowledged or counted
-  as shown, and the pacer is told a frame was made. A resize or a scale change sets the view's bounds and zoom, shown
+  as shown, and the pacer is told a frame was made. The press that shows the page draws one more frame first, with words on the status line that the page has not come yet and the bound key that goes back: on Linux the view is
+  over the window only once its page has drawn, and until then the window's last frame is what a person sees. The way back takes the words off again (where the page is there already
+  it covers them within a few milliseconds; on Windows the view covers them at once, in the window's background). A resize or a scale change sets the view's bounds and zoom, shown
   or hidden. Where no view can be made (`sot_webview::available` says why) or the hub's daemon keeps no
   page place (said so in the status line) the press asks the hub for the home page as an ordinary grant with the same rights (`home_drive::home_request` builds both
   requests, and only the slot differs), which the reply opens in the browser, and says why; it needs no grant first. A press
@@ -1457,7 +1459,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   a_gone_view_cuts_in_and_is_built_again, a_views_end_is_logged_with_no_address_and_no_path}` (`ViewHolder::take_events` logs one warning at the end of any of the
   window's views, in its words, a word with a slash in it left out, since a page's address holds its grant);
   `input::keybindings::tests::{home_toggle_is_a_window_key, no_default_repeats_the_chord_of_a_window_key, the_home_chord_converts_on_every_os}`; the State fixtures of
-  `window_minimized` (`home_native_fixture_tests.rs`: `home_base_round_trip`, `a_resize_sets_the_bounds_shown_or_hidden_in_the_window`,
+  `window_minimized` (`home_native_fixture_tests.rs`: `home_base_round_trip` (the words of the last frame among them), `a_resize_sets_the_bounds_shown_or_hidden_in_the_window`,
   `an_unavailable_view_opens_the_home_page_in_the_browser`, `no_frame_is_presented_while_the_home_base_shows` (which also
   holds the page's own chord cutting in and a new grant navigating the view that stands), `the_home_key_drops_an_unfired_read_mark_and_arms_one_on_the_way_back`, `where_no_view_can_be_made_the_press_asks_the_browser_and_nothing_before`,
   `a_hub_that_keeps_no_page_place_is_asked_nothing_and_the_press_takes_the_browser`,

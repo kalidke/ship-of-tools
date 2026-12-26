@@ -2,6 +2,7 @@
 //! effects drive, the press, the cut in and the bounds. The owner is `home.rs`; the view is `sot-webview`'s.
 
 use crate::ui::home::{page_to_ask, Effect, Event, HomeBase};
+use crate::ui::render::cells::SURFACE_RGB;
 use crate::ui::*;
 use sot_webview::{Bounds, Chord, Events, Spec, Unavailable, View};
 
@@ -104,7 +105,7 @@ impl ViewHolder {
     /// once, as it loads, measures this one.
     pub(in crate::ui) fn build_at(&mut self, url: String, chords: &[Chord], at: Option<Bounds>) -> Result<(), String> {
         self.events = Events::new(self.wake.clone());
-        let spec = Spec { url, bounds: at.unwrap_or(self.bounds), chords: chords.to_vec(), title_arrows: self.title_arrows, events: self.events.clone() };
+        let spec = Spec { url, bounds: at.unwrap_or(self.bounds), chords: chords.to_vec(), title_arrows: self.title_arrows, background: SURFACE_RGB.into(), events: self.events.clone() };
         let mut view = (self.open)(spec).map_err(|Unavailable(words)| words)?;
         view.set_zoom(self.scale);
         self.view = Some(view);
@@ -359,6 +360,15 @@ impl State {
                 return self.window.request_redraw();
             }
         }
+        let not_come = format!("The home page has not come yet. {} goes back.", self.bindings.first_label(Action::HomeToggle));
+        if matches!(event, Event::Toggle) && self.home.opens() {
+            // Nothing is drawn while the page shows, and a view stands over the window only once its page has come: until then the
+            // window's last frame is seen, so that frame says it.
+            self.status.set(not_come.as_str());
+            if let Err(e) = self.redraw() {
+                tracing::error!(error = %e, "redraw failed");
+            }
+        }
         let chords = self.bindings.view_chords(Action::HomeToggle);
         // The page in the preview and the overview are above the full view where the system stacks child views by their
         // making (Windows): they hide first, at every press, so no frame has two. A press the owner refuses leaves them
@@ -373,6 +383,9 @@ impl State {
         let ran = self.home_view.run(&mut self.home, event, &chords);
         for words in ran.says {
             self.status.set(words);
+        }
+        if was_shown && !self.home.shown() {
+            self.unsay(&not_come);
         }
         if pressed && was_shown != self.home.shown() {
             // The window is not seen while the page shows, so a mark armed before it is not earned by the time spent

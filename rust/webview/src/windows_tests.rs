@@ -16,13 +16,15 @@ use winit::window::{Window, WindowId};
 use wry::WebViewExtWindows;
 
 use super::{open, WindowsView};
-use crate::{Arrow, Bounds, Chord, ChordKey, Event, Events, Spec, View};
+use crate::{Arrow, Bounds, Chord, ChordKey, Event, Events, Spec, View, BLANK};
 
 // The page server of the helper's tests, which serves these tests' pages too.
 #[allow(dead_code, reason = "the helper's tests use what these do not")]
 #[path = "../tests/common/server.rs"]
 mod server;
 use server::{lan_address, Server};
+
+const BACKGROUND: [u8; 3] = [5, 9, 23];
 
 /// The window the view is built in, and what it has seen. `job` runs once at the first redraw, inside winit's callback,
 /// where the window builds the view in the product.
@@ -92,7 +94,7 @@ impl Desk {
     fn spec(&self, url: &str, events: &Events, chords: Vec<Chord>) -> Spec {
         let size = self.window().inner_size();
         let bounds = Bounds { x: 0, y: 0, width: size.width, height: size.height };
-        Spec { url: url.into(), bounds, chords, title_arrows: false, events: events.clone() }
+        Spec { url: url.into(), bounds, chords, title_arrows: false, background: BACKGROUND, events: events.clone() }
     }
 
     /// A hidden view of `url`, built and loaded.
@@ -198,6 +200,32 @@ fn no_runtime_is_said_in_words() {
     assert_eq!(super::build_failed(&missing).0, "this computer has no WebView2 runtime");
     let other = wry::Error::WebView2Error(webview2_com::Error::TaskCanceled);
     assert!(super::build_failed(&other).0.starts_with("the system web view could not start: "));
+}
+
+#[test]
+#[ignore = "needs a logged-in Windows desktop with the WebView2 runtime"]
+fn windows_view_has_the_windows_background_where_it_has_no_page() {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2Controller2, COREWEBVIEW2_COLOR};
+    use windows::core::Interface;
+    let under = |view: &WindowsView| {
+        let mut c = COREWEBVIEW2_COLOR::default();
+        // SAFETY: reads a property of the view's own controller.
+        unsafe { view.view.controller().cast::<ICoreWebView2Controller2>().unwrap().DefaultBackgroundColor(&mut c).unwrap() };
+        [c.R, c.G, c.B]
+    };
+    let mut desk = Desk::new();
+    let server = Server::start();
+    let events = Events::new(Arc::new(|| {}));
+    let mut view = open(desk.window(), desk.spec(&url(&server, "/page"), &events, Vec::new())).expect("a view");
+    assert_eq!(under(&view), BACKGROUND, "before the first page");
+    desk.eval_until(&view, "document.readyState", "\"complete\"");
+    assert_eq!(under(&view), [255; 3], "under a page");
+    view.navigate(BLANK);
+    desk.eval_until(&view, "location.href + document.readyState", "\"about:blankcomplete\"");
+    assert_eq!(under(&view), BACKGROUND, "under the empty page");
+    view.navigate(&url(&server, "/page?next"));
+    desk.eval_until(&view, "location.search + document.readyState", "\"?nextcomplete\"");
+    assert_eq!(under(&view), [255; 3], "under the next page");
 }
 
 #[test]

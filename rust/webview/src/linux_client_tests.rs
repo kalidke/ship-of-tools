@@ -63,7 +63,7 @@ fn gone(pid: u32) -> bool {
 
 fn spec(events: &Events) -> Spec {
     let chord = Chord { ctrl: true, alt: false, shift: true, super_: false, key: ChordKey::Char('h') };
-    Spec { url: "http://127.0.0.1:1236/nonce/a.html#top".into(), bounds: Bounds { x: 0, y: 0, width: 800, height: 500 }, chords: vec![chord], title_arrows: true, events: events.clone() }
+    Spec { url: "http://127.0.0.1:1236/nonce/a.html#top".into(), bounds: Bounds { x: 0, y: 0, width: 800, height: 500 }, chords: vec![chord], title_arrows: true, background: [0; 3], events: events.clone() }
 }
 
 fn new_events() -> Events {

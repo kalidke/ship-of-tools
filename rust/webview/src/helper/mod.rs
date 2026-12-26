@@ -27,7 +27,7 @@ use crate::wire::{Command, Hello, PROTOCOL};
 use crate::rules::{keep_fragment, left_to_page, title_arrows, BLANK, DEAD_PROXY};
 use crate::{Arrow, Bounds, Chord, ChordKey, Event, Origin};
 
-use parking::{same_document, Give, Parking, Settle, Show, Stand, PARKED_Y, PARK_BOUND};
+use parking::{same_document, Came, Parking, Settle, Show, Stand, PARKED_Y};
 use x11::X;
 
 fn say<T: serde::Serialize>(line: &T) {
@@ -193,6 +193,8 @@ struct Live {
     bounds: Bounds,
     /// Where the view stands between pages, and what moves it.
     parking: Parking,
+    /// The window gave the view the keys before it was mapped: X gives none to a window that is not, so they follow at the map.
+    keys_due: bool,
     /// The view has the keys, and whether the page was last told so (`tell_page`).
     holds: bool,
     told: bool,
@@ -212,8 +214,8 @@ impl Live {
         let page = Rc::new(Page { chords, ..Page::default() });
         let view = wry::WebViewBuilder::new()
             .with_bounds(rect(bounds))
-            // Nothing is mapped before the first show: wry maps its container window, painted black, at the build
-            // unless it is told not to, and the build takes a while.
+            // Nothing is mapped in the window before a page has drawn: wry maps its container window, painted black, at the
+            // build unless it is told not to, and the build takes a while.
             .with_visible(false)
             .with_incognito(true)
             // A download is refused and told to the window.
@@ -226,7 +228,7 @@ impl Live {
         // wry maps its container at the build whatever it was asked and can hide it only after the build returns: hidden
         // before anything else is set up, so no black rectangle shows while the rest is.
         let _ = view.set_visible(false);
-        // shown again for the reason `set_visible` gives, so a rectangle given before the first show reaches the page
+        // shown again for the reason `set_visible` gives, so a rectangle given while the view is hidden reaches the page
         view.webview().show();
         // The proxy is set before the first address, so nothing is asked of the network before it is in force. wry's own
         // setting gives WebKit no exempt names, so loopback would go to the dead proxy too.
@@ -368,13 +370,21 @@ impl Live {
         wk.connect_load_changed(|w, event| {
             let resource = w.main_resource().and_then(|r| r.uri()).map(|u| u.to_string());
             let now = w.uri().map(|u| u.to_string());
-            with_live(|l| l.parking.load(event, now.as_deref(), resource.as_deref()));
+            with_live(|l| {
+                let Came { map, settle } = l.parking.load(event, now.as_deref(), resource.as_deref());
+                if map {
+                    l.park();
+                }
+                if let Some((ticket, after)) = settle {
+                    glib::timeout_add_local_once(after, move || with_live(|l| l.settle(ticket)));
+                }
+            });
         });
         wk.connect_draw(|_, _| {
             with_live(|l| l.drew());
             glib::Propagation::Proceed
         });
-        let live = Live { view, x, parent, container, inner, keyed, origin, page, bounds, parking: Parking::new(), holds: false, told: false };
+        let live = Live { view, x, parent, container, inner, keyed, origin, page, bounds, parking: Parking::new(), keys_due: false, holds: false, told: false };
         live.keys(false);
         live.x.hear_focus(inner);
         live.x.hear_focus(parent);
@@ -400,12 +410,25 @@ impl Live {
 
     fn show(&mut self) {
         if self.parking.show() == Show::Map {
-            self.set_visible(true);
-            // A view built at another rectangle than the one it is shown at has its page laid out at the build's size after the
-            // show, whatever `Bounds` said meanwhile (measured: built at the window's area, given the pane's, shown); the
-            // same rectangle given again after the show lays it out at the rectangle.
-            let _ = self.view.set_bounds(rect(self.bounds));
+            self.map();
         }
+    }
+
+    /// The view stands in its rectangle.
+    fn map(&mut self) {
+        self.set_visible(true);
+        // A view built at another rectangle than the one it is shown at has its page laid out at the build's size after the
+        // show, whatever `Bounds` said meanwhile (measured: built at the window's area, given the pane's, shown); the
+        // same rectangle given again after the show lays it out at the rectangle.
+        let _ = self.view.set_bounds(rect(self.bounds));
+        if self.keys_due {
+            self.keyed[0].0.display().sync();
+            self.focus_from_window(self.inner);
+        }
+    }
+
+    fn is_mapped(&self) -> bool {
+        self.view.webview().is_mapped()
     }
 
     fn hide(&mut self) {
@@ -425,24 +448,20 @@ impl Live {
         let _ = self.view.set_visible(true);
     }
 
-    /// `url` is given to the view (`parking.rs` says what that does to where it stands): a view parked is settled when its
-    /// page has drawn, or `PARK_BOUND` after the address last given, whichever comes first.
-    fn give(&mut self, url: &str) {
-        let Give { park, bound } = self.parking.give(url);
-        if park {
+    /// `url` is loaded, and given to the view (`parking.rs` says what that does to where it stands): a view parked is settled when
+    /// its page has drawn, or `PARK_BOUND` after the page's document came, whichever comes first.
+    fn load(&mut self, url: &str) {
+        let _ = self.view.load_url(url);
+        let spelled = self.view.webview().uri();
+        if self.parking.give(url, spelled.as_deref()) {
             self.park();
-        }
-        if let Some(ticket) = bound {
-            glib::timeout_add_local_once(PARK_BOUND, move || with_live(|l| l.settle(ticket)));
         }
     }
 
     /// The page given with `ticket` has drawn (or its bound has come).
     fn settle(&mut self, ticket: u64) {
         match self.parking.settle(ticket) {
-            Settle::MoveIn => {
-                let _ = self.view.set_bounds(rect(self.bounds));
-            }
+            Settle::MoveIn => self.map(),
             Settle::Unmap => {
                 // a parked view can be given the keys with no show asked
                 self.give_up_keys();
@@ -464,8 +483,7 @@ impl Live {
         if url == BLANK {
             // The empty page parks the view too: a rectangle the pane gives while it waits reaches a view that is mapped at once,
             // and an unmapped one at its map, after the next page's first script has measured the old one.
-            self.give(url);
-            let _ = self.view.load_url(BLANK);
+            self.load(url);
             return;
         }
         let Some(origin) = Origin::of(url) else { return };
@@ -473,10 +491,11 @@ impl Live {
         let current = self.view.webview().uri().map(|u| u.to_string()).unwrap_or_default();
         let target = keep_fragment(&current, url);
         // A fragment on the page the view holds moves inside it, with no load: nothing is awaited, and nothing is parked.
-        if !same_document(&current, &target) {
-            self.give(&target);
+        if same_document(&current, &target) {
+            let _ = self.view.load_url(&target);
+        } else {
+            self.load(&target);
         }
-        let _ = self.view.load_url(&target);
     }
 
     /// The window moves the keyboard to the view or takes it back (`FocusView`, `FocusParent`), which it may do only with the
@@ -484,6 +503,10 @@ impl Live {
     /// meanwhile. A view refused the keyboard is as it was, and the window gives it again when a person comes back to it; a view
     /// it is taken from gives up what it has.
     fn focus_from_window(&mut self, window: u64) {
+        self.keys_due = window == self.inner && !self.is_mapped();
+        if self.keys_due {
+            return;
+        }
         self.x.focus_from_inside(self.parent, window);
         if window != self.inner {
             self.give_up_keys();
@@ -503,7 +526,7 @@ impl Live {
         if self.x.focused() == self.inner {
             self.x.focus(self.parent);
         }
-        self.holds = false;
+        (self.keys_due, self.holds) = (false, false);
     }
 
     /// The page is told where the keys are, and the view selects keys, by where X says the focus is, whoever moved it: this helper,
@@ -740,8 +763,7 @@ fn handle(command: Command) {
             let built = Origin::of(&url).ok_or("the page's address names no origin".to_string()).and_then(|o| Live::build(parent, bounds, o, chords, title_arrows));
             match built {
                 Ok(mut live) => {
-                    live.give(&url);
-                    let _ = live.view.load_url(&url);
+                    live.load(&url);
                     LIVE.with(|slot| *slot.borrow_mut() = Some(live));
                 }
                 Err(why) => {
