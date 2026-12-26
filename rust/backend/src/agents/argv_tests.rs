@@ -273,14 +273,14 @@ fn resolve_claude_ignores_a_non_executable_file() {
     std::fs::write(&claude, b"not a real program").unwrap(); // no +x
     let path_var = std::ffi::OsString::from(dir.path());
     let err = resolve_claude(Some(&path_var), None).unwrap_err();
-    assert!(err.contains("claude not found"), "{err}");
+    assert!(err.contains("Claude Code was not found"), "{err}");
 }
 
 #[test]
 #[cfg(unix)]
-fn resolve_claude_names_every_directory_it_searched() {
-    let err = resolve_claude(None, None).unwrap_err();
-    assert!(err.contains("claude not found"), "{err}");
+fn resolve_claude_says_what_is_missing_and_every_place_it_looked() {
+    let err = resolve_claude(Some(std::ffi::OsStr::new("/a:/b")), Some(Path::new("/home/u"))).unwrap_err();
+    assert_eq!(err, "Claude Code was not found on this computer: the program that starts it, claude, is not at /a/claude, /b/claude, /home/u/.local/bin/claude, /home/u/.claude/local/claude");
 }
 
 #[test]
@@ -310,7 +310,7 @@ fn resolve_claude_skips_a_relative_path_entry() {
     // anything, even when (as here) it happens to be the ONLY entry.
     let path_var = std::ffi::OsString::from("relative/bin");
     let err = resolve_claude(Some(&path_var), None).unwrap_err();
-    assert!(err.contains("claude not found"), "{err}");
+    assert!(err.contains("Claude Code was not found"), "{err}");
     assert!(!err.contains("relative/bin"), "a relative entry must never even be searched: {err}");
 }
 
@@ -337,9 +337,9 @@ fn resolve_ccx_falls_back_to_local_bin_under_home() {
 
 #[test]
 #[cfg(unix)]
-fn resolve_ccx_names_every_directory_it_searched() {
-    let err = resolve_ccx(None, None).unwrap_err();
-    assert!(err.contains("ccx not found"), "{err}");
+fn resolve_ccx_says_what_is_missing_and_every_place_it_looked() {
+    let err = resolve_ccx(Some(std::ffi::OsStr::new("/a:/b")), Some(Path::new("/home/u"))).unwrap_err();
+    assert_eq!(err, "Codex was not found on this computer: the program that starts it, ccx, is not at /a/ccx, /b/ccx, /home/u/.local/bin/ccx");
 }
 
 #[cfg(unix)]

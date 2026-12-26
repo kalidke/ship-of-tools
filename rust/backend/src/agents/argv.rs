@@ -350,37 +350,7 @@ fn agent_exec_argv_in(env: &AgentEnv, kind: &str, extra: &[String]) -> Result<Ve
 /// resolve a real `claude` on any Unix in the first place.
 #[cfg(unix)]
 pub(crate) fn resolve_claude(path_var: Option<&std::ffi::OsStr>, home: Option<&Path>) -> Result<String, String> {
-    // Review round, reproduced: a RELATIVE `PATH` entry resolves against
-    // the daemon's own current directory (`execve`'s own rule for a
-    // relative argv[0]/PATH member) — which, for a daemon started as a
-    // service, is essentially arbitrary and almost never the workspace
-    // the eventual capsule producer will actually run in. Skipped
-    // outright, never joined against anything: a relative entry here
-    // would launch relative to whatever directory this DAEMON happens to
-    // be running from, not the workspace the resolved `claude` will
-    // actually be spawned into.
-    let mut dirs: Vec<PathBuf> = path_var
-        .map(std::env::split_paths)
-        .into_iter()
-        .flatten()
-        .filter(|dir| dir.is_absolute())
-        .collect();
-    if let Some(home) = home {
-        dirs.push(home.join(".local/bin"));
-        dirs.push(home.join(".claude/local"));
-    }
-    let mut searched: Vec<PathBuf> = Vec::with_capacity(dirs.len());
-    for dir in dirs {
-        let candidate = dir.join("claude");
-        if is_executable_file(&candidate) {
-            return Ok(candidate.to_string_lossy().into_owned());
-        }
-        searched.push(candidate);
-    }
-    Err(format!(
-        "claude not found (searched: {})",
-        searched.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join(", ")
-    ))
+    resolve_program("Claude Code", "claude", path_var, home, &[".local/bin", ".claude/local"])
 }
 
 /// [`codex_argv`]'s resolver: same PATH-then-`~/.local/bin` search as
@@ -389,6 +359,23 @@ pub(crate) fn resolve_claude(path_var: Option<&std::ffi::OsStr>, home: Option<&P
 /// Linux-specific.
 #[cfg(unix)]
 fn resolve_ccx(path_var: Option<&std::ffi::OsStr>, home: Option<&Path>) -> Result<String, String> {
+    resolve_program("Codex", "ccx", path_var, home, &[".local/bin"])
+}
+
+/// The one search of both: `program`, which starts `agent`, in the folders of `path_var` and then in those of `home` named
+/// by `beneath`. The words of a search that found nothing reach a person at a refused start, so they say first which agent
+/// is missing, and then every place that was looked at.
+#[cfg(unix)]
+fn resolve_program(agent: &str, program: &str, path_var: Option<&std::ffi::OsStr>, home: Option<&Path>, beneath: &[&str]) -> Result<String, String> {
+    // Review round, reproduced: a RELATIVE `PATH` entry resolves against
+    // the daemon's own current directory (`execve`'s own rule for a
+    // relative argv[0]/PATH member) — which, for a daemon started as a
+    // service, is essentially arbitrary and almost never the workspace
+    // the eventual capsule producer will actually run in. Skipped
+    // outright, never joined against anything: a relative entry here
+    // would launch relative to whatever directory this DAEMON happens to
+    // be running from, not the workspace the resolved program will
+    // actually be spawned into.
     let mut dirs: Vec<PathBuf> = path_var
         .map(std::env::split_paths)
         .into_iter()
@@ -396,18 +383,18 @@ fn resolve_ccx(path_var: Option<&std::ffi::OsStr>, home: Option<&Path>) -> Resul
         .filter(|dir| dir.is_absolute())
         .collect();
     if let Some(home) = home {
-        dirs.push(home.join(".local/bin"));
+        dirs.extend(beneath.iter().map(|folder| home.join(folder)));
     }
     let mut searched: Vec<PathBuf> = Vec::with_capacity(dirs.len());
     for dir in dirs {
-        let candidate = dir.join("ccx");
+        let candidate = dir.join(program);
         if is_executable_file(&candidate) {
             return Ok(candidate.to_string_lossy().into_owned());
         }
         searched.push(candidate);
     }
     Err(format!(
-        "ccx not found (searched: {})",
+        "{agent} was not found on this computer: the program that starts it, {program}, is not at {}",
         searched.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join(", ")
     ))
 }
@@ -423,8 +410,8 @@ fn resolve_ccx(path_var: Option<&std::ffi::OsStr>, home: Option<&Path>) -> Resul
 /// producer performs before ever forking), so a path this returns is
 /// never rejected there for a reason this check could have caught
 /// first. A duplicated ~6 lines rather than a cross-crate refactor — not
-/// worth it for this one call site. Widened alongside [`resolve_claude`],
-/// its only caller, from Linux-only to any Unix.
+/// worth it for this one call site. Widened alongside [`resolve_claude`]
+/// from Linux-only to any Unix.
 #[cfg(unix)]
 fn is_executable_file(path: &Path) -> bool {
     match std::fs::metadata(path) {

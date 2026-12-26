@@ -62,11 +62,29 @@ mod folder {
     fn a_chat_folder_is_made_owner_only_and_made_again_is_the_same() {
         let home = scratch();
         let folder = next_chat_folder(home.path(), "Atlas", &project("0123456789"));
-        make_chat_folder(&folder).expect("made");
+        make_chat_folder(&folder).expect("made").keep();
         assert_eq!((mode(&folder), mode(folder.parent().unwrap())), (0o700, 0o700));
         std::fs::write(folder.join("kept"), "x").unwrap();
-        make_chat_folder(&folder).expect("made again");
+        drop(make_chat_folder(&folder).expect("made again"));
         assert!(folder.join("kept").exists(), "the second call did not touch what was there");
+        std::fs::remove_file(folder.join("kept")).unwrap();
+        drop(make_chat_folder(&folder).expect("made again"));
+        assert!(folder.is_dir(), "a folder that was there before went");
+    }
+
+    /// The folder goes with what its making returned, unless something else is in it by then.
+    #[test]
+    fn a_folder_that_is_not_kept_goes_only_while_it_is_empty() {
+        let home = scratch();
+        let folder = next_chat_folder(home.path(), "Atlas", &project("0123456789"));
+        let made = make_chat_folder(&folder).expect("made");
+        assert!(folder.is_dir());
+        drop(made);
+        assert!(!folder.exists() && folder.parent().unwrap().is_dir(), "the chat's folder alone goes");
+        let made = make_chat_folder(&folder).expect("made");
+        std::fs::write(folder.join("notes"), "x").unwrap();
+        drop(made);
+        assert_eq!(std::fs::read_to_string(folder.join("notes")).unwrap(), "x");
     }
 
     /// A folder that is a link, a file, wide open or under a link is refused with words, and nothing is made by the
@@ -195,8 +213,8 @@ fn the_chat_of_a_project_is_the_marked_row_with_that_project() {
 
 /// A plain create of a project's chat goes to its first running one, in the registry's order, and one that asks for another gets
 /// the next free folder: a name that is not there or an empty real folder, with another chat's folder, a file and a link
-/// passed over and left as they are. Each create here is refused before its row, for an account this computer has not, so the
-/// folder it made is what it chose.
+/// passed over and left as they are. Each create here is refused before its row, for an account this computer has not, and takes
+/// the folder it made with it, so what it chose is asked of `next_chat_folder`, which it asks too.
 #[cfg(not(windows))]
 #[tokio::test]
 async fn another_chat_gets_the_next_free_folder_and_a_plain_create_goes_to_the_first_running_one() {
@@ -224,11 +242,10 @@ async fn another_chat_gets_the_next_free_folder_and_a_plain_create_goes_to_the_f
         names.sort();
         names
     };
-    // None runs: a plain create makes the first folder, and the one after it, refused too, uses the empty folder again.
-    for _ in 0..2 {
-        assert_eq!(create(false).await["code"], "unknown_account");
-        assert_eq!(names(), ["atlas-01234567"]);
-    }
+    let next = || next_chat_folder(home.path(), "Atlas", &project(node)).file_name().unwrap().to_string_lossy().into_owned();
+    // None runs: a plain create goes on to make the first folder.
+    assert_eq!(next(), "atlas-01234567");
+    assert_eq!(create(false).await["code"], "unknown_account");
     let running = |name: &str| {
         let folder = chats.join(name);
         std::fs::create_dir_all(&folder).unwrap();
@@ -244,16 +261,83 @@ async fn another_chat_gets_the_next_free_folder_and_a_plain_create_goes_to_the_f
     assert_eq!((answer["workspace_id"].as_str(), answer["existed"].as_bool()), (Some(first.workspace_id.as_str()), Some(true)), "{answer}");
     assert_ne!(first.workspace_id, second.workspace_id);
 
-    // `-3` is a file and `-4` a link to a folder elsewhere: both are passed over, and `-5` is made.
+    // `-3` is a file and `-4` a link to a folder elsewhere: both are passed over, and `-5` is next.
     std::fs::write(chats.join("atlas-01234567-3"), "a file").unwrap();
     let elsewhere = home.path().join("elsewhere");
     std::fs::create_dir(&elsewhere).unwrap();
     std::os::unix::fs::symlink(&elsewhere, chats.join("atlas-01234567-4")).unwrap();
-    assert_eq!(create(true).await["code"], "unknown_account", "one more is made with two running");
-    assert_eq!(names(), ["atlas-01234567", "atlas-01234567-2", "atlas-01234567-3", "atlas-01234567-4", "atlas-01234567-5"]);
+    assert_eq!(next(), "atlas-01234567-5");
+    assert_eq!(create(true).await["code"], "unknown_account", "one more is asked for with two running");
+    assert_eq!(names(), ["atlas-01234567", "atlas-01234567-2", "atlas-01234567-3", "atlas-01234567-4"]);
     assert_eq!(std::fs::read_to_string(chats.join("atlas-01234567-3")).unwrap(), "a file");
     assert_eq!(std::fs::read_dir(&elsewhere).unwrap().count(), 0, "nothing was made through the link");
-    // An empty real folder is used again, before a later name.
-    assert_eq!(create(true).await["code"], "unknown_account");
-    assert_eq!(names().len(), 5, "the empty folder was passed over");
+    // An empty real folder is used, before a later name.
+    std::fs::create_dir(chats.join("atlas-01234567-5")).unwrap();
+    assert_eq!(next(), "atlas-01234567-5", "the empty folder was passed over");
+}
+
+/// However a create of a project's chat ends without a row, the folder it made is gone and its name is free again, and a folder
+/// that was there before, empty and the account's own, stays. The start's own failure (no sot-capsule beside the test binary)
+/// comes after the row and its record were written, which go too.
+#[cfg(not(windows))]
+#[tokio::test]
+async fn a_create_that_ends_without_a_row_leaves_no_folder_it_made() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = tempfile::Builder::new().prefix("sot-chat-folder-").tempdir_in(sot_platform::test_scratch::durable_temp_dir()).unwrap();
+    let _pin = crate::paths::EnvPinned::new(&home.path().join("env"));
+    let _home = crate::paths::EnvGuard::capture("HOME");
+    std::env::set_var("HOME", home.path());
+    let chats = home.path().join("sot-projects");
+    let folder = chats.join("atlas-01234567");
+    let workspaces = Workspaces::new();
+    let create = |more: serde_json::Value| {
+        let mut request = serde_json::json!({
+            "label": "", "project_root": "", "agent": "none", "project": {"workspace": "ws-1", "node": "0123456789"}, "project_name": "Atlas",
+        });
+        request.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        let workspaces = workspaces.clone();
+        async move {
+            let (ws_events, _rx) = tokio::sync::broadcast::channel(16);
+            let session = crate::session::Session::new();
+            crate::rows::ops::create::handle_workspace_create(1, request, &session, &workspaces, &ws_events).await.unwrap()[0].0.payload.clone()
+        }
+    };
+    let mut busy = Workspace::from_label("busy", home.path().join("busy"), false, "none".into(), String::new(), String::new());
+    busy.runtime = "tmux".into();
+    let busy = workspaces.insert(busy);
+    let _claimed = workspaces.claim_create("claimed").unwrap();
+    // A registration that cannot be read: a folder at its name.
+    std::fs::create_dir_all(crate::rows::store::toml_path_for("unreadable")).unwrap();
+    let refusals = [
+        ("bad_agent_name", serde_json::json!({"agent_name": "a b"})),
+        ("bad_agent", serde_json::json!({"agent": "robot"})),
+        ("bad_runtime", serde_json::json!({"runtime": "tmux"})),
+        ("unknown_account", serde_json::json!({"account": "no-such-account"})),
+        ("label_in_use", serde_json::json!({"label": "busy"})),
+        ("label_in_use", serde_json::json!({"label": "claimed"})),
+        ("capsule_spawn_failed", serde_json::json!({"label": "unreadable"})),
+        // No Codex where the test runs, and else no sot-capsule.
+        ("", serde_json::json!({"agent": "codex"})),
+        ("capsule_spawn_failed", serde_json::json!({})),
+    ];
+    let refused = async |what: &str| {
+        for (code, more) in &refusals {
+            let answer = create(more.clone()).await;
+            assert!(answer["error"].is_string() && (code.is_empty() || answer["code"] == *code), "{what} {more}: {answer}");
+            assert_eq!(folder.is_dir(), what == "there before", "{what} {more}: {answer}");
+            assert_eq!(std::fs::read_dir(&chats).unwrap().count(), usize::from(folder.is_dir()), "{what} {more}: something else was left");
+        }
+    };
+    refused("made").await;
+    std::fs::create_dir(&folder).unwrap();
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o700)).unwrap();
+    refused("there before").await;
+    assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 0, "what a create put in it was left");
+    std::fs::remove_dir(&folder).unwrap();
+    assert!(workspaces.close_gate_and_settle(std::time::Instant::now()));
+    let answer = create(serde_json::json!({})).await;
+    assert!(answer["error"].as_str().is_some_and(|words| words.contains("shutting down")), "{answer}");
+    assert!(!folder.exists(), "a start refused by the shutdown left its folder");
+    let rows: Vec<String> = workspaces.list().iter().map(|row| row.workspace_id.clone()).collect();
+    assert_eq!(rows, [busy.workspace_id.clone()]);
 }

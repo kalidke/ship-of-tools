@@ -97,13 +97,16 @@ fn put(row: &Workspace, body: &str, conversation: Option<&String>, used_at: Opti
 }
 
 /// The record of `row`'s folder made `prior` again: its text, or none, and then the folders that held it go too when nothing
-/// else is in them.
+/// else is in them, also where they were made and the record's file then was not.
 pub(crate) fn put_back(row: &Workspace, prior: Option<&str>) {
     let done = row.files_mode().map_err(std::io::Error::other).and_then(|files| match prior {
         Some(record) => sot_platform::host::write_beneath(files.root_path(), FILE, record.as_bytes()).map(|_| ()),
         None => {
             if text(files.root_path()).is_some() {
                 std::fs::remove_file(files.root_path().join(FILE))?;
+            }
+            // Through no link: the outer folder is a real one, and a remove of the inner one refuses a link itself.
+            if std::fs::symlink_metadata(files.root_path().join(FOLDERS[0])).is_ok_and(|m| m.is_dir()) {
                 for folder in FOLDERS.iter().rev() {
                     let _ = std::fs::remove_dir(files.root_path().join(folder));
                 }

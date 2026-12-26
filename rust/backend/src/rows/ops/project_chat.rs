@@ -79,11 +79,35 @@ pub(crate) fn not_made_here() -> Option<&'static str> {
 /// call (`secure_private_dir`). On Unix a folder already there must be a real directory (no link), the account's own,
 /// with no group or other bits, or the call refuses with words; on Windows it would create the folder and check
 /// nothing (platform's guarantee 11), so no create reaches this call there (`not_made_here`). The parent goes first: a parent that is
-/// not there holds no leaf to refuse, and one that is there is verified, so a refusal made nothing.
-pub(crate) fn make_chat_folder(folder: &Path) -> Result<(), String> {
+/// not there holds no leaf to refuse, and one that is there is verified, so a refusal made nothing. The folder goes again
+/// with what is returned, unless it was there before or is kept.
+pub(crate) fn make_chat_folder(folder: &Path) -> Result<MadeFolder, String> {
     let Some(parent) = folder.parent() else { return Err(format!("{} has no parent folder", folder.display())) };
     sot_platform::host::paths::secure_private_dir(parent).map_err(|e| format!("{e:#}"))?;
-    sot_platform::host::paths::secure_private_dir(folder).map_err(|e| format!("{e:#}"))
+    let made = sot_platform::host::paths::secure_private_dir(folder).map_err(|e| format!("{e:#}"))?;
+    Ok(MadeFolder(made.then(|| folder.to_path_buf())))
+}
+
+/// The chat folder a create made, if it made one. Dropped, as at every way out of a create that gives no row, it removes that
+/// folder, so no empty one that no list shows holds a chat's name; the create that made a row keeps it. The removal is of an
+/// empty folder alone: whatever somebody else has put in it meanwhile stays, and the folder with it. `sot-projects`
+/// stays too, as every chat's folder of folders: another project's create may just have verified it.
+#[derive(Debug)]
+pub(crate) struct MadeFolder(Option<PathBuf>);
+
+impl MadeFolder {
+    pub(crate) fn keep(mut self) {
+        self.0 = None;
+    }
+}
+
+impl Drop for MadeFolder {
+    fn drop(&mut self) {
+        let Some(folder) = self.0.take() else { return };
+        if let Err(e) = std::fs::remove_dir(&folder) {
+            tracing::warn!(error = %e, ?folder, "the folder of a project's chat that was not started stays");
+        }
+    }
 }
 
 /// The row that is `project`'s first running chat on this computer, in the registry's order: a marked row whose project it is.

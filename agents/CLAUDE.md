@@ -41,7 +41,9 @@ of each.
 3. **Unix launchers and Windows Codex use absolute program paths.** On Unix `resolve_claude` and `resolve_ccx` search the
    daemon's `PATH` (absolute entries only; a relative one is skipped) and then `~/.local/bin` (for claude also
    `~/.claude/local`), accept only a regular file the process may execute (a directory named `claude` loses to a later
-   real file), return the absolute path, and name every candidate they tried when none runs. `agent_env` puts
+   real file), return the absolute path, and when none runs say in words that Claude Code or Codex was not found on this
+   computer, the program looked for (`claude`, `ccx`) and every path they tried. The words are the refusal of a session's start, of
+   `agent-exec`, and a part of the installer's checklist line. `agent_env` puts
    `~/.local/bin` first on a leg's `PATH` once, only when absent, so the leg finds `gh`, the comm launchers and user
    tools a service `PATH` lacks. Windows Codex uses `agents/codex.rs::resolve`. It searches absolute
    daemon `PATH` entries in order, even when they lie under the project. A relative or empty entry

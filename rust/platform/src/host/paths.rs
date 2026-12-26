@@ -217,8 +217,11 @@ pub fn ensure_private_dir(dir: &Path) -> std::io::Result<()> {
 ///   symlink): must be a real directory, owned by THIS process's uid, and
 ///   owner-only (`mode & 0o077 == 0`). Same checks `is_private_dir` applies
 ///   to `$XDG_RUNTIME_DIR` itself, for the same reason.
+///
+/// `Ok(true)` says that this call created `dir`, by the `mkdir` alone, so of two callers at once one is told so; `Ok(false)` that
+/// it was there and passed.
 #[cfg(unix)]
-pub fn secure_private_dir(dir: &Path) -> crate::Result<()> {
+pub fn secure_private_dir(dir: &Path) -> crate::Result<bool> {
     use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
 
     match std::fs::symlink_metadata(dir) {
@@ -234,7 +237,7 @@ pub fn secure_private_dir(dir: &Path) -> crate::Result<()> {
                 .mode(0o700)
                 .create(dir)
                 .map_err(|e| context(e, format!("create private dir {}", dir.display())))?;
-            Ok(())
+            Ok(true)
         }
         Err(e) => Err(context(e, format!("stat {}", dir.display()))),
         Ok(meta) => {
@@ -260,13 +263,14 @@ pub fn secure_private_dir(dir: &Path) -> crate::Result<()> {
                     dir.display(),
                     meta.permissions().mode() & 0o777,)));
             }
-            Ok(())
+            Ok(false)
         }
     }
 }
 #[cfg(not(unix))]
-pub fn secure_private_dir(dir: &Path) -> crate::Result<()> {
-    std::fs::create_dir_all(dir).map_err(|e| context(e, format!("create dir {}", dir.display())))
+pub fn secure_private_dir(dir: &Path) -> crate::Result<bool> {
+    let there = dir.is_dir();
+    std::fs::create_dir_all(dir).map(|()| !there).map_err(|e| context(e, format!("create dir {}", dir.display())))
 }
 
 /// Create/verify a socket parent directory. For the canonical runtime tree,
@@ -277,7 +281,7 @@ pub fn secure_private_dir(dir: &Path) -> crate::Result<()> {
 pub fn secure_socket_dir(dir: &Path) -> crate::Result<()> {
     let runtime = super::state_dir::runtime_sot_dir();
     if dir == runtime {
-        return secure_private_dir(dir);
+        return secure_private_dir(dir).map(drop);
     }
     if let Ok(rel) = dir.strip_prefix(&runtime) {
         secure_private_dir(&runtime)?;
@@ -288,7 +292,7 @@ pub fn secure_socket_dir(dir: &Path) -> crate::Result<()> {
         }
         return Ok(());
     }
-    secure_private_dir(dir)
+    secure_private_dir(dir).map(drop)
 }
 
 #[cfg(test)]

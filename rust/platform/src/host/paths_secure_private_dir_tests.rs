@@ -4,9 +4,9 @@ fn a_missing_parent_is_created_and_the_leaf_is_private() {
     use std::os::unix::fs::PermissionsExt;
     let root = tempfile::tempdir().unwrap();
     let leaf = root.path().join("a").join("b").join("sot");
-    secure_private_dir(&leaf).unwrap();
+    assert!(secure_private_dir(&leaf).unwrap(), "the call that made it says so");
     assert_eq!(std::fs::metadata(&leaf).unwrap().permissions().mode() & 0o777, 0o700);
-    secure_private_dir(&leaf).unwrap(); // idempotent on the second boot
+    assert!(!secure_private_dir(&leaf).unwrap(), "idempotent on the second boot, which made nothing");
 }
 use super::secure_private_dir;
 use std::os::unix::fs::PermissionsExt;

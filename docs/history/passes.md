@@ -5353,3 +5353,20 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       through the web view helper among them; the daemon's tests of the shared workspace, 106; the page's cases under node, 387; the lints; the Windows and macOS cross-checks; the
       defects check and the gate's scope check.
     - Not run: the built window with the four pieces, Windows and macOS.
+- A project's chat that is not started leaves no folder, on the branch `line/0.8`, 2026-12-25, not on `main`, after a session operating the built window
+    saw that a Codex chat asked for on a computer without `ccx` was refused and left an empty folder, which no list shows and which held the name of a chat
+    deleted just before.
+    - The folder is held by a value whose drop removes it, so each way out of the create that gives no session is covered by the one rule, an error
+      and a failed start too; the create that made a session keeps it. The removal is of an empty folder alone, and platform's directory call now says whether
+      it made the folder, so one that was there before stays.
+    - The folder is still made before the gates. The launch recipe, one of them, resolves the folder for its memory setting, so a check before
+      the making would have to be asked twice.
+    - `sot-projects` stays where a refused create made it: removed beside another project's create that had just verified it, it would be made
+      again open to others, and every later chat refused.
+    - A start that failed after the chat's record could not be written left the record's own folders. They go now too.
+    - The words of a refusal say first that Codex, or Claude Code, was not found on this computer, then the program looked for and where. The two searches are one
+      function.
+    - Product 75 lines in, 49 out, comments included; tests 119 in, 29 out. Each rule's test was seen red with the rule left out.
+    - Checks, none failing: the daemon's tests of rows, 421, of agents, 161, and of the shared workspace, 105; `capsule_workspaces`, 71; platform's tests, 249;
+      the lints; the Windows and macOS cross-checks; the defects check.
+    - Not run: a window on a screen, a computer without Codex in use, Windows and macOS.

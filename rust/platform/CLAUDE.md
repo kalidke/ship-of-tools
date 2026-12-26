@@ -117,7 +117,7 @@ where each lives).
     pathname. On Windows the identity open uses backup semantics and accepts an ordinary file (gap); the pin supplies
     no handle-relative descendant open.
 11. **Private means private (Unix).** `is_private_dir` and `secure_private_dir` accept only an owner-only directory
-    that is not a link; `secure_socket_dir` secures each level under the runtime base the same way. `ensure_private_dir`
+    that is not a link; `secure_private_dir` makes the folder when it is absent and says whether this call made it; `secure_socket_dir` secures each level under the runtime base the same way. `ensure_private_dir`
     is the weaker form: it creates the folder, follows a symlink and repairs the mode to 0700. On Windows
     `is_private_dir` is only `is_dir`; the account's profile folders are the protection. A refusal from the OS keeps
     the OS error as its source (`Error::Path`).

@@ -91,8 +91,12 @@ Identity:
   the folder and the chat's record in it, and nothing else), and no code of the daemon passes a row's folder to the shared link (a folder
   reaches the shared workspace only if a person or a session runs a `sot-fe shared` command that names it); and the
   transcript is in the agent's own config folder, where this daemon reads the start of one conversation's file at a reopening
-  (below) and copies nothing. A chat made and then refused later in the create (no Claude, a refused trust) leaves its empty folder,
-  which the next create of the project uses again. The chat's folder also holds the links the hub makes when a person opens
+  (below) and copies nothing. A create that ends without a row, refused at a gate (no Codex, a label in use, the daemon ending) or failed at the
+  start, takes the folder it made with it (`MadeFolder`, whose drop removes it before the create's claims end), so no empty folder that no list shows holds a chat's
+  name. The folder is made before the gates, not after them, since the launch recipe among them resolves it. What the call that makes it says it made is what goes: a
+  folder that was there before, a reopened chat's among them, stays, and so does one that something else was put in meanwhile, since
+  the removal is of an empty folder alone. `sot-projects` stays too, empty or not: it is every chat's, and another project's create may
+  just have verified it. Limit: a daemon that ends in the middle of a create leaves the folder, and the next create of the project uses it again while it is empty. The chat's folder also holds the links the hub makes when a person opens
   a place of the project (`link_place`, called by the shared service; `rust/shared/CLAUDE.md`, guarantee 23): each at
   `code/`, `data/`, `results/` or `references/` with a name from the same filter (`place` when nothing is left of the address), beneath the chat's
   root as its files resolve it and following no link (platform's `link_beneath`), and nothing removes one. What "not shared"
@@ -101,7 +105,9 @@ Identity:
   `a_second_create_of_a_projects_chat_waits_for_the_first_to_end`, held at the point `rows.create.chat`), `store/tests.rs::
   save_load_round_trips_the_project_chat_mark` and, through a real daemon started again on the same state (not on Windows),
   `tests/capsule_workspaces/project.rs::a_project_chat_is_made_owner_only_once_and_a_second_start_goes_to_it`; and
-  `ops/project_chat_tests.rs::another_chat_gets_the_next_free_folder_and_a_plain_create_goes_to_the_first_running_one`.
+  `ops/project_chat_tests.rs::another_chat_gets_the_next_free_folder_and_a_plain_create_goes_to_the_first_running_one`,
+  `a_create_that_ends_without_a_row_leaves_no_folder_it_made` (each refusal, with no folder there and with an empty one) and
+  `a_folder_that_is_not_kept_goes_only_while_it_is_empty`.
 - A project's chat is kept when its session ends: its folder stays, and `.sot/chat/record.toml` in it says what it was. The
   record is written by `store::save` with the row's own file, and holds that file's keys and `host`, this daemon's declared
   host, since computers that share a home share `sot-projects` (`store/chat_record.rs`). It is written beneath the root the
@@ -110,8 +116,8 @@ Identity:
   close, a start's cleanup, the row a past end could not remove), and there `note` adds what goes with the row's state
   folder: `conversation`, the id agents' `conversation::named` answers, and `used_at`, the newest of the row's own activity
   the last prompt that named the conversation and the time noted before. A later save, and an end whose session named no conversation, keep the
-  conversation noted before. A create whose start fails makes the record what it was: gone, with the folders made for it, so
-  the chat's folder is empty again. A daemon's start notes every chat's row the same way before any agent starts (`scan_disk`), since after the
+  conversation noted before. A create whose start fails makes the record what it was: gone, with the folders made for it, also where
+  its file could not be written, so the chat's folder is empty again and goes with the create that made it. A daemon's start notes every chat's row the same way before any agent starts (`scan_disk`), since after the
   computer's restart each agent starts in a new conversation, whose leg first removes the file that names the old one: a chat ended then with
   nothing typed comes back in the conversation it had, and a row with no record gets one. The start is no use of the chat, and a record that
   would say the same is not written again.

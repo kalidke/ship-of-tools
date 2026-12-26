@@ -508,6 +508,7 @@ pub async fn handle_workspace_create(
     // Identity). The claim makes creates of one project take turns, so the second finds the first's row and folder.
     let chat = req.reopen.is_some() || project_chat::is_project_chat(&req);
     let mut _chat_claim = None;
+    let mut made_folder = None;
     if let Some(words) = project_chat::not_made_here().filter(|_| chat) {
         let payload = json!({ "error": words, "code": "chat_folder_refused" });
         return Ok(vec![(Frame::res(req_id, op::WORKSPACE_CREATE, payload), None)]);
@@ -556,8 +557,10 @@ pub async fn handle_workspace_create(
             };
             project_chat::next_chat_folder(&home, &req.project_name, project)
         };
-        if let Err(words) = project_chat::make_chat_folder(&folder) {
-            return refused("chat_folder_refused", format!("the project's chat folder {} was refused: {words}", folder.display()));
+        // Made before the gates below, which look at the folder: the launch recipe, for one, resolves it.
+        match project_chat::make_chat_folder(&folder) {
+            Ok(made) => made_folder = Some(made),
+            Err(words) => return refused("chat_folder_refused", format!("the project's chat folder {} was refused: {words}", folder.display())),
         }
         req.project_root = folder.to_string_lossy().into_owned();
         if req.label.trim().is_empty() {
@@ -575,6 +578,8 @@ pub async fn handle_workspace_create(
         });
         return Ok(vec![(Frame::res(req_id, op::WORKSPACE_CREATE, payload), None)]);
     };
+    // Declared again after the slug's claim, so that a refusal removes the folder before the claim ends.
+    let made_folder = made_folder;
     let project_root = requested_root(&req);
     if let Err(out) = check_create_root(req_id, &req, &project_root, workspaces) {
         return Ok(out);
@@ -656,6 +661,9 @@ pub async fn handle_workspace_create(
         return Ok(out);
     }
     drop(start_permit);
+    if let Some(folder) = made_folder {
+        folder.keep();
+    }
 
     let res = WorkspaceCreateRes {
         workspace_id: ws_handle.workspace_id.clone(),

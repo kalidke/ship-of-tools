@@ -38,8 +38,8 @@ fn entries(folder: &Path) -> Vec<PathBuf> {
 }
 
 /// A chat's record says what its row says at every save, an ordinary row has none, a `.sot` that leads out of the folder takes
-/// no record and leaves the save good, a row with no record gets one at a start, and a create whose start fails leaves the
-/// folder as it was: empty, or with the record that was there.
+/// no record and leaves the save good, a row with no record gets one at a start, and a create whose start fails takes the folder
+/// it made with it. A record that was not there before goes with its folders, also where its file was never written.
 #[cfg(unix)]
 #[tokio::test]
 async fn a_chats_record_follows_its_row() {
@@ -84,8 +84,14 @@ async fn a_chats_record_follows_its_row() {
     let request = serde_json::json!({"label": "", "project_root": "", "agent": "none", "project_name": "Crane", "project": {"workspace": "ws-1", "node": "abcdefgh"}});
     let out = crate::rows::ops::create::handle_workspace_create(1, request, &crate::session::Session::new(), &reg, &ws_events).await.unwrap();
     assert_eq!(out[0].0.payload["code"], "capsule_spawn_failed", "{:?}", out[0].0.payload);
-    let folder = home.dir.path().join("sot-projects/crane-abcdefgh");
-    assert!(folder.is_dir() && entries(&folder).is_empty(), "the folder is empty again: {:?}", entries(&folder));
+    assert!(!home.dir.path().join("sot-projects/crane-abcdefgh").exists(), "the folder it made was left");
+    let cut_short = row(&home, "cut-01234567", true);
+    std::fs::create_dir_all(cut_short.project_root.join(".sot/chat")).unwrap();
+    put_back(&cut_short, None);
+    assert!(entries(&cut_short.project_root).is_empty(), "the record's folders were left: {:?}", entries(&cut_short.project_root));
+    std::fs::remove_file(outside.join("chat/record.toml")).unwrap();
+    put_back(&linked, None);
+    assert!(outside.join("chat").is_dir(), "a folder was removed through a link");
 }
 
 /// The state folder of `ws`'s session, made.
