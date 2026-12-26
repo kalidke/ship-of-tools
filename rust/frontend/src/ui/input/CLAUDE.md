@@ -27,17 +27,29 @@ ran. At the fourth, if it is within `BURST_WINDOW` (1 s) of the first, the four 
 action (so fast use of real bindings, `fmsh` or `nnnp`, is not a sentence), the nav pane stands again as it did before the first
 key (`Stood`: its mode, through `enter_mode`, which keeps each mode's own cursor row, since no bare key moves a row; and the way out
 of Projects mode, which is the shown session's mode beneath it and the pane that had the keys at the entry), `reveal_agent` ends the wide preview and
-`set_focus` moves the focus to the agent pane (in Projects mode the cursor then goes to the shown session's first row, under its project or in the Sandbox, as at a switch: `projects_follow_shown_session`, whose tests are `a_switch_or_a_typing_burst_in_projects_mode_puts_the_cursor_on_the_shown_sessions_row` and, with the tree's root closed, `with_the_projects_row_closed_a_switch_and_a_sentence_reach_the_shown_session`; the overview is never over the agent pane while it has the focus), each key's bytes go through `send_pane_input` in its own call (so a session
+`set_focus` moves the focus to the agent pane (in Projects mode the cursor then goes to the shown session's first row, under its project or in the Sandbox, as at a switch: `projects_follow_shown_session`, whose test is `a_switch_or_a_typing_burst_in_projects_mode_puts_the_cursor_on_the_shown_sessions_row`; the overview is never over the agent pane while it has the focus), each key's bytes go through `send_pane_input` in its own call (so a session
 still attaching holds one entry per key, as typed keys are held), and the fourth key is `Break`: no binding. Otherwise the
 oldest key leaves and the count slides. The numbers are constants; there is no setting and no new word on screen. With no
 session shown nothing counts. While the start of a project's chat is out (`ProjectsView::starting`) every key that would count is
 `Break` and counts for nothing: the words are for a session no pane shows yet, and the shown session and the tree's letters are
 both the wrong place (`words_typed_while_a_chat_is_started_reach_no_other_session`); a standing question still takes its answer.
 
+A burst reaches the agent pane only where that pane is in sight. While the overview covers it (`State::agent_out_of_sight`: `overview_wanted` and what
+`overview_cells` says it covers, the two answers the chrome draws by), the cursor is on a row that is not the shown session's, so the person does not see
+whose agent would get the words: the four go nowhere, the nav pane stands as before the first, the cursor with it, and the rest of the sentence, its Enter too, goes
+nowhere until the person acts, as after an end (`Nowhere::OutOfSight`, below); the status line says so and which key goes to a project's chat. A sentence
+begun there stays one when its own letter leaves the mode and uncovers the pane, while no two keys are more than `BURST_WINDOW` apart (`Stood::covered`). A chat the
+person has just asked for, whose agent pane is about to take the keys, gets the words (`ProjectsView::keys_owed`). In a wide preview, or beside a maximized pane, the
+agent pane is hidden too and the burst is as ever, with the overview over that preview or without: it brings the pane into view before the words go, so
+the person sees where. Limits: fewer than four letters, or slower ones, are no burst, so they run the tree's bindings and an Enter after them opens the
+row it is on; and a sentence for the agent begun within a second of a mode's key pressed under the overview is taken for one begun there. Tests: `a_sentence_reaches_no_agent_that_is_out_of_sight` (State fixture, `nav/chats_native_fixture_tests.rs`: three sentences, each on an ended
+chat's row, a project's and the shown session's own), `with_the_projects_row_closed_a_switch_reaches_the_shown_session_and_a_sentence_no_agent`, and
+`a_sentence_begun_under_the_overview_stays_covered_when_its_own_letter_uncovers_the_agent` (`typing_burst_tests.rs`).
+
 What is typed after the shown session has ended goes nowhere, whoever ended it, when the window goes on to another by itself (`State::apply_leave`, which tells
 `TypingBurst::session_ended`): it was for the session that is gone, and its Enter would send it to an agent that was never asked. In every pane `burst_key` breaks a key of a sentence, which is a key that types
 text (`key_types_text`), Backspace, and an Enter where text came since the person's last act, a repeat of any of them too, and the status line says that typing goes nowhere and what ends that. There is no time in it: it ends at the
-person's act, and in one place (`TypingBurst::person_acted`, and `takes` for a key): any other key pressed, a chord of the window's or a page's among them, a click, or a session the person goes to (`show_workspace`, `person_driven`). That key or click does what it always does; a
+person's act, and in one place (`State::person_acted`, which also takes that line back where it still stands): any other key pressed, a chord of the window's or a page's among them, a click, one into a page too, or a session the person goes to (`show_workspace`, `person_driven`). That key or click does what it always does; a
 held key's repeats are no act. So an Enter pressed right after a chat was ended by its key, with nothing typed, opens the chat again, as the status line says. Where the keys go is fe-ui's (the move off an ended session). Tests (State fixtures,
 `nav/chats_native_fixture_tests.rs`): `what_is_typed_after_an_end_reaches_no_other_session` (a table: who ended it, each pane that had the keys, two modes, three acts) and
 `an_enter_after_an_end_is_the_persons_act_where_no_text_came_before_it`.

@@ -303,6 +303,7 @@ impl State {
         if said.took_keys && self.overview_page.clicked(self.focus_prompts.focus()) {
             // the click was in the shown overview, so it is the overview the focus finds in the preview's place (`Overview::is_up`)
             self.overview.looked(true);
+            self.person_acted();
             self.set_focus(PaneFocus::Preview);
             self.tell_overview();
             self.window.request_redraw();

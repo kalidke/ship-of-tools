@@ -95,7 +95,7 @@ context while you read; switching away leaves Julia and terminal processes runni
 
 Typing a sentence while the navigation or preview pane has the focus moves it to the agent pane: four typed characters
 within one second, not all the same and not all bindings, are typed into the shown session, and the navigation pane is put back to the mode
-it had before the first. The keys that act outside the window (run, download, upload, open, docs, execute, capture, copy) take
+it had before the first. In Projects mode, while the overview covers the agent pane, they go nowhere and the status line says so. The keys that act outside the window (run, download, upload, open, docs, execute, capture, copy) take
 `Ctrl` chords, so the first keys of a burst only change what the window shows. Details are in [Keybindings](../ref/keybindings.md).
 
 Plain arrows, `Ctrl+Arrow`, and `Shift+Arrow` are scoped so they do not

@@ -5370,3 +5370,19 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     - Checks, none failing: the daemon's tests of rows, 421, of agents, 161, and of the shared workspace, 105; `capsule_workspaces`, 71; platform's tests, 249;
       the lints; the Windows and macOS cross-checks; the defects check.
     - Not run: a window on a screen, a computer without Codex in use, Windows and macOS.
+- Fast typing reaches no agent that is out of sight, on the branch `line/0.8`, 2026-12-25, not on `main`, after a session operating the built window ended a project's chat
+    from its row and typed on: the sentence and its Enter went to the agent of the session the window showed, whose pane the overview covered.
+    - Four fast letters under the overview now put the tree back as it stood and go nowhere, and so does the rest of the sentence until the person acts, by the rule
+      that an end already had. To leave the letters uncounted was not enough: the `s` of the first word opens the Sessions list, which uncovers the
+      agent pane, and the next four letters went there. So a sentence begun under the overview stays one.
+    - The words for a chat just asked for, shown and not listed yet, still reach it. A wide preview and a maximized pane are as they were: the agent pane
+      comes into view first.
+    - The line that says typing goes nowhere stayed up after the act that ended it, while the next words reached the session. It goes with the act, after an end too;
+      and a click into a page, which had not counted as one, is an act.
+    - The manual said that Shift with the left or right arrow goes to the project before or after from any row inside a project. On a session's row, a running
+      chat's too, it switches session, as the code and the contract have it, and the manual and Help say so now.
+    - Two older fixtures typed a sentence under the overview and wanted it at the agent; they hold the new rule. The new fixture was seen red before the change, with 27 keys at the agent.
+    - Product 81 lines in, 32 out, comments included; tests 105 in, 12 out.
+    - Checks, none failing: the workspace build; the window's unit tests, 1,870, and its State fixtures, 244, those through the web view helper among them; the
+      lints; the Windows and macOS cross-checks; the defects check and the gate's scope check.
+    - Not run: the built window with this change, Windows and macOS.

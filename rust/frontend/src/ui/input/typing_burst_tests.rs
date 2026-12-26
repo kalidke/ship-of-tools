@@ -2,7 +2,7 @@ use super::*;
 use crate::ui::input::help::{Context, Pane};
 use crate::ui::nav::Mode;
 
-fn stood(mode: Mode) -> Stood { Stood { mode, session_mode: mode, entry: None } }
+fn stood(mode: Mode) -> Stood { Stood { mode, session_mode: mode, entry: None, covered: false } }
 
 fn ms(t0: Instant, n: u64) -> Instant { t0 + Duration::from_millis(n) }
 
@@ -84,5 +84,21 @@ fn a_key_counts_only_where_the_pane_takes_no_text() {
         // the overview, and the Queue in its place: words meant for a page go to no agent
         Context { overview: true, ..Context::web_chords() }, Context { overview: true, queue: true, ..Context::web_chords() }] {
         assert!(!counts(&c, &a, false, false, false, false, false), "{c:?} takes the key itself");
+    }
+}
+
+#[test]
+fn a_sentence_begun_under_the_overview_stays_covered_when_its_own_letter_uncovers_the_agent() {
+    // each key's time and whether the agent pane was covered as it was typed; whether the burst is covered
+    let table: [(&[(u64, bool)], bool); 4] = [
+        (&[(0, true), (100, false), (200, false), (300, false)], true),
+        (&[(0, true), (900, false), (1100, false), (1300, false), (1500, false)], true),
+        (&[(0, true), (1500, false), (1600, false), (1700, false), (1800, false)], false),
+        (&[(0, false), (100, true), (200, true), (300, true)], false),
+    ];
+    for (keys, covered) in table {
+        let (t0, mut burst, mut out) = (Instant::now(), TypingBurst::default(), None);
+        for (i, &(at, under)) in keys.iter().enumerate() { out = out.or(burst.push(None, ms(t0, at), vec![b'a' + i as u8], true, Stood { covered: under, ..stood(Mode::Projects) })); }
+        assert_eq!(out.map(|(_, s)| s.covered), Some(covered), "{keys:?}");
     }
 }

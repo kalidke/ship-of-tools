@@ -266,9 +266,9 @@ on an open one, goes in, `ArrowLeft` closes an open row and otherwise goes to it
 `Enter` on a row that is not a session does what `ArrowRight` does. `Shift+ArrowLeft` and
 `Shift+ArrowRight` move the cursor to the previous and next project in the order the tree shows
 them (your top-level projects, then, while `Others` is open, the rows under it) when it is on a
-project or inside one, from a row inside a project to the project before or after that one; at
-either end the cursor stays. On a session, the `Projects` row, `Others` and the `Sandbox` they
-switch session as everywhere.
+project or on a row inside one, from there to the project before or after that one; at
+either end the cursor stays. The row of a session is the exception, a project's running chat under `Chats` among them: on it, and on the
+`Projects` row, `Others` and the `Sandbox`, they switch session as everywhere. On an ended chat they go to the project before or after.
 
 The keys that work on a file, `Ctrl+r` for example, belong to Files mode: pressed here,
 the status line says so and which key goes there. On a [place](@ref projects-places) and the files under it, `Ctrl+d` and
@@ -462,7 +462,7 @@ Mode switches share the keymap with pane focus and layout. The relevant chords:
 | Chord | Action |
 |-------|--------|
 | `f` / `m` / `s` / `h` / `p` | switch nav mode (nav focus only) |
-| `Shift+ArrowLeft` / `Shift+ArrowRight` | cycle the active workspace |
+| `Shift+ArrowLeft` / `Shift+ArrowRight` | cycle the active workspace; in Projects mode, on a project or a row inside one that is not a session's, go to the project before / after |
 | `Ctrl+Alt+ArrowLeft` / `Ctrl+Alt+ArrowRight` | go to the first / last session of the shown session's computer |
 | `Ctrl+ArrowLeft/Right/Up/Down` | move pane focus (4-way, spatial) |
 | `Alt+=` | maximize the focused pane; `Escape` restores |

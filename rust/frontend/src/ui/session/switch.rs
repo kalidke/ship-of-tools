@@ -277,7 +277,7 @@ impl State {
             }
         };
         if person_driven {
-            self.typing_burst.person_acted();
+            self.person_acted();
         }
         let previous = self.active_ws_key();
         let old_tree_key = self.retarget_workspace(host, slug, session_name, person_driven);

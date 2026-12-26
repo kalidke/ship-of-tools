@@ -146,6 +146,12 @@ impl State {
         }
     }
 
+    /// The overview covers the agent pane, so the person does not see whose agent would get what they type. Not where that pane is
+    /// about to take the keys: its session is the one just asked for.
+    pub(in crate::ui) fn agent_out_of_sight(&self) -> bool {
+        self.overview_wanted() && self.overview_cells().1 && !self.projects.keys_owed(&self.projects_cursor_id(), self.focus_prompts.focus())
+    }
+
     fn projects_cursor_id(&self) -> String {
         let tree = self.nav.tree();
         tree.rows().get(tree.selected()).map(|r| r.node.id.clone()).unwrap_or_default()

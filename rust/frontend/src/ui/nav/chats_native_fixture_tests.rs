@@ -756,6 +756,7 @@ impl State {
                         ensure!(s.status.text() == format!("{FIRST} has ended and alpha is shown now: what you type goes nowhere until you press an arrow or Escape, or click"), "{what}: the line says {:?}", s.status.text());
 
                         acts(s, event_loop);
+                        ensure!(!s.status.text().contains("goes nowhere"), "{what}: after it the line says {:?}", s.status.text());
                         s.set_focus(PaneFocus::Llm);
                         let program = s.held_press.to_program;
                         s.end_types(event_loop, "abc");
@@ -765,6 +766,77 @@ impl State {
             }
             s.end_drawer(DrawerContent::Closed);
             Ok(())
+        })
+    }
+
+    /// Fast typing goes to the shown session's agent only where its pane is in sight. Atlas's chat ends by its key while the window shows
+    /// `alpha`, and a sentence typed at once in the tree, on the chat's row or its project's, reaches no agent and its Enter opens nothing, whichever of its
+    /// letters is a mode's key; the tree stands as it did and the line says so, until the person acts. On the shown session's own row it goes to its agent.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn a_sentence_reaches_no_agent_that_is_out_of_sight(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        let used = "2026-12-21T12:00:00Z";
+        let own = "sessions:host-a:alpha-session";
+        let taken = |s: &mut State| (s.held_press.to_program, s.agent_pane.view(None).1.into_iter().find(|l| l.starts_with("held")));
+        self.placing_wired(|s, w, made| {
+            // a text size at which the fixtures' small window has the columns for the preview and the agent pane side by side
+            let scale = s.canvas.text_scale_mult();
+            s.apply_text_scale(0.5);
+            let result = (|| {
+                s.chats_listed(w, B, Vec::new(), Vec::new())?;
+                let chord = s.bindings.first_label(Action::ProjectsChat);
+                let line = format!("no agent is in sight: what you type goes nowhere until you press an arrow or Escape, or click; {chord} goes to a project's chat");
+                for words in ["words for the chat i ended", "for the chat i ended", "some more"] {
+                    for on in [row(A, FIRST), ATLAS.to_string(), own.to_string()] {
+                        let what = format!("{words:?} on {on}");
+                        s.typing_burst.person_acted();
+                        s.chats_listed(w, A, vec![session("alpha", None), running(FIRST, "atlas")], Vec::new())?;
+                        s.switch_to_workspace(A.to_string(), Some("alpha".into()), None, true);
+                        s.enter_mode(Mode::Projects);
+                        s.placing_open(&[ATLAS, CHATS, "projects:sandbox"]);
+                        s.set_focus(PaneFocus::NavTree);
+                        s.overview_cursor(&row(A, FIRST))?;
+                        s.end_key(event_loop, false);
+                        s.end_key(event_loop, false);
+                        s.chat_ended(w, FIRST, true)?;
+                        s.chats_listed(w, A, vec![session("alpha", None)], vec![ended(FIRST, "atlas", used)])?;
+                        s.overview_cursor(&on)?;
+                        s.redraw()?;
+                        ensure!(s.overview_wanted() == (on != own) && s.overview_cells().1, "{what}: the overview is up: {}", s.overview_wanted());
+                        let _ = asked(w, 0);
+                        let before = taken(s);
+                        for c in words.chars() {
+                            s.end_types(event_loop, &c.to_string());
+                            s.redraw()?;
+                        }
+                        if on == own {
+                            ensure!(taken(s) != before && s.focus_prompts.focus() == PaneFocus::Llm && s.nav.mode() == Mode::Projects, "{what}: it did not reach the agent in sight, the keys in {:?}", s.focus_prompts.focus());
+                            continue;
+                        }
+                        s.plain_key(event_loop, NamedKey::Enter);
+                        s.redraw()?;
+                        ensure!(taken(s) == before, "{what}: the agent out of sight got {:?}, {before:?} before", taken(s));
+                        let sent = asked(w, 0);
+                        ensure!(sent.is_empty() && s.chats_shown() == (A, Some("alpha")), "{what}: {sent:?} was asked, {:?} is shown", s.chats_shown());
+                        ensure!((s.nav.mode(), s.focus_prompts.focus(), s.projects_cursor()) == (Mode::Projects, PaneFocus::NavTree, on.clone()), "{what}: {:?}, the keys in {:?}, the cursor on {}", s.nav.mode(), s.focus_prompts.focus(), s.projects_cursor());
+                        ensure!(s.status.text() == line, "{what}: the line says {:?}", s.status.text());
+                        // the person's act, a click into the overview's page among them, takes the line with it
+                        let click = on == ATLAS;
+                        if click {
+                            made.borrow()[0].events.push(sot_webview::Event::TookKeys);
+                            let _ = s.drain_overview_view();
+                        } else {
+                            s.plain_key(event_loop, NamedKey::ArrowDown);
+                        }
+                        ensure!(s.status.text().starts_with("connected"), "{what}: after the act the line says {:?}", s.status.text());
+                        s.set_focus(PaneFocus::NavTree);
+                        s.end_types(event_loop, "f");
+                        ensure!(s.nav.mode() == Mode::Files, "{what}: after the act `f` did nothing in {:?}", s.nav.mode());
+                    }
+                }
+                Ok(())
+            })();
+            s.apply_text_scale(scale);
+            result
         })
     }
 

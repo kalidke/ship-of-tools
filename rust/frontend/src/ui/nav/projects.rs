@@ -359,6 +359,11 @@ impl ProjectsView {
         self.owed.is_some()
     }
 
+    /// Whether the agent pane takes the keys with the wait, the cursor being on `cursor` and the keys in `focus` as they were.
+    pub(in crate::ui) fn keys_owed(&self, cursor: &str, focus: PaneFocus) -> bool {
+        self.owed.as_ref().is_some_and(|owed| owed.cursor == cursor && owed.keys == Some(focus))
+    }
+
     /// The rows were made again, which moved the cursor from `from` to `to` by itself: that is not the person's move.
     pub(in crate::ui) fn cursor_carried(&mut self, from: &str, to: String) {
         if let Some(owed) = self.owed.as_mut().filter(|owed| owed.cursor == from) {

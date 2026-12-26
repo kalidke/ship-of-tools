@@ -332,6 +332,7 @@ impl State {
     /// it, and the page is not given the keys again.
     fn pane_page_took_keys(&mut self) {
         if self.pane_page.clicked(self.focus_prompts.focus()) {
+            self.person_acted();
             self.set_focus(PaneFocus::Preview);
             self.window.request_redraw();
         }

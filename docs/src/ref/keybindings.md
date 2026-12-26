@@ -123,7 +123,9 @@ switch of the shown session or a pane that takes text between the keys starts th
 repeats; four of one character, such as four `n` to turn PDF pages, and four keys that are all bindings, such as `f`, `m`,
 `s`, `h`, are four bindings. Typing slower than four keys in a second keeps today's behavior. With no session shown, keys
 act as they do without this rule. In [the overview](../guide/modes.md#The-overview) and [the Queue](../guide/modes.md#the-queue) there is no such
-rule: what you type there goes to no session's agent. It has no setting. Only the navigation pane's mode and the focus are put back; whatever
+rule: what you type there goes to no session's agent. Nor does a sentence typed in the Projects tree while the overview covers the agent
+pane, since you would not see whose agent gets it: the tree stays as it was, the sentence and its `Enter` go nowhere, and the status line says so until you
+press an arrow, Escape or a chord, or click. `Ctrl+Enter` goes to the chat of the project the cursor is on. It has no setting. Only the navigation pane's mode and the focus are put back; whatever
 the first three keys did stays: a pin, hidden files, or a preview's zoom, page, drawing, canvas or table position. A bare key
 never runs a Julia file, downloads, uploads, opens a browser page, copies, captures or ends a session: those actions take a
 `Primary` chord (see the table below), so the first keys of a burst can only change the window's view.
@@ -200,8 +202,8 @@ Normal text entry and terminal-application controls retain their own input handl
 | `focus.pane_right` | `Primary+ArrowRight` | Move keyboard focus to the pane on the right. |
 | `focus.pane_up` | `Primary+ArrowUp` | Move keyboard focus to the pane above. |
 | `focus.pane_down` | `Primary+ArrowDown` | Move keyboard focus to the drawer or pane below. |
-| `workspace.cycle_next` | `Shift+ArrowRight` | Switch to the next workspace. In Projects mode, with the navigation cursor on a project or inside one, move it to the next project in the tree's order instead. |
-| `workspace.cycle_prev` | `Shift+ArrowLeft` | Switch to the previous workspace. In Projects mode, with the navigation cursor on a project or inside one, move it to the previous project in the tree's order instead. |
+| `workspace.cycle_next` | `Shift+ArrowRight` | Switch to the next workspace. In Projects mode, with the navigation cursor on a project or on a row inside one that is not a session's, move it to the next project in the tree's order instead. |
+| `workspace.cycle_prev` | `Shift+ArrowLeft` | Switch to the previous workspace. In Projects mode, with the navigation cursor on a project or on a row inside one that is not a session's, move it to the previous project in the tree's order instead. |
 | `workspace.first` | `Ctrl+Alt+ArrowLeft` | Switch to the first session of the shown session's computer in the session strip, in the order the strip shows. |
 | `workspace.last` | `Ctrl+Alt+ArrowRight` | Switch to the last session of the shown session's computer in the session strip, in the order the strip shows. |
 | `chat.next_posts` | `Primary+Shift+n` | Switch to the next session in the session strip whose Slack channel has new posts, wrapping round to the shown session last, and show its Chat drawer. |

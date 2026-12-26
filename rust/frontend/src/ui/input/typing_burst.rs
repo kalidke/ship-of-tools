@@ -1,6 +1,6 @@
 //! Fast typing in a pane that takes no text goes to the agent pane: four keys that each type text, not all the same
-//! character, within one second, in a pane where a bare key runs a binding or nothing. And what is typed after the shown
-//! session has ended goes nowhere, until the person acts.
+//! character, within one second, in a pane where a bare key runs a binding or nothing. And what is typed so while the overview covers
+//! the agent pane, or after the shown session has ended, goes nowhere, until the person acts.
 
 use super::*;
 use std::ops::ControlFlow::{self, Break, Continue};
@@ -18,9 +18,19 @@ pub(in crate::ui) const BURST_WINDOW: Duration = Duration::from_secs(1);
 struct Counted { at: Instant, bytes: Vec<u8>, unbound: bool, stood: Stood }
 
 /// How the nav pane stands, which the tree's own letters change: its mode, the shown session's mode beneath Projects mode, and the
-/// pane that gets the keys when that mode is left.
+/// pane that gets the keys when that mode is left; and whether the overview covers the agent pane there, or did at a key less than
+/// `BURST_WINDOW` before, since a sentence's own letter can leave the mode and uncover it.
 #[derive(Clone, Copy)]
-struct Stood { mode: Mode, session_mode: Mode, entry: Option<(PaneFocus, DrawerContent)> }
+struct Stood { mode: Mode, session_mode: Mode, entry: Option<(PaneFocus, DrawerContent)>, covered: bool }
+
+/// Why what is typed goes nowhere until the person acts.
+#[derive(Clone)]
+enum Nowhere {
+    /// The shown session of this name ended, the window having gone on by itself: it was for that session, and reaches no other.
+    Ended(String),
+    /// A burst while the overview covered the agent pane: the person did not see whose agent would get it.
+    OutOfSight,
+}
 
 /// The last keys typed in a pane that takes no text, for the session shown when they were typed.
 #[derive(Default)]
@@ -29,9 +39,9 @@ pub(in crate::ui) struct TypingBurst {
     target: Option<WsKey>,
     /// Text was typed since the person last did anything else, whichever pane had the keys: an Enter now would end that sentence.
     typed: bool,
-    /// The name of the shown session that ended, the window having gone on by itself, until the person acts: what is typed was
-    /// for that session, and reaches no other.
-    ended: Option<String>,
+    nowhere: Option<Nowhere>,
+    /// The status line that said so last.
+    said: Option<String>,
 }
 
 impl TypingBurst {
@@ -39,35 +49,33 @@ impl TypingBurst {
     pub(in crate::ui) fn reset(&mut self) { self.keys.clear(); }
 
     /// The person did something that is no part of a sentence: a key that is not text, a chord, a click, a session they chose.
-    pub(in crate::ui) fn person_acted(&mut self) {
+    /// Gives the line that said typing goes nowhere, which is true no longer (`State::person_acted` takes it back).
+    pub(in crate::ui) fn person_acted(&mut self) -> Option<String> {
         self.reset();
-        (self.typed, self.ended) = (false, None);
+        (self.typed, self.nowhere) = (false, None);
+        self.said.take()
     }
 
     /// The shown session `name` ended and the window went on by itself.
-    pub(in crate::ui) fn session_ended(&mut self, name: String) { self.ended = Some(name); }
+    pub(in crate::ui) fn session_ended(&mut self, name: String) { self.nowhere = Some(Nowhere::Ended(name)); }
 
-    /// Whether this key belongs to a sentence: a key that types text, Backspace, and an Enter after text. Any other key is the
-    /// person's act, but for the repeats of one held.
+    /// Whether this key belongs to a sentence: a key that types text, Backspace, and an Enter after text.
     fn takes(&mut self, key: KeyPress<'_>) -> bool {
         let KeyPress { event, ctrl, alt, super_, .. } = key;
         let text = key_types_text(&event.logical_key, ctrl, alt, super_);
         self.typed |= text;
-        let sentence = text
+        text
             || event.logical_key == Key::Named(NamedKey::Backspace)
-            || (self.typed && event.logical_key == Key::Named(NamedKey::Enter) && !(ctrl || alt || super_));
-        if !sentence && !event.repeat {
-            (self.typed, self.ended) = (false, None);
-        }
-        sentence
+            || (self.typed && event.logical_key == Key::Named(NamedKey::Enter) && !(ctrl || alt || super_))
     }
 
     /// Counts one key. At the fourth key of a burst (the last four within `BURST_WINDOW`, not all alike, at least one of
     /// them bound to nothing: prose has letters that do nothing there, `fmsh` or `nnnp` do not) returns the four keys'
     /// bytes in order and how the nav pane stood before the first. Otherwise the oldest key leaves once four are held.
-    fn push(&mut self, target: Option<WsKey>, now: Instant, bytes: Vec<u8>, unbound: bool, stood: Stood) -> Option<(Vec<Vec<u8>>, Stood)> {
+    fn push(&mut self, target: Option<WsKey>, now: Instant, bytes: Vec<u8>, unbound: bool, mut stood: Stood) -> Option<(Vec<Vec<u8>>, Stood)> {
         if self.target != target { self.keys.clear(); }
         self.target = target;
+        stood.covered |= self.keys.last().is_some_and(|k| k.stood.covered && now.duration_since(k.at) <= BURST_WINDOW);
         self.keys.push(Counted { at: now, bytes, unbound, stood });
         if self.keys.len() < BURST_KEYS { return None; }
         let keys = &self.keys;
@@ -96,18 +104,21 @@ pub(in crate::ui) fn burst_key_of(context: &help::Context, logical: &Key, repeat
 
 impl State {
     /// Called for every key before its binding runs. `Break` at a burst's fourth key: the nav pane's mode, and the way
-    /// back out of Projects mode, are put back to before the first key, the focus and the four characters are in the agent pane, and the fourth key runs no binding. While the
+    /// back out of Projects mode, are put back to before the first key, the focus and the four characters are in the agent pane, and the fourth key runs no binding. Where the overview covers the agent pane the four
+    /// go nowhere, and so does the rest of the sentence. While the
     /// start of a project's chat is out, every such key is `Break`: the words are for a session no pane shows yet, so they go
     /// neither to the session shown now nor to the tree's own letters. A question that stands meanwhile takes its answer. After the
-    /// shown session's end every key of a sentence is `Break` in every pane, until the person acts, and the status line says so.
+    /// shown session's end, and after such a covered burst, every key of a sentence is `Break` in every pane, until the person acts, and the status line says so.
     pub(in crate::ui) fn burst_key(&mut self, key: KeyPress<'_>, context: &help::Context) -> ControlFlow<()> {
         let KeyPress { event, action, ctrl, alt, shift, super_ } = key;
         let sentence = self.typing_burst.takes(key);
-        if let Some(ended) = self.typing_burst.ended.clone().filter(|_| sentence) {
+        // Any other key is the person's act, but for the repeats of one held.
+        if !sentence && !event.repeat {
+            self.person_acted();
+        }
+        if let Some(why) = self.typing_burst.nowhere.clone().filter(|_| sentence) {
             self.typing_burst.reset();
-            let words = format!("{ended} has ended and {}: what you type goes nowhere until you press an arrow or Escape, or click", self.shown_now());
-            self.status.set(words);
-            return Break(());
+            return self.typed_nowhere(&why);
         }
         let target = self.agent_pane.target();
         let typed = burst_key_of(context, &event.logical_key, event.repeat, ctrl, alt, shift, super_);
@@ -119,15 +130,40 @@ impl State {
             self.typing_burst.reset();
             return Continue(());
         };
-        let stood = Stood { mode: self.nav.mode(), session_mode: self.nav.session_mode(), entry: self.projects.entry() };
+        let stood = Stood { mode: self.nav.mode(), session_mode: self.nav.session_mode(), entry: self.projects.entry(), covered: self.agent_out_of_sight() };
         let Some((keys, stood)) = self.typing_burst.push(target, Instant::now(), bytes, action.is_none(), stood) else { return Continue(()) };
         self.enter_mode(stood.mode);
         self.nav.set_session_mode(stood.session_mode);
         self.projects.set_entry(stood.entry);
+        if stood.covered {
+            self.typing_burst.nowhere = Some(Nowhere::OutOfSight);
+            return self.typed_nowhere(&Nowhere::OutOfSight);
+        }
         self.projects_follow_shown_session();
         if let Some(focus) = self.layout_help.reveal_agent().focus { self.set_focus(focus); }
         self.agent_pane.reset_scroll();
         for bytes in keys { self.send_pane_input(&bytes); }
+        Break(())
+    }
+
+    /// The person did something that is no part of a sentence (`TypingBurst::person_acted`): the line that said typing goes nowhere goes
+    /// with it, where it still stands.
+    pub(in crate::ui) fn person_acted(&mut self) {
+        if let Some(line) = self.typing_burst.person_acted() {
+            self.unsay(&line);
+        }
+    }
+
+    /// A key of a sentence ends here, and the status line says why.
+    fn typed_nowhere(&mut self, why: &Nowhere) -> ControlFlow<()> {
+        const NOWHERE: &str = "what you type goes nowhere until you press an arrow or Escape, or click";
+        let words = match why {
+            Nowhere::Ended(name) => format!("{name} has ended and {}: {NOWHERE}", self.shown_now()),
+            Nowhere::OutOfSight => format!("no agent is in sight: {NOWHERE}; {} goes to a project's chat", self.bindings.first_label(Action::ProjectsChat)),
+        };
+        self.status.set(words.as_str());
+        self.typing_burst.said = Some(words);
+        self.window.request_redraw();
         Break(())
     }
 }

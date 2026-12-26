@@ -151,10 +151,10 @@ impl State {
         })
     }
 
-    /// With the `Projects` row closed, a switch of session and the typing burst open the way to the shown session's row as they do
-    /// with it open: the panes show, and every letter of the sentence goes to the agent.
+    /// With the `Projects` row closed, a switch of session opens the way to the shown session's row as it does with it open, and
+    /// the panes show. A sentence typed under the overview goes to no agent, and the row stays closed.
     #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
-    pub(in crate::ui) fn with_the_projects_row_closed_a_switch_and_a_sentence_reach_the_shown_session(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+    pub(in crate::ui) fn with_the_projects_row_closed_a_switch_reaches_the_shown_session_and_a_sentence_no_agent(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
         self.overview_wide(|s, _w, made| {
             for slug in ["bravo", "alpha"] {
                 s.switch_to_workspace(A.to_string(), Some(slug.into()), None, false);
@@ -178,9 +178,9 @@ impl State {
                 page_chord(s, event_loop, sot_webview::Chord { ctrl: false, alt: false, shift: false, super_: false, key: sot_webview::ChordKey::Char(c) });
                 s.redraw()?;
             }
-            ensure!(s.held_press.to_program == 3, "{} of the 3 letters after the burst went to the agent", s.held_press.to_program);
-            ensure!(s.projects_cursor() == "sessions:host-a:bravo-session", "after the sentence the cursor is on {}", s.projects_cursor());
-            ensure!(!s.overview_shown() && !probe_of(made).is_some_and(|p| given(&p)), "the page came up over the sentence, or was given the keys");
+            ensure!(s.held_press.to_program == 0, "{} of the letters after the burst went to the agent", s.held_press.to_program);
+            ensure!(s.projects_cursor() == "projects:" && s.nav.tree().rows().len() == 1, "after the sentence the cursor is on {}", s.projects_cursor());
+            ensure!(s.overview_shown() && !probe_of(made).is_some_and(|p| given(&p)), "the overview went at the sentence, or was given the keys");
             Ok(())
         })
     }
@@ -847,21 +847,25 @@ impl State {
         })
     }
 
-    /// A sentence typed in the tree reaches the agent, and its first letters, which are the tree's mode keys, change nothing of the
-    /// way out of the mode: `Primary+p` then leaves to the mode the shown session was in and to the pane that had the keys.
+    /// A sentence typed in the tree reaches the agent in sight, on the shown session's row, and none under the overview; its first letters, which are
+    /// the tree's mode keys, change nothing of the way out of the mode either way: `Primary+p` then leaves to the mode the shown session was in and to the pane that had the keys.
     #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
     pub(in crate::ui) fn a_sentence_typed_in_the_tree_leaves_the_way_out_of_the_mode_as_it_was(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
         self.overview_wide(|s, _w, _made| {
-            for (words, mode) in [("more", Mode::Files), ("hello", Mode::Files), ("some", Mode::Modules), ("mpxy", Mode::Files)] {
+            let table = [("more", Mode::Files), ("hello", Mode::Files), ("some", Mode::Modules), ("mpxy", Mode::Files)];
+            for ((words, mode), covered) in table.into_iter().flat_map(|row| [(row, false), (row, true)]) {
                 s.enter_mode(mode);
                 s.set_focus(PaneFocus::Preview);
                 s.toggle_key(event_loop, false)?;
+                if covered { s.overview_cursor("projects:t/delta")? } else { s.projects_follow_shown_session() }
+                s.redraw()?;
                 s.agent_pane.restore_snapshot_target(A.to_string(), Some("alpha".into()));
                 s.typing_burst.person_acted();
                 for c in words.chars() {
                     send_key(s, event_loop, Key::Character(c.to_string().into()), Modifiers::default(), false);
                 }
-                ensure!((s.nav.mode(), s.focus_prompts.focus()) == (Mode::Projects, PaneFocus::Llm), "{words:?} did not reach the agent from Projects mode");
+                let pane = if covered { PaneFocus::NavTree } else { PaneFocus::Llm };
+                ensure!((s.nav.mode(), s.focus_prompts.focus()) == (Mode::Projects, pane), "{words:?}, covered {covered}: the keys are in {:?} in {:?}", s.focus_prompts.focus(), s.nav.mode());
                 s.set_focus(PaneFocus::NavTree);
                 s.toggle_key(event_loop, false)?;
                 let out = (s.nav.mode(), s.focus_prompts.focus());

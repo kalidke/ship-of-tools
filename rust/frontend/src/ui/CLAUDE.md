@@ -225,7 +225,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   directly: no bare `Arc<Window>` exists outside it and wgpu's surface; on macOS a `Window` call from
   another thread waits for the frame being drawn.
 - Four keys that type text, not all alike and not all bindings, within one second in a pane that takes none
-  (`Context::consumes_text` false), the overview and its Queue apart, go to the shown session's agent pane, the nav pane's mode put back, the first keys having changed only the window's view since every action that leaves it takes a `Primary` chord (`input/typing_burst.rs`; `input/CLAUDE.md`
+  (`Context::consumes_text` false), the overview and its Queue apart, go to the shown session's agent pane, or nowhere where the overview covers that pane, the nav pane's mode put back, the first keys having changed only the window's view since every action that leaves it takes a `Primary` chord (`input/typing_burst.rs`; `input/CLAUDE.md`
   has the rule and its limits).
 - An action resolves only if `help::Context::allows` it (input/keypress.rs passes it to the resolver), so help and
   dispatch cannot disagree.
@@ -1295,7 +1295,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   (`StatusLine::end_carry`), so the connection line replaces the carried line at once (the carried word was on the
   line since it was written). Words that promise something go when it has gone: `State::unsay` takes them back, off a disconnect
   line that carries them too, and leaves what was said since (`StatusLine::take_back`; the line that asks for a second press of
-  `session.destroy`, the words about a place, and why no overview can show). The idle tick runs `State::expire_status_hold`, which ends an elapsed hold once and
+  `session.destroy`, the words about a place, that typing goes nowhere, and why no overview can show). The idle tick runs `State::expire_status_hold`, which ends an elapsed hold once and
   rebuilds the connection line, at most about 1 s late; a row switch on the same computer does not end a hold, but for the
   words about the session shown (`set_for_session`: the two of a file its command showed), which every switch takes back
   (`StatusLine::end_session_words` in `retarget_workspace`), also where a disconnect line carries them. Those two are
@@ -2750,7 +2750,7 @@ with its test:
   while the overview shows: an empty node puts the cursor on the root row; any other opens the way to the node's first path
   in the tree's order (`ProjectsView::select`), sets its row open or closed as asked and puts the cursor on it, without moving the focus;
   a node the held answer does not list moves nothing. Rule 12, in this mode every change of the shown session (Enter, the session
-  cycle, a go-to, the move off an ended session but where that was the project's chat under the cursor, a create's switch) and the typing burst's move to the agent pane put the cursor
+  cycle, a go-to, the move off an ended session but where that was the project's chat under the cursor, a create's switch) and the typing burst's move to the agent pane, where that is in sight, put the cursor
   on the shown session's first row in the tree's order (the top level in order with each node's rows depth first, then `Others`,
   then the Sandbox; a node that holds itself through a cycle is met once, at its outermost row), opening every row above it
   (`projects_follow_shown_session`, `ProjectsView::way_to`), but leave it inside a place opened in that session (below). The row is found by its payload's computer and workspace id or slug,
@@ -2800,7 +2800,7 @@ with its test:
   the preview, the grant arriving while the person types),
   `the_shown_sessions_row_moving_does_not_put_the_overview_over_its_agent_pane` (in `nav/placing_native_fixture_tests.rs`: another window places
   the session, its project leaves the hub's list and comes back, the hub's first answer comes late),
-  `with_the_projects_row_closed_a_switch_and_a_sentence_reach_the_shown_session`,
+  `with_the_projects_row_closed_a_switch_reaches_the_shown_session_and_a_sentence_no_agent`,
   `under_the_overview_no_key_reaches_the_hidden_edit_or_the_hidden_agent`,
   `the_page_is_told_where_the_keys_are_in_the_frame_that_moves_them`, `the_address_says_keys_exactly_while_the_page_has_them`,
   `the_overview_shows_while_the_cursor_walks_the_tree`, `a_click_into_the_overview_gives_it_the_keys_and_the_address_says_so`,
