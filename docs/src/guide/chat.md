@@ -112,9 +112,11 @@ the top line adds `· thread`. Any message opens this way, with replies or witho
 write is a reply in it. `Escape` closes the thread, and so does `ArrowLeft` while nothing is typed; the mark is back on
 the message. Selecting another session or hiding the panel closes the thread too.
 
-A thread is read when it is opened, and again after your own reply in it: a reply someone makes elsewhere while it is
-open shows when you open the thread again. A very long thread shows its oldest messages, and the top line says
-`the rest of this thread is not shown`.
+A thread is read when it is opened, and again after your own reply in it. While it is open, a new reply that counts for you
+([New posts in the session strip](#New-posts-in-the-session-strip)) shows in it by itself, within about 5 seconds. Any other
+new reply, one in a thread that is not yours or one you wrote in Slack's own app, may not show until you open the thread
+again. With an older Ship of Tools on the computer that runs your sessions, every new reply waits for that. A very long
+thread shows its oldest messages, and the top line says `the rest of this thread is not shown`.
 
 A message that has replies ends with a line in Slack's style: `2 replies` (`1 reply`) and, when Slack gives its time,
 `Last reply today at 2:44 PM`. While the thread has replies that are new to you, the line ends with their number, `2 new`, or
@@ -441,7 +443,7 @@ started (below): one you started, one you replied in, or one where a reply names
 you is counted after `@`, as a post that names you is. To clear a thread's replies, open the thread in the Chat panel (Up to
 its first message, then Right) with its newest reply showing, reply there yourself, or read the thread in Slack's own app
 (below). Looking at the channel does not clear them; there, the line under a thread's first message says how many
-of its replies are new ([Threads](#Threads)). With the thread left open, a new reply shows
+of its replies are new ([Threads](#Threads)). With the thread left open at its newest reply, a new one that counts shows
 in it within about 5 seconds and clears itself. In a thread of more than 155 replies the panel shows the oldest ones, so a
 newer reply stays counted until you read it in Slack or reply there.
 

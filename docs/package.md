@@ -39,7 +39,7 @@ and tests whole; Order of passes says how a load is counted.
 | containment | every child in a kill domain its owner ends; every wait bounded | 26 | 18 | 27 | 3 | yes |
 | lifecycle | the last window's lease decides whether rows end; every daemon end is bounded and fires the child signal | 22 | 44 | 21 | 14 | yes |
 | server | one listener; nothing served before the OS peer check and an admitted hello; one writer per connection | 52 | 121 | 14 | 42 | yes |
-| rows | a row's id survives restarts; one guard per row; no second supervisor over a live one; a session's project is set by the person alone and survives restarts, and a project has one chat per computer | 128 | 145 | 38 | 41 | no |
+| rows | a row's id survives restarts; one guard per row; no second supervisor over a live one; a session's project is set by the person alone and survives restarts; a project has as many chats as the person starts, and one that ends stays listed, with its folder, until the person deletes it | 128 | 145 | 38 | 41 | no |
 | capsule | a row's terminal outlives the window and the daemon; every viewer attaches through one client | 414 | 469 | 140 | 2 | no (4x) |
 | messaging | `filed` only when the line is appended; a wake for an idle row; one writer per registry | 139 | 308 | 22 | 22 | no (2x) |
 | agents | rows get one argv and environment per agent kind and account, with folder trust prepared first | 137 | 79 | 10 | 12 | borderline |
@@ -51,11 +51,11 @@ and tests whole; Order of passes says how a load is counted.
 | fe-ui | one UI thread owns all view state; one wgpu pass draws every pixel; Projects mode's overview never comes up over a pane that has the keys, and a project's place opens only by a key pressed after its whole address was drawn | 391 | 194 | 66 | 29 | no (3x) |
 | distribution | a box runs exactly one tagged release; install verifies before it writes; launch fails open | 211 | 308 | 30 | 18 | no (2.5x) |
 | chat | Slack's message JSON becomes one bounded wire record: identity, origin and bounds kept, edits and deletes told from new messages, no forged own post; the Slack calls (history paged and bound to its query, one post submitted once, reads paced by the retry header, names through a bounded cache) all leave through one HTTPS door that verifies the server, sends the bot authorization only to Slack hosts, and bounds time, admission and size; the Socket Mode listener acknowledges each envelope of its own app before any work and ends on another app's, keeps one socket at a time, and latches a gap for anything it loses | 24 | 27 | 45 | 1 | yes |
-| shared | a person's hub holds one key per joined workspace, owner-only, trusts only the server certificate its invitation pins, signs each request as the protocol says, reads every answer leniently, and keeps the copy of what the person may see and the queue of their unanswered changes and the changes the server refused on disk, owner-only, a change the server answered staying in its answers until a read has brought it into the copy, and keeps that copy in step with the server through one held read and the queue sent in order, retrying as the protocol says and saying in words why it waits or stopped; in the daemon, one workspace joined from an invitation given on standard input, its link started with no restart and kept across restarts, the page's four shared verbs answered from it, one function giving a window and a page the same tree of projects, each window told when that tree may have changed, a project's place opened only in that project's chat and only at the address its row showed, a session's read and change of it recorded as made through that session, and one status line | 43 | 69 | n/m | n/m | yes |
+| shared | a person's hub holds one key per joined workspace, owner-only, trusts only the server certificate its invitation pins, signs each request as the protocol says, reads every answer leniently, and keeps the copy of what the person may see and the queue of their unanswered changes and the changes the server refused on disk, owner-only, a change the server answered staying in its answers until a read has brought it into the copy, and keeps that copy in step with the server through one held read and the queue sent in order, retrying as the protocol says and saying in words why it waits or stopped; in the daemon, one workspace joined from an invitation given on standard input, its link started with no restart and kept across restarts, the page's four shared verbs answered from it, one function giving a window and a page the same tree of projects with their places, goals and tasks in one order, each window told when that tree may have changed, a project's place opened only in a chat of that project and only at the address its row showed, a session's read and change of it recorded as made through that session, and one status line | 54 | 102 | n/m | n/m | yes |
 | records | the manual says what is true now | 20 | 1 | 10 | 0 | yes |
 | total | | 1,959 | 2,087 | 305 | 404 | |
 
-The shared row is `wc -c / 4` of the crate's product files (`lib.rs`, `key.rs`, `pin.rs`, `text.rs`, `sign.rs`, `messages.rs`, `invitation.rs`, `store.rs`, `link.rs`, `address.rs`, `examples/done_test_client.rs`, which the script counts as product though it is a test tool) and the daemon's half (`shared_service.rs`, `shared_cli.rs`), and of the test files (`tests.rs`, `protocol_tests.rs`, `store_tests.rs`, `link_tests.rs`, `invite_tests.rs`, `address_tests.rs`, the five fixtures, the specification's examples among them, and the daemon's `shared_service_tests.rs` and `shared_cli_tests.rs`), measured that way at its last change (rounded to the nearest thousand tokens), since `scripts/four-numbers.jl` does not know the crate yet (twice and cross are not measured, and the total is as before). The wire and chat rows are measured by the script at this change (the fake Slack's server code counts as product); the pages and projects-page rows are measured by the script at ba2ca4f86, the last of the five commits that added the page (its two later commits make it 73 and 27); the other rows and the total are as measured at a25f3c39f. Outside the table: the vt100 fork (47 + 39, vendored, never loaded in a pass) and the shared test support (26).
+The shared row is `wc -c / 4` of the crate's product files (`lib.rs`, `key.rs`, `pin.rs`, `text.rs`, `sign.rs`, `messages.rs`, `invitation.rs`, `store.rs`, `link.rs`, `address.rs`, `projects.rs`, `examples/done_test_client.rs`, which the script counts as product though it is a test tool) and the daemon's half (`shared_service.rs`, `shared_cli.rs`, `shared_suggest.rs`, `shared_place.rs`), and of the test files (`tests.rs`, `protocol_tests.rs`, `store_tests.rs`, `link_tests.rs`, `invite_tests.rs`, `address_tests.rs`, `projects_tests.rs`, the seven fixtures, the specification's examples among them, and the daemon's `shared_service_tests.rs`, `shared_cli_tests.rs`, `shared_suggest_tests.rs` and `shared_place_tests.rs`), measured that way at c15e429ae (rounded to the nearest thousand tokens), since `scripts/four-numbers.jl` does not know the crate yet (twice and cross are not measured, and the total is as before). The wire and chat rows are measured by the script at this change (the fake Slack's server code counts as product); the pages and projects-page rows are measured by the script at ba2ca4f86, the last of the five commits that added the page (at c15e429ae the page's files were 10 thousand tokens larger and its tests 38, by `wc -c / 4`, and the rows were not measured again); the other rows and the total are as measured at a25f3c39f. Outside the table: the vt100 fork (47 + 39, vendored, never loaded in a pass) and the shared test support (26).
 The design records (51 ADRs and their index) and the old folder pages live in `docs/history/` and load nowhere.
 
 ## Contracts
@@ -73,7 +73,7 @@ over this page. The table above says what each guarantees to the rest.
   config folder. Does not: hold a credential at rest, resolve a row, lock a workspace or file mail.
 - **shared:** `rust/shared/CLAUDE.md`, crate `sot-shared`, on platform alone of ours. The client of the workspace protocol, with its own server in a
   separate repository, through which the people of a lab share a workspace. Owns: the key file per joined workspace and the
-  copy and the queue of changes (`cache.json`, `outbox.json`) in the folder its caller names (the daemon passes `<state>/shared/<workspace id>/`); the protocol's text forms, the signature on a request, the join, read, change and log messages and the invitation, including one a member makes; the link, which holds one read open against the server, applies what it sends, sends the person's changes in order, retries by the protocol's table and says in words why it stopped. Sends a signed request only through the pinned connection, once as signed. Its test tool, an example, passes the protocol's done test by hand. Does not: build presence, start a link (the crate starts none; the daemon's half of this subsystem, `shared_service.rs` and `shared_cli.rs` in `sotd`, with `shared_suggest.rs` and `shared_place.rs`, starts one for one workspace at a time, with `sotd shared join`, `node` and `invite`, the page verbs' capability, a session's `sot-fe shared read` and `change`, and a window's `shared.projects`, the tree of projects, `shared.open_place` and the event `shared.changed`, which tells a window to read the tree again; its contract's guarantees 15 to 23), run in the window, which asks the hub's daemon.
+  copy and the queue of changes (`cache.json`, `outbox.json`) in the folder its caller names (the daemon passes `<state>/shared/<workspace id>/`); the protocol's text forms, the signature on a request, the join, read, change and log messages and the invitation, including one a member makes; the link, which holds one read open against the server, applies what it sends, sends the person's changes in order, retries by the protocol's table and says in words why it stopped. Sends a signed request only through the pinned connection, once as signed. Its test tool, an example, passes the protocol's done test by hand. Does not: build presence, start a link (the crate starts none; the daemon's half of this subsystem, `shared_service.rs` and `shared_cli.rs` in `sotd`, with `shared_suggest.rs` and `shared_place.rs`, starts one for one workspace at a time, with `sotd shared join`, `node` and `invite`, the page verbs' capability, a session's `sot-fe shared read` and `change`, and a window's `shared.projects`, the tree of projects with their places, goals and tasks, `shared.open_place` and the event `shared.changed`, which tells a window to read the tree again; its contract's guarantees 15 to 23), run in the window, which asks the hub's daemon.
 - **topology:** `rust/topology/CLAUDE.md`, crate `sot-topology`; the daemon's half is in `sotd`. Owns: the hub's
   hosts.toml and the generated relay units. Does not: hold the window's or the daemon's connections.
 - **containment:** `rust/containment/CLAUDE.md`, crate `sot-containment`, on platform alone. Owns: the registry of
@@ -84,7 +84,8 @@ over this page. The table above says what each guarantees to the rest.
   listener, the roster, the op table. Does not: implement any op beyond hello, ping and the handoffs.
 - **rows:** `rust/backend/src/rows/CLAUDE.md`. Rests on: capsule, agents, containment, platform. Owns: the registry, row
   tomls, state folders, work-state, a session's project and its widget (the one value, progress or series a job shows, in
-  memory only), and the folders of the projects' chats (`~/sot-projects`) with the links to places in them. Does not: run the agent's terminal, decide when rows end, read a screen for mail.
+  memory only), and the folders of the projects' chats (`~/sot-projects`), running and ended, with what is in each: the links
+  to places and the record (`.sot/chat/record.toml`) by which an ended chat is listed, started again and deleted. Does not: run the agent's terminal, decide when rows end, read a screen for mail.
 - **capsule:** `rust/capsule/CLAUDE.md`, crate `sot-capsule`, on platform and wire alone. Does not: know about rows,
   mail or windows.
 - **messaging:** `rust/backend/src/comm/CLAUDE.md`, written from decision 0031, which wins where they differ. Comm is
@@ -173,10 +174,13 @@ and inbound buffer); rows (a project's chat, and with it a project's place, is r
 Unix, ConPTY on Windows); sidecars (Linux only: the per-child X display, the REPL
 host's guard and the local monitor sampler; a REPL outlives its daemon on all three, on Windows only where every job
 above the daemon allows its host to break away); web views (the system's own: WebView2 on Windows, built in
-`sot-webview` and checked in the gate only by compiling; its fourteen desktop tests are in no gate; eleven of them were run
-once, by hand, on a hosted Windows runner on 2026-12-21 and on no person's desktop: eight passed, the two chord tests saw
-no key, and one failed, WINDOWS-VIEW-ASKS-THE-OTHER-ORIGIN, open; the one added later that day for the click into a
-page has never run; on Linux under X11 a WebKitGTK helper
+`sot-webview` and checked in the gate only by compiling; its sixteen desktop tests are in no gate; eleven of them were run
+once, by hand, on a hosted Windows runner on 2026-12-21: eight passed, the two chord tests saw
+no key, and one failed, WINDOWS-VIEW-ASKS-THE-OTHER-ORIGIN, open. Of the five written since, the one for a new fragment
+passed on such a runner; the one for a page's `focus` and `blur` ran there once and has not run since its check was
+corrected; the one for a load that a later one overtakes passed on a person's Windows computer on 2026-12-26, as did the
+one for a load that fails, one of the eleven; and the two for the click into a page and for the arrows a page's title names
+have never run; on Linux under X11 a WebKitGTK helper
 process of its own that the window starts, tested under a virtual display and not yet used by a person at a window; none on
 macOS or Wayland);
 distribution (sh and systemd on Linux, sh on macOS, PowerShell 5.1 and a launch supervisor on
@@ -217,6 +221,141 @@ goes to `docs/history/passes.md`, which no pass loads, not to this page; the sam
 earlier text of the sections above and the integration-test assignment by pass.
 
 ## State
+
+### The 0.8 line: the branch `line/0.8`, version 0.8.0-dev, in no release
+
+What this part tells is on that branch and not on `main`; the branch holds all of `main` up to a87430463. The rules and
+their limits are in the contracts (fe-ui's section Projects mode, and those of rows, files, shared, chat and the page), the
+manual's `guide/modes.md` describes the mode and the Queue, and the end of `docs/history/passes.md` has each landing's
+record, with what was run and what was not.
+
+Who has used it. A build of the line has run on the hub since 2026-12-22 and later ones after it, each installed on the
+maintainer's word, and every session was there after each. The build of c15e429ae has run there since the morning of
+2026-12-26, and on one Windows window computer since the evening of 2026-12-25. The maintainer used Projects mode at a
+window on Windows on 2026-12-22; what the maintainer asked for or reported from that day to 2026-12-25 is told below with
+the thing it concerns, and no person's use is recorded of anything else here. Sessions operated the built window under a
+virtual display on Linux, with stand-ins for the agents, for the workspace's server and for Slack. No window of the line
+has run on macOS.
+
+Projects mode, which the maintainer asked for, is a fifth mode of the navigation pane: the shared workspace's projects as
+a tree with the person's sessions in them. `p` in the navigation pane enters it, so the key that pins a file in Files mode
+is `Shift+p`, and `Primary+p` goes in and out of it from any pane. The session strip is not drawn while the mode shows.
+The maintainer asked on 2026-12-22, after using the mode, for that key and for the strip to be left out. The tree's first
+row names the workspace or says why there is no tree. Beneath it are the top-level projects, then `Others`, every other node the person sees, of any
+type, then the `Sandbox`, every session of the connected computers that no project of the tree lists. The top level is the
+person's own list where the server holds one, which the window reads and cannot change yet; otherwise it is the projects
+that are part of the workspace itself, or, where the server is not known to keep links, every project that is part of no
+other. A project opens onto seven rows, each with its count: its goals and tasks, its subprojects, its chats, and its
+places, the folders and repositories its members point at, in four groups, code, data, results and references. While the
+mode shows, the hub's daemon tells each window that the tree may have changed, and the window reads it again with no key
+pressed; a computer whose connection is down keeps the rows it last listed.
+
+The overview: beside the tree one pane shows the Projects page that comes with the hub's own release, in a web view of
+its own, and tells it which row the cursor is on. It needs no setting, and the person's home page has no part in it. The
+page draws the projects as cards, with their goals, tasks, places and sessions, marks the goal or the task the tree's
+cursor is on, and holds the Queue. It may read and change the shared workspace and answer any session's question, as a home
+page may, and it moves the tree's cursor. The maintainer decided on 2026-12-21 that its source is in this public
+repository, with plain names. The overview takes the place of the preview and the agent pane on every row but the shown
+session's own and those of a place opened in that session; while an open drawer leaves the two panes uneven it takes the
+place of the preview alone. It never comes up over a pane that has the keys, and the agent's terminal beneath it is not
+resized. What is typed in the page and not sent is still there when the mode is left and entered again. Where no web view
+can be made (macOS, Wayland), where the hub's daemon is older than the page or gives none, or after its view has ended, the
+two panes show on every row and the status line says why.
+
+The Queue is the page's list of the questions that wait on the person. `Ctrl+q` shows it from any pane, in every mode,
+which the maintainer asked for on 2026-12-25: the first press shows the questions of the session the window shows, the
+second those of every session, and the third closes it and gives the keys back to the pane that had them. Closing the
+window is `Ctrl+Shift+q`, where it was `Ctrl+q` through 0.7; a keys file that still gives `quit` the chord `Primary+q` keeps
+it on Windows and Linux and leaves the Queue without a key. `Ctrl` with the up or down arrow goes along the cards, and with
+the right or left arrow opens or shuts a card's decision page beside it, the keys the maintainer asked for on 2026-12-23;
+the arrow and page keys and Space scroll the open page. The keys start on the answer the session recommends, and each time
+the Queue has moved them by itself Enter, Space, `D` and Tab answer nothing until a second has passed with no key pressed.
+A session of another computer has at most the text of its question there, with no answer to give.
+On Windows the key did not work at first. The maintainer reported on 2026-12-25, at the Windows computer that has
+c15e429ae now and had an earlier build then, that it made something flash and nothing stayed. The cause was found the same evening from the window's
+status line: WebView2 ends a load that a second address overtakes, and the window took that for the page's end
+(QUEUE-KEY-CLOSED-ITSELF-ON-WINDOWS, Closed). In c15e429ae a failed load ends a view only when no other load is still to
+come, and the Queue's page loads once. The maintainer reported that evening that the way around in the earlier build, the
+page loaded in Projects mode first, seems to work. Two of the web view's desktop tests, for an overtaken load and for one
+that truly fails, passed on that computer on 2026-12-26. The first use of the repair by a person is not reported yet.
+
+Goals and tasks are in the tree since 2026-12-25, when the maintainer approved it. Under an open project they come first:
+the tasks of no goal, then the goals, each onto its tasks, the unfinished tasks in the order they were made and then the
+finished, with a line through a finished title. The tree shows them and changes none; a person changes them in the page or
+asks a session to. Where a workspace holds more of them than one message carries, the finished are left out first, then
+all, and the row says so. Sessions saw them in the built window over a made-up workspace; no person has seen them yet.
+
+A project's chats. A project has as many chats as the person starts, where it had one before 2026-12-25. Each is a session
+on the hub in a folder of its own, which the hub's daemon makes under `~/sot-projects` and which only the person can open.
+`Primary+Enter` on a project goes to the chat the window shows, else to the first that runs, else it opens the last ended one
+again, and where the project has none it asks whether to start one with Claude or with Codex; `Primary+n` asks for one more.
+A chat is kept when its session ends, which the maintainer approved on 2026-12-25: it stays under its project, marked with
+the day it was last used. Enter opens it again, a Claude chat in the conversation it had, where Claude Code still holds that,
+and a Codex chat in a new one. `Primary+Shift+x` pressed twice ends a chat, and on an ended one it asks and then moves the
+chat's folder to the trash. A Windows hub makes no chat, since the folder cannot yet be made the person's alone there.
+Sessions saw all of this in the built window with stand-ins for the agent and for the system's trash; no person has used
+the kept chats yet, and no real Claude chat is recorded as ended and opened again.
+
+Placing: `Primary+Shift+p` holds the session under the cursor, and the same key on a project places it there, or on the
+Sandbox takes it out. The session's own computer keeps its project across restarts. No session is placed by itself: the
+hub only suggests a project for a session whose folder is in a git checkout that a project points at.
+Places: `Primary+Enter` on a place opens it as files of a chat of the project, through a link the hub makes in the chat's
+folder, with the chat's agent beside them. A member who may edit a place can point it at any folder of the hub's
+computer, and no list says which are allowed, so a place opens only after the window has drawn its whole address, on its
+row or, where the row is too narrow, in a question that `y` answers, and only while the hub's record still has that
+address. No write the daemon makes for a client reaches a place through its link: a save, a new folder, a delete, an
+upload, an image's pixel size, a Quarto render and a Pluto notebook are each refused with words that say where the file
+is. The chat's agent can edit it, as any program run in that folder can.
+
+Typing is kept from an agent that is out of sight, by two rules of 2026-12-25, each made after sessions operating the
+built window saw a sentence and its Enter reach the wrong agent. When the shown session ends and the window goes on to
+another by itself, the rest of the sentence reaches no session, no draft and no key of the tree until the person's next
+act: a click, a chord, a key that types no text, or going to a session
+(TYPING-GOES-TO-THE-NEXT-SESSIONS-AGENT-AFTER-AN-END, Closed). And in Projects mode a sentence typed while the overview
+covers the agent pane goes nowhere and the status line says so, where four fast letters had sent it to the covered agent;
+the words for a chat just asked for still reach it.
+
+New posts in Slack. The maintainer reported on 2026-12-23 never having seen the count of new posts work, decided on
+2026-12-24 that every unread post counts, and reported on 2026-12-25 that the counts do not go down when messages are read
+elsewhere. The number after a session's name now counts every post but the person's own, a session's included, and the
+replies in the threads they started, replied in or were named in. Reading a channel or a thread in Slack's own app clears
+it, since the hub asks Slack how far the person has read; that needs four user permissions which a Slack app connected
+before lacks, and the Chat panel's foot says which to add. The panel draws a `New` line above the first new message and
+ends a thread's line with `2 new`, which the maintainer asked for on 2026-12-25, and the end of a marked message stays above the
+prompt, where the maintainer had reported on 2026-12-24 that it was cut off (CHAT-COUNT-IGNORES-SLACK-READS-AND-REPLIES,
+CHAT-COUNT-KEPT-A-THREAD-READ-IN-SLACK, CHAT-PANEL-SHOWED-NOT-WHAT-WAS-NEW and CHAT-MESSAGE-END-CUT-AT-THE-PROMPT, Closed,
+which have the limits). Sessions saw these with a stand-in for Slack.
+
+The shared workspace's client has new parts for the mode. In the crate, `projects.rs` is the one function that says which
+nodes are projects, which are at the top level and which are part of which, with each one's places, goals and tasks, so the
+window and the page draw one tree; and a node's `top_level`, the person's own list and a field of the protocol's revision
+11, is among what a page or a session may change where the server has that revision. In the daemon, `shared_suggest.rs`
+suggests a project for a session and `shared_place.rs` opens a place; a window asks with `shared.projects` and
+`shared.open_place` and is told of a change by the event `shared.changed`, and a page reads the same tree by a fourth
+shared verb.
+
+Also on the branch: `sot-fe widget`, with which a session shows how a job is going as a value, a progress or a series,
+kept in memory by its computer and read by a page from the sessions' states (the window draws none). In every mode a
+folder's listing holds about 5,000 entries of ordinary names and says how many it leaves out, and a folder that does not
+answer in 10 s is said not to have answered. The daemon watches the files of the sessions a window shows and of no others,
+where on a computer with 70 sessions 10 had been left with no refresh (SESSIONS-WITHOUT-FILE-WATCHERS-PAST-THE-SYSTEMS-LIMIT,
+Closed). A Claude agent that was killed comes back in the conversation it had, seen with a real Claude Code on a Windows
+computer on 2026-12-24 (KILLED-AGENT-LOST-ITS-CONVERSATION, Closed). A narrower terminal wraps its history again
+(TERMINAL-FEWER-COLUMNS-CUT-LINES, Closed), and a view scrolled back keeps its line through a change of size
+(AGENT-PANE-RESIZE-LOST-THE-PLACE, Closed). The keys from one session to another act while a file is open in edit mode
+(SESSION-KEYS-DEAD-WHILE-A-FILE-IS-EDITED, Closed), and a chord held from a page acts once
+(CHORD-HELD-FROM-A-PAGE-ACTED-TWICE, Closed). And a session in a row is told at its start, as an order, that every Julia run goes
+through its REPL.
+
+Faults seen and open: on Windows, at times, the window takes no keys after a click in the agent pane
+(AGENT-PANE-CLICK-THEN-NO-KEYS-ON-WINDOWS); the Julia kernel that a session's first preview starts runs until the daemon or
+the session ends, so a window that goes through many sessions leaves one for each (KERNEL-NEVER-ENDS-IN-A-VISITED-SESSION);
+a place that is no repository and whose role is none of data, results and references has no row in the tree, with nothing
+to say so (PLACE-OF-ANOTHER-ROLE-HAS-NO-ROW-IN-THE-TREE); in the page, the open Queue covers the Sandbox's card
+(PAGE-QUEUE-COVERS-THE-SANDBOX-CARD); and a long row drawn whole over the preview shows its number of new posts in the
+row's gray (COUNT-GRAY-WHILE-ITS-ROW-SPILLS).
+
+### The releases, and what `main` holds
 
 v0.7.6 is published (2026-12-08), and a plain install moves a computer to it; `docs/UPDATE-AGENT.md` is the one update
 procedure an agent follows, from any 0.6 or 0.7 install. It is a fixes release, cut from `main` that morning as a final
@@ -1224,92 +1363,6 @@ feeding it record lines in its tests; the mod host that would load it, the agent
 see it in a window yet. Also in progress, since the maintainer decided on 2026-12-16 that the people of a lab share a
 workspace through a protocol of its own: the shared workspace's client (`rust/shared/`), built from the
 specification of the workspace protocol and used by no one yet: the daemon can join one shared workspace from an invitation given on standard input (`sotd shared join`), makes a node and an invitation to it from a terminal (`sotd shared node`, `sotd shared invite`), keeps its link across restarts, answers the page's three shared verbs from it and shows one status line, used by no person yet; on `main` since 2026-12-17 a session reads the workspace and changes it with `sot-fe shared read` and `sot-fe shared change`, each change recorded as made by the person through that session, and `sot-fe shared read .` finds the project whose pointers hold the session's folder, which the skill `sot-shared` tells every session (guarantee 21 of the crate's contract; a pointer's address is made from a git remote or is an absolute folder, checked when a change is queued), used by no person yet; on 2026-12-16 sessions ran it against the real server, built from the protocol's own repository on a lab computer, with two daemons: a join, a node, an invitation and the page's three verbs. On `main` since 2026-12-18, asked by the maintainer that day and used by no person yet, the hub takes the draft of the protocol's revision 9: its change check takes a link from one node to another, with a type such as `part_of` or `depends_on`, a session's read of a project lists the links that start or end at it, and a change a server refuses as a bad request, when it names what revision 8 or 9 added, is told as possibly made against an older server; that revision's done test passed by hand against a server built from the draft. On `main` since 2026-12-19, asked by the maintainer that day and used by no person yet, the hub takes the draft of revision 10, in which a server says in each read's answer which revision it follows: the hub keeps the last one it was told in memory, its list of what a person may change and its change check leave out what that revision lacks (nothing yet, since a server that says its revision says 10 or later), the possibly-older words are used only while no read has told it, and the page's read and a session's carry it as `server_revision`; that revision's done test passed by hand against a server built from the draft, and no server people use was known to take revision 9 or 10 when it landed.
-
-On the branch `line/0.8`, whose version is 0.8.0-dev, and in no release: Projects mode, which the maintainer asked for, a
-fifth mode of the window's navigation pane that shows the shared workspace's projects as a tree with the person's
-sessions in them. No person has used it. The manual's page `guide/modes.md` describes it, and fe-ui's contract has its
-rules. `p` in the navigation pane enters it, so the key that pins a file in Files mode is `Shift+p`.
-The tree: its first row names the workspace or says why there is no tree. Beneath it are the top-level projects, then
-`Others`, every other node the person sees, of any type, then the `Sandbox`, every session of the connected computers
-that no project of the tree lists. The top level is the person's own list where the server holds one, which the window
-reads and cannot change yet; otherwise it is the projects that are part of the workspace itself, or, where the server is
-not known to keep links, every project that is part of no other. A page or a session can change the list through the hub
-where the server has the protocol's revision 11. A project opens onto six groups, each with its count: its subprojects;
-its chats, which are the person's sessions placed in it and are seen by that person alone; and its places, the folders
-and repositories its members point at, in four groups, code, data, results and references.
-While the mode shows, the tree follows the hub with no key pressed: the hub's daemon tells each window that its answer may
-have changed (the event `shared.changed`), and the window reads the tree again. Where the pane is too narrow for the
-cursor's row, the row is read whole under the status, and a key that has no act there says which mode has it.
-The overview: beside the tree one pane shows the Projects page that comes with the hub's own release, in a web view of
-its own, and tells it which row the cursor is on. It needs no setting, and the person's home page has no part in it. The
-page draws the projects as cards, with their goals, tasks, places and sessions, and the Queue of the questions that wait on
-the person. It may read and change the shared workspace and answer any session's question, as a home page may; it reads the
-tree the window reads, by a fourth shared verb, and moves the tree's cursor, by the verb `select`. The maintainer decided on
-2026-12-21 that the page's source is added to this public repository, with plain names. The overview takes the place of the
-preview and the agent pane on every row but the shown session's own and those of a place opened in that session, where the
-two panes show as usual; while an open drawer leaves the two panes uneven it takes the place of the preview alone. It never
-comes up over a pane that has the keys, and the agent's terminal beneath it is not resized. Where no web view can be made
-(macOS, Wayland), where the hub's daemon is older than the page or gives none, or after its view has ended, the two panes
-show on every row and the status line says why.
-Placing: `Primary+Shift+p` holds the session under the cursor, and the same key on a project places it there, or on the
-Sandbox takes it out. The session's own computer keeps its project across restarts. No session is placed by itself: the
-hub only suggests a project for a session whose folder is in a git checkout that a project points at. `Primary+Enter` on
-a project goes to the project's chat, one session for each project on the hub, and where there is none the window asks
-whether to start one with Claude or with Codex; the hub's daemon makes its folder, which only the person can open, in
-their home folder. A Windows hub makes none, since the folder cannot yet be made the person's alone there.
-Places: `Primary+Enter` on a place opens it as files of the project's chat, through a link the hub makes in the chat's
-folder, with the chat's agent beside them. A member who may edit a place can point it at any folder of the hub's
-computer, and no list says which are allowed, so a place opens only after the window has drawn its whole address, on its
-row or, where the row is too narrow, in a question that `y` answers, and only while the hub's record still has that
-address. No write the daemon makes for a client reaches a place through its link: a save, a new folder, a delete, an
-upload, an image's pixel size, a Quarto render and a Pluto notebook are each refused with words that say where the file
-is. The chat's agent can edit it, as any program run in that folder can.
-Also on the branch: `sot-fe widget`, with which a session shows how a job is going as a value, a progress or a series,
-kept in memory by its computer and read by a page from the sessions' states (the window draws none); and in every mode a
-folder's listing holds about 5,000 entries of ordinary names and says how many it leaves out, and a folder that does not
-answer in 10 s is said not to have answered.
-How it is known: each piece was built and run in the built window under a virtual display on Linux by the session that
-built it (the widget, which no window draws, with the built daemon). The tree, the widget, the overview's pane, the placing
-and the places were each read by a reviewer, whose blocking findings and faults to fix are fixed on the branch
-(`docs/history/passes.md` has the counts); the release's page, the op that grants it and the fixes had no review that is
-recorded. A session then operated the built window at 5c7830fb2 the same way, with stand-ins for the agent, for the
-workspace's server and for the overview's page: 29 things were seen working, 7 wrong and 10 not seen. Six of the seven are
-fixed on the branch. The seventh, a line of the program's own state on the status line when the Terminal drawer opens, was
-fixed on `main` (TERMINAL-DRAWER-DEBUG-WORDS, Closed) and is gone from the branch since its merge of `main` at b641854ca.
-The release's own page was seen beside the tree in the built window by the session that put it there. A session operated
-the built window again with that page, on 2026-12-22 and with no home page set: 20 things were seen working, 4 wrong and 6
-not seen. The six fixes were seen working, and with the keys in the tree each of 18 first clicks on the page did what was
-clicked. Of the four seen wrong, three were small faults of how the page draws, and the fourth was the Terminal drawer's
-line. Not set up in that run: a question in the Queue, Windows, macOS, a window manager, the real server of the workspace,
-and a real Claude or Codex. The page's three faults are fixed on the branch since that day, with three more that its source
-or the session that landed the fixes had met: that session saw each of the six fixed in the built window under a virtual
-display on Linux, and nine first clicks of nine act. The branch holds `main` up to 28a64d72a since the same day, with what
-this page says is on `main` since the night of 2026-12-21 and since 2026-12-22. The session that merged the first part of it,
-up to b641854ca, saw in the built window, in the same way, the overview beside the tree with first clicks acting, the tree correcting itself with no key pressed when the
-workspace's server went away and came back, the Terminal drawer with a clean status line and a new shell after its shell
-had ended, the home page's key from the page, formulas in a table's cells, and a formula with a mistake shown as its source.
-On Windows and macOS no window of it has run: the tests of the tree and of the widget passed there in one hosted run, and
-the overview, its page, the placing, the chats and the places are compiled only, except that the web view's two new
-Windows desktop tests ran once on a hosted runner, one passing (the web view contract has them). Three faults seen are open: text
-typed into the overview's page and not sent is lost when the mode is left (OVERVIEW-UNSENT-TEXT-LOST-AT-THE-MODES-END); a
-place that is no repository and whose role is none of data, results and references has no row in the tree, with nothing to
-say so (PLACE-OF-ANOTHER-ROLE-HAS-NO-ROW-IN-THE-TREE); and in the page, the open Queue covers the Sandbox's card
-(PAGE-QUEUE-COVERS-THE-SANDBOX-CARD). Twenty-six faults met while it was built are Closed, and two of its tests
-(PROJECT-TREE-GROWTH-TEST-MEASURED-TIME and PAGE-GRANT-TESTS-SHARED-AN-OWNER): PAGE-READY-LIST-RUNS-TITLE-INTO-PERSON,
-PAGE-TOP-BAR-DOES-NOT-FIT-BESIDE-A-DRAWER, PAGE-TASKS-DRAWER-CUTS-A-LONG-ADDRESS, PAGE-TASKS-COUNT-FOLLOWED-THE-LIST,
-PAGE-SANDBOX-SHOWED-THE-LINE-OF-CARDS, PAGE-FORM-BUTTON-LOSES-ITS-WORDS-WHILE-OPEN, PROJECTS-ROW-REASON-CUT-AT-THE-PANE-EDGE,
-PLACE-NOT-OPENED-SAID-OVER-AN-OPEN-PLACE, PROJECTS-TREE-KEYS-SILENT-ON-A-PLACE,
-CLOSED-PLACE-ROW-SAID-NOTHING-UNTIL-THE-TREE-CHANGED, HELP-OVER-THE-OVERVIEW-TITLED-PREVIEW-TEXT,
-PROJECTS-TREE-STAYED-STALE-AFTER-THE-SERVER-CAME-BACK, OVERVIEW-FIRST-CLICK-ONLY-GAVE-THE-KEYS,
-OVERVIEW-CLICK-LEFT-THE-KEYS-RECORD-IN-THE-TREE,
-OVERVIEW-LEFT-WITH-THE-KEYS-TOOK-THE-TREES-NEXT-KEY, PROJECTS-MODE-ENTERED-BY-A-SWITCH-WAS-NO-ENTRY,
-PROJECTS-MODE-LEFT-AT-A-SWITCH-OF-SESSION, OVERVIEW-RETURN-LOADED-ON-AN-OLD-ADDRESS,
-OVERVIEW-SHOWED-THE-PANES-UNTIL-ITS-PAGE-DREW, OVERVIEW-KEYS-REACHED-THE-PANES-BENEATH-IT,
-OVERVIEW-REMOVED-BY-THE-HIDDEN-PREVIEWS-MESSAGE, OVERVIEW-LONG-NAME-CUT-WITH-NO-MARK,
-OVERVIEW-TOLD-OF-THE-KEYS-A-SECOND-LATE, OVERVIEW-START-BLAMED-AN-OLDER-DAEMON,
-OVERVIEW-CAME-UP-OVER-THE-PANE-WITH-THE-KEYS and PROJECTS-ROOT-CLOSED-HID-THE-SHOWN-SESSIONS-ROW. The limits are in the
-contracts of fe-ui, rows, files and shared, and in the page's own.
-Planned and unbuilt: several kept chats for one project, and goals and tasks in the tree.
 
 On `main` since 2026-12-17, used by no person yet, a session's name in the window's strip and in its Sessions list ends with `#n`, the number of posts other members made in its project's Slack channel since the person last looked at it (`#99+` past 99), drawn on the hub's own sessions, with one total over all channels on the bottom border after the version (a channel two computers tell counts once there), `@m` in place of the number where posts name the person, a key (`Primary+Shift+n`) to the next session with a count that shows its Chat drawer, a read of each counted channel's newest 20 posts after the Slack socket was made again (a channel that delivers mail is read by the mail's own pass), and the Chat drawer clears it in every window when it shows the channel at its newest post (`docs/defects.md`, CHAT-COUNT-MISSES-WHAT-THE-HUB-DID-NOT-HEAR and CHAT-COUNT-IGNORES-SLACK-READS-AND-REPLIES have the limits). Queued, not started: the installer-observation
 pass (`pass/install-observe`), and each subsystem's findings in `docs/defects.md`, handled at its pass.
