@@ -657,6 +657,216 @@ impl State {
         })
     }
 
+    /// `words` typed a key at a time, a space among them, in the pane that has the keys.
+    fn end_types(&mut self, event_loop: &ActiveEventLoop, words: &str) {
+        for c in words.chars() {
+            let key = if c == ' ' { Key::Named(NamedKey::Space) } else { Key::Character(c.to_string().into()) };
+            send_key(self, event_loop, key, Modifiers::default(), false);
+        }
+    }
+
+    /// This tenant's drawer open on the shown session with the keys in it, at its own height; `Closed` for none.
+    fn end_drawer(&mut self, tenant: DrawerContent) {
+        self.enter_row_drawer(RowDrawer::default(), false);
+        if tenant != DrawerContent::Closed {
+            let preset = self.settings.resolve_preset(self.monitor_aspect).clone();
+            let _ = self.layout_help.cycle_drawer(tenant, PaneFocus::Repl, &preset);
+            self.set_focus(PaneFocus::Repl);
+        }
+    }
+
+    /// The shown session, Atlas's chat, ends while a person types for it, and the window goes on to `alpha`: the rest of the
+    /// sentence, a deleted letter and its Enter reach no session, no draft and no key of the tree, whoever ended it and whichever pane had
+    /// the keys, and the status line says why. The person's next act, an arrow, a chord or a click, ends that, and is itself what it
+    /// always was. The Terminal drawer's shell is no session's: what is typed goes on to it.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn what_is_typed_after_an_end_reaches_no_other_session(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        type Act = fn(&mut State, &ActiveEventLoop);
+        let acts: [(&str, Act); 3] = [
+            ("an arrow", |s, e| s.plain_key(e, NamedKey::ArrowDown)),
+            ("a chord", |s, e| send_key(s, e, Key::Named(NamedKey::ArrowDown), Modifiers { ctrl: true, ..Modifiers::default() }, false)),
+            ("a click", |s, e| crate::ui::input::mouse::mouse_input(s, e, winit::event::ElementState::Pressed, winit::event::MouseButton::Left)),
+        ];
+        // which way, the pane that has the keys, the drawer of both sessions, the pane that has them after
+        let ways = [
+            ("its key, from the tree", true, PaneFocus::NavTree, DrawerContent::Closed, PaneFocus::NavTree),
+            ("another window, the keys in the agent pane", false, PaneFocus::Llm, DrawerContent::Closed, PaneFocus::NavTree),
+            ("another window, the keys in the tree", false, PaneFocus::NavTree, DrawerContent::Closed, PaneFocus::NavTree),
+            ("another window, the keys in the preview", false, PaneFocus::Preview, DrawerContent::Closed, PaneFocus::NavTree),
+            ("another window, the keys in the Julia drawer", false, PaneFocus::Repl, DrawerContent::Repl, PaneFocus::Repl),
+            ("another window, the keys in the Chat drawer", false, PaneFocus::Repl, DrawerContent::Chat, PaneFocus::Repl),
+            ("another window, the keys in the Terminal drawer", false, PaneFocus::Repl, DrawerContent::Terminal, PaneFocus::Repl),
+        ];
+        let used = "2026-12-21T12:00:00Z";
+        // The keys the agent pane holds for a session it is still attaching to.
+        let held = |s: &mut State| s.agent_pane.view(None).1.into_iter().find(|l| l.starts_with("held")).unwrap_or_default();
+        self.placing_wired(|s, w, _made| {
+            s.chats_listed(w, B, Vec::new(), Vec::new())?;
+            for mode in [Mode::Projects, Mode::Files] {
+                for (way, by_key, focus, drawer, after) in ways.into_iter().filter(|(_, by_key, ..)| !by_key || mode == Mode::Projects) {
+                    for (act, acts) in &acts {
+                        let what = format!("{way}, {mode:?}, {act}");
+                        s.typing_burst.person_acted();
+                        s.chats_listed(w, A, vec![session("alpha", None), running(FIRST, "atlas")], Vec::new())?;
+                        for slug in ["alpha", FIRST] {
+                            s.switch_to_workspace(A.to_string(), Some(slug.into()), None, true);
+                            s.enter_mode(mode);
+                            s.end_drawer(drawer);
+                        }
+                        if mode == Mode::Projects {
+                            s.placing_open(&[ATLAS, CHATS]);
+                            s.overview_cursor(&row(A, FIRST))?;
+                        }
+                        s.set_focus(focus);
+                        s.redraw()?;
+                        let kept = vec![ended(FIRST, "atlas", used)];
+                        if by_key {
+                            s.end_key(event_loop, false);
+                            s.end_key(event_loop, false);
+                            s.chat_ended(w, FIRST, true)?;
+                            let enter = s.bindings.first_label(Action::NavOpen);
+                            ensure!(s.status.text() == format!("ended {FIRST}; {enter} on its row opens it again · alpha is shown now"), "{what}: the end says {:?}", s.status.text());
+                            s.chats_listed(w, A, vec![session("alpha", None)], kept)?;
+                        } else {
+                            s.end_types(event_loop, "xy");
+                            s.chats_listed(w, A, vec![session("alpha", None)], kept)?;
+                            ensure!(s.status.text() == format!("{FIRST} has ended; alpha is shown now"), "{what}: the end says {:?}", s.status.text());
+                        }
+                        s.redraw()?;
+                        ensure!(s.chats_shown() == (A, Some("alpha")) && s.focus_prompts.focus() == after, "{what}: {:?} is shown, the keys in {:?}", s.chats_shown(), s.focus_prompts.focus());
+                        let _ = (asked(w, 0), Self::projects_requests(&mut w.sent[0]));
+                        let holds = held(s);
+                        let (at, cursor, program) = (s.nav.mode(), s.nav.tree().selected(), s.held_press.to_program);
+                        s.end_types(event_loop, "end1 one two");
+                        s.plain_key(event_loop, NamedKey::Backspace);
+                        s.plain_key(event_loop, NamedKey::Enter);
+                        s.redraw()?;
+                        let to_program = s.held_press.to_program - program;
+                        if drawer == DrawerContent::Terminal {
+                            ensure!(to_program == 14, "{what}: {to_program} of 14 keys went on to the shell");
+                            continue;
+                        }
+                        ensure!(to_program == 0 && held(s) == holds, "{what}: {to_program} keys went to a program, {:?} are held, {holds:?} before", held(s));
+                        ensure!((s.nav.mode(), s.nav.tree().selected(), s.focus_prompts.focus()) == (at, cursor, after), "{what}: the keys ran the tree's: {:?}", (s.nav.mode(), s.nav.tree().selected(), s.focus_prompts.focus()));
+                        ensure!(s.repl_model.input().is_empty(), "{what}: the Julia drawer's draft is {:?}", s.repl_model.input());
+                        // what the window tells of itself on its own clock is no text
+                        let own = ["WorkspaceList", "FePresence", "FeShown"];
+                        let sent: Vec<String> = Self::projects_requests(&mut w.sent[0]).into_iter().map(|r| format!("{r:?}")).filter(|r| !own.iter().any(|o| r.starts_with(o))).collect();
+                        ensure!(sent.is_empty(), "{what}: the hub was sent {sent:?}");
+                        ensure!(s.status.text() == format!("{FIRST} has ended and alpha is shown now: what you type goes nowhere until you press an arrow or Escape, or click"), "{what}: the line says {:?}", s.status.text());
+
+                        acts(s, event_loop);
+                        s.set_focus(PaneFocus::Llm);
+                        let program = s.held_press.to_program;
+                        s.end_types(event_loop, "abc");
+                        ensure!(held(s) != holds || s.held_press.to_program == program + 3, "{what}: after it the agent pane takes no text");
+                    }
+                }
+            }
+            s.end_drawer(DrawerContent::Closed);
+            Ok(())
+        })
+    }
+
+    /// An Enter ends a sentence only where text came since the person's last act: right after a chat was ended by its key it opens the
+    /// chat again, as the status line says. A held key's repeats are no act, and a session the person chooses is one.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn an_enter_after_an_end_is_the_persons_act_where_no_text_came_before_it(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.placing_wired(|s, w, _made| {
+            s.chats_listed(w, B, Vec::new(), Vec::new())?;
+            let used = "2026-12-21T12:00:00Z";
+            for text in [false, true] {
+                s.chats_listed(w, A, vec![session("alpha", None), running(FIRST, "atlas")], Vec::new())?;
+                s.switch_to_workspace(A.to_string(), Some(FIRST.into()), None, true);
+                s.placing_open(&[ATLAS, CHATS]);
+                s.set_focus(PaneFocus::NavTree);
+                s.overview_cursor(&row(A, FIRST))?;
+                s.end_key(event_loop, false);
+                s.end_key(event_loop, false);
+                s.chat_ended(w, FIRST, true)?;
+                s.chats_listed(w, A, vec![session("alpha", None)], vec![ended(FIRST, "atlas", used)])?;
+                s.end_key(event_loop, true);
+                if text {
+                    s.end_types(event_loop, "x");
+                }
+                let _ = asked(w, 0);
+                s.plain_key(event_loop, NamedKey::Enter);
+                let sent = asked(w, 0);
+                ensure!(sent == if text { vec![] } else { vec![format!("open {FIRST}")] }, "text first {text}: Enter sent {sent:?}");
+                let _ = s.projects.start_over(&A.to_string());
+            }
+            // still held back, and the person goes to a session
+            s.switch_to_workspace(A.to_string(), Some("alpha".into()), None, false);
+            s.end_types(event_loop, "f");
+            ensure!(s.nav.mode() == Mode::Projects, "a switch nobody asked for let the text through");
+            s.switch_to_workspace(A.to_string(), Some("alpha".into()), None, true);
+            s.end_types(event_loop, "f");
+            ensure!(s.nav.mode() == Mode::Files, "after the person's own switch `f` did nothing in {:?}", s.nav.mode());
+            Ok(())
+        })
+    }
+
+    /// What had the keys besides a session's pane when the session ended. A question about a file of its tree goes with it, since its
+    /// answer would be sent for the next session; one about a chat stands and takes its answer. An edit open in the session shown next
+    /// gets none of the text.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn a_question_or_an_edit_at_an_end_keeps_what_is_not_the_sessions(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        type Asks = fn(&mut State);
+        let questions: [(&str, bool, Asks); 3] = [
+            ("a file's delete", false, |s| drop(s.focus_prompts.open_delete("files:a.txt".into(), "a.txt".into()))),
+            ("a new file's name", false, |s| drop(s.focus_prompts.open_create("files:".into()))),
+            ("an ended chat's delete", true, |s| drop(s.focus_prompts.open_chat_delete(A.into(), SECOND.into(), "delete it?".into()))),
+        ];
+        self.placing_wired(|s, w, _made| {
+            let start = |s: &mut State, w: &mut Wired| -> anyhow::Result<()> {
+                s.chats_listed(w, A, vec![session("alpha", None), running(FIRST, "atlas")], Vec::new())?;
+                s.switch_to_workspace(A.to_string(), Some(FIRST.into()), None, true);
+                s.enter_mode(Mode::Files);
+                s.set_focus(PaneFocus::NavTree);
+                Ok(())
+            };
+            s.chats_listed(w, B, Vec::new(), Vec::new())?;
+            for (question, stands, asks) in &questions {
+                start(s, w)?;
+                asks(s);
+                s.chats_listed(w, A, vec![session("alpha", None)], Vec::new())?;
+                let _ = asked(w, 0);
+                ensure!(s.focus_prompts.prompt().is_some() == *stands, "{question}: {:?}", s.focus_prompts.prompt());
+                s.end_types(event_loop, "y");
+                s.plain_key(event_loop, NamedKey::Enter);
+                let sent = asked(w, 0);
+                ensure!(sent == if *stands { vec![format!("delete {SECOND}")] } else { vec![] }, "{question}: `y` sent {sent:?}");
+            }
+
+            s.switch_to_workspace(A.to_string(), Some("alpha".into()), None, true);
+            s.overview_edit("alpha");
+            let text = |s: &State| s.editor.shaped().map(|e| e.buffer.lines.iter().map(|l| l.text().to_string()).collect::<Vec<_>>()).unwrap_or_default();
+            start(s, w)?;
+            s.set_focus(PaneFocus::Preview);
+            s.chats_listed(w, A, vec![session("alpha", None)], Vec::new())?;
+            s.rebuild_edit_preview();
+            let before = text(s);
+            ensure!(s.editor.is_editing() && s.focus_prompts.focus() == PaneFocus::Preview && !before.is_empty(), "alpha's edit did not come back");
+            s.end_types(event_loop, "more words");
+            s.rebuild_edit_preview();
+            ensure!(text(s) == before, "alpha's edit took the text: {:?}", text(s));
+            s.plain_key(event_loop, NamedKey::ArrowRight);
+            s.end_types(event_loop, "x");
+            s.rebuild_edit_preview();
+            ensure!(text(s) != before, "after an arrow the edit takes no text");
+            s.editor.close();
+
+            // no session is left and the computer has no default row: the move is refused, and nothing says the window went on
+            start(s, w)?;
+            s.set_focus(PaneFocus::Llm);
+            s.status.clear();
+            s.chats_listed(w, A, Vec::new(), Vec::new())?;
+            ensure!(s.chats_shown() == (A, Some(FIRST)) && s.focus_prompts.focus() == PaneFocus::Llm && s.status.text() == "result refused · unknown workspace",
+                "a refused move: {:?} is shown, the keys in {:?}, the line says {:?}", s.chats_shown(), s.focus_prompts.focus(), s.status.text());
+            Ok(())
+        })
+    }
+
     /// A chat that finishes opening while a question stands about another leaves the question its keys and the cursor its row, so
     /// `y` is the question's answer; once that is given the cursor goes to the opened chat and its agent has the keys.
     #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]

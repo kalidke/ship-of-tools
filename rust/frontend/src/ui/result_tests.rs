@@ -1479,7 +1479,7 @@ impl State {
         self.on_workspace_destroyed(a.clone(), Ok(destroyed("s2")));
         anyhow::ensure!(at(self, &a, Some("s3")) && self.agent_pane.target() == Some((a.clone(), "s3-session".into())),
             "own destroy of the shown row did not move the view to the session below");
-        anyhow::ensure!(self.status.text() == "workspace destroyed · 's2'", "the destroy's words: {}", self.status.text());
+        anyhow::ensure!(self.status.text() == "workspace destroyed · 's2' · s3 is shown now", "the destroy's words: {}", self.status.text());
         anyhow::ensure!(self.agent_pane.view(None).0 != PaneScreen::Hold,
             "the gone session's screen is held under its neighbor");
         // The listing that follows has the neighbor and moves nothing; a destroy of a row not shown moves nothing.
@@ -1856,7 +1856,7 @@ impl State {
                 Ok(())
             } })),
             ("a row that closed, the move to its neighbor", false, Box::new({ let host = host.clone(); move |s, slug| {
-                s.apply_leave(host.clone(), Leave::To((host.clone(), slug.into())), false);
+                s.apply_leave(host.clone(), Leave::To((host.clone(), slug.into())), false, "a row that closed".into());
                 Ok(())
             } })),
         ];
@@ -1897,7 +1897,7 @@ impl State {
         self.probe_press_drawer_key(DrawerContent::Chat, 2);
         self.probe_expect_frame(full(DrawerContent::Chat), "the default row at full height")?;
         go(self, "s2");
-        self.apply_leave(a.clone(), Leave::NoSession, false);
+        self.apply_leave(a.clone(), Leave::NoSession, false, "s2".into());
         self.probe_expect_frame(full(DrawerContent::Chat), "the leave with no neighbor")?;
         // A row created while s1 is shown is a first visit, and s1 is as it was left.
         go(self, "s1");

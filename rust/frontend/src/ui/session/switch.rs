@@ -120,23 +120,63 @@ impl State {
     /// that cannot be attached, the view goes to the host's default row, which a destroy never removes; a default row
     /// with no attachment shows an empty pane (`retarget_workspace`). Not a person's choice: blue is left as-is. With
     /// `cursor_stays` the Projects tree's cursor is on the row of the project's chat that ended, which stays there as an ended
-    /// one: this is the one change of the shown session the cursor does not follow.
-    pub(in crate::ui) fn apply_leave(&mut self, host: HostKey, leave: Leave, cursor_stays: bool) {
+    /// one: this is the one change of the shown session the cursor does not follow. What the person goes on typing was for
+    /// `ended`, the session that is gone: the keys leave the agent pane and the preview for
+    /// the navigation pane, and until the person acts no text reaches the session shown now (`TypingBurst`), but where the pane
+    /// that had the keys is not the session's own. Whether the window went on: a move that is refused says why, and is none.
+    pub(in crate::ui) fn apply_leave(&mut self, host: HostKey, leave: Leave, cursor_stays: bool, ended: String) -> bool {
         let target = match leave {
-            Leave::Stay => return,
+            Leave::Stay => return false,
             Leave::To((h, slug)) => self.row_directory.resolve(&h, &slug).ok().filter(|t| t.attachment().is_ok()),
             Leave::NoSession => None,
         };
+        self.focus_prompts.session_gone();
+        let (before, setup) = (self.help_context(), self.chat.in_setup());
         // The gone row's screen is not held under the next row's chrome while its client attaches.
         self.agent_pane.show_no_attachment();
         let shown = match target {
             Some(target) => self.show_workspace(target.row_key().0.clone(), target.slug(), target.attachment().ok().flatten(), false),
             None => self.show_workspace(host, None, None, false),
         };
-        if shown && cursor_stays {
+        if !shown {
+            return false;
+        }
+        if cursor_stays {
             let _ = self.projects.end_wait();
-        } else if shown {
+        } else {
             self.projects_follow_shown_session();
+        }
+        let now = self.help_context();
+        // What is not the session's goes on: the one shell of the Terminal drawer, a question that is not about the session's files
+        // and the Chat's Connect step.
+        let own = now.pane == before.pane && match now.pane {
+            help::Pane::Terminal => true,
+            help::Pane::Chat => setup && self.chat.in_setup(),
+            _ => before.prompt && now.prompt,
+        };
+        if !own {
+            // A page hears the typing itself, and the next session's, or the overview, can come up in the preview.
+            let page = now.pane == help::Pane::Preview && !now.editing && !(before.overview && now.overview);
+            if now.pane == help::Pane::Agent || page {
+                self.set_focus(PaneFocus::NavTree);
+            }
+            self.typing_burst.session_ended(ended.clone());
+        }
+        self.status.set(format!("{ended} has ended; {}", self.shown_now()));
+        true
+    }
+
+    /// The session `slug` of `host` as it is listed: its label, else its slug.
+    pub(in crate::ui) fn listed_name(&self, host: &HostKey, slug: &str) -> String {
+        let row = self.row_directory.rows(host).into_iter().flatten().find(|w| w.slug == slug || w.workspace_id == slug);
+        row.map(|w| w.label.clone()).filter(|label| !label.is_empty()).unwrap_or_else(|| slug.to_string())
+    }
+
+    /// Which session the window shows, in the words of the status line.
+    pub(in crate::ui) fn shown_now(&self) -> String {
+        match self.selected.workspace_id() {
+            Some(slug) => format!("{} is shown now", self.listed_name(self.selected.host(), slug)),
+            None => "no session is shown now".to_string(),
         }
     }
 
@@ -236,6 +276,9 @@ impl State {
                 (target.slug(), attachment)
             }
         };
+        if person_driven {
+            self.typing_burst.person_acted();
+        }
         let previous = self.active_ws_key();
         let old_tree_key = self.retarget_workspace(host, slug, session_name, person_driven);
         let restored = self.restore_entering_workspace(person_driven);

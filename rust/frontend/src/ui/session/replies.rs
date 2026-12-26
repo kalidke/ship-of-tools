@@ -468,7 +468,9 @@ impl State {
                 );
                 let cursor_stays = info.chat_kept && self.projects_cursor_on_chat(&event_host, &info.slug).is_some();
                 let row_stays = info.chat_kept && self.projects_lists_chat(&event_host, &info.slug);
-                self.apply_leave(event_host.clone(), leave, cursor_stays);
+                // The end moved the window on: the words of the end say where to.
+                let moved = self.apply_leave(event_host.clone(), leave, cursor_stays, info.label.clone());
+                let shown = if moved { format!(" · {}", self.shown_now()) } else { String::new() };
                 self.forget_destroyed_row_views(&event_host, &info.slug);
                 let toml_note = if info.toml_removed {
                     ""
@@ -476,11 +478,11 @@ impl State {
                     " (toml remove failed)"
                 };
                 self.status.set(if row_stays {
-                    format!("ended {}; {} on its row opens it again", info.label, self.bindings.first_label(Action::NavOpen))
+                    format!("ended {}; {} on its row opens it again{shown}", info.label, self.bindings.first_label(Action::NavOpen))
                 } else if info.chat_kept {
-                    format!("ended {}; it stays under its project", info.label)
+                    format!("ended {}; it stays under its project{shown}", info.label)
                 } else {
-                    format!("workspace destroyed · '{}'{}", info.label, toml_note)
+                    format!("workspace destroyed · '{}'{}{shown}", info.label, toml_note)
                 });
                 // Refresh the Sessions tree so the row drops —
                 // this host's list specifically (ADR 0042 L2a),
@@ -531,6 +533,7 @@ impl State {
         // The same end of a project's chat under the Projects tree's cursor: this reply told it ended just before.
         let shown = self.selected.workspace_id().clone().unwrap_or_default();
         let cursor_stays = self.projects_cursor_on_chat(&event_host, &shown).is_some_and(|folder| self.projects.ended_on(&event_host).iter().any(|c| c.project_root == folder));
+        let ended = self.listed_name(&event_host, &shown);
         let dropped = self.row_directory.dropped(&event_host, &update);
         self.reconcile_pending_results(&update);
         if leave == Leave::Stay {
@@ -538,9 +541,7 @@ impl State {
         }
         self.row_directory.commit_replace(update);
         self.rebuild_workspace_caches();
-        if leave != Leave::Stay {
-            self.apply_leave(event_host.clone(), leave, cursor_stays);
-        }
+        self.apply_leave(event_host.clone(), leave, cursor_stays, ended);
         // A row destroyed elsewhere keeps no parked view, REPL state or tree slot (the shown one only after the move).
         for slug in dropped {
             self.forget_destroyed_row_views(&event_host, &slug);

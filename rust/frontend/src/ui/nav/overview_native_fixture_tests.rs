@@ -687,7 +687,7 @@ impl State {
             // the typing burst from the tree, the cursor elsewhere
             s.overview_cursor("projects:t/delta")?;
             s.set_focus(PaneFocus::NavTree);
-            s.typing_burst.reset();
+            s.typing_burst.person_acted();
             s.agent_pane.restore_snapshot_target(B.to_string(), Some("cobalt".into()));
             for c in "xyzz".chars() {
                 page_chord(s, event_loop, sot_webview::Chord { ctrl: false, alt: false, shift: false, super_: false, key: sot_webview::ChordKey::Char(c) });

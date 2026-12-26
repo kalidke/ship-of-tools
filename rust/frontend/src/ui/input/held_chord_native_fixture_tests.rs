@@ -20,7 +20,7 @@ impl State {
         self.agent_pane.restore_snapshot_target(HUB.to_string(), Some("held-chord".into()));
         if let Some(drawer) = drawer { self.layout_help.show_drawer(drawer); }
         self.set_focus(focus);
-        self.typing_burst.reset();
+        self.typing_burst.person_acted();
     }
 
     /// Whether a repeat of `chord` reached the end of the key's layers, where a pane takes it as the program's key (which
@@ -123,7 +123,7 @@ impl State {
         for action in [TableLeft, TableRight, TableReset, ScrollLineUp, ScrollLineDown] {
             anyhow::ensure!(self.help_context().allows(action), "{action:?} is not a key of a text page");
             for (key, mods) in self.bindings.presses_of(action) {
-                self.typing_burst.reset();
+                self.typing_burst.person_acted();
                 self.last_key = Some(KeyCell::for_test("sentinel"));
                 send_key(self, event_loop, key, mods, false);
                 shown.push(self.last_key.as_ref().map_or(String::new(), |cell| cell.text().to_string()));

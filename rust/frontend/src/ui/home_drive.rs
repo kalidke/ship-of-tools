@@ -419,7 +419,10 @@ impl State {
         let mut outside = Vec::new();
         for event in self.home_view.take_events(self.home.shown()) {
             match event {
-                sot_webview::Event::Chord(_) => self.home_event(Event::Toggle),
+                sot_webview::Event::Chord(_) => {
+                    self.typing_burst.person_acted();
+                    self.home_event(Event::Toggle);
+                }
                 sot_webview::Event::TookKeys => {}
                 sot_webview::Event::Gone(words) => self.home_event(Event::Gone(words)),
                 sot_webview::Event::Outside(url) => outside.push(url),

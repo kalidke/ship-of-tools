@@ -1,9 +1,10 @@
 //! Fast typing in a pane that takes no text goes to the agent pane: four keys that each type text, not all the same
-//! character, within one second, in a pane where a bare key runs a binding or nothing.
+//! character, within one second, in a pane where a bare key runs a binding or nothing. And what is typed after the shown
+//! session has ended goes nowhere, until the person acts.
 
 use super::*;
 use std::ops::ControlFlow::{self, Break, Continue};
-use crate::ui::input::keypress::KeyPress;
+use crate::ui::input::keypress::{key_types_text, KeyPress};
 use crate::ui::nav::Mode;
 use std::time::{Duration, Instant};
 
@@ -23,11 +24,43 @@ struct Stood { mode: Mode, session_mode: Mode, entry: Option<(PaneFocus, DrawerC
 
 /// The last keys typed in a pane that takes no text, for the session shown when they were typed.
 #[derive(Default)]
-pub(in crate::ui) struct TypingBurst { keys: Vec<Counted>, target: Option<WsKey> }
+pub(in crate::ui) struct TypingBurst {
+    keys: Vec<Counted>,
+    target: Option<WsKey>,
+    /// Text was typed since the person last did anything else, whichever pane had the keys: an Enter now would end that sentence.
+    typed: bool,
+    /// The name of the shown session that ended, the window having gone on by itself, until the person acts: what is typed was
+    /// for that session, and reaches no other.
+    ended: Option<String>,
+}
 
 impl TypingBurst {
-    /// A mouse press, or a key that is not text in such a pane.
+    /// A key that is not text in such a pane.
     pub(in crate::ui) fn reset(&mut self) { self.keys.clear(); }
+
+    /// The person did something that is no part of a sentence: a key that is not text, a chord, a click, a session they chose.
+    pub(in crate::ui) fn person_acted(&mut self) {
+        self.reset();
+        (self.typed, self.ended) = (false, None);
+    }
+
+    /// The shown session `name` ended and the window went on by itself.
+    pub(in crate::ui) fn session_ended(&mut self, name: String) { self.ended = Some(name); }
+
+    /// Whether this key belongs to a sentence: a key that types text, Backspace, and an Enter after text. Any other key is the
+    /// person's act, but for the repeats of one held.
+    fn takes(&mut self, key: KeyPress<'_>) -> bool {
+        let KeyPress { event, ctrl, alt, super_, .. } = key;
+        let text = key_types_text(&event.logical_key, ctrl, alt, super_);
+        self.typed |= text;
+        let sentence = text
+            || event.logical_key == Key::Named(NamedKey::Backspace)
+            || (self.typed && event.logical_key == Key::Named(NamedKey::Enter) && !(ctrl || alt || super_));
+        if !sentence && !event.repeat {
+            (self.typed, self.ended) = (false, None);
+        }
+        sentence
+    }
 
     /// Counts one key. At the fourth key of a burst (the last four within `BURST_WINDOW`, not all alike, at least one of
     /// them bound to nothing: prose has letters that do nothing there, `fmsh` or `nnnp` do not) returns the four keys'
@@ -65,9 +98,17 @@ impl State {
     /// Called for every key before its binding runs. `Break` at a burst's fourth key: the nav pane's mode, and the way
     /// back out of Projects mode, are put back to before the first key, the focus and the four characters are in the agent pane, and the fourth key runs no binding. While the
     /// start of a project's chat is out, every such key is `Break`: the words are for a session no pane shows yet, so they go
-    /// neither to the session shown now nor to the tree's own letters. A question that stands meanwhile takes its answer.
+    /// neither to the session shown now nor to the tree's own letters. A question that stands meanwhile takes its answer. After the
+    /// shown session's end every key of a sentence is `Break` in every pane, until the person acts, and the status line says so.
     pub(in crate::ui) fn burst_key(&mut self, key: KeyPress<'_>, context: &help::Context) -> ControlFlow<()> {
         let KeyPress { event, action, ctrl, alt, shift, super_ } = key;
+        let sentence = self.typing_burst.takes(key);
+        if let Some(ended) = self.typing_burst.ended.clone().filter(|_| sentence) {
+            self.typing_burst.reset();
+            let words = format!("{ended} has ended and {}: what you type goes nowhere until you press an arrow or Escape, or click", self.shown_now());
+            self.status.set(words);
+            return Break(());
+        }
         let target = self.agent_pane.target();
         let typed = burst_key_of(context, &event.logical_key, event.repeat, ctrl, alt, shift, super_);
         if typed.is_some() && self.projects.starting() && self.focus_prompts.prompt().is_none() {

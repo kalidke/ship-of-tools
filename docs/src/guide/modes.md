@@ -70,7 +70,8 @@ directly with `Shift+ArrowRight` / `Shift+ArrowLeft`.
 
 `Ctrl+Shift+x` (`Cmd+Shift+x` on macOS), pressed twice, ends the session the cursor is on, here and in Projects mode. Ending the
 session in view moves the view to the next session in the Sessions list, which runs across computers: the one below it, else the
-one above, or the empty default view when no session remains.
+one above, or the empty default view when no session remains. The status line names the session shown now, and what you were still typing
+does not go to it ([Keybindings](../ref/keybindings.md)).
 
 #### Accounts
 

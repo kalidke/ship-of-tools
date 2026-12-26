@@ -172,7 +172,7 @@ impl State {
 
             shut(s)?;
             s.agent_pane.restore_snapshot_target(A.to_string(), Some("bravo-session".into()));
-            s.typing_burst.reset();
+            s.typing_burst.person_acted();
             s.held_press.to_program = 0;
             for c in "xyzzwvu".chars() {
                 page_chord(s, event_loop, sot_webview::Chord { ctrl: false, alt: false, shift: false, super_: false, key: sot_webview::ChordKey::Char(c) });
@@ -500,7 +500,7 @@ impl State {
                 for state in [winit::event::ElementState::Pressed, winit::event::ElementState::Released] {
                     crate::ui::input::mouse::mouse_input(s, event_loop, state, winit::event::MouseButton::Left);
                 }
-                s.typing_burst.reset();
+                s.typing_burst.person_acted();
                 s.held_press.to_program = 0;
                 for key in [Key::Character("X".into()), Key::Named(NamedKey::Backspace), Key::Named(NamedKey::Enter)] {
                     send_key(s, event_loop, key, Modifiers::default(), false);
@@ -512,7 +512,7 @@ impl State {
             }
             // a sentence typed there was meant for the page: it goes to no agent, and the overview stays
             s.agent_pane.restore_snapshot_target(A.to_string(), Some("alpha-session".into()));
-            s.typing_burst.reset();
+            s.typing_burst.person_acted();
             for c in ["w", "x", "y", "z"] {
                 send_key(s, event_loop, Key::Character(c.into()), Modifiers::default(), false);
             }
@@ -857,7 +857,7 @@ impl State {
                 s.set_focus(PaneFocus::Preview);
                 s.toggle_key(event_loop, false)?;
                 s.agent_pane.restore_snapshot_target(A.to_string(), Some("alpha".into()));
-                s.typing_burst.reset();
+                s.typing_burst.person_acted();
                 for c in words.chars() {
                     send_key(s, event_loop, Key::Character(c.to_string().into()), Modifiers::default(), false);
                 }

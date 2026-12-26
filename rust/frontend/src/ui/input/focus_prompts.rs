@@ -199,6 +199,13 @@ impl FocusPrompts {
     pub(in crate::ui) fn restore_scale_focus(&mut self) {
         if let Some(prior) = self.scale_entry_prior_focus.take() { self.set_focus(prior); }
     }
+    /// The session the window showed is gone: a question about a file of its tree goes with it, since its answer would be sent for
+    /// the session shown next. One about a project, a chat or the window stands.
+    pub(in crate::ui) fn session_gone(&mut self) {
+        if matches!(self.prompt(), Some(NavPrompt::CreateFile { .. } | NavPrompt::ConfirmDelete { .. } | NavPrompt::ScaleEntry { .. })) {
+            let _ = self.cancel();
+        }
+    }
     pub(in crate::ui) fn cancel(&mut self) -> PromptEffect {
         let status = match self.prompt() {
             Some(NavPrompt::ConfirmDelete { .. } | NavPrompt::DeleteChat { .. }) => "delete · cancelled",

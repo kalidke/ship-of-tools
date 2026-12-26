@@ -148,7 +148,7 @@ impl State {
             // the typing burst, the cursor elsewhere and the way shut
             shut(s)?;
             s.set_focus(PaneFocus::NavTree);
-            s.typing_burst.reset();
+            s.typing_burst.person_acted();
             s.agent_pane.restore_snapshot_target(B.to_string(), Some("bravo".into()));
             for c in "xyzz".chars() {
                 page_chord(s, event_loop, sot_webview::Chord { ctrl: false, alt: false, shift: false, super_: false, key: sot_webview::ChordKey::Char(c) });
@@ -654,7 +654,7 @@ impl State {
         self.switch_to_workspace(A.to_string(), Some("alpha".into()), None, false);
         self.set_focus(PaneFocus::NavTree);
         self.overview_cursor("projects:t/beacon")?;
-        self.typing_burst.reset();
+        self.typing_burst.person_acted();
         self.chat_key(event_loop, false);
         self.plain_key(event_loop, NamedKey::Enter);
         ensure!(self.status.text().starts_with("starting the chat for Beacon"), "nothing was started: {:?}", self.status.text());
@@ -754,7 +754,7 @@ impl State {
             };
             let start = |s: &mut State, mode: Mode| -> anyhow::Result<()> {
                 s.on_workspaces(A.to_string(), vec![session("alpha", None)]);
-                s.switch_to_workspace(A.to_string(), Some("alpha".into()), None, false);
+                s.switch_to_workspace(A.to_string(), Some("alpha".into()), None, true);
                 s.enter_mode(mode);
                 s.set_focus(PaneFocus::NavTree);
                 if mode == Mode::Projects {
@@ -897,7 +897,8 @@ impl State {
             s.projects.note_keeps(&B.to_string(), true);
             hold(s, alpha)?;
             s.on_workspaces(A.to_string(), vec![session("golf", None)]);
-            says(s, "off its list", "placing alpha · let go, no computer lists it now")?;
+            // the shown session itself: the line says that it ended, and where the window went
+            says(s, "off its list", "alpha has ended; bravo is shown now")?;
             s.on_workspaces(A.to_string(), vec![session("alpha", None)]);
             // the shown session's own computer: the line is the connection's, which carries what the line held
             s.switch_to_workspace(A.to_string(), Some("alpha".into()), None, false);

@@ -128,6 +128,10 @@ the first three keys did stays: a pin, hidden files, or a preview's zoom, page, 
 never runs a Julia file, downloads, uploads, opens a browser page, copies, captures or ends a session: those actions take a
 `Primary` chord (see the table below), so the first keys of a burst can only change the window's view.
 
+When the session you are typing for ends, the window goes on to another session, and the rest of your sentence and its `Enter` go
+nowhere: the status line says so until you press an arrow, Escape or a chord, or click. The Terminal drawer, whose shell belongs to the
+window, goes on taking what you type.
+
 ## Modifiers and keyboard layouts
 
 On Windows the operating system hands the frontend the *unshifted* key while

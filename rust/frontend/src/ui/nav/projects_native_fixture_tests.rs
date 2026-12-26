@@ -90,7 +90,7 @@ impl State {
         // An earlier fixture's prompt would take the keys.
         let _ = self.focus_prompts.cancel();
         self.set_focus(PaneFocus::NavTree);
-        self.typing_burst.reset();
+        self.typing_burst.person_acted();
         let result = body(self, &mut wired);
         self.projects = Default::default();
         for host in [A, B] {
@@ -461,7 +461,7 @@ impl State {
             anyhow::ensure!(s.nav.mode() == Mode::Projects, "p in the Files tree: {:?}", s.nav.mode());
             anyhow::ensure!(s.nav_cursor.take_pin().is_none(), "p pinned a row");
             // Four letters within a second, not all alike, are a sentence for the agent: this press comes later.
-            s.typing_burst.reset();
+            s.typing_burst.person_acted();
             s.projects_press(event_loop, Key::Character("p".into()), true);
             anyhow::ensure!(s.nav.mode() == Mode::Projects && s.nav_cursor.take_pin().is_none(), "Shift+p in the Projects tree: {:?}", s.nav.mode());
             Ok(())

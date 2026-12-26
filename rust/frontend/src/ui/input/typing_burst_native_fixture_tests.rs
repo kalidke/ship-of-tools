@@ -26,7 +26,7 @@ impl State {
         anyhow::ensure!(self.nav.tree().selected() == 1, "the fixture has no second row");
         self.agent_pane.restore_snapshot_target(HUB.to_string(), Some(slug.into()));
         self.set_focus(focus);
-        self.typing_burst.reset();
+        self.typing_burst.person_acted();
         Ok(())
     }
 
@@ -56,7 +56,7 @@ impl State {
         self.set_focus(PaneFocus::NavTree);
         self.enter_mode(Mode::Sessions);
         self.agent_pane.restore_snapshot_target(HUB.to_string(), Some("burst-page".into()));
-        self.typing_burst.reset();
+        self.typing_burst.person_acted();
         self.type_keys(event_loop, "mxyz");
         anyhow::ensure!(self.focus_prompts.focus() == PaneFocus::Llm && self.nav.mode() == Mode::Sessions,
             "a page in the preview kept the burst from the nav pane");

@@ -1785,12 +1785,18 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   pane paint as a new one (`AgentPane::show_no_attachment`), so the gone row's last screen is not held while a cold
   neighbor attaches, then switches as `switch_to_workspace` does (`show_workspace`; the Projects tree's cursor follows but where it is on the row of the chat that ended); with no such row anywhere it goes to the event host's
   default row, and a switch to a row with no attachment shows the empty pane too. After a listing, every row it
-  dropped is forgotten (`dropped`). A destroy of any other row, of another computer's row, or one the daemon refused
+  dropped is forgotten (`dropped`). What the person goes on typing was for the session that is gone, so the keys leave the agent pane, and the
+  preview unless an edit or the overview has them, for the navigation pane, and stay in a drawer or an edit; until the person acts no text reaches
+  the session shown now, whichever pane has the keys (input's contract has the rule). What is not the session's goes on taking text: the
+  Terminal drawer's one shell, the Chat's Connect step, and a question about a project, a chat or a place. A question about a file of the gone
+  session's tree goes with it (`FocusPrompts::session_gone`), since its answer would be sent for the next session. The status line says
+  `<name> has ended; <the next> is shown now`, or at the window's own destroy its words with ` · <the next> is shown now`. A destroy of any other row, of another computer's row, or one the daemon refused
   leaves the view as it is. Limits: the dying row stays in view from the request to the reply or list that tells the
   window it is gone; a visible default row that is destroyed in view is kept by the daemon and stays selected with its
   pane ended (no move); a selection resumed before its host's first list is never "gone" (a row destroyed while the
   window was closed stays selected until the person moves); the neighbor may be a row of a computer that is down; and
-  a neighbor or default row whose `resolve` refuses leaves the view where it was (the refusal is shown). Pins: the
+  a neighbor or default row whose `resolve` refuses leaves the view where it was (the refusal is shown), with the keys where they were. Pins:
+  `what_is_typed_after_an_end_reaches_no_other_session` and `a_question_or_an_edit_at_an_end_keeps_what_is_not_the_sessions`; the
   `leave`, `destroy_answered` and `clear_destroyed` tables and the pane tests in the unit suite; the calls into them
   (`request_destroy`, `note_connection`, the reply, the sweep, `apply_leave`'s clear and move and the key of the sweep) by
   `a_destroyed_session_moves_the_view_to_a_neighbor` and
@@ -2620,7 +2626,7 @@ with its test:
   it (`State::unsay`; a held key's repeats are no other key), and the second
   sends the session's own computer the destroy. An end keeps a project's chat, so for one the words are, in either mode, `press <chord> again to end
   <name>; it stays under its project · any other key cancels`, and at a reply with `chat_kept` `ended <name>; Enter on its row opens it
-  again` where the tree that shows has its row under its project (`projects_lists_chat`), else `ended <name>; it stays under its project`; every other session keeps the words it had. A chat that is not the
+  again` where the tree that shows has its row under its project (`projects_lists_chat`), else `ended <name>; it stays under its project`; every other session keeps the words it had, and where the window went on, the session shown now follows. A chat that is not the
   shown one, ended in another window with the cursor on its row, is said in the same words, at the list that lacks its session (`say_chat_ended_under_the_cursor`). Where the session the window shows is the chat the cursor is on, the panes go to the next session as at every
   end and the cursor stays on the chat's row, now an ended one, with the overview beside it: at the reply, by its `chat_kept`, and at a
   list that lacks the session, another window's end, by the ended chats told just before it (`projects_cursor_on_chat`, `apply_leave`'s

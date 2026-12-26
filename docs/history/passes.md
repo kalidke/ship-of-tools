@@ -5316,3 +5316,16 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     - Limits: a row under a project's chats does not say that its computer is away, only the Sandbox's row for the computer and, for the hub, the root row do; the end of a running session of a
       computer that is away is still sent, as from the Sessions list, and is made when it is back.
     - Not run: the built window with these changes, a real restart of a daemon, Windows and macOS.
+- What is typed after the shown session has ended goes to no other session, on the branch `line/0.8`, 2026-12-25, not on `main`.
+    - It closes TYPING-GOES-TO-THE-NEXT-SESSIONS-AGENT-AFTER-AN-END, seen by a reviewer and by a session operating the built window. The rule is one
+      value with no time in it, the name of the session that ended: set where the window goes on by itself, read before any key's binding, and ended by
+      the person's next act.
+    - An Enter is part of a sentence only where text came before it. Held back always, it would have broken what the line says after a chat's end,
+      that Enter on its row opens it again.
+    - The keys leave the preview as well as the agent pane, since a web page of the next session's can come up there and would hear the typing itself.
+    - Found while building: a file's delete or a new file's name asked in the ended session's tree stood through the move, and its answer went out for
+      the next session. The question now goes with its session.
+    - Product 115 lines in, 20 out, comments included; tests 232 in, 18 out. Eight rules were each left out once, and a fixture was red each time.
+    - Checks, none failing: the window's unit tests, 1,869, and its State fixtures, 239, those through the web view helper among them; the lints; the
+      Windows and macOS cross-checks; the defects check.
+    - Not run: the built window with an agent, Windows and macOS.

@@ -32,7 +32,19 @@ still attaching holds one entry per key, as typed keys are held), and the fourth
 oldest key leaves and the count slides. The numbers are constants; there is no setting and no new word on screen. With no
 session shown nothing counts. While the start of a project's chat is out (`ProjectsView::starting`) every key that would count is
 `Break` and counts for nothing: the words are for a session no pane shows yet, and the shown session and the tree's letters are
-both the wrong place (`words_typed_while_a_chat_is_started_reach_no_other_session`); a standing question still takes its answer. Limits: slower typing than four keys in a second keeps today's behavior (at 400 ms a key,
+both the wrong place (`words_typed_while_a_chat_is_started_reach_no_other_session`); a standing question still takes its answer.
+
+What is typed after the shown session has ended goes nowhere, whoever ended it, when the window goes on to another by itself (`State::apply_leave`, which tells
+`TypingBurst::session_ended`): it was for the session that is gone, and its Enter would send it to an agent that was never asked. In every pane `burst_key` breaks a key of a sentence, which is a key that types
+text (`key_types_text`), Backspace, and an Enter where text came since the person's last act, a repeat of any of them too, and the status line says that typing goes nowhere and what ends that. There is no time in it: it ends at the
+person's act, and in one place (`TypingBurst::person_acted`, and `takes` for a key): any other key pressed, a chord of the window's or a page's among them, a click, or a session the person goes to (`show_workspace`, `person_driven`). That key or click does what it always does; a
+held key's repeats are no act. So an Enter pressed right after a chat was ended by its key, with nothing typed, opens the chat again, as the status line says. Where the keys go is fe-ui's (the move off an ended session). Tests (State fixtures,
+`nav/chats_native_fixture_tests.rs`): `what_is_typed_after_an_end_reaches_no_other_session` (a table: who ended it, each pane that had the keys, two modes, three acts) and
+`an_enter_after_an_end_is_the_persons_act_where_no_text_came_before_it`.
+Limits: a question that stood at the end takes its answer, and what is typed after that answer follows the burst's rule as at any time; Backspace in the tree or a drawer does
+nothing while the rule holds; and a web page that keeps the keys through the end, the overview's, hears its typing itself.
+
+Limits of the burst: slower typing than four keys in a second keeps today's behavior (at 400 ms a key,
 `star wars` ran the `s` and typed the rest into the agent pane); keys are timed when the window processes them, so a stalled
 UI thread can clump slow keys into a burst; a workspace picker or the Monitor drawer open before the burst stays open; the
 burst ends the wide preview; only how the nav pane stood is put back, and what a bare key did elsewhere stays (a pin, hidden

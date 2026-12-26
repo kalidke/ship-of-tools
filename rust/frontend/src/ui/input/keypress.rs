@@ -265,7 +265,7 @@ fn prepare_keyboard_input(state: &mut State, modifiers: Modifiers, event: &Press
 /// Whether a key types text: every key but a named one other than Space, and a character only in a chord that types
 /// (`chord_types_text`, the window's one rule). Ctrl+k and Cmd+c (macOS) are chords, not text; a letter, a shifted letter,
 /// a digit, Space, the Compose key (it marks a composed character, as a dead key does), a character typed with AltGr or Option, a dead key and an unidentified key are text.
-fn key_types_text(logical: &Key, ctrl: bool, alt: bool, super_: bool) -> bool {
+pub(in crate::ui) fn key_types_text(logical: &Key, ctrl: bool, alt: bool, super_: bool) -> bool {
     match logical {
         Key::Named(NamedKey::Space | NamedKey::Compose) => chord_types_text(ctrl, alt, super_),
         Key::Named(_) => false,
