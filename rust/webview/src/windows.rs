@@ -12,8 +12,8 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED,
 };
 use webview2_com::{
-    AcceleratorKeyPressedEventHandler, FocusChangedEventHandler, NavigationCompletedEventHandler, ProcessFailedEventHandler,
-    WindowCloseRequestedEventHandler,
+    AcceleratorKeyPressedEventHandler, FocusChangedEventHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler,
+    ProcessFailedEventHandler, SourceChangedEventHandler, WindowCloseRequestedEventHandler,
 };
 use windows::core::{BOOL, HRESULT};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -23,13 +23,15 @@ use wry::dpi::{PhysicalPosition, PhysicalSize};
 use wry::{NewWindowResponse, Rect, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows};
 
 use crate::chord::from_virtual_key;
-use crate::rules::{browser_args, data_folder, keep_fragment, left_to_page, title_arrows, BLANK};
+use crate::rules::{browser_args, data_folder, keep_fragment, left_to_page, title_arrows, Loads, BLANK};
 use crate::{failed, Bounds, Event, Origin, Spec, Unavailable, View};
 
 pub(crate) struct WindowsView {
     view: WebView,
     /// The origin the view admits; `navigate` moves it before it loads, since the handler sees that load too.
     origin: Rc<RefCell<Origin>>,
+    /// The loads still to come, so that one a later load overtook is not told as the view's end.
+    loads: Rc<RefCell<Loads>>,
 }
 
 fn rect(b: Bounds) -> Rect {
@@ -143,19 +145,49 @@ pub(crate) fn open(window: &dyn HasWindowHandle, spec: Spec) -> Result<WindowsVi
         Ok(())
         }
     }));
-    // A page that loaded is nothing, and so is one the view refused (a cancelled navigation, already told as `Outside`);
-    // any other failed load, the engine's processes ending and the page closing its own window end the view.
-    let on_loaded = NavigationCompletedEventHandler::create(Box::new({
-        let events = events.clone();
+    // The build asked for the first load. A move inside the page begins no load, by the documentation; the address says it.
+    let loads = Rc::new(RefCell::new(Loads::default()));
+    loads.borrow_mut().asked();
+    let on_begun = NavigationStartingEventHandler::create(Box::new({
+        let loads = loads.clone();
         move |_, args| {
             let Some(args) = args else { return Ok(()) };
-            let (mut loaded, mut status) = (BOOL(0), COREWEBVIEW2_WEB_ERROR_STATUS(0));
+            let mut id = 0u64;
+            // SAFETY: reads the event's own arguments.
+            unsafe { args.NavigationId(&mut id)? };
+            loads.borrow_mut().began(id);
+            Ok(())
+        }
+    }));
+    let on_moved = SourceChangedEventHandler::create(Box::new({
+        let loads = loads.clone();
+        move |_, args| {
+            let Some(args) = args else { return Ok(()) };
+            let mut new_page = BOOL(0);
+            // SAFETY: reads the event's own arguments.
+            unsafe { args.IsNewDocument(&mut new_page)? };
+            if !new_page.as_bool() {
+                loads.borrow_mut().stands();
+            }
+            Ok(())
+        }
+    }));
+    // A page that loaded is nothing, and so is one the view refused (a cancelled navigation, already told as `Outside`) and one a
+    // later load overtook (`Loads`); any other failed load, the engine's processes ending and the page closing its own window end the view.
+    let on_loaded = NavigationCompletedEventHandler::create(Box::new({
+        let (events, loads) = (events.clone(), loads.clone());
+        move |_, args| {
+            let Some(args) = args else { return Ok(()) };
+            let (mut id, mut loaded, mut status) = (0u64, BOOL(0), COREWEBVIEW2_WEB_ERROR_STATUS(0));
             // SAFETY: reads the event's own arguments.
             unsafe {
+                args.NavigationId(&mut id)?;
                 args.IsSuccess(&mut loaded)?;
                 args.WebErrorStatus(&mut status)?;
             }
-            if !loaded.as_bool() && status != COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED {
+            if loaded.as_bool() {
+                loads.borrow_mut().stands();
+            } else if loads.borrow_mut().failed(id) && status != COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED {
                 events.push(Event::Gone(format!("the page did not load (WebView2 error {})", status.0)));
             }
             Ok(())
@@ -197,12 +229,14 @@ pub(crate) fn open(window: &dyn HasWindowHandle, spec: Spec) -> Result<WindowsVi
         controller
             .add_AcceleratorKeyPressed(&on_key, &mut token)
             .and_then(|()| controller.add_GotFocus(&on_focus, &mut token))
+            .and_then(|()| core.add_NavigationStarting(&on_begun, &mut token))
+            .and_then(|()| core.add_SourceChanged(&on_moved, &mut token))
             .and_then(|()| core.add_NavigationCompleted(&on_loaded, &mut token))
             .and_then(|()| core.add_ProcessFailed(&on_process_failed, &mut token))
             .and_then(|()| core.add_WindowCloseRequested(&on_close, &mut token))
     };
     registered.map_err(|e| failed(&e))?;
-    Ok(WindowsView { view, origin })
+    Ok(WindowsView { view, origin, loads })
 }
 
 impl View for WindowsView {
@@ -219,12 +253,14 @@ impl View for WindowsView {
     fn set_zoom(&mut self, _scale: f64) {}
     fn navigate(&mut self, url: &str) {
         if url == BLANK {
+            self.loads.borrow_mut().asked();
             let _ = self.view.load_url(BLANK);
             return;
         }
         let Some(origin) = Origin::of(url) else { return };
         *self.origin.borrow_mut() = origin;
         let target = keep_fragment(&self.view.url().unwrap_or_default(), url);
+        self.loads.borrow_mut().asked();
         let _ = self.view.load_url(&target);
     }
     fn focus_view(&mut self) {

@@ -37,7 +37,7 @@ impl State {
     }
 
     /// From every pane, in Files mode and in Projects mode: the first press shows the page with the keys and the shown session's
-    /// questions, the second every session's, the third closes it, with the mode, the keys' pane, the drawer and its height, and
+    /// questions, on the address the view is built on, so the page loads once; the second every session's, the third closes it, with the mode, the keys' pane, the drawer and its height, and
     /// the agent's terminal as they were; a held key acts once, and no program is handed the key.
     #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
     pub(in crate::ui) fn the_queues_key_shows_one_sessions_questions_then_every_sessions_then_closes(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
@@ -85,16 +85,17 @@ impl State {
                     ensure!(!beneath.5, "{what}: the overview showed before the key");
 
                     s.press_queue(event_loop, false)?;
-                    let probe = made.borrow().first().map(|m| m.probe.clone()).ok_or_else(|| anyhow::anyhow!("{what}: the first press made no view"))?;
+                    let (built, probe) = made.borrow().first().map(|m| (m.url.clone(), m.probe.clone())).ok_or_else(|| anyhow::anyhow!("{what}: the first press made no view"))?;
                     let shows = |s: &State, press: &str, fragment: &str| -> anyhow::Result<()> {
                         ensure!(s.overview_shown() && s.overview_page.keys() && s.help_context().title() == "Queue", "{what}, {press}: shown {}, with the keys {}, titled {}", s.overview_shown(), s.overview_page.keys(), s.help_context().title());
-                        ensure!(navigations(&probe).last() == Some(&at(fragment)), "{what}, {press}: the page was told {:?}", navigations(&probe));
+                        ensure!(navigations(&probe).last().unwrap_or(&built) == &at(fragment), "{what}, {press}: built on {built}, the page was told {:?}", navigations(&probe));
                         ensure!(s.agent_pane.size() == beneath.4, "{what}, {press}: the agent's terminal was sized {:?}", s.agent_pane.size());
                         Ok(())
                     };
                     shows(s, "the first press", ALPHAS)?;
                     s.press_queue(event_loop, true)?;
                     shows(s, "a repeat of it", ALPHAS)?;
+                    ensure!(navigations(&probe).is_empty(), "{what}: the page was sent on from the address it was built on: {:?}", navigations(&probe));
                     s.press_queue(event_loop, false)?;
                     shows(s, "the second press", "queue&keys")?;
                     s.press_queue(event_loop, false)?;
@@ -112,7 +113,19 @@ impl State {
                 })?;
             }
         }
-        Ok(())
+        // built under a box that hides it, the page is told in the same frame that it has not the keys, and that it has once the box is gone
+        self.overview_wide(|s, _w, made| {
+            s.enter_mode(Mode::Files);
+            s.queue_key();
+            s.layout_help.start_peek(s.help_context(), std::time::Instant::now());
+            s.redraw()?;
+            let probe = made.borrow().first().map(|m| m.probe.clone()).ok_or_else(|| anyhow::anyhow!("under a box: no view was made"))?;
+            ensure!(!s.overview_shown() && navigations(&probe) == [at("queue=ws-alpha-0000")], "under a box: shown {}, the page was told {:?}", s.overview_shown(), navigations(&probe));
+            let _ = s.layout_help.expire_peek(|| std::time::Instant::now() + std::time::Duration::from_secs(60));
+            s.redraw()?;
+            ensure!(s.overview_page.keys() && navigations(&probe).last() == Some(&at(ALPHAS)), "the box gone: with the keys {}, the page was told {:?}", s.overview_page.keys(), navigations(&probe));
+            Ok(())
+        })
     }
 
     /// The Queue over the overview, which had the keys or not: closing tells the page the cursor's row again at once, the cursor

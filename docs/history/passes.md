@@ -5386,3 +5386,19 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     - Checks, none failing: the workspace build; the window's unit tests, 1,870, and its State fixtures, 244, those through the web view helper among them; the
       lints; the Windows and macOS cross-checks; the defects check and the gate's scope check.
     - Not run: the built window with this change, Windows and macOS.
+- A load that a later one overtook ends no view, on the branch `line/0.8`, 2026-12-25, not on `main`, after the maintainer saw at a window on Windows
+    that the Queue's key closed the Queue again at its first press (QUEUE-KEY-CLOSED-ITSELF-ON-WINDOWS).
+    - The view was built on one address and sent to another in the same frame. WebView2 tells the first load as failed, with the number it gives when a
+      server goes away, so the number cannot be the excuse. The Windows view now counts the loads still to come, those the window asked for and those the engine began, and
+      a failure ends it only when none is.
+    - The id of the load begun last was the first form considered. It rests on the second load beginning before the first is told as failed, which the documentation
+      says and Chromium's source does not bear out, and a report shows the later of two loads aborted while the earlier went on. The count needs no order.
+    - The Queue's view is built on the address with `&keys`, so its page loads once. Where a box hides the page in that frame, the frame takes the word out again.
+    - The Linux helper is unchanged: WebKit names a replaced load by an error of its own.
+    - A view's end is one warning in the window's log, with no address or path.
+    - Checks, none failing: the web view crate's tests, 22; the window's unit tests, 1,870, and its State fixtures, 243, with the helper;
+      the lints; the Windows and macOS cross-checks; the defects check. Of the helper's own 63 tests under X11, whose code this leaves alone, two fail on the computer they ran on, and
+      do with the code before the change: `view_has_no_host_channel`, where the NVIDIA driver keeps a cache folder, and, most times, `helper_sends_other_origins_outside`,
+      where the other server has a connection with no request in it. A third met a virtual display that did not open, and passed twice alone. The rule's test was seen red with no count, with either half of it left out, and the
+      fixture with the view built on the address without `&keys`.
+    - Not run: anything on Windows. The desktop test for it is compiled only.

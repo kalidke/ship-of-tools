@@ -1454,7 +1454,8 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   a_view_that_ended_is_built_again_at_the_next_press, the_view_is_built_with_the_resolved_chords_and_the_windows_area,
   a_dropped_views_late_event_acts_on_nothing, a_window_where_no_view_can_be_made_says_so_before_any_grant,
   an_address_outside_the_page_is_heard_only_while_the_page_shows, the_home_page_has_the_same_rights_in_the_window_and_in_the_browser,
-  a_gone_view_cuts_in_and_is_built_again}`;
+  a_gone_view_cuts_in_and_is_built_again, a_views_end_is_logged_with_no_address_and_no_path}` (`ViewHolder::take_events` logs one warning at the end of any of the
+  window's views, in its words, a word with a slash in it left out, since a page's address holds its grant);
   `input::keybindings::tests::{home_toggle_is_a_window_key, no_default_repeats_the_chord_of_a_window_key, the_home_chord_converts_on_every_os}`; the State fixtures of
   `window_minimized` (`home_native_fixture_tests.rs`: `home_base_round_trip`, `a_resize_sets_the_bounds_shown_or_hidden_in_the_window`,
   `an_unavailable_view_opens_the_home_page_in_the_browser`, `no_frame_is_presented_while_the_home_base_shows` (which also
@@ -2718,7 +2719,8 @@ with its test:
   are, only while the overview shows and only when it differs from the last one given: no row is given while the cursor moves, twice, or
   while the overview is hidden. The keys' place waits for neither: `&keys` is in the address exactly while the page has the keys, so where they move
   with no row to give (the cursor settling; the overview hidden by a switch of session, a box or the home page) the row last given
-  is said again without it, or with it (`Overview::keys_are`). The frame that moves the keys is the one that tells the page, and a press on the
+  is said again without it, or with it (`Overview::keys_are`). A view made where the keys are the overview's (`overview_has_keys`: the Queue's key) is built on the address with `&keys`,
+  so the page loads once: the frame that makes it, hidden, gives it the keys as it shows it, and where a box keeps it hidden says the keys away. The frame that moves the keys is the one that tells the page, and a press on the
   window and the home key, which take the keys between frames, tell it themselves. It
   is a new fragment of the same document, which moves the page inside itself and does not load it again (webview guarantee 12a).
   Rule 5, every node row opens (above). Rule 6, the rectangle: the overview fills the union of the preview's and the agent

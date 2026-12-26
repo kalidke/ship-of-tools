@@ -1,6 +1,6 @@
 //! The rules every view keeps: the granted origin, the page's place and WebView2's arguments.
 
-use super::{browser_args, keep_fragment, left_to_page, title_arrows, Origin};
+use super::{browser_args, keep_fragment, left_to_page, title_arrows, Loads, Origin};
 use crate::{Arrow, Chord, ChordKey};
 
 #[test]
@@ -41,6 +41,47 @@ fn a_new_url_keeps_the_current_fragment() {
     assert_eq!(keep_fragment("http://127.0.0.1:1236/n1/", "http://127.0.0.1:1300/n1/"), "http://127.0.0.1:1300/n1/");
     // What is not a URL is passed on as given.
     assert_eq!(keep_fragment("not a url", "http://127.0.0.1:1300/"), "http://127.0.0.1:1300/");
+}
+
+/// What the engine and the window do to a view's loads, in order, and which failures end the view. The view is built on an address, so
+/// each case begins with one load asked for.
+#[test]
+fn a_load_that_a_later_one_overtook_ends_no_view_and_the_last_one_that_fails_does() {
+    #[derive(Debug)]
+    enum Step {
+        Asked,
+        Began(u64),
+        Stands,
+        /// The load failed, and whether that ends the view.
+        Failed(u64, bool),
+    }
+    use Step::{Asked, Began, Failed, Stands};
+    for (what, steps) in [
+        ("a load that fails with nothing after it", vec![Began(1), Failed(1, true)]),
+        ("overtaken, the second begun first, as documented", vec![Began(1), Asked, Began(2), Failed(1, false), Stands]),
+        ("overtaken, the first ended before the second begins", vec![Began(1), Asked, Failed(1, false), Began(2), Stands]),
+        ("overtaken before the engine told of the first", vec![Asked, Began(1), Failed(1, false), Began(2), Stands]),
+        ("overtaken twice at once", vec![Asked, Asked, Began(1), Failed(1, false), Began(2), Failed(2, false), Began(3), Stands]),
+        ("overtaken by the page's own", vec![Began(1), Began(2), Failed(1, false), Stands]),
+        ("the later one aborted, the earlier going on", vec![Began(1), Asked, Began(2), Failed(2, false), Stands]),
+        ("the server goes away: the last one tells it", vec![Began(1), Asked, Began(2), Failed(1, false), Failed(2, true)]),
+        ("a redirect is the same load", vec![Began(1), Began(1), Failed(1, true)]),
+        ("a redirect is not the load asked for since", vec![Began(1), Asked, Began(1), Failed(1, false), Began(2), Stands]),
+        ("a move inside a page still loading, which then breaks off", vec![Began(1), Asked, Stands, Failed(1, true)]),
+        ("a load after a move inside the page", vec![Began(1), Stands, Asked, Stands, Asked, Began(2), Failed(2, true)]),
+        ("a load after one the engine never ended", vec![Began(1), Asked, Began(2), Stands, Asked, Began(3), Failed(3, true)]),
+    ] {
+        let mut loads = Loads::default();
+        loads.asked();
+        for step in &steps {
+            match step {
+                Asked => loads.asked(),
+                Began(id) => loads.began(*id),
+                Stands => loads.stands(),
+                Failed(id, ends) => assert_eq!(loads.failed(*id), *ends, "{what}: load {id} of {steps:?}"),
+            }
+        }
+    }
 }
 
 #[test]

@@ -41,6 +41,50 @@ pub(crate) fn keep_fragment(current: &str, new: &str) -> String {
     target.into()
 }
 
+/// The loads of one view that are still to come to an end, so that a load that failed is told from one a later load overtook: the engine
+/// ends the first of two with a failure, under the same number it gives when a server goes away.
+///
+/// WebView2's documentation has the second load begin before the first one's failure is told, and Chromium's source ends the first before
+/// the second begins; one report has the later of two aborted while the earlier went on. So no order is relied on: a load the window asked
+/// for counts from the asking, and a failure is told only when no other load is still to come.
+#[cfg_attr(not(windows), allow(dead_code))]
+#[derive(Default)]
+pub(crate) struct Loads {
+    /// The loads the window asked for that the engine has not begun.
+    asked: u32,
+    /// The engine's ids of the loads begun and not ended.
+    begun: Vec<u64>,
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+impl Loads {
+    /// The window asks the view for an address.
+    pub(crate) fn asked(&mut self) {
+        self.asked += 1;
+    }
+
+    /// The engine begins load `id`, asked for by the window or by the page; a redirect begins it again.
+    pub(crate) fn began(&mut self, id: u64) {
+        if !self.begun.contains(&id) {
+            self.asked = self.asked.saturating_sub(1);
+            self.begun.push(id);
+        }
+    }
+
+    /// A page stands: it loaded, or the view moved inside it, which begins no load. Nothing asked before is waited for, so a load the
+    /// engine never tells the end of hides no later failure.
+    pub(crate) fn stands(&mut self) {
+        *self = Self::default();
+    }
+
+    /// Load `id` failed: whether it ends the view, which it does unless another load is still to come.
+    #[must_use]
+    pub(crate) fn failed(&mut self, id: u64) -> bool {
+        self.begun.retain(|begun| *begun != id);
+        self.asked == 0 && self.begun.is_empty()
+    }
+}
+
 /// The arrows a page's title leaves to the page: a title that ends with ` (arrows: <names>)`, the names `up`, `down`, `left` and
 /// `right` in any order with one space between. Any other title names none.
 #[cfg_attr(not(any(windows, feature = "helper")), allow(dead_code))]

@@ -34,14 +34,14 @@ pub struct Req {
 pub struct Server {
     pub port: u16,
     log: Arc<Mutex<Vec<Req>>>,
-    /// `/held` is answered while this is set.
+    /// `/held` and `/page?held` are answered while this is set.
     answers_held: Arc<AtomicBool>,
 }
 
 impl Server {
     /// On every IPv4 address of this computer, so a request that left the loopback would arrive.
     /// Serves `/page` (PAGE_HTML), the pages the guards tests load, `/download`, `/redirect?to=`, `/link?to=` and
-    /// `/frames?to=`, `/close`, `/hang` (never answered while a test runs), `/held` (answered once `answer_held` is called), and `/rep/<name>?v=<value>` and `/probe?via=<name>` for what pages report.
+    /// `/frames?to=`, `/close`, `/hang` (never answered while a test runs), `/held` and `/page?held` (answered once `answer_held` is called), and `/rep/<name>?v=<value>` and `/probe?via=<name>` for what pages report.
     pub fn start() -> Server {
         let listener = std::net::TcpListener::bind("0.0.0.0:0").unwrap();
         listener.set_nonblocking(true).unwrap();
@@ -67,7 +67,7 @@ impl Server {
                         if path.starts_with("/hang") {
                             tokio::time::sleep(Duration::from_secs(120)).await;
                         }
-                        while path.starts_with("/held") && !answers.load(Ordering::SeqCst) {
+                        while (path.starts_with("/held") || path == "/page?held") && !answers.load(Ordering::SeqCst) {
                             tokio::time::sleep(Duration::from_millis(5)).await;
                         }
                         let reply = page_for(&path, lan_address().as_deref());
@@ -81,7 +81,7 @@ impl Server {
         Server { port, log, answers_held }
     }
 
-    /// Answers each `/held` asked so far, and those asked while `on`.
+    /// Answers each `/held` and `/page?held` asked so far, and those asked while `on`.
     pub fn answer_held(&self, on: bool) {
         self.answers_held.store(on, Ordering::SeqCst);
     }

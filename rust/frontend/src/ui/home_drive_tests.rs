@@ -96,6 +96,17 @@ fn a_view_that_ended_is_built_again_at_the_next_press() {
 }
 
 #[test]
+fn a_views_end_is_logged_with_no_address_and_no_path() {
+    for (words, logged) in [
+        ("the page did not load (WebView2 error 9)", "the page did not load (WebView2 error 9)"),
+        ("the web view's helper ended: no http://127.0.0.1:1236/nonce/a.html#queue here", "the web view's helper ended: no (left out) here"),
+        ("cannot open /home/a/b.so or C:\\a\\b.dll", "cannot open (left out) or (left out)"),
+    ] {
+        assert_eq!(without_addresses(words), logged);
+    }
+}
+
+#[test]
 fn an_address_outside_the_page_is_heard_only_while_the_page_shows() {
     let (mut view, made) = ViewHolder::recording(None);
     let mut owner = HomeBase::new();

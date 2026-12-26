@@ -145,13 +145,25 @@ impl ViewHolder {
         self.with_view(|v| v.set_zoom(scale));
     }
 
-    /// Everything the view said since the last frame. A page that does not show is not heard when it asks for an address
+    /// Everything the view said since the last frame; its end is logged here, for every view. A page that does not show is not heard when it asks for an address
     /// outside its own: only the person looking at it can have followed a link.
     pub(in crate::ui) fn take_events(&mut self, shown: bool) -> Vec<sot_webview::Event> {
         let mut events = self.events.take();
+        for event in &events {
+            if let sot_webview::Event::Gone(words) = event {
+                tracing::warn!(why = %without_addresses(words), "a web view of the window ended");
+            }
+        }
         events.retain(|e| shown || !matches!(e, sot_webview::Event::Outside(_)));
         events
     }
+}
+
+/// A view's words for the log: a word with a slash in it could be a page's address, which holds its grant, or a path, and is left out (the
+/// Linux helper's end is told in the last line it wrote, whatever that was).
+fn without_addresses(words: &str) -> String {
+    let word = |w| if str::contains(w, ['/', '\\']) { "(left out)" } else { w };
+    words.split_whitespace().map(word).collect::<Vec<_>>().join(" ")
 }
 
 /// The tests' recorder of the `View` trait: each call in order, in place of an engine.

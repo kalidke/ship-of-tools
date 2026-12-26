@@ -551,7 +551,45 @@ fn windows_failed_load_is_gone() {
     let port = std::net::TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr()).expect("a port").port();
     let events = Events::new(Arc::new(|| {}));
     let _view = open(desk.window(), desk.spec(&format!("http://127.0.0.1:{port}/"), &events, Vec::new())).expect("a view");
-    desk.wait_event(&events, |e| matches!(e, Event::Gone(_)));
+    println!("RESULT a refused load with nothing after it: {:?}", desk.wait_event(&events, |e| matches!(e, Event::Gone(_))));
+}
+
+/// The page is sent to another fragment while its load is out, in the frame that built the view and once the server has the request, as the
+/// window does when it gives the page the keys: the first load is overtaken, which is not the view's end, and the page shows with the new
+/// fragment. A load after it that is refused still ends the view.
+#[test]
+#[ignore = "needs a logged-in Windows desktop with the WebView2 runtime"]
+fn windows_load_overtaken_by_another_is_not_the_views_end() {
+    let mut desk = Desk::new();
+    for asked_first in [false, true] {
+        let server = Server::start();
+        let page = url(&server, "/page?held");
+        let events = Events::new(Arc::new(|| {}));
+        let mut view = open(desk.window(), desk.spec(&format!("{page}#a"), &events, Vec::new())).expect("a view");
+        for _ in 0..1000 {
+            if !asked_first || server.saw("/page") {
+                break;
+            }
+            desk.pump(10);
+        }
+        assert!(!asked_first || server.saw("/page"), "the view did not ask for its page in 10 s");
+        view.navigate(&format!("{page}#a&keys"));
+        view.show();
+        let gone = |e: &Event| matches!(e, Event::Gone(_));
+        assert!(!desk.event_within(&events, 1500, gone), "asked first {asked_first}: the overtaken load ended the view");
+        assert!(server.reports("hash").is_empty(), "the page came before its answer was let go, so nothing was tried");
+        server.answer_held(true);
+        desk.report(&server, "hash", |hash| hash == "#a&keys");
+        desk.eval_until(&view, "document.readyState + ' ' + document.visibilityState", "\"complete visible\"");
+        assert_eq!(desk.eval(&view, "location.hash"), "\"#a&keys\"");
+        assert!(!desk.event_within(&events, 500, gone), "asked first {asked_first}: the view ended after its page had loaded");
+        println!("RESULT asked first {asked_first}: the page shows at #a&keys and no end was told; requests for it {}", server.requests().iter().filter(|r| r.path == "/page?held").count());
+
+        // a port nothing listens at
+        let port = std::net::TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr()).expect("a port").port();
+        view.navigate(&format!("http://127.0.0.1:{port}/"));
+        println!("RESULT asked first {asked_first}: a refused load after it: {:?}", desk.wait_event(&events, gone));
+    }
 }
 
 /// The engine's browser process ended from outside ends the view.

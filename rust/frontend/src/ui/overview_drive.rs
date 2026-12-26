@@ -153,9 +153,8 @@ impl State {
         columns
     }
 
-    /// The fragment the open Queue or the cursor's row asks for, with the keys' place.
-    fn overview_fragment(&self) -> String {
-        let keys = self.overview_page.keys();
+    /// The fragment the open Queue or the cursor's row asks for, `keys` the keys' place.
+    fn overview_fragment(&self, keys: bool) -> String {
         self.overview.queue_fragment(keys).unwrap_or_else(|| {
             let (rows, at) = (self.nav.tree().rows(), self.nav.tree().selected());
             overview::fragment(project_row(rows, at).or_else(|| rows.get(at)), keys)
@@ -231,7 +230,9 @@ impl State {
             return;
         }
         if self.overview_wanted() {
-            if let Some(Effect::Build(url)) = self.overview.wanted(&self.overview_fragment()) {
+            // The frame that shows the page gives it the keys where they are the overview's, so its address says so from the build on and
+            // the page loads once; where something keeps it hidden, that frame says them away (`tell_overview`).
+            if let Some(Effect::Build(url)) = self.overview.wanted(&self.overview_fragment(self.overview_has_keys())) {
                 let context = crate::ui::input::help::Context::web_chords();
                 let chords = self.bindings.view_chords_where(|a| context.allows(a));
                 self.overview_page.set_chords(chords, true);
@@ -280,7 +281,7 @@ impl State {
             self.read_projects();
         }
         let told = if self.overview_shown() && (!self.nav_cursor.is_settling() || self.overview.queue_told()) {
-            self.overview.settled(&self.overview_fragment())
+            self.overview.settled(&self.overview_fragment(self.overview_page.keys()))
         } else {
             self.overview.keys_are(self.overview_page.keys())
         };

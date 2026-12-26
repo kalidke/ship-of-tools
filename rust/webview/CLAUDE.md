@@ -67,14 +67,27 @@ URL (a URL carries a grant).
 9. **The Windows view is a hidden child of the window with no host channel.** `windows::open` builds it hidden, unfocused,
    incognito, with developer tools and the engine's own accelerator keys off, the data folder of guarantee 6, the
    arguments of guarantee 5, and no IPC handler, so the page has no `window.ipc`. It queues nothing for a page
-   that loaded or for a navigation the view itself cancelled (a refusal of guarantee 10, already told as `Outside`), and
-   `Gone(words)` for any other failed load, when the engine's browser or render process ends, and when the page closes its own window. It queues `TookKeys` when WebView2 says the view got the focus (the controller's `GotFocus`, `add_GotFocus`):
+   that loaded, for a navigation the view itself cancelled (a refusal of guarantee 10, already told as `Outside`) or for a load
+   that a later one overtook, and `Gone(words)` for any other failed load, when the engine's browser or render process ends, and when the page closes its own window. It queues `TookKeys` when WebView2 says the view got the focus (the controller's `GotFocus`, `add_GotFocus`):
    at a click into the page, and also after the window's own `focus_view`, which WebView2 does not tell apart; the window drops one for keys it has already recorded there. That callback is compiled and has not been run. A hide and a show keep the page's state, a redraw of the
    window still arrives while the view covers its client area, and a key pressed while wry pumps the window's messages
    inside the build is delivered after it. `set_zoom` does nothing: WebView2 follows the monitor's scale, and bounds are
    physical pixels. Tests (desktop, `#[ignore]`d): `windows_view_shows_hides_and_keeps_its_page` (with `navigate`,
    `set_bounds` and the page's scale), `a_key_pressed_during_the_build_is_kept`, `redraw_arrives_under_the_full_view`,
-   `windows_failed_load_is_gone`, `windows_browser_process_ended_is_gone`.
+   `windows_failed_load_is_gone`, `windows_load_overtaken_by_another_is_not_the_views_end`, `windows_browser_process_ended_is_gone`.
+9a. **A failed load ends the view only when no other load is still to come.** The engine ends an overtaken load with a failure, and under
+   the same number (`CONNECTION_ABORTED`, 9) it gives when a server goes away, so no number excuses one. `rules::Loads` counts what is
+   still to come: a load the window asked for from the asking (`open`, `navigate`), and one the engine began (`NavigationStarting`, by its
+   `NavigationId`, which a redirect keeps) until it ends (`NavigationCompleted`). A failure with neither outstanding is `Gone`, so where
+   a server goes away under two loads the last one tells it. A page that loaded, and a move inside a page (`SourceChanged` with no new
+   document; the documentation says such a move begins no load), clear the count, so a load whose end is never told hides no later failure.
+   It relies on no order of the two loads' events: the documentation has the second begin before the first's failure is told, Chromium's source ends the first
+   before the second begins, and one report has the later of two aborted while the earlier went on, after which the view stands on the earlier page and nothing
+   says so. Limits: a page's own script that sends its page on while it loads is excused only in the documented order, since the window
+   did not ask; and a page that breaks off after its load was committed, in the moment before a move asked for inside it is told, is not said. The Linux helper needs no count: WebKit gives a load
+   that another replaced an error of its own (guarantee 18). Test:
+   `a_load_that_a_later_one_overtook_ends_no_view_and_the_last_one_that_fails_does` (the orders above, a redirect, a move inside a page
+   that then breaks off, an end never told); on a desktop, `windows_load_overtaken_by_another_is_not_the_views_end`, which no one has run.
 10. **The Windows view takes its chords from the page and sends everything else outside.** The controller's accelerator key
    event, which comes before the page's own key handling, converts a key down to a chord (the virtual key and the
    modifiers held) and, when it is one of `Spec::chords`, sets Handled, so the page does not see it, and queues
@@ -412,8 +425,8 @@ The Windows view's desktop tests (`src/windows_tests.rs`) need a logged-in Windo
 desktop, and open a window; each is `#[ignore]`d and run by name, one process each, by hand on a Windows computer: the
 gate only compiles them. They were run
 once, by hand, on 2026-12-21, on a hosted Windows runner (build 10.0.26100, WebView2 runtime 158.0.4370.61, an
-interactive console session), and on no person's desktop. Eight of the eleven passed. Four more were written after that run
-and are in the fifteen: `windows_view_leaves_the_arrows_a_title_names_to_the_page` (guarantee 21), which no one has run, `windows_view_tells_that_it_took_the_keys` (guarantee 9), which no one has run, `windows_view_moves_inside_the_page_on_a_new_fragment` (a navigate to the held address with a new
+interactive console session), and on no person's desktop. Eight of the eleven passed. Five more were written after that run:
+`windows_load_overtaken_by_another_is_not_the_views_end` (guarantee 9a), which no one has run, `windows_view_leaves_the_arrows_a_title_names_to_the_page` (guarantee 21), which no one has run, `windows_view_tells_that_it_took_the_keys` (guarantee 9), which no one has run, `windows_view_moves_inside_the_page_on_a_new_fragment` (a navigate to the held address with a new
 fragment, shown and hidden: one `hashchange` for each, the page's variable kept, the same document, no second request),
 which passed on a hosted runner of the same kind in a throwaway run, and `windows_page_hears_focus_and_blur_when_the_window_moves_the_keys`
 (the page's `focus` and `blur` at `focus_view` and `focus_parent`), whose facts held there while its assertion compared
