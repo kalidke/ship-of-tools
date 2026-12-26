@@ -1995,7 +1995,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   focus/drawer/maximize origin (never wide), and consumes it once on close. Startup starts peek then drawer before
   draining events. Peek keys retain captured context/repeat rules; focused browsing passes window action scopes.
   Browser status precedes redraw; logs retain global_keys targets/fields/order. Overlay preparation stays after chrome
-  draw, suppresses dialog spill and clears stale/expired peeks or promotes for insufficient space. Idle retains the
+  draw, suppresses dialog spill and clears stale/expired peeks or promotes for insufficient space, but not over the overview's page, where the list is cut. Idle retains the
   five-second hold, 240 ms fade, 16 ms fading cadence and hint deadline. State retains settings, geometry, resources,
   persistence and external effects. Behavior tests: `input::layout_help_tests`, the Help characterizations and
   `app::handler::idle_tests::peek_deadlines_wake_fade_and_expire_without_postponement`. Native Monitor fixtures use
@@ -2711,7 +2711,8 @@ with its test:
   words are lost where the page is loaded anew: at a new grant's address, which the hub's daemon gives after it was started again (but for the words of a reply in the Queue and an
   answer there with no outcome yet, which the page keeps in the view's session storage where the address has the same port, `rust/backend/pages/CLAUDE.md`), after the view's end and with the window; after the view's end (`Gone`) the panes show, and
   the next entry or the hub's next answer, whichever is first, makes another: the end is one of the values of `Page`, so it cannot outlive what the hub says next
-  (`the_overview_is_back_when_the_hub_answers_after_the_views_end`). Rule 4, the address: the page is told the cursor's row in the address's fragment, by the one
+  (`the_overview_is_back_when_the_hub_answers_after_the_views_end`). Rule 4, the address: the page is told its keys in one more member of the address's query, `bindings`, as the bindings were when its view
+  was made (`Overview::wanted`: a new grant's address has the same, and only a new view reads them again, as with the view's chords), and the cursor's row in the address's fragment, by the one
   function `overview::fragment`, in four forms: `#projects` on the root row or none, `#others` on `Others`, `#sandbox` on the
   Sandbox, a computer's row under it and a session's row there, and `#project=<path>` on a node's row, its group rows, a session's
   row beneath one, a goal, a task, an ended chat, a place, a row beneath a place (`projects::project_row`) or a part (the path, ids escaped as a row's identity is, from the top joined by `/`),
@@ -2735,8 +2736,8 @@ with its test:
   a help box over it, no area). A message of the preview it hides raises no box over it and goes to the status line, and no row of the
   tree is drawn out over it: the cursor's long row ends at the pane's edge with the cut mark (`prepare_overlays`). Rule 7, the keys: `Primary+ArrowRight` from the tree gives the overview the keys and
   `Primary+ArrowLeft` or Escape, as typed in the preview pane (a layer of the layout is undone first), gives them back; the panes
-  the overview covers are one column of the focus (`overview_columns`), the preview's; the overview's view passes the preview page's chords (`Context::web_chords`) and no other key, but for the plain Ctrl+Arrow keys its page's title names, which stay the page's while it does (`PaneView::set_chords`, for this view alone; the web view contract's guarantee 21), and the help context says a page has
-  the keys and that it is the overview, so the help box and the Help drawer over it are titled `Overview` (over a web page in the preview,
+  the overview covers are one column of the focus (`overview_columns`), the preview's; the overview's view passes the preview page's chords (`Context::web_chords`) and no other key, but for those its page's title leaves to the page while it stands (`KeyBindings::page_by_title`, given to this view alone by `PaneView::set_chords`; the web view contract's guarantee 21, and input's, "The keys of the Projects page"), and the help context says a page has
+  the keys and that it is the overview, so the help box and the Help drawer over it are titled `Overview`, and the box has the overview's rectangle, not the narrower preview's, and stays a box in however few rows, since the drawer closes the Queue (input's contract, `help::cut_to_the_page`; over a web page in the preview,
   `Preview · web page`; `help_names_the_overview_and_a_web_page_as_what_they_are`). A click into the overview's page gives it the keys, as one into the
   preview's page does (`PaneView::clicked`, which both views share): the view tells the window (`TookKeys`), the focus goes to the preview's place, the
   overview is recorded as what is up there (rule 1's one memory of whose the preview's focus is) and the address says `&keys` at once, with

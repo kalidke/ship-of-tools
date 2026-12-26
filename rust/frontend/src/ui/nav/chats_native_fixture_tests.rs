@@ -750,7 +750,7 @@ impl State {
                         ensure!((s.nav.mode(), s.nav.tree().selected(), s.focus_prompts.focus()) == (at, cursor, after), "{what}: the keys ran the tree's: {:?}", (s.nav.mode(), s.nav.tree().selected(), s.focus_prompts.focus()));
                         ensure!(s.repl_model.input().is_empty(), "{what}: the Julia drawer's draft is {:?}", s.repl_model.input());
                         // what the window tells of itself on its own clock is no text
-                        let own = ["WorkspaceList", "FePresence", "FeShown"];
+                        let own = ["WorkspaceList", "FeShown"];
                         let sent: Vec<String> = Self::projects_requests(&mut w.sent[0]).into_iter().map(|r| format!("{r:?}")).filter(|r| !own.iter().any(|o| r.starts_with(o))).collect();
                         ensure!(sent.is_empty(), "{what}: the hub was sent {sent:?}");
                         ensure!(s.status.text() == format!("{FIRST} has ended and alpha is shown now: what you type goes nowhere until you press an arrow or Escape, or click"), "{what}: the line says {:?}", s.status.text());

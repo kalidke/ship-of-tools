@@ -259,6 +259,7 @@ impl ApplicationHandler for FixturesDriver {
             ("what_closes_the_queue_and_what_leaves_it_open", State::what_closes_the_queue_and_what_leaves_it_open),
             ("words_typed_over_the_queue_reach_no_agent", State::words_typed_over_the_queue_reach_no_agent),
             ("help_over_the_queue_gives_the_keys_back_to_the_pane_beneath_it", State::help_over_the_queue_gives_the_keys_back_to_the_pane_beneath_it),
+            ("the_help_box_over_the_page_stays_a_box", State::the_help_box_over_the_page_stays_a_box),
             ("where_the_queue_cannot_show_its_key_says_why", State::where_the_queue_cannot_show_its_key_says_why),
             ("the_quit_chord_asks_from_a_programs_pane", State::the_quit_chord_asks_from_a_programs_pane),
         ] {

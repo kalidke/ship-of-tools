@@ -4,7 +4,7 @@
 use crate::ui::home::{page_to_ask, Effect, Event, HomeBase};
 use crate::ui::render::cells::SURFACE_RGB;
 use crate::ui::*;
-use sot_webview::{Bounds, Chord, Events, Spec, Unavailable, View};
+use sot_webview::{Bounds, ByTitle, Chord, Events, Spec, Unavailable, View};
 
 /// Makes the view for a spec: the window's own, or a test's.
 type Opener = Box<dyn Fn(Spec) -> Result<Box<dyn View>, Unavailable>>;
@@ -20,8 +20,8 @@ pub(in crate::ui) struct ViewHolder {
     view: Option<Box<dyn View>>,
     bounds: Bounds,
     scale: f64,
-    /// The page may leave the arrows to itself by its title (`Spec::title_arrows`): the overview's alone.
-    pub(in crate::ui) title_arrows: bool,
+    /// What the page may keep of the chords by its title (`Spec::by_title`): the overview's alone.
+    pub(in crate::ui) by_title: ByTitle,
     /// Why no view can be made on this window at all (the platform's answer, asked once): the window then asks for no grant.
     unavailable: Option<String>,
 }
@@ -38,7 +38,7 @@ pub(in crate::ui) struct Ran {
 
 impl ViewHolder {
     fn new(open: Opener, wake: sot_webview::Wake, bounds: Bounds, scale: f64, unavailable: Option<String>) -> Self {
-        Self { open, events: Events::new(wake.clone()), wake, view: None, bounds, scale, title_arrows: false, unavailable }
+        Self { open, events: Events::new(wake.clone()), wake, view: None, bounds, scale, by_title: Vec::new(), unavailable }
     }
 
     /// Why no view can be made here, when none can.
@@ -105,7 +105,7 @@ impl ViewHolder {
     /// once, as it loads, measures this one.
     pub(in crate::ui) fn build_at(&mut self, url: String, chords: &[Chord], at: Option<Bounds>) -> Result<(), String> {
         self.events = Events::new(self.wake.clone());
-        let spec = Spec { url, bounds: at.unwrap_or(self.bounds), chords: chords.to_vec(), title_arrows: self.title_arrows, background: SURFACE_RGB.into(), events: self.events.clone() };
+        let spec = Spec { url, bounds: at.unwrap_or(self.bounds), chords: chords.to_vec(), by_title: self.by_title.clone(), background: SURFACE_RGB.into(), events: self.events.clone() };
         let mut view = (self.open)(spec).map_err(|Unavailable(words)| words)?;
         view.set_zoom(self.scale);
         self.view = Some(view);
@@ -251,7 +251,7 @@ pub(in crate::ui) struct Made {
     pub(in crate::ui) probe: recorder::Probe,
     pub(in crate::ui) bounds: Bounds,
     pub(in crate::ui) chords: Vec<Chord>,
-    pub(in crate::ui) title_arrows: bool,
+    pub(in crate::ui) by_title: ByTitle,
     pub(in crate::ui) events: Events,
 }
 
@@ -276,7 +276,7 @@ impl ViewHolder {
                 return Err(Unavailable(words.into()));
             }
             let probe = recorder::Probe::default();
-            record.borrow_mut().push(Made { url: spec.url, probe: probe.clone(), bounds: spec.bounds, chords: spec.chords, title_arrows: spec.title_arrows, events: spec.events });
+            record.borrow_mut().push(Made { url: spec.url, probe: probe.clone(), bounds: spec.bounds, chords: spec.chords, by_title: spec.by_title, events: spec.events });
             Ok(Box::new(recorder::Recorder(probe)))
         });
         let area = winit::dpi::PhysicalSize::new(1000, 600);

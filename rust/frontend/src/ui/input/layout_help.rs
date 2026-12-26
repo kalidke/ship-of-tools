@@ -42,7 +42,7 @@ impl Help {
     pub fn actions(&self, bindings: &KeyBindings) -> Vec<Action> {
         let query = self.query.to_lowercase();
         let mut actions: Vec<_> = ACTIONS.iter()
-            .filter(|s| self.all_panes || self.context.allows(s.action))
+            .filter(|s| self.all_panes || self.context.lists(s.action))
             .filter(|s| query.split_whitespace().all(|word| {
                 let (label, detail) = self.context.words(s.action);
                 format!("{} {} {} {} {}", label, detail, s.name, s.group, bindings.labels(s.action))
@@ -349,7 +349,10 @@ impl LayoutHelp {
             self.help.peek = None;
             return PeekPreparation::default();
         }
-        let lines = help::peek_lines(&peek.context, bindings);
+        let mut lines = help::peek_lines(&peek.context, bindings);
+        if peek.context.overview {
+            help::cut_to_the_page(&mut lines, inputs.width.saturating_sub(4) as usize, inputs.height.saturating_sub(2) as usize);
+        }
         let longest = lines.iter().map(|s| unicode_width::UnicodeWidthStr::width(s.as_str())).max().unwrap_or(0);
         if (inputs.width.saturating_sub(4) as usize) < longest || inputs.height < lines.len() as u16 + 2 {
             let layout = self.open_help(peek.context, inputs.from);

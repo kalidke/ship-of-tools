@@ -134,9 +134,10 @@ impl State {
         self.nav.tree().rows().get(self.nav.tree().selected()).map(|r| r.node.id.clone()).unwrap_or_default()
     }
 
-    /// Everything the hub's connection was sent, in order, left unread by no one.
+    /// Everything the hub's connection was sent, in order, left unread by no one, but for the window's presence, which goes out on a clock of
+    /// its own.
     pub(super) fn projects_requests(sent: &mut Sent) -> Vec<OutgoingReq> {
-        std::iter::from_fn(|| sent.try_recv().ok()).collect()
+        std::iter::from_fn(|| sent.try_recv().ok()).filter(|r| !matches!(r, OutgoingReq::FePresence)).collect()
     }
 
     /// The reads of the project tree among a computer's requests, each with the revision it carried.

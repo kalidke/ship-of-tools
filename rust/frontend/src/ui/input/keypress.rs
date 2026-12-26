@@ -312,7 +312,7 @@ pub(in crate::ui) fn key_texts(logical: &Key, modifiers: Modifiers) -> KeyTexts 
     } else {
         let label = key_label(logical);
         // A letter is written small, as a binding's label writes it: a capital reads as Shift.
-        let key = if matches!(logical, Key::Character(s) if s.chars().count() == 1) { label.to_ascii_lowercase() } else { label.clone() };
+        let key = if matches!(logical, Key::Character(s) if s.chars().count() == 1) { label.to_lowercase() } else { label.clone() };
         let cell = chord_words(modifiers, key, cfg!(target_os = "macos"));
         (KeyCell(cell), Some(KeyLog { key: format!("{logical:?}"), label }))
     }

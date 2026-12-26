@@ -1471,7 +1471,11 @@ fn titled_page(title: &str, extra: &str, allowed: bool) -> Rig {
     let url = titled_url(&rig, title, extra);
     let chord = |shift, a| Chord { ctrl: true, alt: false, shift, super_: false, key: ChordKey::Arrow(a) };
     let chords = ARROWS.iter().map(|(_, a)| chord(false, *a)).chain([chord(true, Arrow::Up)]).collect();
-    rig.open_helper_allowing(&[], RECT, &url, chords, allowed);
+    let [up, down, left, right] = ARROWS.map(|(_, a)| chord(false, a));
+    let by_title = [("up", vec![up]), ("down", vec![down]), ("left", vec![left]), ("right", vec![right]),
+        ("overview", vec![chord(true, Arrow::Up)]), ("queue", vec![up, down]), ("queue.page", vec![left])];
+    let by_title = by_title.into_iter().filter(|_| allowed).map(|(name, chords)| (name.to_string(), chords)).collect();
+    rig.open_helper_allowing(&[], RECT, &url, chords, by_title);
     rig.tell(Tell::Show);
     loaded(&mut rig);
     rig.wait_page(RECT);
@@ -1513,14 +1517,15 @@ fn arrows_go(rig: &mut Rig, pages: &[&str], case: &str) {
     }
 }
 
-/// The arrows a title names are the page's with Ctrl alone while the title stands, and all four are the window's again when it goes
+/// The chords of the names in a title are the page's while the title stands, and all are the window's again when it goes
 /// back, when it names them in no form of the grammar, and when the page goes, for another or for none.
 #[test]
-fn a_page_gets_the_arrows_its_title_names_while_the_title_stands() {
+fn a_page_gets_the_chords_its_title_names_while_the_title_stands() {
     let mut rig = titled_page("Projects", "", true);
     let all = ["Up", "Down", "Left", "Right"];
     arrows_go(&mut rig, &[], "a title that names none");
-    for (title, pages) in [("Projects (arrows: up down right)", &["Up", "Down", "Right"][..]), ("Projects (arrows: up down left right)", &all), ("Projects (arrows: up, down)", &[]), ("Projects (arrows: right)", &["Right"]), ("Projects", &[])] {
+    for (title, pages) in [("Projects (arrows: up down right)", &["Up", "Down", "Right"][..]), ("Projects (arrows: up down left right)", &all), ("Projects (arrows: up, down)", &[]), ("Projects (arrows: right)", &["Right"]), ("Projects", &[]),
+        ("Projects (keys: queue)", &["Up", "Down"]), ("Projects (keys: overview queue queue.page)", &["Up", "Down", "Left"]), ("Projects (keys: elsewhere)", &[])] {
         retitle(&mut rig, title);
         arrows_go(&mut rig, pages, title);
     }
@@ -1528,6 +1533,10 @@ fn a_page_gets_the_arrows_its_title_names_while_the_title_stands() {
     let told = chords_told(&mut rig).len();
     rig.screen.key("Up", &["Control_L", "Shift_L"]);
     assert_eq!(chords_told(&mut rig)[told..], [4], "the form with Shift is the window's");
+    retitle(&mut rig, "Projects (keys: overview)");
+    let told = chords_told(&mut rig).len();
+    rig.screen.key("Up", &["Control_L", "Shift_L"]);
+    assert_eq!(chords_told(&mut rig).len(), told, "a scope's chord with Shift is the page's while the scope holds");
 
     // another page of the same title, one with none, and the empty page
     let named = titled_url(&rig, "Projects (arrows: up down left right)", "&again");

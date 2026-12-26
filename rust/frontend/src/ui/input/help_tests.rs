@@ -269,6 +269,87 @@ fn help_names_the_overview_and_a_web_page_as_what_they_are() {
     assert_eq!(Context { pane: Pane::Preview, ..Default::default() }.title(), "Preview · text");
 }
 
+/// The border and the help box name a key that opens Help from where the keys are: one that only types is a program's text in its pane, and the
+/// page's own over the overview, so there the drawer's key is named, or none.
+#[test]
+fn help_is_named_by_a_key_that_opens_it_here() {
+    let overview = Context { overview: true, ..Context::web_chords() };
+    let queue = Context { queue: true, ..overview.clone() };
+    let agent = Context { pane: Pane::Agent, ..Context::default() };
+    let words = |file: &str, c: &Context| {
+        let mut b = KeyBindings::defaults();
+        b.merge_text(file);
+        (border(c, &b, 7), peek_lines(c, &b).pop().unwrap_or_default())
+    };
+    let bare = "help.toggle = \"?\"\n";
+    assert_eq!(words(bare, &Context::default()), (Some("? Help".into()), "? again: drawer · Esc close".into()));
+    for c in [&overview, &queue, &agent] {
+        assert_eq!(words(bare, c), (Some("F1 Help".into()), "F1: drawer · Esc close".into()), "{c:?}");
+        assert_eq!(words("help.toggle = [\"?\", \"F2\"]\n", c).1, "F2 again: drawer · Esc close", "{c:?}");
+        assert_eq!(words("help.toggle = \"?\"\ndrawer.help = \"h\"\n", c), (None, "Esc close".into()), "{c:?}");
+    }
+}
+
+/// Over the page the box takes any room: the list gives up its last actions, the last line names the drawer and its key and counts them, and no
+/// line is wider than the box.
+#[test]
+fn the_box_over_the_page_is_cut_to_any_room() {
+    let b = KeyBindings::defaults();
+    let overview = Context { overview: true, ..Context::web_chords() };
+    let full = peek_lines(&overview, &b);
+    let (actions, last) = (&full[2..full.len() - 2], full.last().expect("a last line"));
+    for rows in 1..=full.len() + 1 {
+        let mut cut = full.clone();
+        cut_to_the_page(&mut cut, 200, rows);
+        let shown = cut.iter().filter(|line| actions.contains(line)).count();
+        let more = actions.len() - shown;
+        assert_eq!(cut.len(), rows.min(full.len()), "{rows} rows");
+        assert_eq!(cut.last(), Some(&if more == 0 { last.clone() } else { last.replace("Esc close", &format!("{more} more · Esc close")) }), "{rows} rows");
+        assert!(rows < 3 || cut[..rows.min(full.len()) - 2] == full[..rows.min(full.len()) - 2], "{rows} rows: {cut:?}");
+        for width in 1..60 {
+            let mut cut = full.clone();
+            cut_to_the_page(&mut cut, width, rows);
+            assert!(cut.iter().all(|line| unicode_width::UnicodeWidthStr::width(line.as_str()) <= width), "{width} columns: {cut:?}");
+        }
+    }
+}
+
+/// Help lists the page's actions with the person's own keys where the overview or the Queue has the keys, and nowhere else: all of them over the
+/// overview, whose Queue may be open beside it, and the Queue's over the Queue. The window runs none of them. A window key the page takes there
+/// is not listed as the window's, but a way out always is.
+#[test]
+fn help_lists_the_pages_keys_where_the_page_has_the_keys() {
+    let mut b = KeyBindings::defaults();
+    b.merge_text("overview.tasks = \"F6\"\nqueue.next = [\"Ctrl+j\", \"Ctrl+q\"]\nqueue.dismiss = \"Ctrl+F5\"\ntransport.reconnect = \"Ctrl+F5\"\n");
+    let overview = Context { overview: true, restore: false, ..Context::web_chords() };
+    let queue = Context { queue: true, ..overview.clone() };
+    let pages = |c: &Context| -> Vec<&str> {
+        ACTIONS.iter().filter(|s| c.lists(s.action) && s.scope.in_title().is_some()).map(|s| s.name).collect()
+    };
+    assert_eq!((pages(&overview).len(), pages(&queue).len()), (14, 9));
+    assert!(pages(&queue).iter().all(|name| name.starts_with("queue.")), "{:?}", pages(&queue));
+    for other in [Context::default(), Context::web_chords(), Context { pane: Pane::Preview, ..Context::default() }, Context { pane: Pane::Agent, ..Context::default() }] {
+        assert!(pages(&other).is_empty(), "{other:?}");
+    }
+    let line = |c: &Context, action: Action| peek_lines(c, &b).into_iter().find(|l| l.ends_with(&format!("  ·  {}", c.words(action).0)));
+    assert_eq!(line(&overview, Action::OverviewTasks), Some("F6  ·  Task list".into()));
+    assert_eq!(line(&queue, Action::OverviewTasks), None);
+    for c in [&overview, &queue] {
+        assert_eq!(line(c, Action::QueueNext), Some(if cfg!(target_os = "macos") { "⌃j  ·  Next question" } else { "Ctrl+j  ·  Next question" }.into()), "Ctrl+q stays the window's");
+        assert!(line(c, Action::ReturnNav).is_some());
+        assert_eq!(c.keys(&b, Action::QueueToggle).len(), 1);
+        for spec in ACTIONS.iter().filter(|s| s.scope.in_title().is_some()) {
+            assert!(!c.allows(spec.action), "{} runs in the window", spec.name);
+        }
+    }
+    assert_eq!((overview.keys(&b, Action::Reconnect).len(), queue.keys(&b, Action::Reconnect).len()), (1, 0), "a window key the Queue takes");
+    use crate::ui::input::keybindings::Modifiers;
+    for key in ["q", "t", "n", "?", "x", "d", " "] {
+        assert_eq!(overview.resolve(&KeyBindings::defaults(), &winit::keyboard::Key::Character(key.into()), None, Modifiers::default()), None, "{key:?} runs in the window");
+    }
+    assert_eq!(manual_url(Action::QueueNext), manual_url(Action::NavOpen));
+}
+
 #[test]
 fn a_web_page_pane_allows_only_the_window_keys() {
     let (page, text) = (Context::web_chords(), Context { pane: Pane::Preview, restore: true, ..Context::default() });

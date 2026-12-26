@@ -116,6 +116,47 @@ quit before the Queue: an action a person binds to either chord wins it where th
 `ctrl_q_is_the_queues_key_in_every_pane`, `ctrl_shift_q_quits_from_every_pane`,
 `a_keys_file_that_names_either_action_or_either_chord_goes_on_working`, and the State fixture `the_quit_chord_asks_from_a_programs_pane`.
 
+The keys of the Projects page (`page_keys.rs`). The keys that the page of the overview and the Queue takes are actions of the catalog, so a
+person rebinds them as any other: `Scope::Overview`, `Scope::Queue` (the Queue alone or in its drawer) and `Scope::QueuePage` (a decision page
+the Queue shows). They are the page's to run: `Context::allows` is false for all of them, so no key of the window resolves to one, and Help lists
+them where the page may have them (`Context::lists`: all over the overview, whose drawer the window does not see, and the Queue's over the Queue).
+The page is told its keys in its address, `KeyBindings::page_bindings`: a JSON object with a member for each of the 14 and for `queue.toggle`,
+`projects.chat`, `workspace.cycle_next` and `workspace.cycle_prev`, its value an array of keys, an empty one meaning none; the page names an
+action by the first. It is escaped by `%XX` alone, as `decodeURIComponent` reads it, and holds no bare plus sign. A key has one spelling
+(`Chord::in_page`): the held modifiers in the order Ctrl, Alt, Shift, Super with `Primary` resolved, then the key, joined by `+`; a letter small
+with its Shift named, past ASCII too (`is_letter`, the page's own rule and the one of the window's matching and labels); any other character the one the press types on the US layout, its Shift not named; a named key by its long name in the keys
+file (`Space`, `ArrowUp`, `PageDown`, `F5`).
+- One rule says who wins a key there (`KeyBindings::page_chords`), for what the page is told, for what its title leaves to it and for Help. The
+  window has only the keys that the web view can take from the page (`Chord::to_view` gives a chord: no bare text, no Enter, Tab or Space, no letter past
+  ASCII), so `help.toggle = "?"` leaves `?` to the page's own list, and no key of the window's that would do nothing is told or named, but for
+  a plain Space of `queue.toggle`'s, told last: the page presses no button with a Space that belongs to an action, and untold it would send the answer the keys rest on. Of
+  those, a key that a way out has (`queue.toggle`, `projects.toggle`, `help.toggle`, `drawer.help`, `quit`) is the window's; any other is the first action of
+  the scope to have it, the Queue's before its decision page's, whose scope holds only where the Queue's does; then the window's; then the one of
+  the three that the page does itself (it only names `queue.toggle`). So the page needs no rule for two actions on one key, but for the overview's and the Queue's, which may
+  share one (`Space` by default): it is the one's whose part of the page has the keyboard.
+- What the title leaves (`page_by_title`, which the web view reads by its guarantee 21): under `overview`, `queue` and `queue.page` the window's
+  chords among the keys told for that scope, and under `up`, `down`, `left` and `right` the arrow with Ctrl whatever the file binds, which is what
+  the page of an older hub names.
+- `Enter`, `Escape`, `Tab`, `Shift+Tab` and `Backspace` are the page's for good, and so are the plain arrows, `Home` and `End` in the overview's
+  scope and the Queue's (`page_keys::is_fixed`). `merge_text` drops one bound to an action of these scopes with one warning that names the
+  action, and where none is left the action keeps what it had; one bound to an action of the four is not told (`projects.chat` on plain Enter).
+
+Limits: `reload_keybindings` reaches a page's view only when the view is made again, for its keys and its chords alike; the page of a hub older
+than this reads no `bindings` and has its default keys. A press with AltGr is its character alone for the page and for the window's own matching,
+whose library leaves out the Ctrl and Alt that Windows reports with it (read, not run); the web view on Windows reads the virtual key with the held
+Ctrl and Alt, so where a window key is bound to Ctrl+Alt with a letter, AltGr with that letter is that key in a page. No default is such a key.
+Tests: `page_keys_tests.rs` (`the_page_is_told_every_one_of_its_keys`,
+`the_page_reads_each_key_in_one_spelling`, `an_action_is_told_only_the_keys_it_wins`, `a_title_leaves_the_page_the_chords_its_scopes_win`,
+`a_key_the_page_keeps_is_bound_to_none_of_its_actions`), `a_letter_past_ascii_is_a_letter`, `help_lists_the_pages_keys_where_the_page_has_the_keys`,
+`the_address_tells_the_page_the_keys_its_view_was_made_with`, `the_page_decodes_its_keys_as_one_component_of_the_address`, and the State fixture
+`the_overview_passes_the_preview_pages_chords_and_tab_stays_the_pages`.
+
+Which key opens Help, as the border and the help box's last line name it, is the first of `help.toggle`'s that works where the keys are, else of
+`drawer.help`'s, else none (`Context::keys`): bare text is a program's in its pane and the page's over the overview. Over the overview and the Queue the
+help box never goes to the drawer for want of room, since the drawer closes the Queue: the list gives up its last rows, its last line names
+the drawer and its key and then counts them, and a line too wide is cut (`help::cut_to_the_page`); in every other pane a list that does not fit opens the drawer. Tests:
+`help_is_named_by_a_key_that_opens_it_here`, `the_box_over_the_page_is_cut_to_any_room`, and the State fixture `the_help_box_over_the_page_stays_a_box`.
+
 A copy chord never becomes the program's key. A terminal has no Shift or Command form of a Ctrl letter, so `Ctrl+Shift+c` and
 `Ctrl+Shift+l` passed on are `Ctrl+c`, which interrupts, and `Ctrl+l`. So `agent.copy` and `agent.copy_line` (`Primary+Shift+c`
 and `Primary+Shift+l`: Ctrl on Linux and Windows, Command on a Mac) with nothing selected send nothing in the agent pane, and

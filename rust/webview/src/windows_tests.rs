@@ -94,7 +94,7 @@ impl Desk {
     fn spec(&self, url: &str, events: &Events, chords: Vec<Chord>) -> Spec {
         let size = self.window().inner_size();
         let bounds = Bounds { x: 0, y: 0, width: size.width, height: size.height };
-        Spec { url: url.into(), bounds, chords, title_arrows: false, background: BACKGROUND, events: events.clone() }
+        Spec { url: url.into(), bounds, chords, by_title: Vec::new(), background: BACKGROUND, events: events.clone() }
     }
 
     /// A hidden view of `url`, built and loaded.
@@ -486,11 +486,11 @@ fn windows_view_passes_every_window_chord() {
     assert!(server.reports("key").is_empty(), "the page saw a window chord's key: {:?}", server.reports("key"));
 }
 
-/// The arrows a page's title names are the page's with Ctrl alone while the title stands: the others are told, and all four are
-/// again when the title goes back, at the next page and in a view that is not allowed it.
+/// The chords a page's title names are the page's while the title stands: the others are told, and all four are
+/// again when the title goes back, at the next page and in a view that is given none.
 #[test]
 #[ignore = "needs a logged-in Windows desktop with the WebView2 runtime, and a click on the test window"]
-fn windows_view_leaves_the_arrows_a_title_names_to_the_page() {
+fn windows_view_leaves_the_chords_a_title_names_to_the_page() {
     let mut desk = Desk::new();
     let server = Server::start();
     let arrows = [(0x26u16, Arrow::Up, "CArrowUp"), (0x28, Arrow::Down, "CArrowDown"), (0x25, Arrow::Left, "CArrowLeft"), (0x27, Arrow::Right, "CArrowRight")];
@@ -498,7 +498,9 @@ fn windows_view_leaves_the_arrows_a_title_names_to_the_page() {
     desk.wait_in_front();
     for allowed in [true, false] {
         let events = Events::new(Arc::new(|| {}));
-        let spec = Spec { title_arrows: allowed, ..desk.spec(&url(&server, "/page"), &events, chords.clone()) };
+        let names = [("up", vec![chords[0]]), ("down", vec![chords[1]]), ("left", vec![chords[2]]), ("right", vec![chords[3]]), ("queue", vec![chords[0], chords[1]]), ("queue.page", vec![chords[2]])];
+        let by_title = names.into_iter().filter(|_| allowed).map(|(name, chords)| (name.to_string(), chords)).collect();
+        let spec = Spec { by_title, ..desk.spec(&url(&server, "/page"), &events, chords.clone()) };
         let mut view = open(desk.window(), spec).expect("a view");
         desk.eval_until(&view, "document.readyState", "\"complete\"");
         view.show();
@@ -517,7 +519,7 @@ fn windows_view_leaves_the_arrows_a_title_names_to_the_page() {
             }
         };
         let all = [Arrow::Up, Arrow::Down, Arrow::Left, Arrow::Right];
-        for (title, pages) in [("Projects (arrows: up down right)", &[Arrow::Up, Arrow::Down, Arrow::Right][..]), ("Projects (arrows: up down left right)", &all), ("Projects", &[]), ("Projects (arrows: up down left right)", &all)] {
+        for (title, pages) in [("Projects (arrows: up down right)", &[Arrow::Up, Arrow::Down, Arrow::Right][..]), ("Projects (arrows: up down left right)", &all), ("Projects", &[]), ("Projects (keys: queue)", &[Arrow::Up, Arrow::Down]), ("Projects (keys: queue queue.page)", &[Arrow::Up, Arrow::Down, Arrow::Left]), ("Projects (arrows: up down left right)", &all)] {
             desk.eval(&view, &format!("document.title = '{title}'"));
             check(&mut desk, pages, title);
         }

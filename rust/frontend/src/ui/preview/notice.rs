@@ -70,7 +70,7 @@ impl PreviewNotice {
 }
 
 /// `row` ended with an ellipsis within `width` cells.
-fn ellipsize(row: &mut String, width: usize) {
+pub(in crate::ui) fn ellipsize(row: &mut String, width: usize) {
     use unicode_width::UnicodeWidthStr;
     while !row.is_empty() && row.width() + 1 > width { row.pop(); }
     row.push('…');

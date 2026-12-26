@@ -101,6 +101,7 @@ impl State {
             let peek = self.layout_help.peek().expect("peek observed above");
             rect = match peek.context().pane {
                 help::Pane::Nav => self.pane_rects.nav,
+                help::Pane::Preview if peek.context().overview => self.overview_cells().0,
                 help::Pane::Preview => self.pane_rects.preview,
                 help::Pane::Agent => self.pane_rects.llm,
                 _ => self.pane_rects.repl,

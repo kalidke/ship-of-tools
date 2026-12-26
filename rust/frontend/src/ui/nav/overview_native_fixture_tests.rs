@@ -30,7 +30,13 @@ pub(super) fn navigations(probe: &Probe) -> Vec<String> {
 }
 
 pub(super) fn at(fragment: &str) -> String {
-    format!("{OVERVIEW}#{fragment}")
+    address(OVERVIEW, fragment)
+}
+
+/// The page `base` told this window's keys and `fragment`.
+fn address(base: &str, fragment: &str) -> String {
+    let bindings = crate::ui::input::keybindings::KeyBindings::load_layered().page_bindings();
+    format!("{base}?bindings={}#{fragment}", crate::ui::overview::escape(&bindings))
 }
 
 /// The calls but for the view's sizes: its pane has the session strip's rows in the mode alone, and a hidden view is given each.
@@ -257,7 +263,7 @@ impl State {
             // another address: the view that stands goes there, on the row it was last told
             let moved = "http://127.0.0.1:1241/started-again/index.html";
             s.overview_told(w, A, ProjectsPageReply::Granted(moved.to_string()))?;
-            ensure!(probe.calls()[before.len()..] == [Call::Navigate(format!("{moved}#project=delta"))], "a new address: {:?}", &probe.calls()[before.len()..]);
+            ensure!(probe.calls()[before.len()..] == [Call::Navigate(address(moved, "project=delta"))], "a new address: {:?}", &probe.calls()[before.len()..]);
             s.overview_settle()?;
             ensure!(made.borrow().len() == 1 && s.overview_shown() && probe.calls().len() == before.len() + 1, "the frame after it drove the view again: {:?}", &probe.calls()[before.len()..]);
             Ok(())
@@ -402,10 +408,10 @@ impl State {
             ensure!(!s.overview_shown(), "the shown session's row kept the overview");
             let moved = "http://127.0.0.1:1241/started-again/index.html";
             s.overview_told(w, A, ProjectsPageReply::Granted(moved.to_string()))?;
-            ensure!(navigations(&probe).last() == Some(&format!("{moved}#others")) && !s.overview_shown(), "the new grant, hidden: {:?}", navigations(&probe));
+            ensure!(navigations(&probe).last() == Some(&address(moved, "others")) && !s.overview_shown(), "the new grant, hidden: {:?}", navigations(&probe));
             s.overview_cursor("projects:t/delta")?;
             s.overview_settle()?;
-            ensure!(navigations(&probe).last() == Some(&format!("{moved}#project=delta")) && s.overview_shown(), "the new grant at the next show: {:?}", navigations(&probe));
+            ensure!(navigations(&probe).last() == Some(&address(moved, "project=delta")) && s.overview_shown(), "the new grant at the next show: {:?}", navigations(&probe));
 
             // the view's end: the panes show, and the next entry makes another
             made.borrow()[0].events.push(sot_webview::Event::Gone("the engine ended".into()));
@@ -436,20 +442,20 @@ impl State {
     #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
     pub(in crate::ui) fn the_overview_is_back_when_the_hub_answers_after_the_views_end(&mut self) -> anyhow::Result<()> {
         self.overview_wired(|s, w, made| {
-            for (n, address) in [OVERVIEW, "http://127.0.0.1:1241/started-again/index.html"].into_iter().enumerate() {
+            for (n, base) in [OVERVIEW, "http://127.0.0.1:1241/started-again/index.html"].into_iter().enumerate() {
                 s.status.set(String::new());
                 s.redraw()?;
-                ensure!(s.overview_shown() && made.borrow().len() == n + 1, "{address}: no overview before the end");
+                ensure!(s.overview_shown() && made.borrow().len() == n + 1, "{base}: no overview before the end");
                 made.borrow()[n].events.push(sot_webview::Event::Gone("the page did not load".into()));
                 s.redraw()?;
-                ensure!(!s.overview_shown() && s.status.text().contains("the page did not load"), "{address}: the end says {:?}", s.status.text());
+                ensure!(!s.overview_shown() && s.status.text().contains("the page did not load"), "{base}: the end says {:?}", s.status.text());
                 s.redraw()?;
-                ensure!(made.borrow().len() == n + 1, "{address}: a view was made before the hub answered");
+                ensure!(made.borrow().len() == n + 1, "{base}: a view was made before the hub answered");
                 s.ask_overview_page(&A.to_string());
-                s.overview_told(w, A, ProjectsPageReply::Granted(address.to_string()))?;
+                s.overview_told(w, A, ProjectsPageReply::Granted(base.to_string()))?;
                 s.redraw()?;
                 let url = made.borrow().last().map(|m| m.url.clone());
-                ensure!(s.overview_shown() && url == Some(format!("{address}#projects")), "after the hub's return the overview shows: {}, on {url:?}", s.overview_shown());
+                ensure!(s.overview_shown() && url == Some(address(base, "projects")), "after the hub's return the overview shows: {}, on {url:?}", s.overview_shown());
                 ensure!(!s.status.text().contains("the page did not load"), "the status still says {:?}", s.status.text());
             }
             Ok(())
@@ -563,7 +569,7 @@ impl State {
             let preview_page = s.bindings.view_chords_where(|a| context.allows(a));
             let given = made.borrow()[0].chords.clone();
             ensure!(given == preview_page && !given.is_empty(), "the overview was built with {} chords, the preview's page with {}", given.len(), preview_page.len());
-            ensure!(made.borrow()[0].title_arrows, "the overview's page may not keep the arrows its title names");
+            ensure!(made.borrow()[0].by_title == s.bindings.page_by_title(), "the overview's page may keep {:?} by its title", made.borrow()[0].by_title);
             ensure!(
                 !given.iter().any(|c| c.shift && !c.ctrl && !c.alt && !c.super_ && matches!(c.key, sot_webview::ChordKey::Arrow(_))),
                 "a Shift+Arrow chord is the window's"
@@ -1084,7 +1090,8 @@ mod shipped_page {
         }
         let mut words = line.split(' ');
         let (method, target) = (words.next().unwrap_or_default(), words.next().unwrap_or_default());
-        let path = target.strip_prefix("/nonce/").unwrap_or(target).to_string();
+        // the query, which is the window's word to the page, names no file
+        let path = target.strip_prefix("/nonce/").unwrap_or(target).split('?').next().unwrap_or_default().to_string();
         let mut asked = Asked { path, host, verb: None, after: None, sent: Value::Null, found: false };
         let mut body = Vec::new();
         let mut kind = "application/json";

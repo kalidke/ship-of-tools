@@ -109,38 +109,39 @@ fn the_overview_is_hidden_where_the_previews_page_would_be() {
 #[test]
 fn the_owner_gives_each_address_once_and_says_each_cause_once_at_an_entry() {
     let mut o = Overview::default();
+    let keys = || "k".to_string();
     assert_eq!(o.settled("projects"), None, "no view, nothing to give");
     let granted = |url: &str| Page::Granted(url.to_string());
-    assert!(*o.page() == Page::Awaited && o.wanted("projects").is_none(), "no page, no view");
+    assert!(*o.page() == Page::Awaited && o.wanted("projects", keys).is_none(), "no page, no view");
     for refused in [Page::Older, Page::Refused("why".into())] {
         assert_eq!(o.told(refused.clone()), None);
-        assert!(*o.page() == refused && o.wanted("projects").is_none(), "{refused:?} makes no view");
+        assert!(*o.page() == refused && o.wanted("projects", keys).is_none(), "{refused:?} makes no view");
         o.asked();
         assert_eq!(*o.page(), Page::Awaited, "asked again, {refused:?} is not known any more");
     }
     assert_eq!(o.told(granted("http://h/a")), None, "a grant makes no view");
     o.asked();
     assert_eq!(*o.page(), granted("http://h/a"), "a page granted stands while the hub is asked again");
-    assert_eq!(o.wanted("projects"), Some(Effect::Build("http://h/a#projects".into())));
-    assert_eq!(o.wanted("sandbox"), None, "wanted again: a view that stands is not asked to move");
+    assert_eq!(o.wanted("projects", keys), Some(Effect::Build("http://h/a?bindings=k#projects".into())));
+    assert_eq!(o.wanted("sandbox", keys), None, "wanted again: a view that stands is not asked to move");
     assert_eq!(o.settled("projects"), None, "the fragment last given");
-    assert_eq!(o.settled("others"), Some(Effect::Navigate("http://h/a#others".into())));
+    assert_eq!(o.settled("others"), Some(Effect::Navigate("http://h/a?bindings=k#others".into())));
     assert_eq!(o.settled("others"), None, "once");
-    assert_eq!(o.settled("others&keys"), Some(Effect::Navigate("http://h/a#others&keys".into())));
+    assert_eq!(o.settled("others&keys"), Some(Effect::Navigate("http://h/a?bindings=k#others&keys".into())));
     assert_eq!(o.keys_are(true), None, "told already");
-    assert_eq!(o.keys_are(false), Some(Effect::Navigate("http://h/a#others".into())), "the row it holds, without the keys");
+    assert_eq!(o.keys_are(false), Some(Effect::Navigate("http://h/a?bindings=k#others".into())), "the row it holds, without the keys");
     assert_eq!(o.keys_are(false), None, "once");
-    assert_eq!(o.keys_are(true), Some(Effect::Navigate("http://h/a#others&keys".into())));
+    assert_eq!(o.keys_are(true), Some(Effect::Navigate("http://h/a?bindings=k#others&keys".into())));
     o.entered();
-    assert_eq!(o.wanted("sandbox"), None, "the mode entered again: the page stands as it was left");
-    assert_eq!(o.settled("sandbox"), Some(Effect::Navigate("http://h/a#sandbox".into())), "and is told the row of now");
+    assert_eq!(o.wanted("sandbox", keys), None, "the mode entered again: the page stands as it was left");
+    assert_eq!(o.settled("sandbox"), Some(Effect::Navigate("http://h/a?bindings=k#sandbox".into())), "and is told the row of now");
     assert_eq!(o.told(granted("http://h/a")), None, "the same address again");
-    assert_eq!(o.told(granted("http://h/b")), Some(Effect::Navigate("http://h/b#sandbox".into())), "a new grant's address, with the fragment last given");
-    assert_eq!(o.wanted("projects"), None, "which the next frame finds loaded");
+    assert_eq!(o.told(granted("http://h/b")), Some(Effect::Navigate("http://h/b?bindings=k#sandbox".into())), "a new grant's address, with the fragment last given");
+    assert_eq!(o.wanted("projects", keys), None, "which the next frame finds loaded");
     let ended = Page::Ended("http://h/b".into(), "the engine ended".into());
     for again in ["the mode entered", "the hub's answer"] {
         o.gone("the engine ended".into());
-        assert!(*o.page() == ended && o.wanted("projects").is_none(), "no view is made again at once");
+        assert!(*o.page() == ended && o.wanted("projects", keys).is_none(), "no view is made again at once");
         if again == "the mode entered" {
             o.entered();
         } else {
@@ -148,7 +149,7 @@ fn the_owner_gives_each_address_once_and_says_each_cause_once_at_an_entry() {
             assert_eq!(*o.page(), Page::Awaited, "a hub asked again may give the page again");
             assert_eq!(o.told(granted("http://h/b")), None);
         }
-        assert_eq!(o.wanted("projects"), Some(Effect::Build("http://h/b#projects".into())), "a view made again after {again}");
+        assert_eq!(o.wanted("projects", keys), Some(Effect::Build("http://h/b?bindings=k#projects".into())), "a view made again after {again}");
     }
     assert_eq!(o.say_once("why".into()), Some("why".into()));
     assert_eq!(o.say_once("why".into()), None, "once");
@@ -158,6 +159,45 @@ fn the_owner_gives_each_address_once_and_says_each_cause_once_at_an_entry() {
     o.entered();
     assert_eq!(o.say_once("another why".into()), Some("another why".into()), "again at the next entry");
     assert!(!o.keys_left(false) && !o.keys_left(true) && o.keys_left(false) && !o.keys_left(false));
+}
+
+/// The address has the keys as one more member of its query, escaped, read once for each view made: a new grant's address, given to the view
+/// that stands, has those the view was made with, whose chords are of the same moment.
+#[test]
+fn the_address_tells_the_page_the_keys_its_view_was_made_with() {
+    let mut o = Overview::default();
+    assert_eq!(o.told(Page::Granted("http://h/a".into())), None);
+    let keys = r#"{"queue.next":["Ctrl++"," "]}"#;
+    let told = "bindings=%7B%22queue.next%22%3A%5B%22Ctrl%2B%2B%22%2C%22%20%22%5D%7D";
+    assert_eq!(o.wanted("projects", || keys.into()), Some(Effect::Build(format!("http://h/a?{told}#projects"))));
+    assert_eq!(o.wanted("projects", || panic!("read again for a view that stands")), None);
+    assert_eq!(o.settled("others"), Some(Effect::Navigate(format!("http://h/a?{told}#others"))));
+    assert_eq!(o.told(Page::Granted("http://h/b?k=1".into())), Some(Effect::Navigate(format!("http://h/b?k=1&{told}#others"))), "beside a member the address has");
+    o.gone("the engine ended".into());
+    o.entered();
+    assert_eq!(o.wanted("projects", || "k".into()), Some(Effect::Build("http://h/b?k=1&bindings=k#projects".into())), "the next view reads them again");
+}
+
+/// The page reads its keys as `decodeURIComponent` does, by `%XX` alone: a plus sign is itself and no space, so none stands bare, and a key
+/// that would end the member or the query is escaped.
+#[test]
+fn the_page_decodes_its_keys_as_one_component_of_the_address() {
+    let mut b = crate::ui::input::keybindings::KeyBindings::defaults();
+    b.merge_text("overview.tasks = [\"Ctrl++\", \"&\", \"#\", \"%\", \"=\", \"é\", '\"', \"Shift+Space\"]\n");
+    let mut o = Overview::default();
+    assert_eq!(o.told(Page::Granted("http://h/a".into())), None);
+    let Some(Effect::Build(url)) = o.wanted("projects", || b.page_bindings()) else { panic!("no view was asked for") };
+    let member = url.strip_prefix("http://h/a?bindings=").and_then(|rest| rest.strip_suffix("#projects")).expect("one member and the fragment");
+    assert!(!member.contains(['+', '&', '#', ' ']), "{member}");
+    let mut parts = member.split('%');
+    let mut bytes = parts.next().unwrap_or_default().as_bytes().to_vec();
+    for part in parts {
+        bytes.push(u8::from_str_radix(&part[..2], 16).expect("two hexadecimal digits"));
+        bytes.extend_from_slice(&part.as_bytes()[2..]);
+    }
+    let read: serde_json::Value = serde_json::from_slice(&bytes).expect("a JSON object");
+    assert_eq!(read, serde_json::from_str::<serde_json::Value>(&b.page_bindings()).unwrap());
+    assert_eq!(read["overview.tasks"], serde_json::json!(["Ctrl++", "&", "#", "%", "=", "é", "\"", "Shift+Space"]));
 }
 
 /// The Queue's key steps one session's questions, every session's, closed, and with no session shown begins at every session's.

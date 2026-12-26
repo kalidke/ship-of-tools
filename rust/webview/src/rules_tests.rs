@@ -1,6 +1,6 @@
 //! The rules every view keeps: the granted origin, the page's place and WebView2's arguments.
 
-use super::{browser_args, keep_fragment, left_to_page, title_arrows, Loads, Origin};
+use super::{browser_args, keep_fragment, left_by_title, Loads, Origin};
 use crate::{Arrow, Chord, ChordKey};
 
 #[test]
@@ -94,17 +94,38 @@ fn browser_args_keep_wry_default_and_keep_the_page_on_this_computer() {
     assert!(args.ends_with(" --webrtc-ip-handling-policy=disable_non_proxied_udp"), "{args}");
 }
 
+/// A title leaves its page the chords of the names in its ending, `(keys: ...)` or the older `(arrows: ...)`, and any other title none.
 #[test]
-fn a_title_names_the_arrows_it_leaves_to_its_page() {
-    use Arrow::{Down, Left, Right, Up};
-    for (title, names) in [
-        ("Projects (arrows: up down right)", vec![Up, Down, Right]),
-        ("Projects (arrows: up down left right)", vec![Up, Down, Left, Right]),
-        ("Projects (arrows: right left)", vec![Right, Left]),
-        ("A (b) (arrows: left) (arrows: up)", vec![Up]),
-        // anything else names none
+fn a_title_names_the_chords_it_leaves_to_its_page() {
+    let chord = |key| Chord { ctrl: true, alt: false, shift: false, super_: false, key };
+    let (up, down, left, right) = (chord(ChordKey::Arrow(Arrow::Up)), chord(ChordKey::Arrow(Arrow::Down)), chord(ChordKey::Arrow(Arrow::Left)), chord(ChordKey::Arrow(Arrow::Right)));
+    let (tasks, moved) = (chord(ChordKey::Char('t')), Chord { shift: true, ..up });
+    let by_title: crate::ByTitle = [("overview", vec![tasks]), ("queue", vec![down, moved]), ("queue.page", vec![left]), ("mute", vec![]),
+        ("up", vec![up]), ("down", vec![down]), ("left", vec![left]), ("right", vec![right])].map(|(name, chords)| (name.to_string(), chords)).into();
+    for (title, leaves) in [
+        ("Projects (keys: overview)", vec![tasks]),
+        ("Projects (keys: overview queue)", vec![tasks, down, moved]),
+        ("Projects (keys: overview queue queue.page)", vec![tasks, down, moved, left]),
+        ("Projects (keys: queue)", vec![down, moved]),
+        ("Projects (keys: queue queue.page)", vec![down, moved, left]),
+        ("Projects (keys: mute queue.page)", vec![left]),
+        // an older page's
+        ("Projects (arrows: up down right)", vec![up, down, right]),
+        ("Projects (arrows: up down left right)", vec![up, down, left, right]),
+        ("Projects (arrows: right left)", vec![right, left]),
+        ("A (b) (arrows: left) (arrows: up)", vec![up]),
+        ("A (b) (arrows: left) (keys: queue.page)", vec![left]),
+        // anything else leaves none
         ("", vec![]),
         ("Projects", vec![]),
+        ("Projects (keys: )", vec![]),
+        ("Projects (keys: overview, queue)", vec![]),
+        ("Projects (keys: overview elsewhere)", vec![]),
+        ("Projects (keys: Queue)", vec![]),
+        ("Projects (keys: queue) and more", vec![]),
+        ("Projects (keys: queue", vec![]),
+        ("Projects(keys: queue)", vec![]),
+        ("Projects (queue)", vec![]),
         ("Projects (arrows: )", vec![]),
         ("Projects (arrows:)", vec![]),
         ("Projects (arrows: up, down)", vec![]),
@@ -117,12 +138,7 @@ fn a_title_names_the_arrows_it_leaves_to_its_page() {
         ("Projects (arrows: up", vec![]),
         ("Projects(arrows: up)", vec![]),
     ] {
-        assert_eq!(title_arrows(title), names, "{title:?}");
-    }
-    // Ctrl alone, with an arrow that is named
-    let plain = Chord { ctrl: true, alt: false, shift: false, super_: false, key: ChordKey::Arrow(Up) };
-    assert!(left_to_page(&[Down, Up], &plain) && !left_to_page(&[Down], &plain) && !left_to_page(&[], &plain));
-    for other in [Chord { ctrl: false, ..plain }, Chord { alt: true, ..plain }, Chord { shift: true, ..plain }, Chord { super_: true, ..plain }, Chord { key: ChordKey::Char('h'), ..plain }] {
-        assert!(!left_to_page(&[Up, Down, Left, Right], &other), "{other:?}");
+        assert_eq!(left_by_title(&by_title, title), leaves, "{title:?}");
+        assert!(left_by_title(&Vec::new(), title).is_empty(), "{title:?}, a page that is given none");
     }
 }

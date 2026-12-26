@@ -400,8 +400,9 @@ it when the project's row is open. On a goal's row `&goal=<id>` comes next and o
 own identifier, escaped in the same way; the page marks that goal or task and brings it into view. `&keys` follows last while the overview has the keys, and only then: when they go, the
 page is told the same address without it at once, even where the page is hidden. `Ctrl+ArrowRight` from the tree, or a click into the page, gives the overview the keys, and
 `Ctrl+ArrowLeft`, `Escape` or a click on the window gives them back; the window's own keys still act from inside the page, as they do for a page in the preview.
-The page can keep the plain `Ctrl+Arrow` keys it has a use for: while its title ends with ` (arrows: up down left right)`, or with fewer of
-the four names, those keys are the page's and not the window's. `Escape` stays the window's. A link in the page to another address opens in your
+The page can keep the window's keys it has a use for: its title ends with the parts of it that have the keys, as in ` (keys: overview queue queue.page)`,
+and while it does, the keys of those parts' actions are the page's and not the window's. The page of an older hub names the plain `Ctrl+Arrow` keys it
+takes instead, as in ` (arrows: up down left right)`. `Escape` stays the window's. All keys of the page but a few can be [changed](../ref/keybindings.md#page-keys). A link in the page to another address opens in your
 browser.
 
 Where the window cannot show a web view (macOS, and Linux under Wayland), where the hub's daemon is older than the page or gives none, or after the view has ended, the preview and the agent pane show on every row, and the status line says why, once each time you enter
@@ -428,6 +429,8 @@ is not resized and goes on running under it. The keys go to the Queue, on one qu
 | `ArrowUp` / `ArrowDown` / `PageUp` / `PageDown`, `Space` / `Shift+Space` | scroll the open decision page |
 | `Enter`, or a reply typed on the card | send the answer the keys are on, or the reply |
 | `Ctrl+q`, `Escape` | the next view, then closed / close at once |
+
+These are the default keys; all but `Enter` and `Escape` can be [changed](../ref/keybindings.md#page-keys).
 
 Closing it puts back what was there: the pane that had the keys has them again, a drawer that was at full height is so again, and
 in Projects mode the overview shows the cursor's row. What you typed in a reply and did not send is still there the next time you open it, also after the hub's daemon was started again. An answer

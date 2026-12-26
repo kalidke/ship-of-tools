@@ -201,10 +201,28 @@ fn primary_k_opens_the_chat_drawer_and_primary_shift_k_chooses_its_channel_in_th
     }
 }
 
+/// A letter past ASCII is a letter: it names its Shift, by the word or by a capital alone, is written small, and matches the press whichever
+/// form the system hands over. A web view can say no such key, so it takes none from a page.
+#[test]
+fn a_letter_past_ascii_is_a_letter() {
+    let key = |s: &str| Key::Character(s.into());
+    for (written, label, shift, ctrl) in [("ö", "ö", false, false), ("Ö", "Shift+ö", true, false), ("Shift+ö", "Shift+ö", true, false), ("Ctrl+Ö", "Ctrl+ö", false, true), ("Ctrl+Shift+ö", "Ctrl+Shift+ö", true, true)] {
+        let chord = Chord::parse(written).expect("a chord");
+        assert_eq!(chord.label(false), label, "{written}");
+        assert_eq!(chord.to_view(), None, "{written}");
+        for pressed in ["ö", "Ö"] {
+            assert!(chord.matches(&key(pressed), ctrl, false, shift), "{written} on {pressed}");
+            assert!(!chord.matches(&key(pressed), ctrl, false, !shift), "{written} on {pressed}, its Shift the other way");
+        }
+    }
+}
+
 #[test]
 fn preview_reference_rows_match_catalog() {
     let manual = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/src/ref/keybindings.md"));
-    for name in ["agent.copy", "agent.copy_line", "preview.copy_selection", "preview.capture", "preview.capture_copy", "preview.draw", "preview.ink_undo", "preview.ink_clear", "drawer.chat", "chat.latest", "chat.mark_older", "chat.mark_newer", "chat.thread_open", "chat.thread_close", "chat.open_image", "chat.copy_selection", "chat.setup", "chat.send", "chat.newline", "workspace.first", "workspace.last", "chat.next_posts", "home.toggle", "mode.projects", "projects.toggle", "queue.toggle", "quit", "projects.place", "projects.chat", "projects.chat_new", "projects.chat_claude", "projects.chat_codex", "session.destroy", "files.confirm_delete"] {
+    for name in ["agent.copy", "agent.copy_line", "preview.copy_selection", "preview.capture", "preview.capture_copy", "preview.draw", "preview.ink_undo", "preview.ink_clear", "drawer.chat", "chat.latest", "chat.mark_older", "chat.mark_newer", "chat.thread_open", "chat.thread_close", "chat.open_image", "chat.copy_selection", "chat.setup", "chat.send", "chat.newline", "workspace.first", "workspace.last", "chat.next_posts", "home.toggle", "mode.projects", "projects.toggle", "queue.toggle", "quit", "projects.place", "projects.chat", "projects.chat_new", "projects.chat_claude", "projects.chat_codex", "session.destroy", "files.confirm_delete",
+        "overview.queue", "overview.tasks", "overview.new_task", "overview.keys", "overview.task_done", "queue.next", "queue.previous", "queue.page.open", "queue.dismiss",
+        "queue.page.close", "queue.page.line_down", "queue.page.line_up", "queue.page.page_down", "queue.page.page_up"] {
         let spec = ACTIONS.iter().find(|s| s.name == name).expect("preview action");
         let row = manual.lines().find(|line| line.starts_with(&format!("| `{name}` |"))).expect("manual row");
         let shortcuts = spec.defaults.iter().map(|s| format!("`{s}`")).collect::<Vec<_>>().join(" / ");
@@ -426,7 +444,7 @@ fn help_supports_control_question_mark_and_remapping() {
             Some(Action::ToggleHelp)
         );
     }
-    assert_eq!(b.resolve(&q, None, Modifiers::default(), false, |_| true), None);
+    assert_ne!(b.resolve(&q, None, Modifiers::default(), false, |_| true), Some(Action::ToggleHelp));
     b.merge_text("help.toggle = \"Cmd+Shift+/\"");
     let cmd_shift = Modifiers {
         super_: true,
@@ -968,7 +986,8 @@ fn home_toggle_is_a_window_key() {
 /// A window key (Global scope) shadows every other action on its chord, because catalog order decides: no default of another
 /// action may be the same chord, whatever its scope or its spelling (`Control+h` is `Ctrl+h`), with `Primary` read as Control
 /// and as Command, so none is dead on either system. The one chord shared is the Projects mode's with Help's cheat sheet,
-/// which no context allows together (`no_default_chord_is_shadowed_by_another_action_in_an_overlapping_scope`).
+/// which no context allows together (`no_default_chord_is_shadowed_by_another_action_in_an_overlapping_scope`). The Projects page's own keys
+/// are not the window's to run, and win over a window key while the page's title names their scope (`page_keys_tests.rs`).
 #[test]
 fn no_default_repeats_the_chord_of_a_window_key() {
     for primary in ["Ctrl", "Cmd"] {
@@ -977,7 +996,7 @@ fn no_default_repeats_the_chord_of_a_window_key() {
             for chord in window.defaults {
                 let window_chord = parsed(chord);
                 let helps = |o: &ActionSpec| (window.name, o.name) == ("projects.toggle", "help.cheatsheet");
-                for other in ACTIONS.iter().filter(|o| o.action != window.action && !helps(o)) {
+                for other in ACTIONS.iter().filter(|o| o.action != window.action && !helps(o) && o.scope.in_title().is_none()) {
                     if let Some(same) = other.defaults.iter().find(|d| parsed(d) == window_chord) {
                         panic!("{} repeats {chord} as {same}, the chord of the window key {}, with Primary as {primary}", other.name, window.name);
                     }

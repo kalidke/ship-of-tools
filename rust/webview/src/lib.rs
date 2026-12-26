@@ -81,15 +81,18 @@ impl Events {
     }
 }
 
+/// The chords of the view a page's title can leave to the page, by the names it gives them.
+pub type ByTitle = Vec<(String, Vec<Chord>)>;
+
 /// What a view is built with. It is built hidden.
 pub struct Spec {
     pub url: String,
     pub bounds: Bounds,
     /// The chords the view takes from the page, in the order `Event::Chord` indexes them.
     pub chords: Vec<Chord>,
-    /// The page may leave Ctrl with an arrow out of `chords` by its title, while the title stands (`rules::title_arrows`). The
-    /// window allows it to its own overview alone, so no page a person opens can keep the window's keys.
-    pub title_arrows: bool,
+    /// What the page may keep out of `chords` by its title, while the title stands (`rules::left_by_title`). The window gives any to
+    /// its own overview alone, so no page a person opens can keep the window's keys.
+    pub by_title: ByTitle,
     /// The window's own background (red, green, blue): what WebView2 draws where it has no page. The Linux view is not in the window
     /// until its page is, so it has no use for it.
     pub background: [u8; 3],

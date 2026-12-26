@@ -4,11 +4,11 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Bounds, Chord};
+use crate::{Bounds, ByTitle, Chord};
 
 /// Changes with any change to the lines below; the window refuses a helper that says another. It counts from the first
-/// release that carries the helper, so a helper and a window of one release always agree. 2 since `Open` has `title_arrows`.
-pub const PROTOCOL: u32 = 2;
+/// release that carries the helper, so a helper and a window of one release always agree. 3 since `Open` has `by_title`.
+pub const PROTOCOL: u32 = 3;
 
 /// What the helper says first, and the whole of what `sot-webview --probe` prints: the protocol it speaks and the
 /// WebKitGTK it is linked to.
@@ -21,7 +21,7 @@ pub struct Hello {
 /// What the window tells the helper. `Open` comes first and builds the view hidden in the X window `parent`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Command {
-    Open { parent: u64, url: String, bounds: Bounds, chords: Vec<Chord>, title_arrows: bool },
+    Open { parent: u64, url: String, bounds: Bounds, chords: Vec<Chord>, by_title: ByTitle },
     Show,
     Hide,
     Bounds(Bounds),

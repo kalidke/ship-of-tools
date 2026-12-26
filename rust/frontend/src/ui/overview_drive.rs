@@ -232,10 +232,11 @@ impl State {
         if self.overview_wanted() {
             // The frame that shows the page gives it the keys where they are the overview's, so its address says so from the build on and
             // the page loads once; where something keeps it hidden, that frame says them away (`tell_overview`).
-            if let Some(Effect::Build(url)) = self.overview.wanted(&self.overview_fragment(self.overview_has_keys())) {
+            let (fragment, bindings) = (self.overview_fragment(self.overview_has_keys()), &self.bindings);
+            if let Some(Effect::Build(url)) = self.overview.wanted(&fragment, || bindings.page_bindings()) {
                 let context = crate::ui::input::help::Context::web_chords();
                 let chords = self.bindings.view_chords_where(|a| context.allows(a));
-                self.overview_page.set_chords(chords, true);
+                self.overview_page.set_chords(chords, self.bindings.page_by_title());
                 if let Err(words) = self.overview_page.build(url) {
                     self.overview_gone(words);
                 }

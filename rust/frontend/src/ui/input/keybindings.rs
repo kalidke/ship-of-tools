@@ -56,6 +56,13 @@ pub enum Scope {
     PlaceOpen,
     DiscardConfirm,
     StaleEdit,
+    /// The Projects page's own, wherever its Queue has not the keys. The keys of this scope and of the next two are the page's: the window
+    /// runs none of them (`page_keys.rs`).
+    Overview,
+    /// The page's Queue.
+    Queue,
+    /// The decision page the Queue shows.
+    QueuePage,
 }
 
 pub struct ActionSpec {
@@ -241,6 +248,21 @@ actions! {
     ProjectsToggle, "projects.toggle", ["Primary+p"], "Projects mode, in and out", "Go into Projects mode from any pane, and out of it again: back to the mode the shown session was in and to the pane that had the keys. In the Help drawer the chord prints the cheat sheet.", "Window", Global;
     Quit, "quit", ["Ctrl+Shift+q"], "Quit SoT", "Close the window from any pane, asking whether to keep the daemon and sessions running.", "Navigation", Quit;
     QueueToggle, "queue.toggle", ["Ctrl+q"], "Queue", "Show the questions that wait on you, from any pane: the shown session's, again for every session's, again to close it and give the keys back to the pane that had them. Where the window cannot show the page, the status line says why.", "Window", Global;
+    // The Projects page's, which the page runs.
+    OverviewQueue, "overview.queue", ["q"], "Open or close the Queue", "In the overview: open or close the drawer with the questions that wait on you.", "Overview", Overview;
+    OverviewTasks, "overview.tasks", ["t"], "Task list", "In the overview: open or close the drawer with your tasks.", "Overview", Overview;
+    OverviewNewTask, "overview.new_task", ["n"], "New task", "In the overview: write a new task, in the project shown or in the task list.", "Overview", Overview;
+    OverviewKeys, "overview.keys", ["?"], "Keys of the page", "In the overview: show or hide the page's own list of its keys.", "Overview", Overview;
+    OverviewTaskDone, "overview.task_done", ["Space", "x"], "Task done", "In the overview: mark the task that has the keys as done, or a done one as open.", "Overview", Overview;
+    QueueNext, "queue.next", ["Ctrl+ArrowDown"], "Next question", "In the Queue: go to the next question's card.", "Queue", Queue;
+    QueuePrevious, "queue.previous", ["Ctrl+ArrowUp"], "Previous question", "In the Queue: go to the card of the question before.", "Queue", Queue;
+    QueuePageOpen, "queue.page.open", ["Ctrl+ArrowRight"], "Open decision page", "In the Queue: show the decision page of the card that has the keys.", "Queue", Queue;
+    QueueDismiss, "queue.dismiss", ["d"], "Dismiss question", "In the Queue: dismiss the question that has the keys; its session is told to drop it.", "Queue", Queue;
+    QueuePageClose, "queue.page.close", ["Ctrl+ArrowLeft"], "Close decision page", "In the Queue: close the decision page.", "Queue", QueuePage;
+    QueuePageLineDown, "queue.page.line_down", ["ArrowDown"], "Decision page down one line", "In the Queue: scroll the decision page down one line.", "Queue", QueuePage;
+    QueuePageLineUp, "queue.page.line_up", ["ArrowUp"], "Decision page up one line", "In the Queue: scroll the decision page up one line.", "Queue", QueuePage;
+    QueuePagePageDown, "queue.page.page_down", ["PageDown", "Space"], "Decision page down", "In the Queue: scroll the decision page down one screen.", "Queue", QueuePage;
+    QueuePagePageUp, "queue.page.page_up", ["PageUp", "Shift+Space"], "Decision page up", "In the Queue: scroll the decision page up one screen.", "Queue", QueuePage;
 }
 
 impl Action {
@@ -257,6 +279,11 @@ impl Action {
             | EditUndo | EditRedo | EditCut | EditPaste | EditNewline | EditBackspace | EditDelete | EditLeft | EditRight
             | EditUp | EditDown | EditHome | EditEnd | EditPageUp | EditPageDown | EditStart | EditFinish)
     }
+}
+
+/// Whether a key's character is a letter, past ASCII too: its small form is not its capital. The Projects page has the same rule.
+fn is_letter(key: &str) -> bool {
+    key.to_lowercase() != key.to_uppercase()
 }
 
 /// Modifier identity is independent of the OS glyph used to display it.
@@ -325,23 +352,18 @@ impl Chord {
                 _ => return None,
             }
         }
-        // A bare uppercase character is a shifted action (r and R stay distinct).
-        if !chord.ctrl
-            && !chord.alt
-            && !chord.super_
-            && key.chars().any(|c| c.is_ascii_uppercase())
-            && key.len() == 1
-        {
+        // A bare capital letter is a shifted action (r and R stay distinct).
+        if chord.is_bare_text() && is_letter(key) && key.to_lowercase() != key {
             chord.shift = true;
         }
         Some(chord)
     }
-    /// The chord in the web view's neutral form, or none where that form cannot say it (Enter, Tab, a symbol key) or the
-    /// chord is bare text, which a page must keep.
+    /// The chord in the web view's neutral form, or none where the view cannot take its key from the page (Enter, Tab, Space, a
+    /// letter past ASCII) or the chord is bare text, which a page must keep.
     fn to_view(&self) -> Option<sot_webview::Chord> {
         use sot_webview::{Arrow, ChordKey as ViewKey};
         let key = match &self.key {
-            ChordKey::Char(s) => ViewKey::Char(sot_webview::unshifted(s.chars().next()?.to_ascii_lowercase())),
+            ChordKey::Char(s) => ViewKey::Char(sot_webview::unshifted(s.chars().next().filter(char::is_ascii_graphic)?.to_ascii_lowercase())),
             ChordKey::Named(NamedKey::ArrowLeft) => ViewKey::Arrow(Arrow::Left),
             ChordKey::Named(NamedKey::ArrowRight) => ViewKey::Arrow(Arrow::Right),
             ChordKey::Named(NamedKey::ArrowUp) => ViewKey::Arrow(Arrow::Up),
@@ -374,13 +396,13 @@ impl Chord {
         match (&self.key, key) {
             (ChordKey::Named(n), Key::Named(k)) => n == k && self.shift == m.shift,
             (ChordKey::Char(c), _) => {
-                let letter = c.chars().all(|c| c.is_ascii_alphabetic());
+                let letter = is_letter(c);
                 if (letter || self.shift) && self.shift != m.shift {
                     return false;
                 }
                 let same = |k: &Key| {
                     matches!(k, Key::Character(s) if
-                    if letter { s.eq_ignore_ascii_case(c) } else { s.as_str() == c })
+                    if letter { s.to_lowercase() == c.to_lowercase() } else { s.as_str() == c })
                 };
                 // Windows delivers the UNSHIFTED printable while Ctrl/Alt/Super is
                 // held (Character("/") for Ctrl+Shift+/), so a punctuation chord
@@ -440,7 +462,7 @@ impl Chord {
     fn label(&self, mac: bool) -> String {
         let key = match &self.key {
             // A letter key is written small, however a binding spells it: a capital reads as Shift.
-            ChordKey::Char(s) => s.to_ascii_lowercase(),
+            ChordKey::Char(s) => s.to_lowercase(),
             ChordKey::Named(n) => match n {
                 NamedKey::ArrowUp => "↑".into(),
                 NamedKey::ArrowDown => "↓".into(),
@@ -545,9 +567,17 @@ impl KeyBindings {
             };
             let keys = parse_value(without_comment(value));
             let parsed: Option<Vec<_>> = keys.iter().map(|s| Chord::parse(s)).collect();
+            let scope = action.spec().scope;
             match parsed {
-                Some(chords) if !chords.is_empty() => {
-                    self.chords.insert(action, chords);
+                Some(mut chords) if !chords.is_empty() => {
+                    let given = chords.len();
+                    chords.retain(|c| scope.in_title().is_none() || !page_keys::is_fixed(scope, &c.in_page()));
+                    if chords.len() < given {
+                        tracing::warn!(line = i + 1, %name, "a key the Projects page keeps for itself is not bound to this action");
+                    }
+                    if !chords.is_empty() {
+                        self.chords.insert(action, chords);
+                    }
                 }
                 _ => {
                     tracing::warn!(line = i + 1, %name, "invalid keybinding; keeping previous binding")
@@ -752,6 +782,9 @@ pub(in crate::ui) fn key_name_capitals(texts: &[String]) -> Vec<String> {
     hits.dedup();
     hits
 }
+
+#[path = "page_keys.rs"]
+mod page_keys;
 
 #[cfg(test)]
 #[path = "keybindings_tests.rs"]

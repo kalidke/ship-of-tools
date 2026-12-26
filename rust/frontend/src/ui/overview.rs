@@ -40,6 +40,8 @@ pub(in crate::ui) struct Overview {
     /// The page's address (no fragment) the view holds, `None` while no view stands. A view stands until it ends, the mode left or not:
     /// the page may hold words the person has not sent.
     loaded: Option<String>,
+    /// The keys the page of that view is told, escaped: those of the moment the view was made, as the view's chords are.
+    bindings: String,
     /// The fragment last given the view, without the leading `#`.
     fragment: String,
     /// Why no overview shows, as last said since the mode was entered.
@@ -80,7 +82,7 @@ impl Overview {
             return None;
         }
         self.loaded = Some(base.clone());
-        Some(Effect::Navigate(address(base, &self.fragment)))
+        Some(Effect::Navigate(address(base, &self.bindings, &self.fragment)))
     }
 
     /// What the hub last answered for the page.
@@ -179,22 +181,23 @@ impl Overview {
     }
 
     /// The overview is wanted with the fragment `now`, the cursor's row and the keys' place as they are: the first need makes the
-    /// view on the page's address. Nothing where a view stands, or where the hub granted no page.
+    /// view on the page's address, its page told the keys `bindings` (`KeyBindings::page_bindings`). Nothing where a view stands, or where the
+    /// hub granted no page.
     #[must_use]
-    pub(in crate::ui) fn wanted(&mut self, now: &str) -> Option<Effect> {
+    pub(in crate::ui) fn wanted(&mut self, now: &str, bindings: impl FnOnce() -> String) -> Option<Effect> {
         let Page::Granted(base) = &self.page else { return None };
         if self.loaded.is_some() {
             return None;
         }
-        (self.loaded, self.fragment) = (Some(base.clone()), now.to_string());
-        Some(Effect::Build(address(base, now)))
+        (self.loaded, self.bindings, self.fragment) = (Some(base.clone()), escape(&bindings()), now.to_string());
+        Some(Effect::Build(address(base, &self.bindings, now)))
     }
 
     /// The cursor has settled, or the keys have moved, while the overview shows: the view is given the new fragment, once.
     #[must_use]
     pub(in crate::ui) fn settled(&mut self, now: &str) -> Option<Effect> {
         let base = self.loaded.as_deref().filter(|_| self.fragment != now)?;
-        let to = address(base, now);
+        let to = address(base, &self.bindings, now);
         self.fragment = now.to_string();
         Some(Effect::Navigate(to))
     }
@@ -214,9 +217,9 @@ const KEYS: &str = "&keys";
 /// The Queue's head; no row's fragment begins so.
 const QUEUE: &str = "queue";
 
-/// The overview's address: the page's with the window's fragment.
-fn address(base: &str, fragment: &str) -> String {
-    format!("{base}#{fragment}")
+/// The overview's address: the page's, with one more member of its query for the keys, and the window's fragment.
+fn address(base: &str, bindings: &str, fragment: &str) -> String {
+    format!("{base}{}bindings={bindings}#{fragment}", if base.contains('?') { '&' } else { '?' })
 }
 
 /// The fragment for the cursor's row (`None` where the tree has none): `projects` for the root, `others` for `Others`,
@@ -248,8 +251,8 @@ pub(in crate::ui) fn fragment(row: Option<&TreeRow>, keys: bool) -> String {
     fragment
 }
 
-/// An id's bytes outside the unreserved characters, as `%XX` of its UTF-8.
-fn escape(id: &str) -> String {
+/// The bytes of an id, or of the keys, outside the unreserved characters, as `%XX` of its UTF-8.
+pub(in crate::ui) fn escape(id: &str) -> String {
     id.bytes()
         .map(|b| if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~') { (b as char).to_string() } else { format!("%{b:02X}") })
         .collect()

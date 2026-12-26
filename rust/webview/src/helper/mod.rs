@@ -24,8 +24,8 @@ use wry::WebViewExtUnix;
 
 use crate::chord::from_gdk_key;
 use crate::wire::{Command, Hello, PROTOCOL};
-use crate::rules::{keep_fragment, left_to_page, title_arrows, BLANK, DEAD_PROXY};
-use crate::{Arrow, Bounds, Chord, ChordKey, Event, Origin};
+use crate::rules::{keep_fragment, left_by_title, BLANK, DEAD_PROXY};
+use crate::{Bounds, ByTitle, Chord, ChordKey, Event, Origin};
 
 use parking::{same_document, Came, Parking, Settle, Show, Stand, PARKED_Y};
 use x11::X;
@@ -68,8 +68,8 @@ struct Page {
     /// keyboard came to the view, and those a list of the page's took. A press of one is the person's earlier press going on, and is
     /// taken and not told as a chord.
     begun_elsewhere: Cell<[u8; 32]>,
-    /// The arrows the page's title names now: with Ctrl alone they are the page's while it stands.
-    arrows: RefCell<Vec<Arrow>>,
+    /// The chords the page's title leaves to it now: they are the page's while it stands.
+    left: RefCell<Vec<Chord>>,
     /// The hardware key of the one the page got last, while it is held: its repeats are the page's.
     page_held: Cell<u16>,
     /// The X time of the newest press WebKit was given, and whether the press now with it is that one, given for the first time.
@@ -86,7 +86,7 @@ impl Page {
         }
     }
 
-    /// Which of the window's chords `key` is: none for an arrow the page's title names. A press goes on as it began, whatever the title
+    /// Which of the window's chords `key` is: none for one the page's title leaves to it. A press goes on as it began, whatever the title
     /// says since: the repeats of one the page got are the page's, and those of one the window took, or begun elsewhere, are not.
     fn chord(&self, key: &gtk::gdk::EventKey) -> Option<usize> {
         use gtk::gdk::ModifierType as Held;
@@ -99,7 +99,7 @@ impl Page {
             state.contains(Held::SUPER_MASK),
         )?;
         let (index, code) = (self.chords.iter().position(|taken| *taken == chord)?, key.hardware_keycode());
-        if self.held.get() != code && !self.is_begun_elsewhere(code) && left_to_page(&self.arrows.borrow(), &chord) {
+        if self.held.get() != code && !self.is_begun_elsewhere(code) && self.left.borrow().contains(&chord) {
             self.page_held.set(code);
         }
         (self.page_held.get() != code).then_some(index)
@@ -207,8 +207,8 @@ fn xid(window: Option<gtk::gdk::Window>) -> Option<u64> {
 
 impl Live {
     /// Built hidden, in `parent`, with no page and no host channel (no IPC handler, so no `window.ipc`), that loads
-    /// `origin` only, takes `chords` from the page (but for the arrows its title names, where `by_title`), and reaches this computer only.
-    fn build(parent: u64, bounds: Bounds, origin: Origin, chords: Vec<Chord>, by_title: bool) -> Result<Live, String> {
+    /// `origin` only, takes `chords` from the page (but for those its title leaves it, `by_title`), and reaches this computer only.
+    fn build(parent: u64, bounds: Bounds, origin: Origin, chords: Vec<Chord>, by_title: ByTitle) -> Result<Live, String> {
         let x = X::open()?;
         let origin = Rc::new(RefCell::new(origin));
         let page = Rc::new(Page { chords, ..Page::default() });
@@ -289,10 +289,8 @@ impl Live {
             }
         });
         // WebKit tells of a title that ends with its page too, when the next page or the empty one is committed.
-        if by_title {
-            let named = page.clone();
-            wk.connect_title_notify(move |w| *named.arrows.borrow_mut() = title_arrows(&w.title().unwrap_or_default()));
-        }
+        let named = page.clone();
+        wk.connect_title_notify(move |w| *named.left.borrow_mut() = left_by_title(&by_title, &w.title().unwrap_or_default()));
         // WebKit lets a press pass by, and this handler runs, as the second pass of a key (or under a script's dialog, where a press
         // given again passes by again): the page has answered that it did not take it, and WebKit marks its next press as that one
         // and has GTK deliver the key again. GTK delivers no press to a window that is not viewable, so an answer that comes after
@@ -756,11 +754,11 @@ fn watch(socket: std::os::fd::RawFd) {
 
 fn handle(command: Command) {
     match command {
-        Command::Open { parent, url, bounds, chords, title_arrows } => {
+        Command::Open { parent, url, bounds, chords, by_title } => {
             if LIVE.with(|live| live.borrow().is_some()) {
                 return;
             }
-            let built = Origin::of(&url).ok_or("the page's address names no origin".to_string()).and_then(|o| Live::build(parent, bounds, o, chords, title_arrows));
+            let built = Origin::of(&url).ok_or("the page's address names no origin".to_string()).and_then(|o| Live::build(parent, bounds, o, chords, by_title));
             match built {
                 Ok(mut live) => {
                     live.load(&url);

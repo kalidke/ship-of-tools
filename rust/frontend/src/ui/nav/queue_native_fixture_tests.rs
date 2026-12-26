@@ -124,6 +124,18 @@ impl State {
             let _ = s.layout_help.expire_peek(|| std::time::Instant::now() + std::time::Duration::from_secs(60));
             s.redraw()?;
             ensure!(s.overview_page.keys() && navigations(&probe).last() == Some(&at(ALPHAS)), "the box gone: with the keys {}, the page was told {:?}", s.overview_page.keys(), navigations(&probe));
+            // the box has the Queue's own width, however narrow the preview beneath it: it does not go to the drawer, which would close the Queue
+            let laptop = s.settings.laptop.clone();
+            for column in &mut s.settings.laptop.columns {
+                column.width = if column.slot == crate::ui::persist::settings::Slot::Preview { 0.1 } else { 0.45 };
+            }
+            s.redraw()?;
+            s.layout_help.start_peek(s.help_context(), std::time::Instant::now());
+            let drawn = s.redraw();
+            let (preview, boxed) = (s.pane_rects.preview.width, s.layout_help.peek().is_some());
+            s.settings.laptop = laptop;
+            drawn?;
+            ensure!(boxed && s.overview.queue_open(), "over a preview {preview} cells wide the actions box went to the drawer, the Queue open: {}", s.overview.queue_open());
             Ok(())
         })
     }
@@ -345,6 +357,48 @@ impl State {
                 s.set_focus(PaneFocus::NavTree);
             }
             Ok(())
+        })
+    }
+
+    /// The help box over the overview and over the Queue stays a box where a drawer leaves its list too few rows, as in a window of 1920 by
+    /// 1080 at a text size of 1.5, and of 2: the drawer and the Queue stay as they were. Its key pressed again opens the Help drawer.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn the_help_box_over_the_page_stays_a_box(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.overview_wide(|s, _w, _made| {
+            let size = s.window.inner_size();
+            let looks = [("the overview", 1.5, false), ("the Queue", 1.5, true), ("the overview, its text larger", 2.0, false), ("the Queue, its text larger", 2.0, true)];
+            let looked = looks.into_iter().try_for_each(|(what, scale, queue)| {
+                // as many cells as that window has at that text size
+                let px = |side: f64| (side * f64::from(s.canvas.text_scale_mult()) / scale).round() as u32;
+                s.resize(winit::dpi::PhysicalSize::new(px(1920.0), px(1080.0)));
+                s.enter_mode(if queue { Mode::Files } else { Mode::Projects });
+                s.nav.select(0);
+                let _ = s.layout_help.show_drawer(DrawerContent::Repl);
+                for focus in [PaneFocus::NavTree, PaneFocus::Preview] {
+                    s.set_focus(focus);
+                    s.redraw()?;
+                }
+                if queue {
+                    s.press_queue(event_loop, false)?;
+                }
+                let help = |s: &mut State| {
+                    send_key(s, event_loop, Key::Character("/".into()), HELP, false);
+                    s.redraw()
+                };
+                let context = s.help_context();
+                let (list, room) = (help::peek_lines(&context, &s.bindings).len() + 2, usize::from(s.overview_cells().0.height));
+                ensure!(context.overview && context.queue == queue, "{what}: the keys are {}'s", context.title());
+                ensure!(what == "the Queue" || list > room, "{what}: the whole list, {list} rows, fits the {room} there are");
+                help(s)?;
+                let stands = (s.layout_help.peek().is_some(), s.layout_help.drawer(), s.overview.queue_open());
+                ensure!(stands == (true, DrawerContent::Repl, queue), "{what}: the box, the drawer and the Queue are {stands:?}, with a list of {list} rows in {room}");
+                help(s)?;
+                ensure!(s.layout_help.peek().is_none() && s.layout_help.drawer() == DrawerContent::Help, "{what}: the key again left the drawer {:?}", s.layout_help.drawer());
+                send_key(s, event_loop, Key::Named(NamedKey::Escape), Modifiers::default(), false);
+                s.redraw()
+            });
+            s.resize(size);
+            looked
         })
     }
 

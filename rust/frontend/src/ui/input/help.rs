@@ -188,7 +188,30 @@ impl Context {
             Prompt => self.prompt,
             Help => self.pane == Pane::Help,
             DeleteConfirm | ChatStart | PlaceOpen | DiscardConfirm | StaleEdit => false,
+            // the page's own: the window runs none of them
+            Overview | Queue | QueuePage => false,
         }
+    }
+    /// Help lists the action here: the window runs it, or the page that has the keys may. The window does not know whether the page has its
+    /// Queue open beside the overview, nor whether a decision page shows.
+    pub fn lists(&self, action: Action) -> bool {
+        match action.spec().scope {
+            Scope::Overview => self.overview && !self.queue,
+            Scope::Queue | Scope::QueuePage => self.overview,
+            _ => self.allows(action),
+        }
+    }
+    /// The keys Help shows for `action` here: only those it wins. Over the overview and the Queue a key the page takes is the page's.
+    pub fn keys(&self, bindings: &KeyBindings, action: Action) -> Vec<String> {
+        if !self.overview {
+            return bindings.active_labels(action, self.literal_text(), |a| self.allows(a));
+        }
+        let scope = match action.spec().scope {
+            page if page.in_title().is_some() => page,
+            _ if self.queue => Scope::Queue,
+            _ => Scope::Overview,
+        };
+        bindings.page_labels(action, scope, |a| self.allows(a))
     }
     /// Does the focused pane consume typed characters? Agent, terminal and
     /// Julia input, the editor, prompts, and Help's own search field. A chord
@@ -278,11 +301,11 @@ pub use super::layout_help::Help;
 #[cfg(test)]
 use super::layout_help::{PEEK_FADE, PEEK_HOLD};
 
-/// The hints that fit `width`, the help entry always among them, whole: `None` where even the help entry does not fit, so a
-/// caller never shows a hint cut.
+/// The hints that fit `width`, the help entry always among them, whole: `None` where even the help entry does not fit or no key opens
+/// Help here, so a caller never shows a hint cut.
 pub fn border(context: &Context, bindings: &KeyBindings, width: usize) -> Option<String> {
     let hints = border_hints(context, bindings, width);
-    (unicode_width::UnicodeWidthStr::width(hints.as_str()) <= width).then_some(hints)
+    (!hints.is_empty() && unicode_width::UnicodeWidthStr::width(hints.as_str()) <= width).then_some(hints)
 }
 
 /// The hints that fit `width`, and the help entry always, so the text is wider than `width` only where the help entry alone is.
@@ -294,7 +317,8 @@ fn border_hints(context: &Context, bindings: &KeyBindings, width: usize) -> Stri
             bindings.first_label(Action::HelpScope)
         );
     }
-    let help = format!("{} Help", bindings.first_label(Action::ToggleHelp));
+    // the first key that opens Help from here: a key that types is a program's or the page's
+    let help = [Action::ToggleHelp, Action::ToggleHelpDrawer].into_iter().find_map(|a| context.keys(bindings, a).into_iter().next()).map(|key| format!("{key} Help"));
     let preferred: &[Action] = if context.picker {
         &[Action::SessionCreate, Action::SessionCreateCodex]
     } else if context.editing {
@@ -318,26 +342,17 @@ fn border_hints(context: &Context, bindings: &KeyBindings, width: usize) -> Stri
     };
     let mut hints = Vec::new();
     for &a in preferred.iter().filter(|a| context.allows(**a)) {
-        let keys = bindings.active_labels(a, context.literal_text(), |a| context.allows(a));
+        let keys = context.keys(bindings, a);
         let Some(key) = keys.first() else {
             continue;
         };
         let hint = format!("{} {}", key, a.spec().label);
-        let candidate = format!(
-            "{} · {}",
-            hints
-                .iter()
-                .chain(std::iter::once(&hint))
-                .cloned()
-                .collect::<Vec<_>>()
-                .join(" · "),
-            help
-        );
+        let candidate = hints.iter().chain(std::iter::once(&hint)).chain(&help).cloned().collect::<Vec<_>>().join(" · ");
         if unicode_width::UnicodeWidthStr::width(candidate.as_str()) <= width {
             hints.push(hint);
         }
     }
-    hints.push(help);
+    hints.extend(help);
     hints.join(" · ")
 }
 pub fn truncate(s: &str, width: usize) -> String {
@@ -359,10 +374,10 @@ pub fn truncate(s: &str, width: usize) -> String {
 pub fn peek_lines(context: &Context, bindings: &KeyBindings) -> Vec<String> {
     let mut lines = vec![format!("{} · actions", context.title()), String::new()];
     for spec in ACTIONS.iter().filter(|s| {
-        context.allows(s.action)
+        context.lists(s.action)
             && !matches!(s.scope, Scope::Global | Scope::Workspace | Scope::Restore)
     }) {
-        let keys = bindings.active_labels(spec.action, context.literal_text(), |a| context.allows(a));
+        let keys = context.keys(bindings, spec.action);
         if !keys.is_empty() {
             lines.push(format!("{}  ·  {}", keys.join(" / "), context.words(spec.action).0));
         }
@@ -371,11 +386,33 @@ pub fn peek_lines(context: &Context, bindings: &KeyBindings) -> Vec<String> {
         lines.push(context.note().into());
     }
     lines.push(String::new());
-    lines.push(format!(
-        "{} again: drawer · Esc close",
-        bindings.first_label(Action::ToggleHelp)
-    ));
+    let key = |action, words: &str| context.keys(bindings, action).first().map(|key| format!("{key}{words}: drawer · "));
+    let drawer = key(Action::ToggleHelp, " again").or_else(|| key(Action::ToggleHelpDrawer, "")).unwrap_or_default();
+    lines.push(format!("{drawer}{CLOSE}"));
     lines
+}
+
+/// How the help box's last line ends.
+const CLOSE: &str = "Esc close";
+
+/// The box's lines cut to `rows` and each to `width`: over the overview and the Queue the box never goes to the drawer for want of room,
+/// since the drawer closes the Queue. The list gives up its last rows, and the last line counts them after the drawer and its key, which a
+/// narrow box then cuts last.
+pub(super) fn cut_to_the_page(lines: &mut Vec<String>, width: usize, rows: usize) {
+    use unicode_width::UnicodeWidthStr;
+    let (last, over) = (lines.len() - 1, lines.len().saturating_sub(rows));
+    if over > 0 {
+        // the blank row above the last line goes first; the title and the blank row beneath it are no actions
+        let actions = (over - 1).min(last - 3);
+        if actions > 0 {
+            let end = lines[last].len() - CLOSE.len();
+            lines[last].insert_str(end, &format!("{actions} more · "));
+        }
+        lines.drain(last.saturating_sub(over)..last);
+    }
+    for line in lines.iter_mut().filter(|line| line.width() > width) {
+        crate::ui::preview::notice::ellipsize(line, width);
+    }
 }
 
 #[allow(clippy::too_many_lines, reason = "renders the Help drawer; predates the 100-line limit")]
@@ -412,8 +449,8 @@ pub fn render(frame: &mut Frame<'_>, rect: Rect, help: &Help, bindings: &KeyBind
         Line::from(truncate(&format!("Search: {}▏", help.query()), width)),
     ];
     for (i, a) in actions.iter().enumerate().skip(first).take(list_rows) {
-        let keys = bindings.active_labels(*a, help.context().consumes_text(), |a| help.context().allows(a));
-        let key_label = if help.all_panes() && !help.context().allows(*a) {
+        let keys = help.context().keys(bindings, *a);
+        let key_label = if help.all_panes() && !help.context().lists(*a) {
             bindings.labels(*a)
         } else if keys.is_empty() {
             "binding shadowed".into()
@@ -454,7 +491,7 @@ pub fn render(frame: &mut Frame<'_>, rect: Rect, help: &Help, bindings: &KeyBind
                     a.spec().group,
                     a.spec().name,
                     help.context().words(*a).1,
-                    if help.all_panes() && !help.context().allows(*a) {
+                    if help.all_panes() && !help.context().lists(*a) {
                         "Available in another pane or context."
                     } else {
                         help.context().note()
@@ -502,7 +539,7 @@ pub fn manual_url(action: Action) -> &'static str {
     match action.spec().group {
         "Image" | "Text" | "Pages" => "https://kalidke.github.io/ship-of-tools/dev/guide/previews/",
         "Julia" => "https://kalidke.github.io/ship-of-tools/dev/guide/repl/",
-        "Navigation" | "Files" | "Sessions" | "Picker" => {
+        "Navigation" | "Files" | "Sessions" | "Picker" | "Overview" | "Queue" => {
             "https://kalidke.github.io/ship-of-tools/dev/guide/modes/"
         }
         _ => "https://kalidke.github.io/ship-of-tools/dev/ref/keybindings/",

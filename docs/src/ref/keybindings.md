@@ -7,7 +7,7 @@ Help and keyboard dispatch use the same action catalog and context checks.
 - Press it **again** while it is visible to open the same context in the **Help drawer**.
 - **F1** opens or closes Help directly. Both shortcuts are rebindable.
 - **Escape** dismisses the temporary overlay. Any ordinary command dismisses it and still performs its normal action.
-- If the action list cannot fit legibly inside the pane, Help opens in the drawer directly.
+- If the action list cannot fit legibly inside the pane, Help opens in the drawer directly. Over the overview and the Queue it stays where it is, and its last line says how many actions it leaves out.
 
 Help is a view of the existing drawer, alongside Julia, Terminal, Monitor and
 Chat. Switching to Help leaves Julia running. Escape returns to the previous
@@ -52,13 +52,13 @@ unless it is one a page view cannot name (Enter, Tab, Space, Home and the like):
 
 The Projects overview (the page that fills the preview and the agent pane in Projects mode, [Modes](../guide/modes.md#The-overview)) takes the same
 keys the same way: it has them from the moment you give them until you take them back; `Ctrl+ArrowRight` from the navigation pane gives them to it, as does a click into it,
-and `Ctrl+ArrowLeft` or `Escape` gives them back to the tree. The overview's page keeps the `Ctrl+Arrow` keys it has a use for. While its Queue has
+and `Ctrl+ArrowLeft` or `Escape` gives them back to the tree. The overview's page keeps the keys it has a use for, and you can [change them](#page-keys). While its Queue has
 the keys, `Ctrl+ArrowUp` and `Ctrl+ArrowDown` go along the cards, `Ctrl+ArrowRight` shows the card's decision page and `Ctrl+ArrowLeft` shuts it;
 with no page shown `Ctrl+ArrowLeft` gives the keys back to the tree, as `Escape` does with a page shown too. Text selected in the shown page is not copied. The two covered panes are one stop for the arrow keys that move the focus, and
 while the focus is on the agent pane the overview does not cover it. In [the Queue](../guide/modes.md#the-queue) opened with `Ctrl+q` a `Ctrl+Arrow` key
 its page has no use for does nothing, and `Escape` closes it.
 
-Limits, which a page loses to the window: Ctrl+Arrow (so it does not move the cursor by word in the page's text fields; the overview's page alone can keep it),
+Limits, which a page loses to the window: Ctrl+Arrow (so it does not move the cursor by word in the page's text fields; the overview's page alone can keep it and the window's other keys, as [its keys](#page-keys) say),
 F5, Ctrl+`p` (so it does not print the page), and Ctrl+`=`, Ctrl+`-` and Ctrl+`0` (the window's text size, not the page's zoom).
 - Escape inside a page is the window's, not the page's: it does what it does typed in the preview pane, undoing the
   maximized pane, then the wide preview, one layer at a time, and with nothing to undo it moves the focus to the
@@ -106,6 +106,34 @@ Bindings load on frontend startup and again on a `reload_keybindings` command. I
 previous binding. The active Help drawer and pane borders reflect that resolved
 result. When two actions share a chord in the same context, catalog order defines
 dispatch precedence; Help identifies a shadowed binding.
+
+### [The keys of the Projects page and its Queue](@id page-keys)
+
+[The overview](../guide/modes.md#The-overview) and [the Queue](../guide/modes.md#the-queue) are one page, and its keys are actions as the
+window's are: those whose names begin with `overview.` and `queue.` in the table below. They change in the same file:
+
+```toml
+[keys]
+overview.tasks = "Ctrl+t"
+queue.next = ["Ctrl+ArrowDown", "Ctrl+j"]
+queue.page.page_down = "PageDown"
+```
+
+- While the overview, the Queue or a decision page has the keys, a key of its actions is the page's, also where it is one of the window's keys
+  elsewhere: with the file above `Ctrl+t` opens the task list there, and the Terminal drawer everywhere else. Five actions keep their keys
+  in the page too, since they lead out of it: `queue.toggle`, `projects.toggle`, `help.toggle`, `drawer.help` and `quit`. For that the key must be
+  one that the window can take from a web page: a function key, or `Ctrl`, `Alt` or `Super` with an arrow, a digit, a letter from a to z or a
+  sign of the US keyboard. `?` alone or `Ctrl+Space` stays the page's.
+- The page keeps `Enter`, `Escape`, `Tab`, `Shift+Tab` and `Backspace` for itself, and the arrows, `Home` and `End` pressed alone everywhere but
+  in the five actions of an open decision page (`queue.page.close` and the four that scroll it). An action of the page is never given one of these: the
+  window's log says which action's line had one, the line's other keys count, and where it has no other the action keeps the key it had.
+- Of two actions of the Queue on one key, the one higher in the table has it, and so in the overview. The overview and the Queue may use one
+  key for two things, as `Space` is by default: it does what belongs to the part that has the keys.
+- Opening a decision page and closing it need two keys: with `queue.page.open` and `queue.page.close` on one, it only opens.
+- Write a letter small, as `t`. Shift with it is another key, `Shift+t`, which is also what a capital alone, `T`, means.
+- The page also follows the keys you give `projects.chat`, `workspace.cycle_next` and `workspace.cycle_prev`.
+- The page is told its keys when the window first shows it, so after `reload_keybindings` start the window again. The page of a hub older than
+  this has the default keys whatever the file says.
 
 Where a pane takes typed text (agent, terminal, Julia input, the editor,
 prompts, Help's search), a binding with no `Ctrl`, `Alt` or `Super` never
@@ -341,3 +369,17 @@ Normal text entry and terminal-application controls retain their own input handl
 | `picker.parent` | `Backspace` | Go to the parent folder in the new-session picker. |
 | `repl.submit` | `Enter` | Evaluate the current Julia input. |
 | `repl.newline` | `Shift+Enter` | Continue the Julia input on another line. |
+| `overview.queue` | `q` | In the overview: open or close the drawer with the questions that wait on you. |
+| `overview.tasks` | `t` | In the overview: open or close the drawer with your tasks. |
+| `overview.new_task` | `n` | In the overview: write a new task, in the project shown or in the task list. |
+| `overview.keys` | `?` | In the overview: show or hide the page's own list of its keys. |
+| `overview.task_done` | `Space` / `x` | In the overview: mark the task that has the keys as done, or a done one as open. |
+| `queue.next` | `Ctrl+ArrowDown` | In the Queue: go to the next question's card. |
+| `queue.previous` | `Ctrl+ArrowUp` | In the Queue: go to the card of the question before. |
+| `queue.page.open` | `Ctrl+ArrowRight` | In the Queue: show the decision page of the card that has the keys. |
+| `queue.dismiss` | `d` | In the Queue: dismiss the question that has the keys; its session is told to drop it. |
+| `queue.page.close` | `Ctrl+ArrowLeft` | In the Queue: close the decision page. |
+| `queue.page.line_down` | `ArrowDown` | In the Queue: scroll the decision page down one line. |
+| `queue.page.line_up` | `ArrowUp` | In the Queue: scroll the decision page up one line. |
+| `queue.page.page_down` | `PageDown` / `Space` | In the Queue: scroll the decision page down one screen. |
+| `queue.page.page_up` | `PageUp` / `Shift+Space` | In the Queue: scroll the decision page up one screen. |

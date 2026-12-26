@@ -5435,3 +5435,30 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     - In the built window under a virtual display on Linux, with a daemon stopped and started: the words were in the box, unsent; the card went on with `Checking...` and said after 30 s that the answer may
       not have arrived; an ordinary answer went in once.
     - Not run: Windows, macOS.
+- The keys inside the Projects page and its Queue are the person's to change, the window's half, on a branch from `line/0.8`, 2026-12-26, not on `main`, after the
+    maintainer asked on 2026-12-25 that every key be configurable, the present ones being the defaults. The page's half is its owner's, and has its own entry, below.
+    - The page's 14 keys are actions of the catalog in three scopes of their own. The page is told them, and four of the window's, in one member of its address, as they were when its
+      view was made, and it says in its title which scopes hold; the web view leaves the keys of those to it. Five ways out stay the window's.
+    - The rule that read four arrow names from the title, and its flag, are gone. The view is given a table of names and chords, and one rule reads the
+      new ending and the older one, so the web view's crate knows no key and no name. The helper's protocol is 3.
+    - Who wins a key two actions have is decided in one function, for what the page is told, what its title leaves it and what Help shows. The overview and the Queue may share
+      a key, as Space is by default, so between those two the page decides by which part of it has the keyboard.
+    - The keys were to be read once, at the window's start. The command that reads the keys file again exists, and a view keeps the chords it was made with, so the address has the keys of
+      that same moment: a new grant's address does not load the page with keys its view does not know.
+    - Found in the built window: with the page's keys listed, the help box no longer fitted a narrow preview pane and went to the drawer, which closes the Queue. The box
+      has the overview's width now.
+    - The Help drawer and the help box now ask one function for an action's keys. At a standing question the drawer had called the answer's key shadowed, by
+      reading; it says the key now, as the box did.
+    - A review of the two halves together, in the built window, found four faults of this one, fixed here. The longer list did not fit the help box beside an open drawer, so the drawer came for it and
+      closed the Queue: over the page the list is cut to its rows, and its last line names the drawer and its key and counts what it leaves out. A way out on a key that a web view cannot take, such as `help.toggle = "?"`, took the
+      key from the page and did nothing: the window now has only what the view can hand it, and the border and Help name only that. Of the
+      keys it cannot, the page is told one all the same, a plain Space of `queue.toggle`'s: the page presses no button with a Space that belongs to an action, and untold it would send an answer. A letter past ASCII lost its Shift. And the manual says that one key cannot both
+      open and close a decision page.
+    - Product 298 lines in, 114 out, comments included; tests 437 in, 71 out. Each rule's test was seen red with the rule broken in a copy of the tree, 26 cases, and the
+      box's two fixtures without their lines.
+    - Checks, none failing: the workspace build; the window's unit tests, 1,882, and its State fixtures, 241, those through the web view helper among them;
+      the web view crate's tests, 22, and with the helper under X11, 113, but for `view_has_no_host_channel` on one computer, whose graphics library keeps a cache folder; the lints; the Windows and macOS cross-checks; the defects check and the gate's scope check. The fixtures' one
+      list of what a hub was sent leaves out the window's presence now, a message on a clock of its own, which had failed `a_place_opens_as_its_files_with_the_projects_chat_in_the_agent_pane` in one run of seven.
+    - Seen in the built window before the review, under a virtual display on Linux, with real key presses: with the page as it was before its own half, the Queue's keys, its decision page's and the overview's as before;
+      with a changed keys file, Help with those keys; and with a stand-in for the page that says each title, the keys going to the page or to the window as the title says.
+    - Not run: anything on Windows, where the change compiles.
