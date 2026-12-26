@@ -7,10 +7,8 @@ pub(crate) mod dialog;
 pub(crate) mod poll;
 pub(crate) mod question;
 mod session_project;
-mod session_widget;
 
 pub(crate) use session_project::project_of;
-pub(crate) use session_widget::widget_of;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -411,12 +409,13 @@ pub(crate) fn states(
         let summary = question::split_page(&field("summary")).0.trim().to_string();
         let ws = rows.iter().find(|ws| bound_handle(ws, rows) == *handle);
         let row = ws.map(|ws| ws.workspace_id.clone()).unwrap_or_default();
+        let widgets = ws.map(|ws| ws.widgets()).unwrap_or_default();
         out.push(crate::pages::site::verbs::PageRow {
             handle: handle.clone(), host: field("host"), repo: field("repo"), row,
             state: field("state"), summary, question: parts.question,
             options: parts.options, recommend: parts.recommend, page: parts.page,
             waiting: field("waiting"), status_at: field("status_at"), last_seen: field("last_seen"),
-            project: project_of(ws.map(|ws| &**ws)), widget: widget_of(ws.map(|ws| &**ws)),
+            project: project_of(ws.map(|ws| &**ws)), widget: sot_protocol::newest_widget(&widgets), widgets,
         });
     }
     for (computer, session) in declared {
@@ -428,7 +427,7 @@ pub(crate) fn states(
             state: session.state.clone(), summary: summary.trim().to_string(), question,
             options: Vec::new(), recommend: String::new(), page: String::new(),
             waiting: String::new(), status_at: session.status_at.clone(), last_seen: String::new(),
-            project: session.project.clone(), widget: session.widget.clone(),
+            project: session.project.clone(), widget: session.widget.clone(), widgets: session.widgets.clone(),
         });
     }
     out.sort_by(|a, b| a.handle.cmp(&b.handle));

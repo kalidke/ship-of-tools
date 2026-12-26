@@ -42,10 +42,11 @@
 #   sot-fe chat channels [--slack-workspace <id>] [<text>] [--timeout <s>]
 #   sot-fe shared read [<project> | .] [--timeout <s>]
 #   sot-fe shared change --stdin [--timeout <s>]
-#   sot-fe widget value <text> [--unit <u>] [--label <l>]
-#   sot-fe widget progress <value> <of> [--label <l>]
-#   sot-fe widget series <number>... [--unit <u>] [--label <l>]
-#   sot-fe widget clear
+#   sot-fe widget value <text> [--unit <u>] [--label <l>] [--name <n>] [--state done|failed]
+#   sot-fe widget progress <value> <of> [--label <l>] [--name <n>] [--state done|failed]
+#   sot-fe widget series <number>... [--unit <u>] [--label <l>] [--name <n>] [--state done|failed]
+#   sot-fe widget image <file> [--label <l>] [--name <n>] [--state done|failed]
+#   sot-fe widget clear [--name <n>]
 #
 #   preview  — preview <path> and expand the file tree to it. If the FE is
 #              already on <workspace> it happens at once; otherwise it is
@@ -286,21 +287,22 @@
 #              changed (the server's words, or that it is older than the change); 3 queued and not answered: never send it
 #              again, read to see whether it was applied (a `waiting` line with `"answered":true` was applied); 4 answered, some sets held back (the others are applied). A read
 #              fails with 2 only. agents/CLAUDE.md says the rules.
-#   widget   - a session shows how a job is going on its own row: one `value` (a text of at most 40 characters and an optional unit),
-#              one `progress` (a number of a whole) or a `series` of numbers (a line of the last 120), each under a label of at
-#              most 60 characters, set with ONE `session.widget` for the session this runs in ($SOT_WORKSPACE_ID); no
-#              request names another session. A `value` and a `progress` replace the widget; a `series` adds its numbers to the series
-#              the session already has under the same label and unit, and any other set, or `clear`, starts it over. A longer
-#              text, label or unit is cut and a series keeps its last 120 numbers: nothing is refused for how often it is set or
-#              how long it is, so a job may call it in its loop (the daemon keeps it in memory, until the session ends or the
-#              daemon restarts, and its time is the daemon's). A number is a plain decimal with an optional exponent and may be
-#              negative; a text that starts with `-` follows `--`. The window draws no widget: a page that reads `states` does.
-#              Exits 2 with the usage, and sends nothing, only for a command line it cannot read (an unknown form or flag, a
+#   widget   - shows how a job is going, by writing `.sot-widgets/<name>.json` in the session's project folder, or in the folder it
+#              is run in outside a session: one `value` (a text of at most 40 characters and an optional unit), one `progress`
+#              (a number of a whole), a `series` of numbers (a line of the last 500) or one `image` (a PNG, a JPEG or an SVG in the
+#              project's folder), each under a label of at most 60 characters. No daemon is asked, so it works on any computer
+#              that has the folder; every session of the folder shows its newest 8 widgets. The name is --name, else the label's
+#              letters, digits, `-`, `_` and `.`, else `main`; writing a name again updates it. A `series` adds its numbers to
+#              those its file has under the same label and unit, unless that series had ended; --state done or failed says how the
+#              job ended, and for a `series` needs no number. `clear` takes one name's widget away, or with no --name every one of
+#              the folder. A number is a plain decimal with an optional exponent and may be negative; a text that starts with
+#              `-` follows `--`.
+#              Exits 2 with the usage, and writes nothing, only for a command line it cannot read (an unknown form or flag, a
 #              missing argument); everything else is exit 0, so a job under `set -e` is never ended by what it measured: a word that
 #              is not a finite number (`nan`, `inf`) is left out of a series, a progress with one is not kept, an empty text is not
-#              sent, and a `value` takes any text. It prints nothing when the widget was kept, and one line on standard error
-#              when it was not (no session row, no daemon reached or answering, a daemon older than this op, a row the daemon does
-#              not know or no session runs in) or when a series left words out. Waits 10 s (--timeout <s> changes it).
+#              kept, and a `value` takes any text. It prints nothing when the widget was kept, and one line on standard error
+#              when it was not (the folder cannot be written, a file that is no picture of the project) or when a series left
+#              words out.
 #   version  — what build the daemon at --endpoint is, plus every attached
 #              frontend and every capsule row's own PHASE, verbatim (ADR
 #              0030 §8 decision 31, ADR 0043 decision 31). One
@@ -407,7 +409,7 @@ FORCE=false    # repl interrupt: force the interrupt into code with no safepoint
 FRESH=false    # repl run: restart the persistent REPL first
 ENTER=false    # type: append Enter after the literal text (the daemon types a CR on the capsule row)
 POS=()         # positional args for the subcommand
-# widget takes flags of its own (--unit, --label), reads a negative number as an argument and exits 2 for arguments it
+# widget takes flags of its own (--unit, --label, --name, --state), reads a negative number as an argument and exits 2 for arguments it
 # cannot read, so it keeps its own arguments (sot-fe-widget.sh reads them) and the loop below sees none.
 WIDGET_ARGS=()
 if [ "$CMD" = widget ]; then WIDGET_ARGS=("$@"); set --; fi
@@ -804,7 +806,7 @@ case "$CMD" in
         send_shown
         ;;
     widget)
-        send_widget ${WIDGET_ARGS[@]+"${WIDGET_ARGS[@]}"}
+        set_widget ${WIDGET_ARGS[@]+"${WIDGET_ARGS[@]}"}
         ;;
     version)
         send_version

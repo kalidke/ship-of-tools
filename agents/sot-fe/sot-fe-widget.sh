@@ -1,18 +1,20 @@
-# sot-fe's `widget`: a session shows how a job is going on its row, as a value, a progress or a series of numbers, with ONE
-# `session.widget`. The daemon keeps the latest in memory and a page that reads `states` draws it; the window itself draws
-# none. A job may call this in its loop under `set -e`, so the verb exits 2 only for a command line it cannot read (an
-# unknown form or flag, a missing argument) and 0 for everything else: what a job measured is content, never a reason to end
-# it. When no widget was kept, or a number was left out, it says why in one line of standard error.
+# sot-fe's `widget`: shows how a job is going, as a value, a progress, a series of numbers or a picture, by writing the small
+# JSON file `.sot-widgets/<name>.json` in the project's folder: the session's ($SOT_WORKSPACE_ROOT), or, outside one, the folder
+# it is run in. Whoever writes such a file sets the widget (rows' contract, Widgets), so this needs no daemon and works on any
+# computer that has the folder. A job may call it in its loop under `set -e`, so the verb exits 2 only for a command line it
+# cannot read (an unknown form or flag, a missing argument) and 0 for everything else: what a job measured is content, never a
+# reason to end it. When no widget was kept, or a number was left out, it says why in one line of standard error.
 # Sourced by sot-fe; defines functions only.
 
 _widget_usage() {
     {
         [ -z "${1:-}" ] || echo "sot-fe widget: $1"
-        echo "usage: sot-fe widget value <text> [--unit <u>] [--label <l>]"
-        echo "       sot-fe widget progress <value> <of> [--label <l>]"
-        echo "       sot-fe widget series <number>... [--unit <u>] [--label <l>]"
-        echo "       sot-fe widget clear"
-        echo "       each also takes --endpoint <e> and --timeout <s>; a text that starts with '-' follows --"
+        echo "usage: sot-fe widget value <text> [--unit <u>]"
+        echo "       sot-fe widget progress <value> <of>"
+        echo "       sot-fe widget series <number>... [--unit <u>]"
+        echo "       sot-fe widget image <file>"
+        echo "       each also takes --label <l>, --name <n> and --state done|failed; a text that starts with '-' follows --"
+        echo "       sot-fe widget clear [--name <n>]"
     } >&2
     exit 2
 }
@@ -25,13 +27,20 @@ _widget_not_kept() {
 
 # $1 as one short printable word for a message: control bytes are spaces, and a long one is cut.
 _widget_word() {
-    printf '%s' "$1" | LC_ALL=C tr '\000-\037\177' ' ' | cut -c1-40
+    printf '%s' "$1" | LC_ALL=C tr '\000-\037\177' ' ' | cut -c1-"${2:-40}"
 }
 
-# `sot-fe widget <form> ...`: $@ is the verb's whole argument list after `widget`. One request, never sent twice (a series
-# adds its points to the one before).
-send_widget() {
-    local form="" label="" unit="" timeout="" endpoint="" flags_done=false arg n
+# The path of the picture at $2 from the folder $1, every folder on the way resolved; nothing and 1 when it is not in there.
+_widget_picture() {
+    local dir="." base="${2##*/}"
+    case "$2" in */*) dir="${2%/*}/" ;; esac
+    dir="$(unset CDPATH; cd -P -- "$dir" 2>/dev/null && pwd -P)" && [ -f "$dir/$base" ] || return 1
+    sot_relative_to "$1" "$dir/$base"
+}
+
+# `sot-fe widget <form> ...`: $@ is the verb's whole argument list after `widget`.
+set_widget() {
+    local form="" label="" unit="" name="" state="" flags_done=false arg n
     local args=() good=() left_out=0 first_left=""
     local re='^-?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?$'
     while [ $# -gt 0 ]; do
@@ -42,15 +51,16 @@ send_widget() {
         case "$arg" in
             --) flags_done=true; shift ;;
             -h|--help) usage 0 ;;
-            --unit|--label|--endpoint|--timeout)
+            --unit|--label|--name|--state)
                 [ $# -ge 2 ] || _widget_usage "$arg needs a value"
                 case "$arg" in
                     --unit) unit="$2" ;;
                     --label) label="$2" ;;
-                    --endpoint) endpoint="$2" ;;
-                    --timeout)
-                        case "$2" in ''|0|*[!0-9]*) _widget_usage "--timeout needs a whole number of seconds" ;; esac
-                        timeout="$2" ;;
+                    --name)
+                        case "$2" in ''|.*|*[!A-Za-z0-9._-]*) _widget_usage "a name is letters, digits, '-', '_' and '.', and starts with no '.'" ;; esac
+                        name="${2:0:40}" ;;
+                    --state)
+                        case "$2" in done|failed) state="$2" ;; *) _widget_usage "a state is done or failed; a job with none runs" ;; esac ;;
                 esac
                 shift 2 ;;
             # A negative number is an argument, not a flag, and so is a measured -inf or -nan: it is content, left out below.
@@ -62,23 +72,32 @@ send_widget() {
     form="${args[0]:-}"
     # The shape of the command line is checked before anything else, and a flag a form does not take is refused, not dropped.
     case "$form" in
-        value)
-            [ "${#args[@]}" -eq 2 ] || _widget_usage "value takes one text" ;;
-        progress)
-            [ "${#args[@]}" -eq 3 ] || _widget_usage "progress takes a value and the whole it is of"
-            [ -z "$unit" ] || _widget_usage "progress takes no --unit" ;;
-        series)
-            [ "${#args[@]}" -ge 2 ] || _widget_usage "series takes at least one number" ;;
+        value) [ "${#args[@]}" -eq 2 ] || _widget_usage "value takes one text" ;;
+        progress) [ "${#args[@]}" -eq 3 ] || _widget_usage "progress takes a value and the whole it is of" ;;
+        # A state alone ends the series the file has.
+        series) [ "${#args[@]}" -ge 2 ] || [ -n "$state" ] || _widget_usage "series takes at least one number" ;;
+        image) [ "${#args[@]}" -eq 2 ] || _widget_usage "image takes one file" ;;
         clear)
             [ "${#args[@]}" -eq 1 ] || _widget_usage "clear takes no argument"
-            [ -z "$unit$label" ] || _widget_usage "clear takes no --unit or --label" ;;
+            [ -z "$unit$label$state" ] || _widget_usage "clear takes --name alone" ;;
         '') _widget_usage "name a form" ;;
         *) _widget_usage "unknown form '$form'" ;;
     esac
+    case "$form" in progress|image) [ -z "$unit" ] || _widget_usage "$form takes no --unit" ;; esac
+
+    local root="${SOT_WORKSPACE_ROOT:-}"
+    [ -n "$root" ] && [ -d "$root" ] || root="$PWD"
+    local dir="$root/.sot-widgets" failed
+    if [ "$form" = clear ]; then
+        # With no name every widget of the folder goes.
+        if [ -n "$name" ]; then set -- "$dir/$name.json"; else set -- "$dir"/*.json; fi
+        failed="$(LC_ALL=C rm -f -- "$@" 2>&1)" || echo "widget not cleared: $(_widget_word "$failed" 300)" >&2
+        exit 0
+    fi
 
     # What a job measured is content. A number word is a plain decimal with an optional exponent; any other word (nan, inf, a
-    # text) is not a number: a series leaves it out, as the wire's own rule does for a point that is not finite, and a progress
-    # is not kept. The daemon keeps a series' last 120 points, so only the last 120 are sent. Done with no process of its own.
+    # text) is not a number: a series leaves it out, as the reader of the file does, and a progress is not kept. A series keeps
+    # its last 500 points. Done with no process of its own.
     case "$form" in
         value)
             [ -n "${args[1]}" ] || _widget_not_kept "the text is empty." ;;
@@ -96,73 +115,61 @@ send_widget() {
                     left_out=$((left_out + 1))
                 fi
             done
-            [ "${#good[@]}" -gt 0 ] || _widget_not_kept "a series takes finite numbers, and '$first_left' is not one."
-            [ "${#good[@]}" -le 120 ] || good=("${good[@]: -120}") ;;
+            [ "${#good[@]}" -gt 0 ] || [ "$left_out" -eq 0 ] || _widget_not_kept "a series takes finite numbers, and '$first_left' is not one."
+            [ "${#good[@]}" -le 500 ] || good=("${good[@]: -500}") ;;
+        image)
+            case "${args[1]}" in
+                *.[pP][nN][gG]|*.[jJ][pP][gG]|*.[jJ][pP][eE][gG]|*.[sS][vV][gG]) ;;
+                *) _widget_not_kept "'$(_widget_word "${args[1]}" 200)' is not a PNG, a JPEG or an SVG file by its name." ;;
+            esac
+            arg="$(_widget_picture "$root" "${args[1]}")" \
+                || _widget_not_kept "'$(_widget_word "${args[1]}" 200)' is not a file in the project's folder, $root."
+            args[1]="$arg" ;;
     esac
 
-    local row="${SOT_WORKSPACE_ID:-}"
-    [ -n "$row" ] || _widget_not_kept "SOT_WORKSPACE_ID is unset, so this is not a Ship of Tools session and has no row to show one on."
-    [ -z "$timeout" ] || TIMEOUT="$timeout"
-    [ -z "$endpoint" ] || ENDPOINT="$endpoint"
-    ENDPOINT="$(resolve_endpoint)" \
-        || _widget_not_kept "could not find the sotd daemon (set --endpoint unix:/path, ssh:target or pipe:name, or \$SOT_FE_ENDPOINT)."
+    # The widget's name is its label's, with one '-' for each run of characters a name does not have.
+    if [ -z "$name" ]; then
+        name="$(printf '%s' "$label" | LC_ALL=C tr -cs 'A-Za-z0-9._-' '-' | cut -c1-40)"
+        name="${name#"${name%%[!.-]*}"}"
+        name="${name%-}"
+        [ -n "$name" ] || name=main
+    fi
+    local file="$dir/$name.json" numbers="[]" json
 
-    # One jq process builds the request. The text, the unit and the label are free text and reach it on stdin, as JSON
+    # One jq process makes the file. The text, the unit and the label are free text and reach it on stdin, as JSON
     # strings (comm-lib-base.sh, free text and jq); the numbers are words the pattern above holds to digits, signs, a point
     # and an exponent, so they go in as a JSON list of strings and jq reads them as numbers (a number outside the range of a
-    # double is not finite, and is left out as the wire's rule leaves it).
-    local numbers="[]" req resp
+    # double is not finite, and is left out as the reader leaves it). A series goes on with the points of the file it had, last on
+    # stdin, unless that is another series (another label or unit) or one that had ended.
     if [ "${#good[@]}" -gt 0 ]; then
         numbers="$(printf '"%s",' "${good[@]}")"
         numbers="[${numbers%,}]"
     fi
-    if [ "$form" = clear ]; then
-        req="$(sot_json_escape "$row" | jq -cn 'input as $row | {v:1, id:3, kind:"req", op:"session.widget", payload:{by:{row:$row}, clear:true}}')" \
-            || _widget_not_kept "could not build the request (is jq working?)."
-    else
-        req="$({ sot_json_escape "$row"; sot_json_escape "$label"; sot_json_escape "$unit"; sot_json_escape "${args[1]:-}"; printf '%s\n' "$numbers"; } \
-            | jq -cn --arg form "$form" 'input as $row | input as $lab | input as $unit | input as $text | input as $words
-                | ($words | map(tonumber | . + 0 | select(isinfinite | not))) as $nums
-                | if ($form == "progress" and ($nums | length) != 2) or ($form == "series" and ($nums | length) == 0) then empty else
-                  ({label:$lab, form:$form}
-                   + (if $form == "value" then {text:$text} elif $form == "progress" then {value:$nums[0], of:$nums[1]} else {points:$nums} end)
-                   + (if $unit != "" and $form != "progress" then {unit:$unit} else {} end)) as $set
-                  | {v:1, id:3, kind:"req", op:"session.widget", payload:{by:{row:$row}, set:$set}} end')" \
-            || _widget_not_kept "could not build the request (is jq working?)."
-        [ -n "$req" ] || _widget_not_kept "a $form takes finite numbers, and a number outside the range of a double is not one."
+    json="$({ sot_json_escape "$label"; sot_json_escape "$unit"; sot_json_escape "${args[1]:-}"; printf '%s\n' "$numbers"
+              if [ "$form" = series ] && [ -f "$file" ]; then cat -- "$file" 2>/dev/null || true; fi; } \
+        | jq -cn --arg form "$form" --arg state "$state" 'input as $lab | input as $unit | input as $text | input as $words | (try input catch null) as $had
+            | ($words | map(tonumber | . + 0 | select(isinfinite | not))) as $nums
+            | (if ($had | type) == "object" and $had.form == "series" and ($had.label // "") == $lab and ($had.unit // "") == $unit
+                  and ($nums == [] or ($had.state // "") == "") then [$had.points[]? | numbers | select(isnan or isinfinite | not)] else [] end) as $before
+            | if $form == "progress" and ($nums | length) != 2 or $form == "series" and $before + $nums == [] then empty else
+              {form:$form} + (if $lab == "" then {} else {label:$lab} end)
+              + (if $form == "value" then {text:$text} elif $form == "progress" then {value:$nums[0], of:$nums[1]}
+                 elif $form == "image" then {file:$text} else {points:(($before + $nums)[-500:])} end)
+              + (if $unit == "" then {} else {unit:$unit} end) + (if $state == "" then {} else {state:$state} end) end' 2>/dev/null)" \
+        || _widget_not_kept "could not make the file (is jq working?)."
+    json="${json%$'\r'}"
+    if [ -z "$json" ]; then
+        [ "${#good[@]}" -gt 0 ] || _widget_not_kept "there is no series of this label and unit to end."
+        _widget_not_kept "a $form takes finite numbers, and a number outside the range of a double is not one."
     fi
 
-    # The transport says on standard error why it got no answer; that is kept for the one line instead of printed.
-    local errf reason="" parsed err ok
-    errf="$(mktemp "${TMPDIR:-/tmp}/sot-fe-widget.XXXXXX" 2>/dev/null)" || errf=/dev/null
-    export SEND_TIMEOUT="${TIMEOUT:-10}"
-    resp="$(sot_send "$req" session.widget 2>"$errf" || true)"
-    if [ "$errf" != /dev/null ]; then
-        reason="$(LC_ALL=C tr '\000-\037\177-\377' ' ' < "$errf" | tr -s ' ' | cut -c1-300)"
-        reason="${reason%"${reason##*[![:space:]]}"}"
-        rm -f "$errf"
-    fi
-    if [ -z "$resp" ]; then
-        case "$reason" in
-            *"hello refused: "*) _widget_not_kept "the daemon refused the connection: ${reason#*hello refused: }" ;;
-            *[![:space:]]*)
-                reason="${reason#sot_oneshot_request: }"
-                reason="${reason#"$ENDPOINT": }"
-                _widget_not_kept "could not reach the daemon at $ENDPOINT: $reason" ;;
-        esac
-        _widget_not_kept "no answer from the computer that runs your sessions within ${SEND_TIMEOUT} s (via $ENDPOINT)."
-    fi
-    # The daemon's words, with each control byte a space, then whether it said ok: one jq process for both.
-    parsed="$(printf '%s' "$resp" | sot_jq -r '.payload | ((.error // "") | tostring | explode | map(if . < 32 or . == 127 then 32 else . end) | implode), ((.ok // false) | tostring)' 2>/dev/null || true)"
-    err="${parsed%%$'\n'*}"
-    ok="${parsed#*$'\n'}"
-    if [ -n "$err" ]; then
-        case "$err" in
-            "unknown op"*) _widget_not_kept "the computer that runs your sessions runs an older Ship of Tools, which has no widget." ;;
-            *) _widget_not_kept "$err" ;;
-        esac
-    fi
-    [ "$ok" = true ] || _widget_not_kept "the daemon's answer was not understood."
+    # Written beside and renamed, so no reader meets half a file. The folder holds nothing for git: whoever makes it here says so
+    # to git inside it, so no file of the project is changed.
+    failed="$({ { [ -d "$dir" ] || { mkdir -- "$dir" && printf '*\n' > "$dir/.gitignore"; } || [ -d "$dir" ]; } \
+                && printf '%s\n' "$json" > "$dir/.$name.$$" && mv -f -- "$dir/.$name.$$" "$file"; } 2>&1)" || {
+        rm -f -- "$dir/.$name.$$" 2>/dev/null || true
+        _widget_not_kept "could not write $file: $(_widget_word "${failed##*: }" 200)."
+    }
     # Kept; a series that left out words that are not numbers says so, in one line.
     if [ "$left_out" -gt 0 ]; then
         echo "widget kept without $left_out word(s) that are not finite numbers (the first is '$first_left')." >&2

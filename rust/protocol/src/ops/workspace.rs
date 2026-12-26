@@ -352,13 +352,15 @@ pub struct WorkspaceListEntry {
     /// them); empty otherwise. Defaulted and absent when empty.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub mail_withheld_reason: String,
-    /// The session's project and its widget (wire guarantee 20), each defaulted and left out when none, so an older
-    /// daemon's entry reads as none; the widget is read as a declared session's is. The window copies both into its
-    /// declaration of its daemon's sessions.
+    /// The session's project and the widgets of its folder (wire guarantee 20), each defaulted and left out when none, so an
+    /// older daemon's entry reads as none; the widgets are read as a declared session's are, `widget` being the newest one a
+    /// page draws. The window copies them into its declaration of its daemon's sessions.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "super::project_widget::lenient_project")]
     pub project: Option<ProjectRef>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "super::project_widget::lenient_widget")]
     pub widget: Option<Widget>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty", deserialize_with = "super::project_widget::lenient_widgets")]
+    pub widgets: Vec<Widget>,
     /// True for the session the daemon made as its project's chat (wire guarantee 22). Defaulted and left out when false.
     #[serde(default, skip_serializing_if = "crate::chat::is_false")]
     pub project_chat: bool,

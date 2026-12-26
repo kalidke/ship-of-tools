@@ -81,6 +81,26 @@ fn apply_children_merge_preserves_expanded_subtree_and_nested_cursor() {
     assert_eq!(t.selected_node_id().as_deref(), Some("a/2"));
 }
 
+/// The window's log is written at info, and a tree is built again every 2 to 3 s while a job writes a widget: no line of it.
+#[test]
+fn a_tree_built_again_is_no_line_of_the_log() {
+    #[derive(Clone, Default)]
+    struct Log(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+    impl std::io::Write for Log {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> { self.0.lock().unwrap().write(bytes) }
+        fn flush(&mut self) -> std::io::Result<()> { Ok(()) }
+    }
+    let (log, mut tree) = (Log::default(), TreeView::new());
+    let writer = log.clone();
+    let info = tracing_subscriber::fmt().with_max_level(tracing::Level::INFO).with_writer(move || writer.clone()).finish();
+    tracing::subscriber::with_default(info, || {
+        tracing::info!("read");
+        for _ in 0..2 { tree.set_root(node("sessions:", "sessions", true), vec![node("sessions:a", "a", false)]); }
+    });
+    let text = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
+    assert!(text.lines().count() == 1 && text.contains("read"), "{text}");
+}
+
 #[test]
 fn set_root_empty_listing_stays_open_for_live_refresh() {
     // A fresh/empty project: the root row must seed OPEN so a watcher-

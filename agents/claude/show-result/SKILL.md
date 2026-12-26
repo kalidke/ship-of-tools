@@ -163,23 +163,38 @@ the first line.
 
 ## Show how a long job is going
 
-A job that runs for minutes can show its state on your row, where a page your person has open (one that reads
-`states`) draws it; the window itself draws none, so it is not a way to tell your person something now. You have one
-widget, and it is always your own row's:
+A job that runs for minutes can show how it is going in a widget: a text, a bar, a line of numbers or a picture. Your
+person sees it on their Projects page, not at once, so it is not a way to tell them something now. A widget is a
+small JSON file in your project's folder, `.sot-widgets/<name>.json`, and a job of any language, on any computer that
+has the folder, sets it by writing the file again and again:
+
+```json
+{"form": "progress", "label": "epoch", "value": 3, "of": 10}
+{"form": "series", "label": "loss", "points": [0.91, 0.84], "unit": ""}
+{"form": "value", "label": "stage", "text": "fitting", "unit": ""}
+{"form": "image", "label": "latest fit", "file": "dev/output/fit.png"}
+```
+
+In Julia: `mkpath(".sot-widgets"); write(".sot-widgets/epoch.json", ...)`. Or the command, which writes the same file:
 
 ```bash
 ~/.sot-comm/bin/sot-fe widget progress 3 10 --label epoch     # a value of a whole
 ~/.sot-comm/bin/sot-fe widget series 0.91 0.84 --label loss   # adds to the line under the same label and unit
 ~/.sot-comm/bin/sot-fe widget value "fitting" --label stage   # a short text, at most 40 characters
-~/.sot-comm/bin/sot-fe widget clear
+~/.sot-comm/bin/sot-fe widget image dev/output/fit.png        # a PNG, a JPEG or an SVG in the project's folder
+~/.sot-comm/bin/sot-fe widget clear --name epoch              # with no --name, every widget of the folder
 ```
 
-It prints nothing and exits 0 when it was called right, also when nothing was kept (it says why in one line on standard
-error: no daemon, an older Ship of Tools, no running session), so call it in the job's loop and go on; exit 2 is a
-command line it could not read (an unknown form, a missing argument). A `nan` or `inf` you pass is left out of a series and
-keeps no progress, with that one line, never an error. Nothing is refused for how often you set it. Clear it when the job ends; it is gone when
-your session ends. It reaches the page of a session on another computer only while a window is connected to both. In a Windows row run it
-as the `sot-fe` lines above do, `... comm-windows.sh sot-fe widget progress 3 10`, with numbers and one-word labels only.
+- The name is `--name`, else the label's. The newest 8 of a folder show, for a day after their last write; 15 minutes
+  after it they are drawn dim.
+- When the job ends, write the file once more with `"state": "done"` or `"failed"` (`--state done`; for a series
+  `sot-fe widget series --label loss --state done`), or clear it.
+- For a picture, save it first and write its widget after.
+- The command prints nothing and exits 0 when it was called right, also when nothing was kept (it says why in one line on
+  standard error), so call it in the job's loop and go on; exit 2 is a command line it could not read. A `nan` or `inf`
+  is left out of a series and keeps no progress, never an error. Nothing is refused for how often you write.
+- In a Windows row run it as the `sot-fe` lines above do, `... comm-windows.sh sot-fe widget progress 3 10`, with numbers and
+  one-word labels only.
 
 ## Don't
 

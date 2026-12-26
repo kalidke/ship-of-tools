@@ -11,7 +11,7 @@ pub(crate) mod run;
 pub(crate) mod spawn;
 pub(crate) mod state_folder;
 pub(crate) mod store;
-pub(crate) mod widget;
+mod widgets;
 pub(crate) mod work_state;
 pub(crate) mod workspace;
 
@@ -32,6 +32,7 @@ use crate::files::watcher::{PreviewChanged, Watcher};
 use sot_protocol::reply::HandlerOutput;
 
 pub(crate) use run::resume::resume_all;
+pub(crate) use widgets::run as look_at_widgets;
 pub(crate) use spawn::state_root::STATE_ROOT_HINT;
 
 use gate::RunGate;
@@ -178,8 +179,9 @@ pub struct Workspace {
     /// for `wake::WITHHELD_AFTER` without a break (messaging's contract, Waking); cleared when a wake is typed, the mail
     /// is read, a turn starts or the row is not Ready. Never persisted.
     mail_withheld: Mutex<Option<&'static str>>,
-    /// The widget the row's session set, in memory only, answered while that session's run lasts ([`widget`]).
-    widget: widget::WidgetCell,
+    /// The widgets of the row's folder as the looks last read them ([`widgets`]); answered while a session runs in the row
+    /// ([`Workspace::widgets`]). Never persisted: their files are.
+    widgets: Mutex<Vec<sot_protocol::Widget>>,
     files_mode: OnceLock<Arc<FilesMode>>,
     concept: OnceLock<Arc<ConceptStore>>,
     kernel: OnceLock<Kernel>,

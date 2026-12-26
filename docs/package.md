@@ -83,8 +83,8 @@ over this page. The table above says what each guarantees to the rest.
 - **server:** `rust/backend/src/server/CLAUDE.md`. Services reach it only through their handler arguments. Owns: the
   listener, the roster, the op table. Does not: implement any op beyond hello, ping and the handoffs.
 - **rows:** `rust/backend/src/rows/CLAUDE.md`. Rests on: capsule, agents, containment, platform. Owns: the registry, row
-  tomls, state folders, work-state, a session's project and its widget (the one value, progress or series a job shows, in
-  memory only), and the folders of the projects' chats (`~/sot-projects`), running and ended, with what is in each: the links
+  tomls, state folders, work-state, a session's project, the reading of the widgets in its folder (`.sot-widgets/`, small files
+  by which a job shows how it is going), and the folders of the projects' chats (`~/sot-projects`), running and ended, with what is in each: the links
   to places and the record (`.sot/chat/record.toml`) by which an ended chat is listed, started again and deleted. Does not: run the agent's terminal, decide when rows end, read a screen for mail.
 - **capsule:** `rust/capsule/CLAUDE.md`, crate `sot-capsule`, on platform and wire alone. Does not: know about rows,
   mail or windows.
@@ -334,8 +334,10 @@ suggests a project for a session and `shared_place.rs` opens a place; a window a
 `shared.open_place` and is told of a change by the event `shared.changed`, and a page reads the same tree by a fourth
 shared verb.
 
-Also on the branch: `sot-fe widget`, with which a session shows how a job is going as a value, a progress or a series,
-kept in memory by its computer and read by a page from the sessions' states (the window draws none). In every mode a
+Also on the branch: widgets, small JSON files in a project's folder (`.sot-widgets/<name>.json`) by which a job of any
+language, on any computer that has the folder, shows how it is going as a text, a bar, a line or an image; `sot-fe widget`
+writes one, the daemon reads the folders of its running sessions while a window is connected, and a page reads them from the
+sessions' states (the window draws none). They were one value a session in the daemon's memory until 2026-12-26. In every mode a
 folder's listing holds about 5,000 entries of ordinary names and says how many it leaves out, and a folder that does not
 answer in 10 s is said not to have answered. The daemon watches the files of the sessions a window shows and of no others,
 where on a computer with 70 sessions 10 had been left with no refresh (SESSIONS-WITHOUT-FILE-WATCHERS-PAST-THE-SYSTEMS-LIMIT,

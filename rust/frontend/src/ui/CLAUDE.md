@@ -243,19 +243,19 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   connections. Presentation projections still use `ordered_hosts`. Behavior test:
   `workspace_list::tests::canonical_translation_includes_a_host_outside_ordered_hosts`.
 - The window's declaration of its daemon's sessions (`fe.sessions`, `declared_sessions_from`) is made from that daemon's
-  list entries alone: the four registry facts, and the entry's `project` and `widget` (wire guarantee 20) copied as they
-  came, none from an older daemon. The project is the one the session's daemon keeps on its row, set by a person's
-  `workspace.create` or `workspace.place` (rows' contract), and the window reads it itself to list the session in Projects mode; the widget it only passes on. A widget
-  a session sets (`sot-fe widget`, rows' contract) reaches the hub's `states` from another computer through this
+  list entries alone: the four registry facts, and the entry's `project` and `widgets` (wire guarantee 20) copied as they
+  came, with the newest widget that is no image beside them, none from an older daemon. The project is the one the session's daemon keeps on its row, set by a person's
+  `workspace.create` or `workspace.place` (rows' contract), and the window reads it itself to list the session in Projects mode; the widgets it only passes on. A widget
+  of a session's folder (rows' contract, Widgets) reaches the hub's `states` from another computer through this
   declaration alone, so only while this window is connected to both computers, and only for the computer this window
   runs on (the declaration is made from the list of the daemon of the window's own computer and sent to every other
-  connection). It is as late as the window's next list of that daemon and its declaration: the daemon's poll
-  compares widgets every 3 s and publishes `workspace.changed` when one changed, the window lists the computer again
+  connection). It is as late as the window's next list of that daemon and its declaration: the daemon looks at the
+  folders every 2 s and publishes `workspace.changed` when a widget changed, at most once in 3 s, the window lists the computer again
   on that event (`control/replies.rs`, `on_event`) and sends the declaration when it differs from the last
-  (`replies.rs`, `on_workspaces`), so a widget set on that computer is on the hub within about 3 s plus two round
+  (`replies.rs`, `on_workspaces`), so a widget written on that computer is on the hub within about 3 s plus two round
   trips, and a series that grows each second changes the hub's copy once in 3 s. No view of the window reads a
   widget, so the list that follows one is the list every work-state change brings. Test
-  `workspace_list::tests::a_declaration_carries_the_list_entrys_project_and_widget`.
+  `workspace_list::tests::a_declaration_carries_the_list_entrys_project_and_widgets`.
 - `RowDirectory::prepare_replace` reports canonical identities retired by one host's authoritative listing without
   changing the installed rows; same-slug canonical replacement retires the old identity, while unchanged rows and
   kept defaults survive. `on_workspaces` reconciles owed results before committing the replacement, then rebuilds

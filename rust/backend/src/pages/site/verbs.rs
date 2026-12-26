@@ -47,12 +47,14 @@ pub(crate) struct PageRow {
     pub waiting: String,
     pub status_at: String,
     pub last_seen: String,
-    /// The shared-workspace project the session is in and its widget, each left out when the session has none (wire
-    /// guarantee 20).
+    /// The shared-workspace project the session is in, and the widgets of its folder with the newest one a page draws beside
+    /// them, each left out when the session has none (wire guarantee 20).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub project: Option<sot_protocol::ProjectRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub widget: Option<sot_protocol::Widget>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub widgets: Vec<sot_protocol::Widget>,
 }
 
 /// A handle resolved to a row of the serving daemon, with its freshly read question's page.

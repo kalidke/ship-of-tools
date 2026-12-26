@@ -218,6 +218,9 @@ pub async fn run(opts: Opts) -> Result<()> {
     // across both listeners so the live count spans transports; each
     // connection registers on hello and deregisters on drop.
     let clients = Clients::new();
+    // Rows' looks at the widgets of its running sessions' folders, while a window is connected: a page is a window's too.
+    let watching = clients.clone();
+    tokio::spawn(crate::rows::look_at_widgets(workspaces.clone(), ws_events_tx.clone(), move || watching.has_window()));
     // A run a REPL's host carried over a restart goes back to the window that numbered it (`numbers::adopt`).
     let windows = clients.clone();
     crate::sidecars::repl::numbers::install_windows(move |host, instance| windows.window_numbers(host, instance));

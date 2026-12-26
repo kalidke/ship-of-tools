@@ -710,6 +710,7 @@ mod fe_presence_and_command_tests {
                 status_at: "2026-09-28T00:00:00Z".into(),
                 project: None,
                 widget: None,
+                widgets: Vec::new(),
             }],
         };
         let json = serde_json::to_value(&req).unwrap();

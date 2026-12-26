@@ -151,7 +151,7 @@ const answer = await response.json();
 
 `states` answers `{ok: true, rows: [...]}`, sorted by handle, including sessions outside rows. Each entry has
 `handle`, `host`, `repo`, `row`, `state`, `summary`, `question`, `options` (objects with `key` and `text`), `recommend`,
-`page`, `waiting`, `status_at` and `last_seen`, and a `widget` while the session has one ([A session's job on a page](#A-session's-job-on-a-page)). An absent string is empty, and `row` is empty for a session outside any
+`page`, `waiting`, `status_at` and `last_seen`, and a `widget` and `widgets` while the session's folder has any ([A session's widgets on a page](#A-session's-widgets-on-a-page)). An absent string is empty, and `row` is empty for a session outside any
 row. A question's `Options:`, `Recommend` and `Page:` parts are separated into those fields; `page` is only a question's decision page, and a `Page:` on any other line offers nothing. Only this daemon's host
 entries are listed, and then each session of another computer that a window connected to both computers declared: its
 `host` is that computer, its `row` is empty and it carries no question parts. An unreadable or damaged registry answers 500 `handler_error`; an empty `rows` array means a
@@ -282,45 +282,26 @@ covers the session that window shows: a session you are not looking at is told w
 instead. An image larger than 6000 pixels and 20 MB is described in the smaller copy the window was sent, and the session is told to scale the region by the ratio of the file's size to the copy's. Where the window shows a summary or a note in place of the file's text (an HDF5 file's summary, a binary), no lines are told. While a full-height drawer or a maximized pane hides the preview, an image or a PDF page is told with its zoom and no region. A window,
 or a computer that runs your sessions, on a release older than this answers that it cannot tell.
 
-## A session's job on a page
+## A session's widgets on a page
 
-A session shows how a job is going with `sot-fe widget`, typed in its own terminal or called from the job's loop:
-
-```bash
-sot-fe widget value "fitting" --label stage
-sot-fe widget progress 3 10 --label epoch
-sot-fe widget series 0.91 0.84 0.80 --label loss
-sot-fe widget clear
-```
-
-A session has one widget. A `value` is a text of up to 40 characters, a `progress` is a number of a whole, and a `series`
-is numbers drawn as a line; each carries a label of up to 60 characters, and a `value` or `series` a unit of up to 16.
-A `value` or a `progress` replaces the widget; a `series` adds its numbers to the series the session already has under
-the same label and unit, and keeps the last 120. Any other set, or `clear`, starts over. Longer text is cut, and nothing
-is refused for how often a job sets it. The widget is kept in memory by the computer that runs the session and is
-gone when the session ends or that computer's daemon restarts; its time is that computer's clock.
-
-The window draws no widget. A page that reads `states` (see [A page that acts](#A-page-that-acts)) finds it on the
-session's entry as `widget`, and draws it itself. A widget has a `label`, the daemon's clock at the last set as `at` in Unix
-seconds, a `form`, and the members of its form:
+A job shows how it is going with a [widget](widgets.md), a small file in its project's folder. A page that reads `states`
+(see [A page that acts](#A-page-that-acts)) finds the widgets of a running session's folder on the session's entry, and
+draws them itself: `widgets`, a list by name, and `widget`, the last written of those that are no image, for a page that
+draws one. A widget has a `name`, a `label` (empty when none was given), the time of its last write as `at` in Unix seconds, a
+`state` (`done` or `failed`) once its job has ended, a `form`, and the members of its form:
 
 | `form` | members | what it is |
 |---|---|---|
 | `value` | `text`, and `unit` when one was given | a short text, at most 40 characters |
 | `progress` | `value` and `of`, both numbers | how far a job is; `of` may be 0, so a page divides with care |
-| `series` | `points`, and `unit` when one was given | the last 120 numbers in the order they were added; the list may be shorter |
+| `series` | `points`, and `unit` when one was given | the last numbers in the order they came, at most 500 |
+| `image` | `file` | a PNG, a JPEG or an SVG, by its path from the session's project folder |
 
-For example `{"form": "progress", "label": "epoch", "at": 1767225600, "value": 3, "of": 10}`. A later release may add a form: draw
-the forms you know and skip a widget whose `form` you do not. The entry has no `widget` key when the session has set none
-or has cleared it.
+For example `{"form": "progress", "name": "epoch", "label": "epoch", "at": 1767225600, "value": 3, "of": 10}`. A later release may add a
+form: draw the forms you know and skip a widget whose `form` you do not. An entry has neither key when there is no widget.
 
 For a session on another computer, the entry reaches the hub's `states` only while a window is connected to both computers, and it can be
-about 3 seconds behind plus the time of two round trips. The command prints nothing when the widget was kept. It exits 2,
-with the usage, only for a command line it cannot read, such as an unknown form or a missing argument. Everything else exits
-0, so a job under `set -e` is never ended by what it measured: a word that is not a finite number (`nan`, `inf`) is left out of
-a series, a `progress` with one is not kept, an empty `value` is not sent, and a `value` takes any text. When nothing was kept
-(outside a session, no daemon answering, a computer on a release older than this one, a session that has ended) or a series
-left words out, the command says why in one line on standard error.
+about 3 seconds behind plus the time of two round trips.
 
 ## Messages about the preview
 

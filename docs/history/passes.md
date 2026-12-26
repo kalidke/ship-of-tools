@@ -5496,3 +5496,20 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       rows of the tree at 30 of them, the row left and the row reached, and scrolled it at the other 14, where the cursor had left the middle third. With the code before, every row of the tree changed at 32 of the same 44. A short and a
       long notice came and went in Projects, Sessions and Files mode with no row of the tree moved. Also seen: a question, a window 460 pixels high, and a hub that has joined no workspace.
     - Not run: Windows, macOS, a window on a person's screen.
+- A widget is a file, on the branch `line08/widgets`, 2026-12-26, not on `main`, after the maintainer asked that day that the format of a widget and the way it is
+    updated be defined before the window draws one.
+    - A job shows how it is going by writing `.sot-widgets/<name>.json` in its project's folder: a text, a bar, a line of numbers or an image, up to eight a folder. What was there, one
+      widget a session kept in the daemon's memory and set by an op, is removed with the op: it was lost at a restart of the daemon or of the agent, and a job on another computer could not set one.
+    - The daemon looks at the folders of its running sessions every 2 s while a window is connected, since no watch hears a write on another computer. The looks were taken out of the work-state
+      poll, whose every second tick compared the widgets: a look that found a change waits 3 s and any other 2 s, so one loop gives both the pace and the freshness.
+    - A folder that does not answer keeps one thread. A thread for each folder would have been less code, and with 80 sessions 80 threads standing by.
+    - The words Python and Julia print for a number that is not finite are no JSON, and a file with one would have read as half written for ever, with its last widget standing. They are read as `null`.
+    - One list of sessions is one frame of at most 1 MiB, which the eight widgets of 40 folders, each a series of 500 points, pass: the widgets of a list are cut together to a quarter of a frame, or no
+      window would have been told of any session.
+    - The page that draws one widget gets the newest that is no image, since it knows the other three forms: an image written last in each round of a job would have left it with nothing.
+    - `.sot-trash`, whose way of staying out of git was to be followed, has none. The command makes the folder with a `.gitignore` of its own inside; the daemon writes nothing in a folder a person made.
+    - Product 485 lines in, 357 out, comments included; tests 669 in, 632 out.
+    - Checks, none failing but as said: the wire's tests, 230; the daemon's unit tests, 2,116 of 2,122, where two of the registry lock's failed on a loaded computer and passed alone, and four need the MathJax packages, which that
+      checkout does not have; the daemon's tests of the page channel, the roster and the control session, 59; the window's unit tests, 1,871; the command's suite, 14, also with bash 3.2; the lints; the Windows and
+      macOS cross-checks; the defects check. Ten rules of the reader were broken at once and their ten tests failed.
+    - Not run: Windows, macOS, a folder whose drive really stops answering (its test holds the read).

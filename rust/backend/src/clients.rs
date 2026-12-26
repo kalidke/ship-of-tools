@@ -272,6 +272,11 @@ impl Clients {
         self.inner.lock().unwrap().by_conn.len()
     }
 
+    /// Whether a window is connected ([`ClientInfo::window_handle`]).
+    pub fn has_window(&self) -> bool {
+        self.inner.lock().unwrap().by_conn.values().any(|client| client.window_handle().is_some())
+    }
+
     /// Stamp `last_person_input_at = now` for the connection at `serial` and
     /// its window — the ONLY thing that should call this is the `fe.presence`
     /// handler (2026-09-08 review rework, design point A). A no-op if `serial`

@@ -535,21 +535,22 @@ fn a_computer_that_has_not_answered_yet_writes_nothing() {
     assert_eq!(s.text(), "offline · no transport");
 }
 
-/// The window's declaration of its daemon's sessions carries what each row's list entry held of its project and widget,
+/// The window's declaration of its daemon's sessions carries what each row's list entry held of its project and widgets,
 /// copied as the other four fields are; a row with neither declares neither.
 #[test]
-fn a_declaration_carries_the_list_entrys_project_and_widget() {
+fn a_declaration_carries_the_list_entrys_project_and_widgets() {
     let project = sot_protocol::ProjectRef { workspace: "ws-1".into(), node: "Atlas".into() };
     let widget = sot_protocol::Widget {
-        label: "epoch".into(), at: 5, form: sot_protocol::WidgetForm::Progress { value: 3.0, of: 10.0 },
+        name: "epoch".into(), label: "epoch".into(), at: 5, state: None, form: sot_protocol::WidgetForm::Progress { value: 3.0, of: 10.0 },
     };
     let mut placed = row("placed", "working", "");
     placed.agent_handle = "placed@host-a".into();
     placed.project = Some(project.clone());
-    placed.widget = Some(widget.clone());
+    placed.widgets = vec![widget.clone()];
     let mut plain = row("plain", "idle", "");
     plain.agent_handle = "plain@host-a".into();
     let declared = declared_sessions_from(&[placed, plain]);
-    assert_eq!((declared[0].project.clone(), declared[0].widget.clone()), (Some(project), Some(widget)));
-    assert_eq!((declared[1].project.clone(), declared[1].widget.clone()), (None, None));
+    assert_eq!((declared[0].project.clone(), declared[0].widget.clone()), (Some(project), Some(widget.clone())));
+    assert_eq!(declared[0].widgets, [widget]);
+    assert_eq!((declared[1].project.clone(), declared[1].widget.clone(), declared[1].widgets.len()), (None, None, 0));
 }

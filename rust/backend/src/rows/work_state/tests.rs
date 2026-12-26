@@ -379,7 +379,7 @@ fn page_states_and_lookup_share_the_windows_handle_and_host_rule() {
 fn a_session_another_computer_declared_reaches_states_with_no_row() {
     let declared = |handle: &str, state: &str, summary: &str| ("host-b".to_string(), sot_protocol::DeclaredSession {
         handle: handle.into(), state: state.into(), summary: summary.into(), status_at: "2026-11-02T00:00:00Z".into(),
-        project: None, widget: None,
+        project: None, widget: None, widgets: Vec::new(),
     });
     let agents = json!({"held": {"host": "host-a", "state": "idle", "summary": "the registry's own"}});
     let view = states(&[], agents.as_object().unwrap(), "host-a", &[
@@ -399,17 +399,19 @@ fn a_session_another_computer_declared_reaches_states_with_no_row() {
     assert_eq!(by("busy").question, "", "only a blocked session asks");
 }
 
-/// A session another computer declared with a project and a widget carries both on its `states` entry, copied from its
-/// declaration; every other entry has neither key, and a session of this daemon that set no widget has none (wire guarantee 20).
+/// A session another computer declared with a project and widgets carries them on its `states` entry, copied from its
+/// declaration; every other entry has none of the keys, and neither has a session of this daemon with no widget (wire
+/// guarantee 20).
 #[test]
-fn a_declared_sessions_project_and_widget_are_on_its_states_entry_and_both_keys_are_absent_when_none() {
+fn a_declared_sessions_project_and_widgets_are_on_its_states_entry_and_the_keys_are_absent_when_none() {
     let project = sot_protocol::ProjectRef { workspace: "ws-1".into(), node: "Atlas".into() };
     let widget = sot_protocol::Widget {
-        label: "epoch".into(), at: 1_767_225_600, form: sot_protocol::WidgetForm::Progress { value: 3.0, of: 10.0 },
+        name: String::new(), label: "epoch".into(), at: 1_767_225_600, state: None, form: sot_protocol::WidgetForm::Progress { value: 3.0, of: 10.0 },
     };
     let session = |handle: &str, project: Option<sot_protocol::ProjectRef>, widget: Option<sot_protocol::Widget>| {
         ("host-b".to_string(), sot_protocol::DeclaredSession {
-            handle: handle.into(), state: "working".into(), summary: String::new(), status_at: String::new(), project, widget,
+            handle: handle.into(), state: "working".into(), summary: String::new(), status_at: String::new(), project,
+            widgets: widget.iter().cloned().collect(), widget,
         })
     };
     let agents = json!({"own": {"host": "host-a", "state": "idle", "summary": "the registry's own"}});
@@ -421,9 +423,10 @@ fn a_declared_sessions_project_and_widget_are_on_its_states_entry_and_both_keys_
     let placed = entry("placed");
     assert_eq!(placed["project"], json!({"workspace": "ws-1", "node": "Atlas"}));
     assert_eq!(placed["widget"], json!({"form": "progress", "label": "epoch", "at": 1_767_225_600u64, "value": 3.0, "of": 10.0}));
+    assert_eq!(placed["widgets"], json!([placed["widget"]]));
     for handle in ["plain", "own"] {
         let none = entry(handle);
-        assert!(none.get("project").is_none() && none.get("widget").is_none(), "{handle}: {none}");
+        assert!(["project", "widget", "widgets"].iter().all(|key| none.get(key).is_none()), "{handle}: {none}");
     }
 }
 

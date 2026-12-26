@@ -836,31 +836,32 @@ of each.
   (`not_a_window` is the answer of the window's own report, which the verb never sends), with `refused unsupported: ...` for a daemon that answers the op as unknown, and with `refused: no answer
   within <n> s.`; 1 for usage (any argument, or a flag of another verb) with nothing sent. `tests/test-sot-fe-shown.sh`,
   against a stub daemon, is in the hermetic agents step of the Linux slow-checks job of `release-gate.yml`, and no hosted Windows job runs it.
-- `sot-fe widget value <text> | progress <value> <of> | series <number>... | clear` (`sot-fe/sot-fe-widget.sh`,
-  `send_widget`) shows how a session's job is going, through one `session.widget` (wire guarantee 20; rows' contract, A
-  session's widget), never sent twice (a series adds its points to the one before it). It works only for the row it
-  runs in: `by.row` is `$SOT_WORKSPACE_ID` and no argument names another session. It reads its own arguments before the
-  dispatcher's flag loop (`--unit`, `--label`, `--endpoint`, `--timeout <s>`, `--`; a negative number, `-inf` and `-nan` are
-  arguments, a text that starts with `-` follows `--`). Exit 2 with the usage on standard error and nothing sent is for a
+- `sot-fe widget value <text> | progress <value> <of> | series <number>... | image <file> | clear` (`sot-fe/sot-fe-widget.sh`,
+  `set_widget`) shows how a job is going by writing the widget's file, `.sot-widgets/<name>.json` (rows' contract, Widgets), in
+  the session's project folder (`$SOT_WORKSPACE_ROOT`), or, outside a session and where that folder is not there, in the folder it
+  is run in. It asks no daemon, so it works on any computer that has the folder. The file is written beside and renamed, so no
+  reader meets half of it; two of the verb at once on one series can lose the points of one. The first use makes the folder with a
+  `.gitignore` of `*` in it and changes no file of the project; a folder already there is left as it is. The name is `--name`
+  (letters, digits, `-`, `_` and `.`, no `.` first, cut to 40), else the label with a `-` for each run of other characters, else
+  `main`. `--state done|failed` says how the job ended. A `series` adds its numbers to those its file has under the same label and
+  unit, the last 500 kept, unless that series had ended or the file does not read; with a state and no number it ends the series
+  there is. An image is a PNG, a JPEG or an SVG by its name, in the project's folder with every folder on the way resolved, and is written
+  as its path from there. `clear` removes one name's file, or with no name every widget's file of the folder and nothing else.
+  It reads its own arguments before the dispatcher's flag loop (`--unit`, `--label`, `--name`, `--state`, `--`; a negative
+  number, `-inf` and `-nan` are arguments, a text that starts with `-` follows `--`). Exit 2 with the usage on standard error and nothing written is for a
   command line it cannot read and nothing else: an unknown form or flag, a missing or extra argument, a flag a form does not
-  take. What a job measured is content and never ends it (a job runs this under `set -e`): a number is a plain decimal with an
-  optional exponent, and any other word, `nan` and `inf` among them, is not one; a series leaves such a word out, as the
-  wire's rule does for a point that is not finite, and says so in one line after it is kept; a progress with one is not kept; a
-  `value` takes any text, and an empty text is not sent; a number outside the range of a double is left out the same way. A
-  series sends its last 120 numbers (the daemon keeps no more), and the numbers are read by one jq process however many
-  there are (`case_many_numbers_cost_one_jq_process_and_the_last_120_are_sent`; 120 numbers took 0.28 s end to end, 0.23 s
-  for `clear`, on jq 1.6). The jq program uses no name jq 1.6 reserves (`comm/tests/test-status-floor.sh` scans the staged
-  scripts for them). It prints nothing when the widget was kept, and exits 0 whenever the command line was readable, so a job may
-  call it in its loop and go on. When no widget was kept it says why in exactly one line of standard error, `widget not kept: ...`,
-  with a reason that is true: outside a session; no daemon found; no daemon reached (`could not reach the daemon at <endpoint>:`
-  and the transport's reason, said at once, never "within n s"); no answer within the timeout (10 s by default, the whole call's
-  bound); the daemon refused the connection; a daemon that answers `unknown op` (`the computer that runs your sessions runs an
-  older Ship of Tools, which has no widget`); or a refusal in the daemon's words with each control byte a space, a row it does
-  not know named as written (`unknown workspace: ws-nope`) and `not_running` among them. The window draws no widget; a page that
-  reads `states` does. Bash 3.2 and Git Bash safe (a number's regex is held in a variable, no empty array is expanded).
-  `tests/test-sot-fe-widget.sh`, against a stub daemon, covers each form's request, free text, the exit-2 cases, what a job
-  measured, the older daemon's words, no answer, a socket nobody listens on, a row the daemon does not know and a native jq's
-  line endings; it is in the hermetic agents step of the Linux slow-checks job of `release-gate.yml`, and no hosted Windows job
+  take, a name or a state that is none. What a job measured is content and never ends it (a job runs this under `set -e`): a number is a plain decimal with an
+  optional exponent, and any other word, `nan` and `inf` among them, is not one; a series leaves such a word out and says so in
+  one line after it is kept; a progress with one is not kept; a
+  `value` takes any text, and an empty text is not kept; a number outside the range of a double is left out the same way. The
+  numbers are read by one jq process however many there are. The jq program uses no name jq 1.6 reserves
+  (`comm/tests/test-status-floor.sh` scans the staged scripts for them). It prints nothing when the widget was kept, and exits 0
+  whenever the command line was readable, so a job may call it in its loop and go on; when no widget was kept it says why in
+  exactly one line of standard error, `widget not kept: ...`. Limit: a picture that is itself a link out of the folder is kept and
+  shown nowhere. Bash 3.2 and Git Bash safe (a number's regex is held in a variable, no empty array is expanded).
+  `tests/test-sot-fe-widget.sh` covers each form's file, the names, the folder and git, a series' life, free text, the exit-2
+  cases, what a job measured, images in and out of the folder, `clear`, the rename, a folder that cannot be written and a native
+  jq's line endings; it is in the hermetic agents step of the Linux slow-checks job of `release-gate.yml`, and no hosted Windows job
   runs it.
 - `sot-fe shared read [<project> | .]` and `sot-fe shared change --stdin` (`sot-fe/sot-fe-shared.sh`, `send_shared_read` and
   `send_shared_change`) are a session's access to the shared workspace of the person whose computer runs it, with that

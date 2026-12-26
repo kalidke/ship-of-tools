@@ -1,0 +1,220 @@
+//! The widgets of a session's folder (rows' contract, Widgets): each is a small JSON file, `.sot-widgets/<name>.json` in the
+//! folder, and whoever writes the file sets it. The daemon reads the folders of its running sessions while a window is
+//! connected and tells a change; it writes nothing there and keeps nothing but what it last read.
+
+use std::collections::HashSet;
+use std::io::Read;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use serde_json::Value;
+use sot_protocol::{Widget, WidgetForm, MAX_WIDGETS, MAX_WIDGET_NAME};
+use tokio::sync::broadcast;
+
+use super::{Workspace, WorkspaceChanged, Workspaces};
+use crate::files::tree::{FilesMode, ID_PREFIX};
+
+/// Between two looks. A look and no watch: a job may write from another computer, whose writes no watch here hears.
+const EVERY: Duration = Duration::from_secs(2);
+/// From a change told to the next look, so a job that writes all the time makes a window list this computer once in 3 s.
+const AFTER_A_CHANGE: Duration = Duration::from_secs(3);
+/// How long a look waits for its folders. One that has not answered by then holds a thread of its own and nothing else.
+const ANSWER: Duration = Duration::from_secs(1);
+
+const FOLDER: &str = ".sot-widgets";
+/// A larger file is no widget.
+const MAX_BYTES: u64 = 64 * 1024;
+/// The entries of a folder looked at, in the system's order; past them a file is not seen.
+const MAX_ENTRIES: usize = 256;
+/// A widget whose file was last written longer ago is not shown.
+const SHOWN_FOR: Duration = Duration::from_secs(24 * 3600);
+
+/// The widgets of the folder `files` stands on, by name: the newest [`MAX_WIDGETS`] files that are one. `before` is what the
+/// folder's last read gave; a widget of it stands while its file does not read, as in the middle of a write.
+fn read_folder(files: &FilesMode, before: &[Widget]) -> Vec<Widget> {
+    let now = SystemTime::now();
+    let shown = |at: SystemTime| now.duration_since(at).map_or(true, |age| age < SHOWN_FOR);
+    let listed = files.node_id_to_path_confined(&format!("{ID_PREFIX}{FOLDER}")).and_then(|dir| Ok(std::fs::read_dir(dir)?));
+    let mut found: Vec<(SystemTime, String)> = listed
+        .into_iter()
+        .flatten()
+        .take(MAX_ENTRIES)
+        .filter_map(|entry| {
+            let entry = entry.ok()?;
+            let name = entry.file_name().into_string().ok()?.strip_suffix(".json")?.to_string();
+            let at = std::fs::metadata(entry.path()).ok()?.modified().ok()?;
+            (!name.is_empty() && !name.starts_with('.') && shown(at)).then_some((at, name))
+        })
+        .collect();
+    found.sort_unstable_by(|a, b| b.cmp(a));
+    let mut widgets: Vec<Widget> = found
+        .iter()
+        .filter_map(|(_, name)| read_widget(files, name, before))
+        .filter(|widget| shown(UNIX_EPOCH + Duration::from_secs(widget.at)))
+        .take(MAX_WIDGETS)
+        .collect();
+    widgets.sort_by(|a, b| a.name.cmp(&b.name));
+    widgets
+}
+
+/// The widget of the file `<file>.json`, or none: a file outside the folder (a link's target counts), a larger one than
+/// [`MAX_BYTES`], or one that reads and is no widget. A file that does not read, or is no JSON, is taken for one caught in a
+/// write: the widget `before` had under its name stands.
+fn read_widget(files: &FilesMode, file: &str, before: &[Widget]) -> Option<Widget> {
+    let path = files.node_id_to_path_confined(&format!("{ID_PREFIX}{FOLDER}/{file}.json")).ok()?;
+    let name: String = file.chars().take(MAX_WIDGET_NAME).map(|c| if c.is_alphanumeric() || "-_.".contains(c) { c } else { '-' }).collect();
+    let read = || -> std::io::Result<(u64, Vec<u8>)> {
+        let file = sot_platform::host::open_regular(&path)?;
+        let at = file.metadata()?.modified()?.duration_since(UNIX_EPOCH).map_or(0, |at| at.as_secs());
+        let mut bytes = Vec::new();
+        file.take(MAX_BYTES + 1).read_to_end(&mut bytes)?;
+        Ok((at, bytes))
+    };
+    let parsed = read().ok().and_then(|(at, bytes)| {
+        if bytes.len() as u64 > MAX_BYTES {
+            return Some((at, Value::Null));
+        }
+        let text = std::str::from_utf8(&bytes).ok()?.trim_start_matches('\u{feff}');
+        serde_json::from_str(text).or_else(|_| serde_json::from_str(&null_for_nan(text))).ok().map(|json| (at, json))
+    });
+    let Some((at, json)) = parsed else { return before.iter().find(|widget| widget.name == name).cloned() };
+    let Value::Object(mut members) = json else { return None };
+    members.insert("name".into(), name.into());
+    members.insert("at".into(), at.into());
+    let mut widget = serde_json::from_value::<Widget>(Value::Object(members)).ok()?.bounded()?;
+    if let WidgetForm::Image { file } = &mut widget.form {
+        *file = picture(files, file)?;
+    }
+    Some(widget)
+}
+
+/// The path of an image widget's file from the folder, with `/`: a PNG, a JPEG or an SVG by its name, inside the folder with
+/// every link followed. The file need not be there yet.
+fn picture(files: &FilesMode, file: &str) -> Option<String> {
+    let path = files.node_id_to_path_confined(&format!("{ID_PREFIX}{file}")).ok()?;
+    let kind = path.extension()?.to_str()?.to_ascii_lowercase();
+    if !matches!(kind.as_str(), "png" | "jpg" | "jpeg" | "svg") {
+        return None;
+    }
+    Some(files.path_to_node_id(&path)?.strip_prefix(ID_PREFIX)?.to_string())
+}
+
+/// `text` with `null` for each bare word that a program prints for a number that is not finite (`NaN`, `Inf`, `-Infinity`, in
+/// any case), which JSON does not have: a training loss may be one, and the rest of the widget is still true.
+fn null_for_nan(text: &str) -> String {
+    const WORDS: [&str; 6] = ["nan", "-nan", "infinity", "-infinity", "inf", "-inf"];
+    let (mut out, mut rest, mut quoted) = (String::with_capacity(text.len()), text, false);
+    while let Some(c) = rest.chars().next() {
+        let word = WORDS.iter().find(|word| !quoted && rest.get(..word.len()).is_some_and(|head| head.eq_ignore_ascii_case(word)));
+        // An escaped character inside a string goes with its backslash, so an escaped quote ends nothing.
+        let len = match word {
+            Some(word) => word.len(),
+            None if quoted && c == '\\' => rest.chars().take(2).map(char::len_utf8).sum(),
+            None => c.len_utf8(),
+        };
+        out.push_str(if word.is_some() { "null" } else { &rest[..len] });
+        quoted ^= c == '"';
+        rest = &rest[len..];
+    }
+    out
+}
+
+impl Workspace {
+    /// The widgets of this row's folder as last read, by name, while a session runs in the row.
+    pub(crate) fn widgets(&self) -> Vec<Widget> {
+        if self.observed_ready_run().is_none() {
+            return Vec::new();
+        }
+        self.widgets.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+}
+
+/// A folder and the running rows that stand in it: two sessions of one folder show the same widgets, read once.
+struct Folder {
+    root: PathBuf,
+    rows: Vec<Arc<Workspace>>,
+}
+
+/// The folders a look has still to read, and those being read.
+#[derive(Default)]
+struct Turn {
+    waiting: Vec<Folder>,
+    out: HashSet<PathBuf>,
+}
+
+#[derive(Clone, Default)]
+struct Looks(Arc<Mutex<Turn>>);
+
+impl Looks {
+    fn turn(&self) -> MutexGuard<'_, Turn> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Reads the folder of every running row of `rows` into those rows, on one blocking thread, and returns when it is done or
+    /// after [`ANSWER`]. A folder still out from an earlier look is passed over; its thread goes on with what waits once the
+    /// folder answers, so there is one thread and one more for each folder that does not.
+    async fn look(&self, rows: &[Arc<Workspace>]) {
+        let mut folders: Vec<Folder> = Vec::new();
+        for row in rows.iter().filter(|row| row.observed_ready_run().is_some()) {
+            match folders.iter_mut().find(|folder| folder.root == row.project_root) {
+                Some(folder) => folder.rows.push(row.clone()),
+                None => folders.push(Folder { root: row.project_root.clone(), rows: vec![row.clone()] }),
+            }
+        }
+        {
+            let mut turn = self.turn();
+            folders.retain(|folder| !turn.out.contains(&folder.root));
+            turn.waiting = folders;
+        }
+        let looks = self.clone();
+        let _ = tokio::time::timeout(ANSWER, tokio::task::spawn_blocking(move || looks.read_all())).await;
+    }
+
+    fn read_all(&self) {
+        loop {
+            let folder = {
+                let mut turn = self.turn();
+                let Some(folder) = turn.waiting.pop() else { return };
+                turn.out.insert(folder.root.clone());
+                folder
+            };
+            sot_platform::hold_point!("rows.widgets.folder", folder.root.display());
+            let before = folder.rows[0].widgets.lock().unwrap_or_else(|e| e.into_inner()).clone();
+            let widgets = folder.rows[0].files_mode().map(|files| read_folder(&files, &before)).unwrap_or_default();
+            for row in &folder.rows {
+                *row.widgets.lock().unwrap_or_else(|e| e.into_inner()) = widgets.clone();
+            }
+            self.turn().out.remove(&folder.root);
+        }
+    }
+}
+
+/// What a window is told a change of: the widgets of each of `rows` that has any.
+fn shown(rows: &[Arc<Workspace>]) -> Vec<(String, Vec<Widget>)> {
+    rows.iter().map(|row| (row.workspace_id.clone(), row.widgets())).filter(|(_, widgets)| !widgets.is_empty()).collect()
+}
+
+/// The looks; runs forever. While `asked` says that no window is connected nothing is read. A change is told as the
+/// work-state poll tells one (`workspace.changed`, action `agent_state`), so a window lists this computer again.
+pub(crate) async fn run(workspaces: Workspaces, tx: broadcast::Sender<WorkspaceChanged>, asked: impl Fn() -> bool) {
+    let looks = Looks::default();
+    let mut told = Vec::new();
+    loop {
+        let mut wait = EVERY;
+        if asked() {
+            let rows = workspaces.list();
+            looks.look(&rows).await;
+            let now = shown(&rows);
+            if now != told {
+                let _ = tx.send(WorkspaceChanged { action: "agent_state".into(), slug: String::new(), workspace_id: String::new() });
+                (told, wait) = (now, AFTER_A_CHANGE);
+            }
+        }
+        tokio::time::sleep(wait).await;
+    }
+}
+
+#[cfg(test)]
+#[path = "widgets_tests.rs"]
+mod tests;

@@ -10,7 +10,7 @@ use sot_protocol::reply::HandlerOutput;
 use crate::comm::registry::registry::read_comm_agents;
 use crate::rows::handle::bound_handle;
 use crate::rows::ops::kept_chats;
-use crate::rows::work_state::{project_of, read_clear, shown_of, widget_of, Shown};
+use crate::rows::work_state::{project_of, read_clear, shown_of, Shown};
 use crate::rows::Workspaces;
 use std::sync::Arc;
 use crate::rows::workspace::Phase;
@@ -102,11 +102,16 @@ pub async fn handle_workspace_list(
                 mail_waits_for_prompt: matches!(mail, Some(MailMark::Interrupted | MailMark::Withheld(_))),
                 mail_withheld_reason: match mail { Some(MailMark::Withheld(why)) => why.to_string(), _ => String::new() },
                 project: project_of(Some(ws)),
-                widget: widget_of(Some(ws)),
+                widget: None,
+                widgets: ws.widgets(),
                 project_chat: ws.project_chat,
             }
         })
         .collect();
+    sot_protocol::fit_widgets(&mut entries.iter_mut().map(|entry| &mut entry.widgets).collect::<Vec<_>>());
+    for entry in &mut entries {
+        entry.widget = sot_protocol::newest_widget(&entry.widgets);
+    }
     // Pin the default workspace (the daemon's home anchor) FIRST: the FE never
     // lists it, but its position is the strip's own active-index fallback.
     // Stable sort: every other workspace keeps its alphabetical-by-slug order.

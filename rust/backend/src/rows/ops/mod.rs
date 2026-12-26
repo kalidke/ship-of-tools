@@ -11,4 +11,3 @@ pub(crate) mod place;
 pub(crate) mod project_chat;
 pub(crate) mod pty;
 pub(crate) mod restart;
-pub(crate) mod widget;

@@ -53,21 +53,21 @@ fn a_rows_input_time_alone_publishes_a_change_even_with_no_registry() {
     let rows = rows();
     let shown = |state: &str| Some(project(&rows, Some(&agents("hostA", state, "1")), "hostA"));
     let mut seen = Seen::default();
-    assert!(!changed(&mut seen, shown("idle"), given_of(&rows), None), "the first tick has nothing to compare with");
-    assert!(!changed(&mut seen, shown("idle"), given_of(&rows), None), "nothing moved");
+    assert!(!changed(&mut seen, shown("idle"), given_of(&rows)), "the first tick has nothing to compare with");
+    assert!(!changed(&mut seen, shown("idle"), given_of(&rows)), "nothing moved");
     rows[0].note_input(100);
-    assert!(changed(&mut seen, shown("idle"), given_of(&rows), None), "the row's input time moved");
-    assert!(!changed(&mut seen, shown("idle"), given_of(&rows), None), "told once");
+    assert!(changed(&mut seen, shown("idle"), given_of(&rows)), "the row's input time moved");
+    assert!(!changed(&mut seen, shown("idle"), given_of(&rows)), "told once");
     rows[0].note_input(200);
-    assert!(changed(&mut seen, None, given_of(&rows), None), "the input time moved on a tick whose registry could not be read");
-    assert!(!changed(&mut seen, None, given_of(&rows), None), "an unreadable registry alone is no change");
-    assert!(changed(&mut seen, shown("working"), given_of(&rows), None), "a state change is compared with the last tick that read");
+    assert!(changed(&mut seen, None, given_of(&rows)), "the input time moved on a tick whose registry could not be read");
+    assert!(!changed(&mut seen, None, given_of(&rows)), "an unreadable registry alone is no change");
+    assert!(changed(&mut seen, shown("working"), given_of(&rows)), "a state change is compared with the last tick that read");
     // A daemon that never had a registry.
     let mut seen = Seen::default();
-    assert!(!changed(&mut seen, None, given_of(&rows), None));
+    assert!(!changed(&mut seen, None, given_of(&rows)));
     rows[0].note_input(300);
-    assert!(changed(&mut seen, None, given_of(&rows), None), "typing is told with no registry at all");
-    assert!(!changed(&mut seen, None, given_of(&rows), None));
+    assert!(changed(&mut seen, None, given_of(&rows)), "typing is told with no registry at all");
+    assert!(!changed(&mut seen, None, given_of(&rows)));
 }
 
 #[test]
@@ -84,19 +84,6 @@ fn the_wakes_withheld_mark_alone_refreshes_the_list() {
     assert_eq!(before, project(&rows, Some(&entry), "here"));
 }
 
-/// A job that sets its widget before every tick (a change each 1.5 s) tells its windows at most once in 3 s: only every
-/// second tick compares widgets, the first of those taking the baseline, and the ticks between them tell nothing.
-#[test]
-fn a_widget_set_before_every_tick_is_told_once_in_two_ticks() {
-    use sot_protocol::{Widget, WidgetForm};
-    let widget_at = |tick: u64| vec![("x".to_string(), Some(Widget { label: "l".into(), at: tick, form: WidgetForm::Progress { value: tick as f64, of: 100.0 } }))];
-    let mut seen = Seen::default();
-    let told: Vec<u64> = (1..=8)
-        .filter(|&tick| changed(&mut seen, None, vec![("x".into(), 0)], compares_widgets(tick).then(|| widget_at(tick))))
-        .collect();
-    assert_eq!(told, vec![4, 6, 8], "ticks 2, 4, 6 and 8 compare; 2 takes the baseline");
-}
-
 /// Mail's filing time moves a row and is told once: the next looks find the same line and say the same time, and a read
 /// inbox still holds it. It stands beside the input time, which a report older than the mail does not undo.
 #[test]
@@ -106,14 +93,14 @@ fn mail_filed_to_a_row_publishes_one_change_and_moves_it_once() {
     let created = u64::try_from(rows[0].created).unwrap();
     let mut seen = Seen::default();
     rows[0].note_input(created + 10);
-    changed(&mut seen, None, given_of(&rows), None);
+    changed(&mut seen, None, given_of(&rows));
     rows[0].note_mail(Some(created + 20));
-    assert!(changed(&mut seen, None, given_of(&rows), None), "the mail moved the row");
+    assert!(changed(&mut seen, None, given_of(&rows)), "the mail moved the row");
     assert_eq!(rows[0].active_at(""), stamp(created + 20));
     rows[0].note_mail(Some(created + 20));
     rows[0].note_mail(None);
     rows[0].note_input(created + 15);
-    assert!(!changed(&mut seen, None, given_of(&rows), None), "one mail told twice");
+    assert!(!changed(&mut seen, None, given_of(&rows)), "one mail told twice");
     assert_eq!(rows[0].active_at(""), stamp(created + 20));
     // The line was cut back: the look finds the one before it.
     rows[0].note_mail(Some(created + 5));

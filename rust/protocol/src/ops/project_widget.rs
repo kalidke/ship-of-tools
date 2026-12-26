@@ -1,4 +1,4 @@
-// a session's project and its widget (wire guarantee 20): two optional fields of a declared session
+// a session's project and the widgets of its folder (wire guarantee 20): optional fields of a declared session
 
 use serde::Deserializer;
 
@@ -8,12 +8,21 @@ use super::*;
 pub const MAX_PROJECT_ID: usize = 128;
 /// The longest widget label, in characters.
 pub const MAX_WIDGET_LABEL: usize = 60;
+/// The longest widget name, in characters.
+pub const MAX_WIDGET_NAME: usize = 40;
 /// The longest text of a `value` widget, in characters.
 pub const MAX_WIDGET_TEXT: usize = 40;
 /// The longest unit of a `value` or `series` widget, in characters.
 pub const MAX_WIDGET_UNIT: usize = 16;
 /// The most points a `series` widget keeps: its last ones.
-pub const MAX_WIDGET_POINTS: usize = 120;
+pub const MAX_WIDGET_POINTS: usize = 500;
+/// The most widgets a folder shows: its newest ones.
+pub const MAX_WIDGETS: usize = 8;
+/// The longest path of an `image` widget's file, in characters: a longer one is no widget, since a cut path names another file.
+pub const MAX_WIDGET_FILE: usize = 512;
+/// The most bytes the widgets of one answer take, as JSON ([`fit_widgets`]). Each entry says its newest twice, so with this
+/// they take at most half of an envelope and never fail the list that carries them.
+pub const MAX_WIDGETS_BYTES: usize = crate::codec::MAX_ENVELOPE_BYTES / 4;
 
 /// A project of a shared workspace: the workspace's id beside the node's id, so a project of a workspace a hub no
 /// longer holds reads as unknown and never as another workspace's project.
@@ -38,8 +47,8 @@ impl ProjectRef {
     }
 }
 
-/// The shape of a widget, by `form` on the wire. A form this build does not know (a later build adds `picture`) does
-/// not decode, and a reader of a record that holds one reads it as no widget (`lenient_widget`).
+/// The shape of a widget, by `form` on the wire and in its file. A form this build does not know does not decode, and a
+/// reader of a record that holds one reads it as no widget ([`lenient_widget`], [`lenient_widgets`]).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "form", rename_all = "snake_case")]
 pub enum WidgetForm {
@@ -53,19 +62,39 @@ pub enum WidgetForm {
         of: f64,
     },
     Series {
+        /// `null`, which is what JSON has for a number that is not finite, is left out.
+        #[serde(deserialize_with = "finite_points")]
         points: Vec<f64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         unit: Option<String>,
     },
+    /// A picture in the session's folder: its path from there, with `/`.
+    Image {
+        file: String,
+    },
 }
 
-/// One session's widget: a labeled value, progress or series, and the Unix second it was last set. On the wire the
-/// form's own members sit beside `label` and `at`, for example
-/// `{"form":"progress","label":"epoch","at":1767225600,"value":3,"of":10}`.
+/// How a job ended. A widget with none is of a job that runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WidgetState {
+    Done,
+    Failed,
+}
+
+/// One widget of a session's folder: the file `.sot-widgets/<name>.json` there, and `at`, the Unix second of its last write.
+/// On the wire the form's own members sit beside the others, for example
+/// `{"form":"progress","name":"epoch","label":"epoch","at":1767225600,"value":3,"of":10}`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Widget {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    #[serde(default)]
     pub label: String,
     pub at: u64,
+    /// A state this build does not know reads as none.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "lenient_state")]
+    pub state: Option<WidgetState>,
     #[serde(flatten)]
     pub form: WidgetForm,
 }
@@ -79,80 +108,90 @@ fn cut(s: String, max: usize) -> String {
 }
 
 impl Widget {
-    /// The widget as the wire may carry it: the one function of its bounds, which every setter calls and every reader
-    /// of a peer's widget applies. A label is cut to `MAX_WIDGET_LABEL` characters, a text to `MAX_WIDGET_TEXT`, a unit
-    /// to `MAX_WIDGET_UNIT`, and a series keeps its last `MAX_WIDGET_POINTS` points; a cut is never a refusal. A number
-    /// JSON cannot carry (not finite) never reaches the wire: a series drops that point (before it keeps its last ones)
-    /// and a progress with such a number is no widget, so `None`.
+    /// The widget as the wire may carry it: the one function of its bounds, which the reader of a widget's file and every
+    /// reader of a peer's widget applies. A name is cut to `MAX_WIDGET_NAME` characters, a label to `MAX_WIDGET_LABEL`, a
+    /// text to `MAX_WIDGET_TEXT`, a unit to `MAX_WIDGET_UNIT` (an empty one is none), and a series keeps its last
+    /// `MAX_WIDGET_POINTS` points; a cut is never a refusal. A number JSON cannot carry (not finite) never reaches the wire:
+    /// a series drops that point (before it keeps its last ones). `None` for the two that have nothing to cut to: a progress
+    /// with such a number, and an image whose path is empty or longer than `MAX_WIDGET_FILE`.
     pub fn bounded(self) -> Option<Widget> {
+        let unit_of = |unit: Option<String>| unit.filter(|u| !u.is_empty()).map(|u| cut(u, MAX_WIDGET_UNIT));
         let form = match self.form {
-            WidgetForm::Value { text, unit } => {
-                WidgetForm::Value { text: cut(text, MAX_WIDGET_TEXT), unit: unit.map(|u| cut(u, MAX_WIDGET_UNIT)) }
-            }
-            WidgetForm::Progress { value, of } => {
-                if !value.is_finite() || !of.is_finite() {
-                    return None;
-                }
-                WidgetForm::Progress { value, of }
-            }
+            WidgetForm::Value { text, unit } => WidgetForm::Value { text: cut(text, MAX_WIDGET_TEXT), unit: unit_of(unit) },
+            WidgetForm::Progress { value, of } if value.is_finite() && of.is_finite() => WidgetForm::Progress { value, of },
+            WidgetForm::Progress { .. } => return None,
             WidgetForm::Series { mut points, unit } => {
                 points.retain(|p| p.is_finite());
-                let extra = points.len().saturating_sub(MAX_WIDGET_POINTS);
-                points.drain(..extra);
-                WidgetForm::Series { points, unit: unit.map(|u| cut(u, MAX_WIDGET_UNIT)) }
+                keep_last(&mut points, MAX_WIDGET_POINTS);
+                WidgetForm::Series { points, unit: unit_of(unit) }
             }
+            WidgetForm::Image { file } if (1..=MAX_WIDGET_FILE).contains(&file.chars().count()) => WidgetForm::Image { file },
+            WidgetForm::Image { .. } => return None,
         };
-        Some(Widget { label: cut(self.label, MAX_WIDGET_LABEL), at: self.at, form })
+        Some(Widget {
+            name: cut(self.name, MAX_WIDGET_NAME), label: cut(self.label, MAX_WIDGET_LABEL), at: self.at, state: self.state, form,
+        })
     }
 }
 
-/// What a session sets: a widget's label and form, with no time (`at` is the daemon's clock at the set, so a member
-/// of that name in a request is ignored).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct WidgetSet {
-    pub label: String,
-    #[serde(flatten)]
-    pub form: WidgetForm,
+fn keep_last(points: &mut Vec<f64>, max: usize) {
+    let extra = points.len().saturating_sub(max);
+    points.drain(..extra);
 }
 
-impl WidgetSet {
-    /// The widget this set makes at the Unix second `at`, as the wire may carry it (`Widget::bounded`); `None` for a
-    /// progress with a number JSON cannot carry.
-    pub fn at(self, at: u64) -> Option<Widget> {
-        Widget { label: self.label, at, form: self.form }.bounded()
+/// The one widget a record still says beside its list, for a page that draws one (`widget`): the last written of those with a
+/// form such a page draws, which an image is not.
+pub fn newest_widget(widgets: &[Widget]) -> Option<Widget> {
+    widgets.iter().filter(|w| !matches!(w.form, WidgetForm::Image { .. })).max_by_key(|w| w.at).cloned()
+}
+
+/// Cuts the widgets of one answer's entries to [`MAX_WIDGETS_BYTES`] together, so that no folder's files can make a list too
+/// long to be sent: every series keeps fewer of its last points, by halves, then every entry fewer of its widgets.
+pub fn fit_widgets(entries: &mut [&mut Vec<Widget>]) {
+    let (mut points, mut most) = (MAX_WIDGET_POINTS, MAX_WIDGETS);
+    let bytes = |entries: &[&mut Vec<Widget>]| -> usize {
+        entries.iter().map(|widgets| serde_json::to_vec(widgets).map_or(0, |json| json.len())).sum()
+    };
+    while bytes(entries) > MAX_WIDGETS_BYTES && most > 0 {
+        if points > 1 { points /= 2 } else { most -= 1 }
+        for widget in entries.iter_mut().flat_map(|widgets| {
+            widgets.truncate(most);
+            widgets.iter_mut()
+        }) {
+            if let WidgetForm::Series { points: held, .. } = &mut widget.form {
+                keep_last(held, points);
+            }
+        }
     }
 }
 
-/// The row the asking session runs in (its `$SOT_WORKSPACE_ID`): the one name a `session.widget` request carries, so
-/// the widget is that row's and no request can name another session (attribution among one account's programs, as a
-/// chat post's, not a security boundary).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct WidgetBy {
-    pub row: String,
+/// `deserialize_with` for a series: its numbers, whatever is not one left out.
+fn finite_points<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<f64>, D::Error> {
+    Ok(Vec::<serde_json::Value>::deserialize(d)?.iter().filter_map(serde_json::Value::as_f64).collect())
 }
 
-/// `session.widget` request: exactly one of `set` and `clear: true`; anything else is refused `bad_request`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SessionWidgetReq {
-    pub by: WidgetBy,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub set: Option<WidgetSet>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub clear: bool,
+/// `deserialize_with` for a widget's state: one this build does not know, or of another type, is none.
+fn lenient_state<'de, D: Deserializer<'de>>(d: D) -> Result<Option<WidgetState>, D::Error> {
+    Ok(serde_json::from_value(serde_json::Value::deserialize(d)?).unwrap_or(None))
 }
 
-/// `session.widget` reply: the widget was kept (a set) or is gone (a clear).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SessionWidgetRes {
-    pub ok: bool,
+fn read_widget(raw: serde_json::Value) -> Option<Widget> {
+    serde_json::from_value::<Widget>(raw).ok().and_then(Widget::bounded)
 }
 
 /// `deserialize_with` for a record's widget: a widget this build cannot read (a form it does not know, a member missing
 /// or of the wrong type) is no widget, so it never fails the record that holds it nor the answer that holds the record,
-/// and one it can read is bounded as a setter's is.
+/// and one it can read is bounded.
 pub(crate) fn lenient_widget<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Widget>, D::Error> {
-    let raw = Option::<serde_json::Value>::deserialize(d)?;
-    Ok(raw.and_then(|v| serde_json::from_value::<Widget>(v).ok()).and_then(Widget::bounded))
+    Ok(Option::<serde_json::Value>::deserialize(d)?.and_then(read_widget))
+}
+
+/// `deserialize_with` for a record's list of widgets: each read as [`lenient_widget`] reads the one, those it cannot read left
+/// out, and the first `MAX_WIDGETS` kept; anything but a list is none.
+pub(crate) fn lenient_widgets<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Widget>, D::Error> {
+    let raw = serde_json::Value::deserialize(d)?;
+    let list = if let serde_json::Value::Array(list) = raw { list } else { Vec::new() };
+    Ok(list.into_iter().filter_map(read_widget).take(MAX_WIDGETS).collect())
 }
 
 /// `deserialize_with` for a record's project, read as the widget is: a project this build cannot read (a text, a

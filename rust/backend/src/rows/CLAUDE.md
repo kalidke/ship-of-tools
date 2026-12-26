@@ -727,7 +727,7 @@ its name:
   any row shows changed (`work_state::poll`), or a row's input time did (Activity, below).
   `work_state::states` supplies pages with this host's registry sessions, sorted by handle, including sessions
   outside any row. It exposes `handle`, `host`, `repo`, `row`, `state`, `summary`, `question`, `options`, `recommend`,
-  `page`, `waiting`, `status_at`, `last_seen`, and `project` and `widget` where the session has them (neither key when it has none); absent strings are empty. `page` is the page the row's question offered (`question::parts`): its `Page:` and no other. A
+  `page`, `waiting`, `status_at`, `last_seen`, and `project`, `widget` and `widgets` where the session has them (no key when it has none); absent strings are empty. `page` is the page the row's question offered (`question::parts`): its `Page:` and no other. A
   `Page:` clause on a done or waiting line's summary (a `SITREP:` or `SITREP-WAITING:` line, a wait, a note) offers
   nothing and is left out of `summary`, so no path shows as if it opened (the maintainer, 2026-12-01: the Queue is for
   decisions; a result or a report goes into the repo's project log, or its path is named when there is none). `row_of_handle` serves the same page.
@@ -823,41 +823,40 @@ wilt and the window's state order read it, never the new time.
 - The work-state poll compares the newer of every row's input time and mail time (`Workspace::given_at`) each tick, from memory, beside what each row shows
   (`work_state::poll::changed`), and publishes the same `workspace.changed` (action `agent_state`) when either changed:
   at most one event every 1.5 s from all causes, from typing at most one a row every 10 s, and from mail at most one a look. Those times are compared on a tick whose registry cannot be read too, so a computer with no registry still tells its windows.
-- **A session's widget** (wire guarantee 20; `widget.rs`, `ops/widget.rs`). A session shows how a job is going with
-  `session.widget`, which sets or clears the one widget of the row it names: `{"by": {"row"}, "set": {label, form,
-  ...}}` or `{"by": {"row"}, "clear": true}`. The request's only name is the asker's own row (`$SOT_WORKSPACE_ID`), so it
-  has no member that names another session; the daemon does not check who sent it, as a chat post's name is not
-  checked (attribution among one account's programs, not a security boundary). The daemon keeps the latest widget in
-  memory in the row (`Workspace::widget`, a `WidgetCell` behind its own lock: the row's guard serializes its start and end, which an inline op must not wait on), beside the work-state and not in it:
-  nothing writes it to a file or to the registry, which is not written at a job's pace, and a set or a clear changes no
-  work-state, mark, card, notice, input time (the recent order) or phase. `at` is the daemon's clock at the set, never the
-  caller's. No set is refused for its pace or its length: the wire type's one function of bounds
-  (`Widget::bounded`) cuts it and it is kept. A `series` adds its points to the series the session already has under
-  the same label and unit, keeping the last 120; a different label or unit, another form, or a clear starts a new one,
-  and a `value` or a `progress` replaces. The widget belongs to one run of the row's agent: it is answered (by
-  `work_state::widget_of`, the one read that `states` and the `workspace.list` entry both make) only while the row is
-  Ready on the run it was set under (`observed_ready_run`), so it is gone when the session ends, when its agent runs
-  again as a new run (a restart of the agent starts one) and when the row is removed, and nothing sweeps it; a set for a
-  row no session runs in is refused `not_running`. It is also gone at a daemon restart, and a row replaced under its slug
-  by `insert` starts with none. The refusals are `bad_request` (not exactly one of `set` and `clear`, a form or a
-  member this build cannot read), `unknown_workspace` and `not_running`. The op runs in the connection's loop
-  (server guarantee 10), so sets apply in the order sent. The work-state poll compares each row's widget every
-  second tick (3 s) and publishes the same `workspace.changed` (action `agent_state`) when one changed, so a window
-  lists the computer again at most once in 3 s for a session that sets faster: that list is how a widget set on
-  another computer reaches the hub's `states`, through the window's declaration (fe-ui's contract), and so it is on the
-  hub only while a window is connected to both computers. Tests (`ops/widget_tests.rs`):
-  `a_widget_set_by_a_session_is_on_its_states_entry_until_clear`, `a_session_cannot_set_another_sessions_widget`,
-  `a_thousand_sets_in_a_row_are_none_refused_and_the_last_is_kept`,
-  `a_series_grows_to_its_last_120_and_starts_over_when_label_unit_form_or_clear_changes`,
-  `a_widget_is_gone_after_the_session_ends_or_runs_again_and_at_the_rows_removal`,
-  `a_request_that_is_not_exactly_a_set_or_a_clear_is_refused`, `a_set_for_a_row_that_is_not_there_names_it_plainly` (a
-  name no row holds is refused as `unknown workspace: <name>`, the name as the caller wrote it) and
-  `a_set_changes_no_work_state_and_no_recent_order` (the poll's widget comparison included); the widget on the
-  `workspace.list` entry, which is what a window declares to another computer's daemon, by `ops/list.rs`'s
-  `agent_str_host_filter_tests::the_list_entry_carries_the_widget_a_session_set`; and the pace, by the poll's
-  `a_widget_set_before_every_tick_is_told_once_in_two_ticks` (`poll::compares_widgets`). Limits: a row that passes through a phase other than Ready on one run (the
-  supervisor unreachable for a moment) shows none for that time and its widget returns with the same run; a series is
-  lost with the daemon, and a job's next set starts it again.
+- **Widgets** (wire guarantee 20; `widgets.rs`). A widget is a small JSON file in a project's folder,
+  `.sot-widgets/<name>.json`, and whoever writes the file sets it: a job of any language, on any computer that has the folder, or
+  `sot-fe widget` (agents' contract). No op sets one; the daemon writes nothing there and keeps nothing but what it last read,
+  so a restart loses none. A widget belongs to its folder: every session that runs there shows it (`Workspace::widgets`,
+  answered while the row is Ready), two sessions of one folder the same ones, read once. `at` is the file's modification
+  time, whatever the file says of it, and the name is the file's, a `-` standing for each character a name does not have.
+  - Bounds: the newest 8 files that are widgets, of the first 256 entries the system lists; one written a day ago or longer is not shown, and its file
+    stays; the rest is cut by the wire type's one function (`Widget::bounded`). A file past 64 KiB is no widget. The words
+    programs print for a number that is not finite (`NaN`, `Inf`) are read as `null`, which JSON has for them, so the rest of
+    the widget still shows.
+  - A file that does not read, or is no JSON, is taken for one caught in the middle of a write, so a job may write in place:
+    the widget stands as it last read, with the time it had. One that is JSON and no widget shows nothing.
+  - The folder, a widget's file and an image's file are resolved by files' confined resolver
+    (`FilesMode::node_id_to_path_confined`): a link that leads out of the project's folder, `..` and an absolute path show
+    nothing. Only a regular file is opened (platform's `open_regular`). An image's file need not be there yet.
+  - Looks (`widgets::run`), not a watch, which would not hear a write on another computer: every 2 s while a window is
+    connected (`Clients::has_window`; a page answers only with its window's grant), 3 s after a change told, and none
+    otherwise. A change is told as the work-state poll tells one (`workspace.changed`, action `agent_state`), so a job that
+    writes all the time makes a window list this computer once in 3 s. That list is how a widget of another computer reaches the hub's `states`,
+    through the window's declaration (fe-ui's contract), so it is on the hub only while a window is connected to both.
+  - One look reads its folders on one blocking thread and is waited for 1 s. A folder that has not answered by then keeps that
+    thread and its widgets as they were, is passed over by the looks after it, and holds up nothing else but the folders of
+    that one look that came after it, which the next look reads.
+  Tests (`widgets_tests.rs`): `each_form_is_read_with_its_files_name_and_time`, `a_folder_past_the_bounds_is_cut`,
+  `a_number_that_is_not_finite_is_left_out`, `a_half_written_file_leaves_the_widget_as_it_last_read`,
+  `a_file_name_that_is_no_widget_name_is_made_one`, `a_widget_not_written_for_a_day_is_not_shown`,
+  `an_images_file_is_a_picture_in_the_projects_folder`, `a_link_out_of_the_project_is_not_read`,
+  `the_sessions_of_a_folder_show_its_widgets_while_they_run` (its `states` entry and a second daemon's start too),
+  `a_folder_that_does_not_answer_holds_up_its_own_widgets_alone`,
+  `a_change_is_told_within_a_look_and_at_most_once_in_three_seconds`; and the `workspace.list` entry by `ops/list.rs`'s
+  `agent_str_host_filter_tests::the_list_entry_carries_the_widgets_of_a_running_sessions_folder`. Limits: a file that is no widget says so nowhere; a file
+  that never becomes JSON shows its last widget until that is a day old; two writes of an image's widget within one second, with a look between them, are one; a row that passes
+  through a phase other than Ready (the supervisor unreachable for a moment) shows none for that time; the time is the file
+  server's clock, so one ahead of the reader's makes a widget younger than it is.
 - Limits: a row whose supervisor was started by an install older than the capsule's field reports no input time and is
   placed by its creation and stamp until its supervisor next starts (a reset of its agent keeps the supervisor, so
   it does not count); a reboot, and the last window's `Close` (lifecycle's guarantee 3), end the capsules, so every
@@ -887,7 +886,7 @@ wilt and the window's state order read it, never the new time.
 Owns: the registry (`Workspaces`) and the row (`Workspace`) with its phase cell, guards, run gate and the default row's
 rule; on disk `<config>/workspaces-<host>/<slug>.toml`, `<state>/workspaces/<id>/` with its tombstones, and
 `workspaces/.registries-of`; the ops `workspace.create`, `workspace.destroy`, `workspace.list`, `workspace.activate`,
-`workspace.reauth`, `workspace.restart`, `agent.join`, `session.widget`, `pty.open`, `pty.input`, `pty.screen`, `page.reply` and `lane.connect` (which pipes the row's one socket, `row-<h>`, after resuming an absent one), and the `workspace.changed`
+`workspace.reauth`, `workspace.restart`, `agent.join`, `pty.open`, `pty.input`, `pty.screen`, `page.reply` and `lane.connect` (which pipes the row's one socket, `row-<h>`, after resuming an absent one), and the `workspace.changed`
 event; the supervisor's launch (state root, detached spawn per OS, durable parent, the Linux row scope), its start,
 watchdog, observer, end and boot resume (`spawn/`, `run/`); the daemon's headless attach adapter (`run/headless.rs`,
 using the capsule client under its guarantees 6 and 7), which the wake and page replies use too; the liveness stamp's choice of
@@ -965,7 +964,7 @@ The project chat reads the registry for the current entry of a canonical row id 
 - `spawn/`: launching a row's `sot-capsule supervise`: state-root checks, the detached spawn per OS, the durable parent,
   the Linux row scope.
 - `store/`: the row toml store, its codec and the boot migrations.
-- `work_state/`: the reduction, `sotd work-state`, the dialog tick and the poll, and the two reads of a session's project and widget for `states` (`session_project.rs`, which answers the project the row keeps; `session_widget.rs`, which answers the widget the row's session set; `workspace.list`'s entry carries their answers as `project` and `widget` too, so a window can declare them to another daemon).
+- `work_state/`: the reduction, `sotd work-state`, the dialog tick and the poll, and the read of a session's project for `states` (`session_project.rs`, which answers the project the row keeps; `workspace.list`'s entry carries it too, so a window can declare it to another daemon).
 
 ## Files
 - `mod.rs`: the `Workspace`, `Workspaces` and `Inner` structs, `row_or_reply`, the `WorkspaceChanged` event and the
@@ -975,7 +974,7 @@ The project chat reads the registry for the current entry of a canonical row id 
 - `registry.rs`: `Workspaces` insert, lookup, removal, observers, buses, the account and project cells and the per-row guard.
 - `handle.rs`: the declared cell (`Declared`), `bound_handle`, `declared_handle`, the two moves of a handle
   (`set_agent_handle`, `clear_shared_handles`), the page channel's `row_of_handle` and the liveness stamp's choice of handles.
-- `widget.rs`: the row's widget cell (`WidgetCell`), the one place a series grows and a run ends a widget; `ops/widget.rs`: `session.widget`.
+- `widgets.rs`: the widgets of the rows' folders: the read of a folder, the looks, and what a running row answers.
 - `end.rs`: the end API lifecycle calls: `end_every`, `forget`, `EndReport`.
 - `gate.rs`: `RunGate`, `StartPermit`, `begin_start`, `close_gate_and_settle`.
 - `anchor.rs`: the inert default anchor rule, `reset_agent_to_none`, `end_default_row_run`,

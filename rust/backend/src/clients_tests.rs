@@ -85,6 +85,7 @@
             status_at: String::new(),
             project: None,
             widget: None,
+            widgets: Vec::new(),
         }
     }
 
@@ -451,6 +452,7 @@ mod fe_sessions_tests {
                 status_at: String::new(),
                 project: None,
                 widget: None,
+                widgets: Vec::new(),
             }],
         );
 
@@ -466,6 +468,7 @@ mod fe_sessions_tests {
                 status_at: String::new(),
                 project: None,
                 widget: None,
+                widgets: Vec::new(),
             }],
         );
         drop(g2);

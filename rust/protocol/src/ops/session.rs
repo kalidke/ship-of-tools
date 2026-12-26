@@ -367,9 +367,13 @@ pub struct DeclaredSession {
     /// peer that predates it reads as none and one that does not know it ignores it.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "super::project_widget::lenient_project")]
     pub project: Option<ProjectRef>,
-    /// The session's widget (wire guarantee 20), defaulted and left out when none; one this build cannot read is none.
+    /// The newest widget of the session's folder a page draws (wire guarantee 20, [`newest_widget`]), defaulted and left out
+    /// when none; one this build cannot read is none.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "super::project_widget::lenient_widget")]
     pub widget: Option<Widget>,
+    /// All of them, by name. Defaulted and left out when none; one this build cannot read is left out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty", deserialize_with = "super::project_widget::lenient_widgets")]
+    pub widgets: Vec<Widget>,
 }
 
 /// `fe.sessions` request (session-listing brief decision 2): the sending

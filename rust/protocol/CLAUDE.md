@@ -504,42 +504,46 @@ name is in this crate's one op table.
     `shared.projects` answers `{error, code}` with the page verbs' `not_joined` while nothing is joined or running, and the table's
     first-frame test covers all eight with every other op (`ops/op_table_tests.rs`: `the_projects_read_is_a_shared_op_of_the_table`, `the_open_place_op_is_a_shared_op_of_the_table`). Limit: no decoder here bounds the invitation; the CLI reads at most
     8 KiB and the service decodes it with the crate's grammar.
-20. **A session's project and widget are two defaulted fields of a declared session, each type with its one bound function.**
+20. **A session's project and the widgets of its folder are defaulted fields of a declared session, each type with its one bound function.**
     `ops/project_widget.rs`. `ProjectRef {workspace, node}` names a project of a shared workspace by the workspace's id
     and the node's id, both text, so a project of a workspace a hub no longer holds reads as unknown and never as another
-    workspace's project. `Widget {label, at, form}` is one session's widget, `at` the Unix second of its last set, with
-    the form's own members beside them on the wire: `{"form":"value","label":..,"at":..,"text":..,"unit"?:..}`,
-    `{"form":"progress","label":..,"at":..,"value":..,"of":..}` and `{"form":"series","label":..,"at":..,"points":[..],
-    "unit"?:..}`. `Widget::bounded` is the one function of its bounds, which every setter calls and every reader of a
-    peer's widget applies: a label is cut to `MAX_WIDGET_LABEL` (60) characters, a text to `MAX_WIDGET_TEXT` (40), a unit
-    to `MAX_WIDGET_UNIT` (16), a series keeps its last `MAX_WIDGET_POINTS` (120) points; a cut is on a character
-    boundary and never a refusal. A number JSON cannot carry (not finite) never reaches the wire: a series drops that
-    point, before it keeps its last ones, and a progress with such a number is no widget (`bounded` answers `None`).
-    `DeclaredSession` (the entry of `fe.sessions` and of a client's declared list) gains `project` and `widget`, each
-    defaulted and left out when none, so a peer that predates them reads as none and one that does not know them ignores
-    them, and `PROTOCOL_VERSION` stays 4 (guarantee 3). The project is read leniently as the widget is, by one
+    workspace's project. `Widget {name, label, at, state?, form}` is one widget: the file `.sot-widgets/<name>.json` of the
+    session's folder (rows' contract, Widgets), `at` the Unix second of its last write, `state` `done` or `failed` once its job
+    has ended, with the form's own members beside them on the wire: `{"form":"value","text":..,"unit"?:..}`,
+    `{"form":"progress","value":..,"of":..}`, `{"form":"series","points":[..],"unit"?:..}` and `{"form":"image","file":..}`, the path
+    of a picture from the folder. `Widget::bounded` is the one function of its bounds, which the reader of the file and every
+    reader of a peer's widget apply: a name is cut to `MAX_WIDGET_NAME` (40) characters, a label to `MAX_WIDGET_LABEL` (60), a
+    text to `MAX_WIDGET_TEXT` (40), a unit to `MAX_WIDGET_UNIT` (16, an empty one is none), a series keeps its last
+    `MAX_WIDGET_POINTS` (500) points; a cut is on a character boundary and never a refusal. A number JSON cannot carry (not
+    finite) never reaches the wire: a series drops that point, before it keeps its last ones. What cannot be cut is no widget: a
+    progress with such a number, and an image whose path is empty or past `MAX_WIDGET_FILE` (512).
+    `DeclaredSession` (the entry of `fe.sessions` and of a client's declared list) has `project`, `widgets`, at most
+    `MAX_WIDGETS` (8) by name, and `widget`, the newest of them that is no image (`newest_widget`), for a page that draws one;
+    each is defaulted and left out when none, so a peer that predates them reads as none and one that does not know them ignores
+    them, and `PROTOCOL_VERSION` stays 4 (guarantee 3). The project is read leniently, by one
     function (`lenient_project`, `deserialize_with` on a declared session's and a list entry's field): a project this build
     cannot read (a text, a member missing or of the wrong type, `null`) is no project and never fails the record or the
-    list that holds it. The widget is read leniently (`deserialize_with`): a form this
-    build does not know (a later build adds `picture`), a member missing or of the wrong type, or `null` is no widget,
-    and never fails the record that holds it, so the other sessions of the same answer are read as before. A
-    `workspace.list` entry (`WorkspaceListEntry`) carries the same two fields, defaulted, left out when none and read the
+    list that holds it. A widget is read the same way (`lenient_widget`, `lenient_widgets`): a form this
+    build does not know, a member missing or of the wrong type, or `null` is no widget and is left out of the list,
+    and never fails the record that holds it, so the other sessions of the same answer are read as before; a `state` it does not
+    know is none, and a point that is no number is left out. A
+    `workspace.list` entry (`WorkspaceListEntry`) carries the same fields, defaulted, left out when none and read the
     same way, so an older daemon's entry reads as none: the window declares its daemon's sessions from its list entries
-    (fe-ui's contract), so the two fields travel from a daemon's entry through the window's declaration to the hub's
-    `states`. The project is set by `workspace.create` and `workspace.place` (guarantee 22), and the daemon's list entry and
-    `states` give it from the session's row; every other place that builds a declared session gives none. The widget is set by
-    one op, `session.widget` (`op::SESSION_WIDGET`): `{"by": {"row"}, "set": {"label", "form", ...the form's members}}`
-    or `{"by": {"row"}, "clear": true}`, reply `{"ok": true}` or `{"error", "code"}`. `by.row` is the asker's own row
-    (`$SOT_WORKSPACE_ID`) and the request's one name: no member names another session, and `at` is the daemon's clock at
-    the set, a member of that name in `set` being ignored. A set is bounded by `Widget::bounded` and kept, never refused for
-    its pace or its length (`WidgetSet::at` makes the widget); a `session.widget` the daemon does not know is
-    `unknown op`, which `sot-fe widget` tells in words. Tests `ops/project_widget_tests.rs`:
+    (fe-ui's contract), so the fields travel from a daemon's entry through the window's declaration to the hub's
+    `states`. `fit_widgets` cuts the widgets of one list's entries together to `MAX_WIDGETS_BYTES` (a quarter of an envelope, as
+    JSON), by halving the points every series keeps and then by keeping fewer widgets of every entry, so no folder's files can
+    make a list too long to be sent; the daemon calls it before it writes a list, and a window declares what it was listed. The
+    project is set by `workspace.create` and `workspace.place` (guarantee 22), and the daemon's list entry and
+    `states` give it from the session's row; every other place that builds a declared session gives none. A widget is set by its
+    file alone: no op sets one. Tests `ops/project_widget_tests.rs`:
     `a_declared_session_with_neither_field_reads_as_none_and_one_with_both_round_trips`,
     `a_widget_past_each_bound_is_cut_and_not_refused`, `a_number_json_cannot_carry_never_reaches_the_wire`,
+    `a_list_of_widgets_leaves_out_what_it_cannot_read_and_keeps_eight`, `the_one_widget_is_the_newest_that_is_no_image`,
+    `the_widgets_of_an_answer_are_cut_to_their_bound_together`,
     `a_widget_form_this_build_does_not_know_reads_as_no_widget_and_its_neighbors_are_read`,
-    `a_list_entry_with_neither_field_reads_as_none_and_one_with_both_round_trips`,
+    `a_list_entry_with_neither_field_reads_as_none_and_one_with_both_round_trips` and
     `a_project_this_build_cannot_read_reads_as_none_and_its_neighbors_are_read` (a declared list, a client's record and a
-    `workspace.list`) and `a_widget_request_names_only_the_askers_row_and_carries_no_time`.
+    `workspace.list`).
 22. **A session's project is the person's word: set by one defaulted field of `workspace.create` and one op,
     `workspace.place`, bounded by one function, and offered by one hello flag.** `ops/workspace.rs`, `ops/project_widget.rs`.
     `WorkspaceCreateReq.project` is a `ProjectRef`, defaulted and left out when none. `workspace.place`

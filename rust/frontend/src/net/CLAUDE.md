@@ -222,10 +222,10 @@ through the channel types below.
   interrupted Codex conversation and a Claude session whose wake the daemon has withheld for two minutes; the window reads
   no reason (`mail_withheld_reason` is the daemon's and `sotd status`'s).
   See `ops/workspace_tests.rs::a_listing_carries_each_rows_last_activity`.
-- `on_workspace_list` also copies each row's `project` and `widget` (wire guarantee 20) into `WorkspaceInfo`; an older
-  daemon's entry has neither and reads as none, and a widget this build cannot read is none. The
+- `on_workspace_list` also copies each row's `project` and `widgets` (wire guarantee 20) into `WorkspaceInfo`; an older
+  daemon's entry has neither and reads as none, and a widget this build cannot read is left out. The
   window's declaration carries both, and the Projects mode lists a session by its project (fe-ui's contract). Test
-  `ops/workspace_tests.rs::a_listing_carries_each_rows_project_and_widget`.
+  `ops/workspace_tests.rs::a_listing_carries_each_rows_project_and_widgets`.
 - The state of a daemon's own link to the hub (`DaemonVersion.hub_link`, wire guarantee 3) is asked for with the typed
   request `OutgoingReq::VersionQuery` (replayable, a read) and told as one typed event per answer, `IncomingEvt::HubLink
   { down }`, tagged with its dial host: `Some(LinkDown)` when the daemon says its own link is down, `None` for an
