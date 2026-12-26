@@ -23,6 +23,7 @@ fn prompt_pinned_cells_have_attention_style() {
                 pinned: rows.clone(),
                 header: (ratatui::layout::Rect::default(), Paragraph::new("")),
                 tree: (ratatui::layout::Rect { height: list_h as u16, ..rect }, Paragraph::new("")),
+                foot: (ratatui::layout::Rect::default(), Paragraph::new("")),
             };
             term.draw(|frame| render_nav_widgets(frame, body, rect, prompt.is_some())).unwrap();
             for (i, row) in rows.iter().enumerate() {
@@ -444,7 +445,7 @@ fn untrusted_lines_stay_apart_in_the_chrome() {
         let ra = rows.iter().position(|r| r.contains(&a));
         let rb = rows.iter().position(|r| r.contains(&b));
         let apart = match sep {
-            None => ra.is_some() && rb == ra.map(|r| r + 1),
+            None => rows.windows(2).any(|w| w[0].contains(&a) && !w[0].contains(&b) && w[1].contains(&b)),
             Some(sep) => rows.iter().any(|r| r.contains(&format!("{a}{sep}{b}"))),
         };
         if !apart {
@@ -461,7 +462,8 @@ fn untrusted_lines_stay_apart_in_the_chrome() {
 /// A status longer than the nav pane (a Quarto failure keeps up to 64 KiB: what failed, its ERROR lines with the
 /// root cause first, Quarto's last lines, then a hint) shows its lines whole by priority, never rows of one: at
 /// a 36-cell nav (200x60) what failed, the whole root-cause line and the whole hint; at a 21-cell nav (120x36,
-/// ten rows) what failed and the start of the root cause, and no piece of the hint. The tree keeps the rest.
+/// seventeen rows under the status) what failed and the start of the root cause, and no piece of the hint. The tree keeps
+/// the rest.
 #[test]
 fn a_long_status_keeps_what_failed_its_cause_and_its_hint_whole() {
     const HINT: &str = "Quarto read an incomplete Julia server transport line. Quarto 1.9.38 and later wait up to two seconds for the newline, so slow server startup can still cause this error. If using an older Quarto, upgrading to 1.9.38 or later may help.";
@@ -1106,14 +1108,14 @@ fn a_finished_rows_title_is_crossed_out_and_its_signs_are_not() {
     assert!(line(first)[10..15].iter().all(|c| c.fg == Color::LightYellow) && line(first + 1)[10..15].iter().all(|c| c.modifier.contains(Modifier::DIM)));
 }
 
-/// A tree that fits sits where it sat when the status scrolled with it: the status (an empty one is its label
-/// alone, one row), a spacer, the tree, then the annotation and key lines, each with a blank row before it.
+/// A tree that fits sits under the status's two rows (an empty status is its label alone) and a spacer, then the annotation
+/// and key lines, each with a blank row before it.
 #[test]
-fn a_short_tree_sits_under_the_status_as_before() {
+fn a_short_tree_sits_under_the_statuss_two_rows() {
     for (status, first) in [("ready", "status: ready"), ("", "status:")] {
         let (rows, nav, ..) = paint_nav((200, 60), status, file_rows(5, 4, 0), NavFrame::default());
         let shown = nav_cells(&rows, nav);
-        let want = [first, "", "  · file000.jl", "  · file001.jl", "  · file002.jl", "  · file003.jl", "> · file004.jl", "", "c AA06 ⏎ BB06", "", "key: (none)"];
+        let want = [first, "", "", "  · file000.jl", "  · file001.jl", "  · file002.jl", "  · file003.jl", "> · file004.jl", "", "c AA06 ⏎ BB06", "", "key: (none)"];
         assert_eq!(&shown[..want.len()], want, "{status:?}: {shown:#?}");
     }
 }
@@ -1407,12 +1409,12 @@ fn a_held_session_is_the_navigation_panes_title() {
     assert!(top(None, PaneFocus::Preview).contains("mode: files"), "{:?}", top(None, PaneFocus::Preview));
 }
 
-/// In a pane 36 cells wide the cursor's row in Projects mode is cut, so what it says is read whole under the status, whatever the
+/// In a pane 36 cells wide the cursor's row in Projects mode is cut, so what it says is read whole at the pane's foot, whatever the
 /// row is of: why a place does not open, the command that joins a workspace, what a long listing left out. A row that fits says it
-/// itself and nothing is added; and a row the cursor is not on is not shown. The frame says which rows' text it drew, as it drew it,
-/// and the question whole only where the pane holds it.
+/// itself and nothing is added; and a row the cursor is not on is not shown. An open question has the row's place. The frame says which
+/// rows' text it drew, as it drew it, and the question whole only where the pane holds it.
 #[test]
-fn a_cut_row_of_the_mode_is_read_whole_under_the_status_and_the_frame_says_what_it_drew() {
+fn a_cut_row_of_the_mode_is_read_whole_at_the_foot_and_the_frame_says_what_it_drew() {
     let words = "no folder at this address on the hub host-a; it may be gone or on another computer";
     let address = "/mnt/storage/lab/Projects/atlas/2026/run3";
     let says = format!("{address} · {words}");
@@ -1423,12 +1425,11 @@ fn a_cut_row_of_the_mode_is_read_whole_under_the_status_and_the_frame_says_what_
         (lines.iter().map(|l| l.trim_end().to_string()).collect::<Vec<_>>(), drawn.into_inner())
     };
     let row = |text: &str, cursor: bool| -> NavRow { (text.to_string(), cursor, false, false, None, 0.0, false, false, None, false) };
-    let whole = |lines: &[String]| lines.join(" ").split_whitespace().collect::<Vec<_>>().join(" ");
+    let tight = |text: &str| text.split_whitespace().collect::<String>();
 
     let cut = format!(">       . {says}");
     let (lines, (rows, _)) = paint(vec![row("  Data (2)", false), row(&cut, true)], Some(&says), None, 30);
-    let tight = |text: &str| text.split_whitespace().collect::<String>();
-    assert!(tight(&lines.concat()).starts_with(&tight(&format!("status: ready {says}"))), "{lines:#?}");
+    assert!(lines[..3] == ["status: ready", "", ""] && tight(&lines.concat()).ends_with(&tight(&says)), "{lines:#?}");
     assert_eq!(rows.len(), 2, "{rows:?}");
     assert!(rows[1].0 == 1 && rows[1].1.ends_with('…') && !rows[1].1.contains(address) && lines.contains(&rows[1].1), "{rows:?} {lines:#?}");
 
@@ -1439,15 +1440,99 @@ fn a_cut_row_of_the_mode_is_read_whole_under_the_status_and_the_frame_says_what_
         "alpha · suggested Atlas · [running] [mail waits] /projects/alpha",
     ] {
         let lines = paint(vec![row(&format!("> v {says}"), true)], Some(says), None, 30).0;
-        assert!(whole(&lines).starts_with(&format!("status: ready {says}")), "{lines:#?}");
+        assert!(tight(&lines.concat()).ends_with(&tight(says)), "{lines:#?}");
+        // The rows it needs beyond the foot's three are taken from the tree's end; a shorter one starts at the place's first row.
+        let at = lines.iter().rposition(|l| l.starts_with(says.split(' ').next().unwrap())).unwrap();
+        assert!(at == 27 || (at < 27 && !lines[29].is_empty()), "{at}: {lines:#?}");
     }
 
     let (lines, (rows, _)) = paint(vec![row("> . /srv/x · opening", true)], Some("/srv/x · opening"), None, 30);
-    assert_eq!((whole(&lines).matches("opening").count(), rows), (1, vec![(0, "> . /srv/x · opening".to_string())]), "{lines:#?}");
+    assert_eq!((lines.concat().matches("opening").count(), rows), (1, vec![(0, "> . /srv/x · opening".to_string())]), "{lines:#?}");
 
     let question = format!("open {address} in the project's chat on host-a? y: open · any other key leaves it");
     let (lines, (_, asked)) = paint(vec![row(&cut, true)], Some(&says), Some(&question), 30);
-    assert!(tight(&asked).contains(&tight(&question)) && tight(&lines.concat()).contains(&tight(address)), "{asked:?} {lines:#?}");
+    let shown = tight(&lines.concat());
+    assert!(tight(&asked).contains(&tight(&question)) && shown.ends_with(&tight(&question)) && !shown.contains(&tight(words)), "{asked:?} {lines:#?}");
     let (_, (_, asked)) = paint(vec![row(&cut, true)], Some(&says), Some(&question), 3);
     assert!(!tight(&asked).contains(&tight(address)), "a pane too short for the question drew {asked:?}");
+}
+
+/// Five rows of a status in a pane 36 cells wide.
+const FIVE_ROWS: &str = "The quick brown fox jumps over the lazy dog while the build finishes and every suite reports back to the lane that started it before noon today";
+
+/// No row of the tree moves for what stands above or below it. In Files and in Projects mode, in panes of few rows and of many, the
+/// cursor walks down a tree of short and long names and up again, and at each place the frame is painted with no status, a short
+/// one, one of two rows and one of five, and with a question open: the tree's rows are where the status's two rows and the spacer
+/// put them, the scroll is what the same walk over short names alone has, and only the rows at the tree's end give way to what the
+/// foot holds, but where the cursor's own row would be covered. (A question in a pane of four rows takes one of the status's.) In a
+/// pane of twenty rows or more the status at the foot does not move for the cursor either.
+#[test]
+fn no_row_of_the_tree_moves_for_the_words_above_and_below_it() {
+    let row = |i: usize, cursor: usize, long: bool| -> NavRow {
+        let name = format!("row{i:02}{}", if long && i % 3 != 0 { " with a name that is longer than the pane is wide".repeat(1 + i % 3 / 2) } else { String::new() });
+        (format!("{} . {name}", if i == cursor { ">" } else { " " }), i == cursor, false, false, None, 0.0, false, false, None, false)
+    };
+    let label = |i: usize| row(i, usize::MAX, true).0[4..].to_string();
+    // The tree's rows as painted: each one's number and the pane's row it is on.
+    let places = |rows: &[String]| -> Vec<(usize, usize)> {
+        rows.iter().enumerate().filter_map(|(y, r)| Some((r.strip_prefix("> . row").or_else(|| r.strip_prefix("  . row"))?.get(..2)?.parse().ok()?, y))).collect()
+    };
+    let walk = |n: usize| (0..n).chain((0..n - 1).rev()).collect::<Vec<_>>();
+    for projects in [false, true] {
+        for (h, n) in [(4u16, 6), (7, 6), (12, 30), (20, 6), (20, 30)] {
+            let paint = |cursor: usize, long: bool, status: &str, asked: Option<&str>, scroll: u16| {
+                let says = label(cursor);
+                let frame = NavFrame { alone: Some(h), scroll, projects: projects.then_some((Some(says.as_str()), asked)), ..NavFrame::default() };
+                let (rows, .., end) = paint_nav((0, 0), status, (0..n).map(|i| row(i, cursor, long)).collect(), frame);
+                (places(&rows), end, rows)
+            };
+            let mut scroll = 0;
+            let mut foots = std::collections::HashSet::new();
+            for cursor in walk(n) {
+                let (rest, end, _) = paint(cursor, false, "", None, scroll);
+                let question = Some("open it? y: open").filter(|_| h > 4);
+                for (status, asked) in [("", None), ("ready", None), ("ready\nsecond line", None), (FIVE_ROWS, None), ("ready", question)] {
+                    let (drawn, at, rows) = paint(cursor, true, status, asked, scroll);
+                    let what = format!("projects {projects}, {n} rows in {h}, cursor {cursor}, status {status:?}, asked {asked:?}: {rows:#?}");
+                    if status == FIVE_ROWS {
+                        foots.insert(rows.iter().rposition(|r| r.starts_with("status: The quick")));
+                    }
+                    let top = 3.min(h as usize - 1);
+                    assert!(drawn.iter().all(|&(i, y)| y + at as usize == top + i), "a row is not where the scroll puts it: {what}");
+                    let (_, y) = *drawn.iter().find(|(i, _)| *i == cursor).unwrap_or_else(|| panic!("no cursor: {what}"));
+                    if at != end {
+                        // Every row the tree has left is above the cursor's, whose own row would have been covered.
+                        assert!(drawn.last().is_some_and(|last| last.1 == y) && rest.iter().any(|&(i, r)| i == cursor && r > y), "the tree scrolled: {what}");
+                    } else {
+                        assert!(rest.starts_with(&drawn), "a row moved from {rest:?}: {what}");
+                    }
+                }
+                scroll = end;
+            }
+            assert!(h < 20 || (foots.len() == 1 && !foots.contains(&Some(0))), "projects {projects}, {n} rows in {h}: the status stood at the rows {foots:?}");
+        }
+    }
+}
+
+/// The status has two rows at the pane's top. One that is longer ends its second row with the mark and stands whole at the pane's
+/// foot, over the tree's last rows; one that is not has nothing there. In Projects mode it stands above the place of the cursor's
+/// row; and one that says the open question is not said there a second time.
+#[test]
+fn a_status_longer_than_its_two_rows_is_whole_at_the_foot() {
+    let tight = |text: &str| text.split_whitespace().collect::<String>();
+    let paint = |status: &str, tree, projects| {
+        let (rows, nav, ..) = paint_nav((0, 0), status, tree, NavFrame { alone: Some(30), projects, ..NavFrame::default() });
+        nav_cells(&rows, nav)
+    };
+    let shown = paint(FIVE_ROWS, file_rows(60, 0, 0), None);
+    assert_eq!(shown[..4], ["status: The quick brown fox jumps", "over the lazy dog while the build …", "", "> · file000.jl"], "{shown:#?}");
+    assert!(tight(&shown[25..].concat()) == tight(&format!("status: {FIVE_ROWS}")) && shown[24] == "  · file021.jl", "{shown:#?}");
+    let shown = paint("ready\nsecond line", file_rows(60, 0, 0), None);
+    assert!(shown[..3] == ["status: ready", "second line", ""] && shown[29] == "  · file026.jl", "{shown:#?}");
+    let says = "a name far longer than the thirty-six cells this pane has";
+    let row = |text: String| -> NavRow { (text, true, false, false, None, 0.0, false, false, None, false) };
+    let shown = paint(FIVE_ROWS, vec![row(format!("> . {says}"))], Some((Some(says), None)));
+    assert_eq!(tight(&shown[22..].concat()), tight(&format!("status: {FIVE_ROWS}{says}")), "{shown:#?}");
+    let shown = paint(FIVE_ROWS, vec![row(format!("> . {says}"))], Some((Some(says), Some(FIVE_ROWS))));
+    assert!(tight(&shown[4..].concat()).ends_with(&tight(&format!("key: (none){FIVE_ROWS}"))), "{shown:#?}");
 }

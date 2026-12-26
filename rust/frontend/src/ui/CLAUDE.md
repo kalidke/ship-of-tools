@@ -1252,12 +1252,18 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   spilled ones. Pinned by the State fixture `a_spilled_rows_backing_hides_what_is_beneath_it`, which reads the pixels
   of the overlay pass over two surfaces and runs only under a display; the strip's width is counted in cells, and the
   overlay's text is not laid out on them, so a double-width letter's spilled and at-rest positions differ.
-- The nav pane's list (`chrome::nav_body`): the status lines (half the list's rows but never fewer than three,
-  `status_spans`; an empty status is its label's one row) and a spacer are pinned at its top, cut from their foot to
-  leave the tree one row, and `nav_pinned_rows` (the lease notice, the not-ended or leaving line, the open prompt) at
-  its foot; the tree, then the annotation and key lines, scroll in the rows between, with the cursor (the row the tree
-  hands over as selected, so the picker's header rows count) held in the middle third of them and drawn on every
-  frame, the scroll a frame ends on standing on the next; the spill's segments are the tree rows drawn there, at the
+- The nav pane's list (`chrome::nav_body`). No row of the tree moves for what is said above or below it, in any mode. The
+  status has two rows at the top whatever it says (`status_head`; an empty one is its label's), then a spacer, cut from their
+  foot only in a pane too short for the tree's one row; one that is longer ends its second row with `…` and stands whole
+  at the foot (`status_spans`: half the rows there at most and never fewer than three, its lines by priority), unless the
+  open question there says the same, and not in a pane with fewer than four rows under the status. At the foot are, from
+  above, that status, in Projects mode the cursor's cut row (`FOOT_ROWS`, below), and `nav_pinned_rows` (the lease notice,
+  the not-ended or leaving line, the open prompt). The tree, then the annotation and key lines, scroll between, with the cursor (the row the tree
+  hands over as selected, so the picker's header rows count) held in the middle third of the rows the tree has with nothing at
+  the foot: what stands there covers the tree's last rows, and the scroll moves for it only where the cursor's own row would be
+  covered. The cursor is drawn on every
+  frame, the scroll a frame ends on standing on the next (`no_row_of_the_tree_moves_for_the_words_above_and_below_it`,
+  `a_status_longer_than_its_two_rows_is_whole_at_the_foot`, `the_status_at_the_top_is_two_rows`); the spill's segments are the tree rows drawn there, at the
   rows they are drawn on, from the rows whole; what the pane draws of a line wider than the pane is `nav_body::fit_line`'s,
   which keeps the line's marks (the cursor, the tree's signs, a badge, a session's count) and cuts its widest span, the
   name, at the pane's edge with the border row's `…` (`border_row::cut`), counting cells so a double-width letter is
@@ -1266,7 +1272,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   a session's count and the annotation line, in panes of 5 to 36 cells; the status and the pinned lines wrap and are not
   cut) (`chrome::view::tests::a_long_tree_keeps_the_status_on_the_panes_first_rows_and_draws_the_cursor`,
   `the_cursor_is_drawn_every_frame_and_the_scroll_settles`, `the_pickers_cursor_is_drawn_under_its_own_header_rows`,
-  `the_spill_names_the_tree_rows_drawn_where_they_are_drawn`, `a_short_tree_sits_under_the_status_as_before`). No
+  `the_spill_names_the_tree_rows_drawn_where_they_are_drawn`, `a_short_tree_sits_under_the_statuss_two_rows`). No
   pointer event maps to a nav row: a press selects text only in the agent pane, the preview and the Chat, and a wheel
   over the focused nav does nothing (`route_wheel_rows`).
 - `StatusLine` privately owns the status line. Words (`set`: every action's and reply's line, a pushed notify)
@@ -2443,12 +2449,14 @@ with its test:
   `mode.projects` says the mode shows. A move that has no further row to go to (an arrow at the tree's first or last row, Left on the closed
   root, Shift+Left and Shift+Right at the first or last project) leaves the cursor and says nothing. Test: `every_key_of_the_navigation_pane_answers_on_every_kind_of_row`
   (native State fixture: every such key on every kind of row).
-- Where the pane is too narrow for the cursor's row, the row is read whole under the status, at the top of the pane, where it wraps
-  (`State::projects_cursor_row`, `ChromeView::cursor_row`). A row of this mode can say what a person must do, and the overview stands
+- Where the pane is too narrow for the cursor's row, the row is read whole at the pane's foot, where it wraps, in the plain cursor row's
+  yellow (`State::projects_cursor_row`, `ChromeView::cursor_row`). A row of this mode can say what a person must do, and the overview stands
   where another mode draws a long row out over the preview. One rule for every row, whatever it is of: the root row (the command that
   joins a workspace, the hub or the link that is down), a project, a group, a place and what is beneath it, the row that says what a
-  long listing left out, a computer and a session. It takes the status's own room, half the pane's rows at most, so the tree
-  moves by the lines it adds. Tests: `a_cut_row_of_the_mode_is_read_whole_under_the_status_and_the_frame_says_what_it_drew`
+  long listing left out, a computer and a session. Its place is three rows (`FOOT_ROWS`; at most half of those under the status), kept
+  in this mode whether it is used or not, so the tree has as many rows and scrolls alike at every row. Three rows of 36 cells hold a name or an address and most
+  titles (the hub cuts a title at 100 characters); a longer text takes further rows from the tree's end, which move
+  nothing. An open question has the place instead of the row. Tests: `a_cut_row_of_the_mode_is_read_whole_at_the_foot_and_the_frame_says_what_it_drew`
   (`chrome/view_tests.rs`) and `the_cursors_row_is_read_whole_whatever_it_is_of_and_a_cut_listings_last_row_previews_nothing` (native State fixture).
 - A computer that does not answer takes nothing away. The mode lists each computer's sessions and ended chats as that computer last told
   them (`State::projects_computers`), as the Sessions list does, so through a restart of a daemon the rows, what is open and the cursor stay,
@@ -2582,7 +2590,7 @@ with its test:
   - Limits. The tree is read at the moments named above and at no other, and a hub whose daemon tells no change leaves a task finished since then as it was. A title
     is cut at 100 characters by the hub, and the page has it whole. The record has no field for the order of tasks, so theirs is the hub's (the shared contract's guarantee 22), and the page lists them by the same rule. The
     floating copy of the long rows in view (`NavSpill`), drawn over the preview for a time after a move of the cursor wherever the panes stand, on every system, has no line
-    through a finished title, so each reads as unfinished meanwhile; nor has the copy under the status in a narrow pane. A page that has gone to another goal by itself is told the cursor's again when the keys
+    through a finished title, so each reads as unfinished meanwhile; nor has the copy at the foot of a narrow pane. A page that has gone to another goal by itself is told the cursor's again when the keys
     come back to the tree. No person has used it.
 - Placing a session (`projects.place`, `Primary+Shift+p`; `State::projects_place_key`). On a session's row, in the Sandbox or under
   a project, the key holds the session (`ProjectsView::held`): the cursor goes to the first row of the project it is suggested,
@@ -2878,7 +2886,7 @@ with its test:
     while it is listed and otherwise which key lists it); the
     hub lists no running chat for the project: `no chat yet; <chord> starts one`, or, where it lists an ended one, `no chat runs; <chord> opens
     the last one again`, as the key does. None is an error and none goes to the status line. A folder's row beneath a place says its
-    refused listing the same way. A pane too narrow for the row reads it under the status (the cut row's rule, above). What the hub answered is held at the address and path it was asked at, across reads of the tree while
+    refused listing the same way. A pane too narrow for the row reads it at its foot (the cut row's rule, above). What the hub answered is held at the address and path it was asked at, across reads of the tree while
     the place is listed there, and dropped when the hub's connection ends (`note_connection`); `not_listed` reads the tree again. Where a read
     lists the place at another address, one that was open or being opened closes and says that its address changed, and a
     listing asked of the old folder is not taken for the new one's, so a row and the files beneath it are of one address

@@ -273,7 +273,7 @@ impl State {
     }
 
     /// What the cursor's row says, whole, whatever the row is of: in this mode the overview stands where a long row would be
-    /// drawn out, so a pane too narrow for the row shows it under the status (`ChromeView::cursor_row`).
+    /// drawn out, so a pane too narrow for the row shows it at its foot (`ChromeView::cursor_row`).
     pub(in crate::ui) fn projects_cursor_row(&self) -> Option<String> {
         let tree = self.nav.tree();
         tree.rows().get(tree.selected()).filter(|_| self.nav.mode() == Mode::Projects).map(|row| row.node.label.clone())

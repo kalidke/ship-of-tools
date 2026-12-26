@@ -83,29 +83,60 @@ pub(in crate::ui) fn wrap_status(text: &str, first_w: usize, rest_w: usize) -> V
     }
 }
 
-/// The nav pane's status lines: "status: " heads the first, each line of the
-/// text (`cell_lines`) starts a row, and each wraps under it at `width` cells.
-/// At most `max_rows` rows (`status_rows`).
+/// The rows the status has at the nav pane's top, whatever it says, so the tree under it never moves for its words.
+const STATUS_ROWS: usize = 2;
+const STATUS_LABEL: &str = "status: ";
+
+/// Each line of a status (`cell_lines`) wrapped at `width` cells, the first after its label.
+fn status_wrapped(status: &str, width: usize) -> Vec<Vec<String>> {
+    let first_w = width.saturating_sub(unicode_width::UnicodeWidthStr::width(STATUS_LABEL));
+    cell_lines(status)
+        .iter()
+        .enumerate()
+        .map(|(i, line)| wrap_status(line, if i == 0 { first_w } else { width }, width))
+        .collect()
+}
+
+/// `rows` in the status's colors, its label before the first.
+fn status_lines(rows: Vec<String>) -> Vec<RtLine<'static>> {
+    let text = Style::default().fg(Color::LightGreen);
+    let mut segs = rows.into_iter();
+    let mut lines = vec![RtLine::from(vec![
+        Span::styled(STATUS_LABEL, Style::default().fg(Color::DarkGray)),
+        Span::styled(segs.next().unwrap_or_default(), text),
+    ])];
+    lines.extend(segs.map(|seg| RtLine::from(vec![Span::styled(seg, text)])));
+    lines
+}
+
+/// The status at the nav pane's top: two rows always, the second empty under a status of one row and ending in `…` where
+/// the status is longer; and whether it is, so that the pane's foot has it whole (`status_spans`).
+pub(in crate::ui) fn status_head(status: &str, width: usize) -> (Vec<RtLine<'static>>, bool) {
+    let rows = status_wrapped(status, width).concat();
+    let longer = rows.len() > STATUS_ROWS;
+    let mut head = first_rows(rows, STATUS_ROWS, width);
+    head.resize(STATUS_ROWS, String::new());
+    (status_lines(head), longer)
+}
+
+/// The first `max` of `rows`, the last of them ending in `…` where more follow.
+pub(in crate::ui) fn first_rows(mut rows: Vec<String>, max: usize, width: usize) -> Vec<String> {
+    if rows.len() > max {
+        rows.truncate(max);
+        if let Some(last) = rows.last_mut() {
+            *last = super::border_row::cut(&format!("{last} …"), width, super::border_row::Cut::End);
+        }
+    }
+    rows
+}
+
+/// A status in at most `max_rows` rows (`status_rows`): "status: " heads the first, and each line of the text starts a row.
 pub(in crate::ui) fn status_spans(
     status: &str,
     width: usize,
     max_rows: usize,
 ) -> Vec<RtLine<'static>> {
-    let label = "status: ";
-    let text = Style::default().fg(Color::LightGreen);
-    let first_w = width.saturating_sub(unicode_width::UnicodeWidthStr::width(label));
-    let wrapped: Vec<Vec<String>> = cell_lines(status)
-        .iter()
-        .enumerate()
-        .map(|(i, line)| wrap_status(line, if i == 0 { first_w } else { width }, width))
-        .collect();
-    let mut segs = status_rows(wrapped, max_rows).into_iter();
-    let mut lines = vec![RtLine::from(vec![
-        Span::styled(label, Style::default().fg(Color::DarkGray)),
-        Span::styled(segs.next().unwrap_or_default(), text),
-    ])];
-    lines.extend(segs.map(|seg| RtLine::from(vec![Span::styled(seg, text)])));
-    lines
+    status_lines(status_rows(status_wrapped(status, width), max_rows))
 }
 
 /// The rows of a status's wrapped lines that fit `max_rows` (at least 3). Past

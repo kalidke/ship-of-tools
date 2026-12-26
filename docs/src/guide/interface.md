@@ -167,6 +167,12 @@ The mode keys are plain single characters, so they are **scoped to navigation
 focus**: typing `f` into the REPL or a prompt inserts an `f`, it does not switch
 modes. Details of each built-in mode are on the [Modes](modes.md) page.
 
+Above the tree is the status line, which starts with `status:` and says what a key did or how the window is connected. It has two
+rows whatever it says, so the tree does not move for it. A longer message ends its second row with `…` and is written whole at the
+foot of the pane for as long as it shows, over the last rows of the tree; no other row moves, unless the one your cursor is on would be
+covered. (A very long one, such as a failed render's, takes at most half of the tree's rows and says how many lines it leaves out.) In
+Projects mode the foot also shows the cursor's row whole where the pane cuts it ([Modes](@ref projects-mode)).
+
 ### Driving it
 
 | Action | Key |

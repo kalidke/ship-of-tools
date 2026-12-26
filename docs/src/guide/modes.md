@@ -191,8 +191,10 @@ the session, and nothing of it goes to the shared workspace. Where the sessions 
 computer, each row names its computer. A node that is not a project by type, a paper for example, carries its
 type after its name. Everything you open is kept as you leave it when you switch modes.
 
-Where the pane is too narrow for the row the cursor is on, whatever the row is, all of it is written under the status at the top of the
-pane: the command that joins a workspace on the `Projects` row, for example, or why a place does not open.
+Where the pane is too narrow for the row the cursor is on, whatever the row is, all of it is written at the foot of the pane, in the
+yellow of the cursor's row: the command that joins a workspace on the `Projects` row, for example, or why a place does not open. Three
+rows are kept free there for it, so the tree stands still as you move; a longer one takes a few more from the end of the tree, and a
+question the window asks takes its place until you answer.
 
 The Sandbox holds every other session of every computer this window connects to, drawn as the
 Sessions list draws them, with the same marks; when the

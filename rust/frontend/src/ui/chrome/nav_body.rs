@@ -4,13 +4,18 @@ use super::*;
 use super::border_row::{cut, Cut, MIN_CUT};
 use super::view::{ChromeView, NavRow};
 
-/// The nav pane's widgets for one frame: the list's height, the rows pinned under it, the status pinned at its top
-/// and the tree scrolled beneath the status, each with the rect it is drawn in.
+/// The rows the foot of the nav pane has in Projects mode, used or not: at 36 cells they hold a project's name, the address of
+/// a place or a title of some ninety letters after its state.
+const FOOT_ROWS: usize = 3;
+
+/// The nav pane's widgets for one frame: the list's height, the rows pinned under it, the status pinned at its top, the tree
+/// scrolled beneath the status and what is read whole at the list's foot, each with the rect it is drawn in.
 pub(super) struct NavBody {
     pub(super) list_h: usize,
     pub(super) pinned: Vec<String>,
     pub(super) header: (ratatui::layout::Rect, Paragraph<'static>),
     pub(super) tree: (ratatui::layout::Rect, Paragraph<'static>),
+    pub(super) foot: (ratatui::layout::Rect, Paragraph<'static>),
 }
 
 /// The cells of a tree row's marks at the start of its text: the cursor's caret, the indent, the disclosure sign and the
@@ -79,42 +84,18 @@ impl ChromeView<'_> {
         let ChromeView { nav_prompt_line, lease_notice, nav_line, owed_line, status, tree_empty, cursor_row, mode, mut nav_scroll, .. } = *self;
         let owed_drawn;
         let leaving_drawn;
-        // Help lives on the focused border; keep the nav header compact.
-        // The status text wraps at the pane's width (a toast is a
-        // sentence): "status: " heads the first line only.
-        let nav_w = nav_rect.width as usize;
+        let (nav_w, nav_h) = (nav_rect.width as usize, nav_rect.height as usize);
         let (nav_list_h, nav_pinned, line_whole) = nav_pinned_rows(
             nav_prompt_line.as_ref().map(|(t, c)| (t.as_str(), c.as_str())),
             lease_notice,
             nav_line.as_deref(),
             nav_w,
-            nav_rect.height as usize,
+            nav_h,
         );
         // Only a line drawn whole is acked: a grant's count here, the
         // leaving line once presented (`Leaving::presented`).
         owed_drawn = line_whole && owed_line.is_some() && nav_line == owed_line;
         leaving_drawn = line_whole;
-        // In Projects mode a row can say what a person must do, and the overview stands where a long one would be drawn
-        // out: where the pane is too narrow for the cursor's row, whatever it is of, the row is read whole here.
-        let cut_row = cursor_row.as_ref().filter(|_| {
-            use unicode_width::UnicodeWidthStr;
-            tree_lines.iter().any(|row| row.1 && UnicodeWidthStr::width(cell_row(&row.0).as_ref()) > nav_w)
-        });
-        let status = cut_row.map_or_else(|| status.clone(), |row| format!("{status}\n{row}"));
-        // The status takes half the list's rows but never fewer than three
-        // (`status_spans`), and with the spacer under it is pinned at the
-        // list's top, so no scroll hides it; the tree scrolls in the rows
-        // below, and the header is cut from its foot to leave the tree
-        // one. An empty status is its label's one row.
-        let mut header = status_spans(&status, nav_w, nav_list_h / 2);
-        header.push(RtLine::from(""));
-        let header_h = header.len().min(nav_list_h.saturating_sub(1));
-        let header_rect = ratatui::layout::Rect { height: header_h as u16, ..nav_rect };
-        let body_rect = ratatui::layout::Rect {
-            y: nav_rect.y + header_h as u16,
-            height: (nav_list_h - header_h) as u16,
-            ..nav_rect
-        };
         let mut body_lines: Vec<RtLine<'static>> = Vec::new();
         if tree_empty {
             body_lines.push(RtLine::from(vec![Span::styled(
@@ -126,6 +107,39 @@ impl ChromeView<'_> {
         // header rows ahead of its entries included).
         let cursor = tree_lines.iter().position(|row| row.1);
         let (tree_rows_body_start, tree_rows_body_end) = self.nav_tree_rows(&mut body_lines, tree_lines);
+        let cursor = cursor.map(|i| tree_rows_body_start + i);
+        // The status's rows and the spacer under them are pinned at the
+        // top, as many whatever the status says, so nothing it says moves
+        // the tree and no scroll hides it; only a pane too short for the
+        // tree's one row cuts them, from their foot.
+        let (mut header, longer) = status_head(status, nav_w);
+        header.push(RtLine::from(""));
+        let header_h = header.len().min(nav_list_h.saturating_sub(1));
+        // At the foot: a status that its rows at the top cut, and under it
+        // in Projects mode the cursor's row where the pane cuts it, since the
+        // overview stands where a long row would be drawn out. An open
+        // question has the row's place, and is not said a second time where
+        // the status says it too.
+        let asked = nav_prompt_line.as_ref().map(|(text, _)| text);
+        let mut room = (nav_list_h - header_h).saturating_sub(1);
+        let mut foot = if longer && room >= 3 && asked != Some(status) { status_spans(status, nav_w, room / 2) } else { Vec::new() };
+        let said = foot.len();
+        room -= said;
+        if let Some(row) = cursor_row.as_ref().filter(|_| asked.is_none() && cursor.is_some_and(|c| body_lines[c].width() > nav_w)) {
+            let rows = first_rows(wrap_status(&cell_row(row), nav_w, nav_w), room, nav_w);
+            foot.extend(rows.into_iter().map(|row| RtLine::from(Span::styled(row, tree_row_style(true)))));
+        }
+        // In Projects mode the cursor's row and the pinned rows have a place
+        // whether they are there or not, at most half of the rows it is taken
+        // from. The tree scrolls as if nothing stood outside the place: what
+        // does covers the tree's last rows.
+        let place = |rows: usize| if mode == Mode::Projects { FOOT_ROWS.min(rows / 2) } else { 0 };
+        let under = nav_h - header_h;
+        let nav_inner_h = under - place(under);
+        let tree_h = under - said - place(under - said).max(foot.len() - said + nav_pinned.len());
+        let header_rect = ratatui::layout::Rect { height: header_h as u16, ..nav_rect };
+        let body_rect = ratatui::layout::Rect { y: header_rect.bottom(), height: tree_h as u16, ..nav_rect };
+        let foot_rect = ratatui::layout::Rect { y: body_rect.bottom(), height: foot.len() as u16, ..nav_rect };
         // Scroll the tree so the selected row stays in the comfort
         // zone — the middle 1/3 of the tree's rows. Going down: once
         // the cursor crosses the bottom-third boundary, the scroll
@@ -134,10 +148,9 @@ impl ChromeView<'_> {
         // top/bottom of the body the cursor falls through to the real
         // first/last row, since clamping `nav_scroll` to
         // [0, max_scroll] releases it. Below three rows the zone is
-        // the whole height, so the cursor is always drawn.
-        let nav_inner_h = body_rect.height as usize;
+        // the whole height.
         let body_len = body_lines.len();
-        match cursor.map(|i| tree_rows_body_start + i) {
+        match cursor {
             Some(cursor_pos) if body_len > nav_inner_h => {
                 let scrolloff = (nav_inner_h / 3).max(1).min(nav_inner_h.saturating_sub(1) / 2);
                 let min_view = scrolloff;
@@ -158,11 +171,15 @@ impl ChromeView<'_> {
             }
             _ => nav_scroll = 0,
         }
+        // The cursor's row is always drawn: only where the foot would cover it does the tree move for the foot.
+        if let Some(cursor_pos) = cursor {
+            nav_scroll = nav_scroll.max((cursor_pos + 1).saturating_sub(tree_h) as u16);
+        }
         self.collect_nav_spill(body_rect, preview_rect, nav_scroll, tree_rows_body_start, tree_rows_body_end, &body_lines, nav_spill_segs_out);
         // The spill above kept the rows whole; what the pane draws ends at the pane's edge.
         let body_lines: Vec<RtLine<'static>> = body_lines.into_iter().map(|line| fit_line(line, nav_w)).collect();
         if mode == Mode::Projects {
-            let in_view = body_lines.iter().enumerate().skip(nav_scroll as usize).take(nav_inner_h);
+            let in_view = body_lines.iter().enumerate().skip(nav_scroll as usize).take(tree_h);
             let text = |line: &RtLine| line.spans.iter().map(|s| s.content.as_ref()).collect::<String>();
             self.nav_drawn = in_view.filter(|(i, _)| (tree_rows_body_start..tree_rows_body_end).contains(i)).map(|(i, line)| (i - tree_rows_body_start, text(line))).collect();
             self.prompt_drawn = nav_prompt_line.as_ref().filter(|_| nav_w > 0).map(|_| nav_pinned.join(" ")).unwrap_or_default();
@@ -174,6 +191,7 @@ impl ChromeView<'_> {
             list_h: nav_list_h,
             pinned: nav_pinned,
             header: (header_rect, Paragraph::new(header)),
+            foot: (foot_rect, Paragraph::new(foot)),
             tree: (body_rect, Paragraph::new(body_lines).scroll((nav_scroll, 0))),
         }
     }

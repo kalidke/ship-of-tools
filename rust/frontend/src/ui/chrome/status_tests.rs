@@ -150,6 +150,25 @@ fn status_spans_show_text_once() {
     }
 }
 
+/// The status at the pane's top is two rows whatever it says, and a longer one ends in the mark within the pane's cells.
+#[test]
+fn the_status_at_the_top_is_two_rows() {
+    let cases: &[(&str, usize, [&str; 2], bool)] = &[
+        ("", 20, ["status: ", ""], false),
+        ("ready", 20, ["status: ready", ""], false),
+        ("one\ntwo", 20, ["status: one", "two"], false),
+        ("one\ntwo\nthree", 20, ["status: one", "two …"], true),
+        ("hello world again today", 20, ["status: hello world", "again today"], false),
+        ("hello world again today and tomorrow", 20, ["status: hello world", "again today and …"], true),
+        (&"y".repeat(40), 20, ["status: yyyyyyyyyyyy", "yyyyyyyyyyyyyyyyyyy…"], true),
+        ("a 日本語日本語日本語日本語", 12, ["status: a", "日本語日本…"], true),
+    ];
+    for (text, width, want, longer) in cases {
+        let (rows, cut) = status_head(text, *width);
+        assert_eq!((rows.iter().map(line_text).collect::<Vec<_>>(), cut), (want.map(String::from).to_vec(), *longer), "{text:?} at {width}");
+    }
+}
+
 #[test]
 fn status_spans_pick_whole_lines_by_priority() {
     // (text, width, max_rows, the rows shown). Whole when they fit; past the cap the first line, the second, the

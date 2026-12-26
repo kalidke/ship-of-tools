@@ -68,7 +68,7 @@ pub(super) struct ChromeView<'a> {
     /// The words of the session held for placing in Projects mode, which the navigation pane's title says.
     pub(super) placing: &'a Option<String>,
     /// What the cursor's row says in Projects mode (`State::projects_cursor_row`): where the pane is too narrow for the row,
-    /// it is shown whole under the status.
+    /// it is shown whole at the pane's foot.
     pub(super) cursor_row: &'a Option<String>,
     pub(super) nav_prompt_line: &'a Option<(String, String)>,
     pub(super) lease_notice: Option<&'static str>,
@@ -579,7 +579,7 @@ fn render_nav_widgets(
     nav_rect: ratatui::layout::Rect,
     prompt_open: bool,
 ) {
-        let NavBody { list_h: nav_list_h, pinned: nav_pinned, header, tree } = nav_body;
+        let NavBody { list_h: nav_list_h, pinned: nav_pinned, header, tree, foot } = nav_body;
         // Render content widgets into the interior content
         // rects (no borders). The drawer's REPL scrollback + input
         // only render when the drawer is actually showing the REPL;
@@ -587,6 +587,7 @@ fn render_nav_widgets(
         // into `repl_rect` after the wireframe instead.
         frame.render_widget(header.1, header.0);
         frame.render_widget(tree.1, tree.0);
+        frame.render_widget(foot.1, foot.0);
         frame.render_widget(
             Paragraph::new(
                 nav_pinned

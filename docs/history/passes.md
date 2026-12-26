@@ -5477,3 +5477,22 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       keys: the keys, the words typed and an answer on its way were kept. With no keys file the same 100 presses were given to the window and the page of the line before, side by side: the pictures differ in the small
       letters and the Sandbox page alone.
     - Not run: Windows, macOS.
+- The rows of the navigation pane stand still while the words above them change, on the branch `line08/nav-still`, 2026-12-26, not on `main`, after the maintainer reported that in Projects mode the text at the
+    pane's top varies as the cursor moves and the rows jump with it, and that long rows are not drawn out over the overview (NAV-TREE-MOVED-WITH-THE-WORDS-ABOVE-IT).
+    - What is removed is the rule that gave the status as many rows as it needed, up to half the pane, and the cursor's row that was added to it in Projects mode. The status has two rows, and what is cut above is read
+      whole at the foot, where the open question and the leaving line already stood.
+    - The place at the foot in Projects mode is three rows. Three rows of 36 cells hold about 100 characters: a name, an address and most titles, which the hub cuts at 100. A longer text takes
+      further rows from the tree's end.
+    - The scroll counts the rows the tree has with nothing at the foot, so a word that comes there covers the tree's last rows and scrolls nothing, but where the cursor's own row would be covered. A question opened in a scrolled
+      tree had moved it by the same cause, and does not now.
+    - Two things were changed after operating the built window. The notice at the foot hopped as the cursor passed from a long row to a short one, so it stands above the row's place; and a question that the
+      status says too stood three times in the pane, so the foot has it once, and in Projects mode in the place of the cursor's row.
+    - The words read at the foot for the cursor's row are in that row's yellow, where they had the status's green.
+    - Product 100 lines in, 50 out, comments included; tests 122 in, 18 out. Seen red on the code before: the test that walks the cursor through short and long names under four statuses and a question, the one of the long status, the one of the cut row,
+      and the one of the short tree.
+    - Checks, none failing: the window's unit tests, 1,874, and its State fixtures, 240, those through the web view helper among them; the lints but the web view helper's own, whose code this leaves alone; the Windows
+      cross-check, and the macOS one, which does not compile the window; the defects check.
+    - In the built window under a virtual display on Linux, with real key presses, beside the window of the code before, in a pane 41 cells wide: 44 steps of the cursor down and up through goals and tasks of short and long titles changed two
+      rows of the tree at 30 of them, the row left and the row reached, and scrolled it at the other 14, where the cursor had left the middle third. With the code before, every row of the tree changed at 32 of the same 44. A short and a
+      long notice came and went in Projects, Sessions and Files mode with no row of the tree moved. Also seen: a question, a window 460 pixels high, and a hub that has joined no workspace.
+    - Not run: Windows, macOS, a window on a person's screen.
