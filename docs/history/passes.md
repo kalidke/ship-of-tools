@@ -5344,3 +5344,12 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     - Each list of tasks in the page has one order, the tree's: the unfinished as they were made, then the finished, the last changed first; ties by title as the tree shows
       it, then by id. Tasks made in one change had come in no order, and the finished by their day alone. A task just ticked stands at the top of the finished at once.
     - A card in the Queue no longer says that an answer was sent under a question asked since.
+- Four pieces of 2026-12-25 on one branch, `line/0.8`, not on `main`: a kept chat's lines and a computer that is away, typing after an end, and the order of goals and
+    tasks in the tree and in the page. No rule of one needed a change for another.
+    - One fixture holds where they meet: a chat ended elsewhere under the cursor is said once, as the shown session's end or as an ended chat; a lost link is no
+      end, and the list that lacks the shown session once its computer is back is one; a sentence after the first press of the key that ends a session ends nothing.
+    - The end of a session that is no project's chat says `session ended`, where it said `workspace destroyed`, as a create says session.
+    - Checks, none failing: the workspace build; the protocol's tests, 228; the shared crate's, 156; the window's unit tests, 1,869, and its State fixtures, 243, those
+      through the web view helper among them; the daemon's tests of the shared workspace, 106; the page's cases under node, 387; the lints; the Windows and macOS cross-checks; the
+      defects check and the gate's scope check.
+    - Not run: the built window with the four pieces, Windows and macOS.

@@ -211,6 +211,7 @@ impl ApplicationHandler for FixturesDriver {
             ("primary_enter_goes_to_the_projects_chat_and_gives_its_agent_the_keys", State::primary_enter_goes_to_the_projects_chat_and_gives_its_agent_the_keys),
             ("primary_enter_asks_before_it_starts_a_projects_chat_on_the_hub_and_then_goes_to_it", State::primary_enter_asks_before_it_starts_a_projects_chat_on_the_hub_and_then_goes_to_it),
             ("no_project_is_sent_to_a_daemon_whose_hello_does_not_keep_projects", State::no_project_is_sent_to_a_daemon_whose_hello_does_not_keep_projects),
+            ("an_end_an_absence_and_a_second_press_meet", State::an_end_an_absence_and_a_second_press_meet),
             ("the_line_that_asks_for_a_second_press_goes_with_any_other_key", State::the_line_that_asks_for_a_second_press_goes_with_any_other_key),
             ("a_computer_that_does_not_answer_keeps_its_rows_and_the_cursor", State::a_computer_that_does_not_answer_keeps_its_rows_and_the_cursor),
             ("what_is_typed_after_an_end_reaches_no_other_session", State::what_is_typed_after_an_end_reaches_no_other_session),

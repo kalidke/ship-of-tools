@@ -482,7 +482,7 @@ impl State {
                 } else if info.chat_kept {
                     format!("ended {}; it stays under its project{shown}", info.label)
                 } else {
-                    format!("workspace destroyed · '{}'{}{shown}", info.label, toml_note)
+                    format!("session ended · '{}'{}{shown}", info.label, toml_note)
                 });
                 // Refresh the Sessions tree so the row drops —
                 // this host's list specifically (ADR 0042 L2a),

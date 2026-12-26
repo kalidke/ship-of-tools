@@ -382,7 +382,7 @@ impl State {
             s.chats_listed(w, A, vec![session("alpha", None), session("golf", Some("atlas"))], vec![ended(FIRST, "atlas", "2026-12-21T12:00:00Z")])?;
             ensure!(s.placing_label(&row(A, FIRST)).is_some_and(|l| l.contains("ended Dec 21")), "its row: {:?}", s.placing_label(&row(A, FIRST)));
             s.chat_ended(w, "golf", false)?;
-            ensure!(s.status.text() == "workspace destroyed · 'golf'", "another session's end says {:?}", s.status.text());
+            ensure!(s.status.text() == "session ended · 'golf'", "another session's end says {:?}", s.status.text());
             // Where the tree has no row of it, Enter on one is not named: its project not listed, and another mode.
             for (chat, node, mode) in [("gone-1a2b3c4d", "gone", Mode::Projects), (SECOND, "atlas", Mode::Sessions)] {
                 s.chats_listed(w, A, vec![session("alpha", None), running(chat, node)], Vec::new())?;
@@ -764,6 +764,85 @@ impl State {
                 }
             }
             s.end_drawer(DrawerContent::Closed);
+            Ok(())
+        })
+    }
+
+    /// Where an end, a computer that is away and the key's second press meet. A chat ended elsewhere under the cursor is said once: as
+    /// the shown session's end where it was shown, and else as an ended chat, with typing as it was. A lost link ends no session:
+    /// the shown one stays, typing goes on for it, and its end is told by the list that lacks it once its computer is back. A sentence typed
+    /// after the first press takes the line away and ends nothing, nor does a second press after another window's end.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn an_end_an_absence_and_a_second_press_meet(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        let used = "2026-12-21T12:00:00Z";
+        self.placing_wired(|s, w, _made| {
+            s.chats_listed(w, B, Vec::new(), Vec::new())?;
+            let enter = s.bindings.first_label(Action::NavOpen);
+            let ended_line = format!("{FIRST} has ended; alpha is shown now");
+            // both sessions run, this one is shown, and the cursor is on the chat's row
+            let start = |s: &mut State, w: &mut Wired, shown: &str| -> anyhow::Result<()> {
+                s.chats_listed(w, A, vec![session("alpha", None), running(FIRST, "atlas")], Vec::new())?;
+                s.switch_to_workspace(A.to_string(), Some(shown.into()), None, true);
+                s.enter_mode(Mode::Projects);
+                s.placing_open(&[ATLAS, CHATS]);
+                s.set_focus(PaneFocus::NavTree);
+                s.overview_cursor(&row(A, FIRST))?;
+                s.status.set("before");
+                let _ = asked(w, 0);
+                Ok(())
+            };
+            let gone = |s: &mut State, w: &Wired| s.chats_listed(w, A, vec![session("alpha", None)], vec![ended(FIRST, "atlas", used)]);
+
+            for shown in [FIRST, "alpha"] {
+                start(s, w, shown)?;
+                gone(s, w)?;
+                let want = if shown == FIRST { ended_line.clone() } else { format!("ended {FIRST}; {enter} on its row opens it again") };
+                ensure!(s.status.text() == want && s.projects_cursor() == row(A, FIRST), "{shown} shown: {:?}, the cursor on {}", s.status.text(), s.projects_cursor());
+                s.end_types(event_loop, "f");
+                let mode = if shown == FIRST { Mode::Projects } else { Mode::Files };
+                ensure!(s.nav.mode() == mode, "{shown} shown: `f` after the end left {:?}", s.nav.mode());
+            }
+
+            start(s, w, FIRST)?;
+            s.set_focus(PaneFocus::Llm);
+            s.projects_connection(w, A, false)?;
+            let taken = |s: &mut State| (s.held_press.to_program, s.agent_pane.view(None).1.into_iter().find(|l| l.starts_with("held")));
+            let before = taken(s);
+            s.end_types(event_loop, "abc");
+            let after = taken(s);
+            ensure!(s.chats_shown() == (A, Some(FIRST)) && s.focus_prompts.focus() == PaneFocus::Llm && after != before,
+                "away: {:?} is shown, the keys in {:?}, typed {after:?} after {before:?}", s.chats_shown(), s.focus_prompts.focus());
+            ensure!(!s.status.text().contains("has ended") && !s.status.text().contains("goes nowhere"), "away, the line says {:?}", s.status.text());
+            s.projects_connection(w, A, true)?;
+            ensure!(s.chats_shown() == (A, Some(FIRST)) && s.focus_prompts.focus() == PaneFocus::Llm, "back, before its list: {:?}", s.chats_shown());
+            gone(s, w)?;
+            ensure!(s.chats_shown() == (A, Some("alpha")) && s.focus_prompts.focus() == PaneFocus::NavTree && s.status.text() == ended_line,
+                "back without it: {:?}, the keys in {:?}, {:?}", s.chats_shown(), s.focus_prompts.focus(), s.status.text());
+            let before = taken(s);
+            s.end_types(event_loop, "more words");
+            s.plain_key(event_loop, NamedKey::Enter);
+            ensure!(taken(s) == before && s.nav.mode() == Mode::Projects, "back without it, the sentence went on: {:?} after {before:?}", taken(s));
+
+            for ends in [false, true] {
+                start(s, w, FIRST)?;
+                s.end_key(event_loop, false);
+                let ask = s.status.text().to_string();
+                ensure!(ask.starts_with("press ") && ask.contains(FIRST), "one press says {ask:?}");
+                if ends {
+                    gone(s, w)?;
+                }
+                s.end_types(event_loop, "xyz more");
+                s.plain_key(event_loop, NamedKey::Enter);
+                ensure!(!s.status.text().contains(&ask) && asked(w, 0).is_empty(), "ended meanwhile {ends}: after a sentence the line says {:?}", s.status.text());
+            }
+
+            // the first press was for the session that is gone: the next one asks, for what the cursor is on now
+            start(s, w, FIRST)?;
+            s.end_key(event_loop, false);
+            s.chats_listed(w, A, vec![session("alpha", None)], Vec::new())?;
+            s.end_key(event_loop, false);
+            let sent = asked(w, 0);
+            ensure!(sent.is_empty() && s.chats_shown() == (A, Some("alpha")), "a second press after another window's end sent {sent:?}");
             Ok(())
         })
     }

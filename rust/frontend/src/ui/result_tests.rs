@@ -1479,7 +1479,7 @@ impl State {
         self.on_workspace_destroyed(a.clone(), Ok(destroyed("s2")));
         anyhow::ensure!(at(self, &a, Some("s3")) && self.agent_pane.target() == Some((a.clone(), "s3-session".into())),
             "own destroy of the shown row did not move the view to the session below");
-        anyhow::ensure!(self.status.text() == "workspace destroyed · 's2' · s3 is shown now", "the destroy's words: {}", self.status.text());
+        anyhow::ensure!(self.status.text() == "session ended · 's2' · s3 is shown now", "the destroy's words: {}", self.status.text());
         anyhow::ensure!(self.agent_pane.view(None).0 != PaneScreen::Hold,
             "the gone session's screen is held under its neighbor");
         // The listing that follows has the neighbor and moves nothing; a destroy of a row not shown moves nothing.

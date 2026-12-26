@@ -1790,7 +1790,8 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   the session shown now, whichever pane has the keys (input's contract has the rule). What is not the session's goes on taking text: the
   Terminal drawer's one shell, the Chat's Connect step, and a question about a project, a chat or a place. A question about a file of the gone
   session's tree goes with it (`FocusPrompts::session_gone`), since its answer would be sent for the next session. The status line says
-  `<name> has ended; <the next> is shown now`, or at the window's own destroy its words with ` · <the next> is shown now`. A destroy of any other row, of another computer's row, or one the daemon refused
+  `<name> has ended; <the next> is shown now`, or at the window's own destroy its words (`session ended · '<name>'`, a kept chat's below) with ` · <the next> is shown now`. A lost link is no end: the session stays shown and
+  typing goes on as before, and a list that lacks it once its computer is back is its end. Test: `an_end_an_absence_and_a_second_press_meet`. A destroy of any other row, of another computer's row, or one the daemon refused
   leaves the view as it is. Limits: the dying row stays in view from the request to the reply or list that tells the
   window it is gone; a visible default row that is destroyed in view is kept by the daemon and stays selected with its
   pane ended (no move); a selection resumed before its host's first list is never "gone" (a row destroyed while the
