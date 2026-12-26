@@ -843,6 +843,9 @@ wilt and the window's state order read it, never the new time.
     otherwise. A change is told as the work-state poll tells one (`workspace.changed`, action `agent_state`), so a job that
     writes all the time makes a window list this computer once in 3 s. That list is how a widget of another computer reaches the hub's `states`,
     through the window's declaration (fe-ui's contract), so it is on the hub only while a window is connected to both.
+  - A look that finds no `.sot-widgets` opens the project's folder and looks again: on a network drive the system keeps a
+    folder's absence, so the first widget of a job on another computer was seen after 21 s and is seen after 1 s with it (measured by hand on NFS 4.2; no test has
+    such a drive).
   - One look reads its folders on one blocking thread and is waited for 1 s. A folder that has not answered by then keeps that
     thread and its widgets as they were, is passed over by the looks after it, and holds up nothing else but the folders of
     that one look that came after it, which the next look reads.

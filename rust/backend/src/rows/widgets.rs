@@ -35,7 +35,10 @@ const SHOWN_FOR: Duration = Duration::from_secs(24 * 3600);
 fn read_folder(files: &FilesMode, before: &[Widget]) -> Vec<Widget> {
     let now = SystemTime::now();
     let shown = |at: SystemTime| now.duration_since(at).map_or(true, |age| age < SHOWN_FOR);
-    let listed = files.node_id_to_path_confined(&format!("{ID_PREFIX}{FOLDER}")).and_then(|dir| Ok(std::fs::read_dir(dir)?));
+    let list = || files.node_id_to_path_confined(&format!("{ID_PREFIX}{FOLDER}")).and_then(|dir| Ok(std::fs::read_dir(dir)?));
+    // On a network drive the system goes on saying for half a minute and more that a folder another computer has made is not
+    // there, until the folder it stands in is opened (seen on NFS 4.2: 21 s, and 1 s with it).
+    let listed = list().or_else(|_| std::fs::read_dir(files.root_path()).map_err(Into::into).and_then(|_| list()));
     let mut found: Vec<(SystemTime, String)> = listed
         .into_iter()
         .flatten()
