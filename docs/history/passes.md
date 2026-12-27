@@ -5646,3 +5646,7 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
 - The keys that switch sessions work from a web page in the preview, on the branch `line08/page-session-keys`, 2026-12-27.
     - A page in the preview pane gave the window its Global, Quit, Restore and Reading keys, and not the Workspace scope's, a limit the manual stated; the maintainer met it at a window. One condition in `Context::allows` lets them through, and the
       overview's page, which does these keys itself, keeps its own list by `Context::overview_chords`.
+- The package page's State is 25 lines, on the branch `line/0.8`, 2026-12-27 (records only).
+    - Every session and subagent loads the page, and nearly all of it was a dated account of what landed when. The account is now `docs/history/state-to-2026-12-27.md`, unchanged, and State says what is published, what `main` and `line/0.8` have past
+      that, what is half built and the release rules stated nowhere else. The page went from 158,782 bytes to 27,610.
+    - The rule that keeps it short is in the page and in `docs/CLAUDE.md`: an account goes here as a landing's record, and State changes only when one of its lines stops being true.

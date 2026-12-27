@@ -69,14 +69,16 @@ Each connection is one row of docs/integration.md, owned by its provider. Provid
 - `SESSION.md`: what every session but a subagent reads at its start; the root `CLAUDE.md` names it.
 - `USING.md`: the entry page for a user with a local checkout.
 - `history/`: the decision records (`history/adr/`, with their `README.md` index), the retired folder pages, the
-  passes' measured history (`passes.md`) and the project chat's plan of record (`slack-client-plan.md`); no page loads
-  them.
+  passes' measured history (`passes.md`), the package page's State section as it stood on 2026-12-27
+  (`state-to-2026-12-27.md`), the project chat's plan of record (`slack-client-plan.md`) and its plan for figures
+  (`chat-figures-plan.md`); no page loads them.
 - `fixtures/`: `DemoProject`, the demo project the media are taken from.
 - `integration.md`: how the subsystems connect: one table of every connection, then six walk-throughs with a file and a function at every hop.
 - `make.jl`: builds the manual and runs the built-site checks.
 - `ownership.md`: the one table of who owns each state file, process, op, setting and lock, and the pairs of copies that remain.
 - `package.md`: the package page, loaded by the root CLAUDE.md: the subsystems, their guarantees and dependencies, the
-  decisions in force, the standard for a landing and the current state; a landing's record goes to `history/passes.md`.
+  decisions in force, the standard for a landing and the current state. A landing's account goes in `history/passes.md`
+  as its record, and the page's State section changes only when one of its lines stops being true.
 - `plan.md`: the phase-1 implementation plan; staged into the manual as the roadmap.
 - `tools/`: the docs media scripts: docs-media.sh, run by hand from `SCREENSHOTS.md`.
 - `src/.vitepress/`: the VitePress site configuration and theme.
