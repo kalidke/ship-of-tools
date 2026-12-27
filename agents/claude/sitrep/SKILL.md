@@ -115,7 +115,7 @@ cannot disagree. No separate status call is needed at turn end.
 `Options:` with at least two `(letter)` choices and `Recommend` with a letter are required on the question marker
 line. Use `Irreversible:` for a merge, a tag, a General registration or anything else that cannot be undone, saying
 what it does; the card asks the user to acknowledge it before its answer buttons work, and the user's click types the
-answer into the pane. A question carries a decision page (`Page:`, the absolute path to an HTML page explaining the options) by default: skip it
+answer into the pane. A question carries a decision page (`Page:`, the absolute path to an HTML page explaining the options, made with `/decision-page`) by default: skip it
 only when the question and a sentence or two of background are everything the user needs to decide. An
 `Irreversible:` question always carries one, and on a turn a machine started the Stop hook asks for it before stamping (a turn your person typed that ends with a reply they can read stamps the line as written). `Page:` belongs to the
 question marker alone: the Queue is for decisions (the maintainer, 2026-12-01), and a `Page:` on a `SITREP:` or

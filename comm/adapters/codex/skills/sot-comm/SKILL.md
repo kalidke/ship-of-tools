@@ -172,7 +172,7 @@ SITREP-QUESTION: <question> Irreversible: <what happens>. Options: (a) ...; (b) 
 `Options:` with at least two `(letter)` choices and `Recommend` with a letter are required. Use `Irreversible:` for
 a merge, a tag, a General registration or anything else that cannot be undone, saying what it does (the card requires
 acknowledgment before its answer buttons work, and the click types the answer into the pane). A question carries a
-decision page (`Page:`) by default: skip it only when the question and a sentence or two of background are
+decision page (`Page:`, made with `/decision-page`, the `decision-page` skill) by default: skip it only when the question and a sentence or two of background are
 everything the person needs to decide. An `Irreversible:` question always carries one, and a stamp of one without a
 page is refused. Put the context needed to answer cold below the marker line.
 A decision page named in `Page:` must
@@ -182,7 +182,7 @@ root-relative paths.
 The end-of-turn hook answers with one short line, and each line names what to do. A turn your person typed that ends with
 a reply they can read is held only for unread mail, and a marker line on it stamps as written. On any other turn a question marker whose options or
 recommendation are not on the marker line itself is held once; write the whole line again. A question that owes a
-decision page is held once; make the page, then close again with the line and its `Page:`. A `SITREP-WAITING:` line
+decision page is held once; make the page with `/decision-page`, then close again with the line and its `Page:`. A `SITREP-WAITING:` line
 that addresses your person is held once, since waiting on the person is no wait; close again with `SITREP-WAITING:` for a
 job or a session, `SITREP-QUESTION:` for a decision that parks work, or `SITREP:` for anything else, and a continuation
 with no marker stamps the wait as written. If a parked row's state is wrong, run `comm-status.sh` with the right one and
