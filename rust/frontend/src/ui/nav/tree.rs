@@ -231,7 +231,8 @@ impl TreeView {
             .as_deref()
             .and_then(|id| self.rows.iter().position(|r| r.node.id == id))
             .unwrap_or(0);
-        tracing::info!(
+        // Below the log's level, as `set_root`'s.
+        tracing::debug!(
             prev_id = ?prev_id,
             prev_selected,
             prev_len,

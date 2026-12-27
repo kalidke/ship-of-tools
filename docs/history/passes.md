@@ -5508,7 +5508,8 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       window would have been told of any session.
     - The page that draws one widget gets the newest that is no image, since it knows the other three forms: an image written last in each round of a job would have left it with nothing.
     - `.sot-trash`, whose way of staying out of git was to be followed, has none. The command makes the folder with a `.gitignore` of its own inside; the daemon writes nothing in a folder a person made.
-    - Product 485 lines in, 357 out, comments included; tests 669 in, 632 out.
+    - A changed widget brings the window a new list of sessions, and the window wrote a line in its log at each tree it built again, so a job that writes would have written one every 2 to 3 s: those lines are below the log's level now.
+    - Product 491 lines in, 360 out, comments included; tests 689 in, 631 out.
     - Checks, none failing but as said: the wire's tests, 230; the daemon's unit tests, 2,116 of 2,122, where two of the registry lock's failed on a loaded computer and passed alone, and four need the MathJax packages, which that
       checkout does not have; the daemon's tests of the page channel, the roster and the control session, 59; the window's unit tests, 1,871; the command's suite, 14, also with bash 3.2; the lints; the Windows and
       macOS cross-checks; the defects check. Ten rules of the reader were broken at once and their ten tests failed.

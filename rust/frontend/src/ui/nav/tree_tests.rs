@@ -96,6 +96,7 @@ fn a_tree_built_again_is_no_line_of_the_log() {
     tracing::subscriber::with_default(info, || {
         tracing::info!("read");
         for _ in 0..2 { tree.set_root(node("sessions:", "sessions", true), vec![node("sessions:a", "a", false)]); }
+        for _ in 0..2 { tree.set_flat(tree.rows.clone()); }
     });
     let text = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
     assert!(text.lines().count() == 1 && text.contains("read"), "{text}");
