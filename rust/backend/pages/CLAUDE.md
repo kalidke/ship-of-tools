@@ -162,7 +162,10 @@ that second has gone by.
 
 A session may ask something new while the person is answering it. When the question on the current card changes while the keys are
 on that card, the same second starts, words typed and the caret in them stay, and the card says "The question changed; read it
-again." until the person does something on the card other than open its decision page. The same question stamped again is no change.
+again." until the person does something on the card other than open its decision page. The same question asked again, with a later
+`status_at`, is no change to the card. A decision page shown is loaded again each time its question is asked, the same one or a new
+one, since the session may have written its file again: `open` is sent once more, and the page starts at its top. The keys stay
+where they were; where the page itself had them, they go to the card, and the second starts.
 
 ## Its two rights
 

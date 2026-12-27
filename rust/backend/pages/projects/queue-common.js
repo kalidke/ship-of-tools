@@ -266,7 +266,7 @@ const createList = ({ around = [], openPage, onCurrent = () => {}, blocked: bloc
   });
   const noScopeNote = 'This page was opened with no right to answer: go to the session and answer there.';
   const snapshotNote = "Answer in the session's pane.";
-  const decisionRequest = "Please make one HTML file in this project's folder that says what you ask, the options and what each costs, then stamp blocked again with the same question and Page: <its absolute path>.";
+  const decisionRequest = 'Make a decision page for your question with /decision-page, then stamp blocked again with the same question and Page: <its absolute path>.';
   // The words a yes or no question begins with, after the person's name where a session wrote it: the whole name of the
   // record, or its first word.
   const asksYes = (text) => {

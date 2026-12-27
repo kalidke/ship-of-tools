@@ -97,14 +97,15 @@ async function mount(o) {
   // card: the card whose page is shown or on its way, or null; key: which page; n: the last one asked for; turn: the asks, one
   // after another, since each answer ends the page of the one before; said: the card that was told why its page is not shown
   const PAGE = { card: null, key: '', n: 0, turn: Promise.resolve(), said: null };
-  // the question is part of it, since a session may have written the page again for a new one
-  const pageKey = (card) => JSON.stringify([card.handle, card.page, card.data.question || card.data.summary]);
+  // the question and when it was asked are part of it, since a session may have written the page again for a new one, or for the same one asked again
+  const pageKey = (card) => JSON.stringify([card.handle, card.page, card.data.question || card.data.summary, card.statusAt]);
   function showPage(card) {
     const key = pageKey(card), n = PAGE.n + 1;
     if (PAGE.card && PAGE.key === key) return;
     PAGE.n = n; PAGE.card = card; PAGE.key = key;
     if (PAGE.said) { list.say(PAGE.said, ''); PAGE.said = null; }
-    const old = pane.querySelector('iframe'); if (old) old.remove();
+    const old = pane.querySelector('iframe'), had = !!old && old === document.activeElement; if (old) old.remove();
+    if (had) giveKeys();   // a click into it a moment ago: the keys would fall to nothing
     pane.querySelector('h2').textContent = card.handle; pane.querySelector('p').hidden = false;
     pane.hidden = false; frame.classList.add('lq-paged'); sayKeys();
     place(); card.node.scrollIntoView({ block: 'nearest' });
