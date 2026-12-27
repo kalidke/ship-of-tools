@@ -244,7 +244,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   `workspace_list::tests::canonical_translation_includes_a_host_outside_ordered_hosts`.
 - The window's declaration of its daemon's sessions (`fe.sessions`, `declared_sessions_from`) is made from that daemon's
   list entries alone: the four registry facts, and the entry's `project` and `widgets` (wire guarantee 20) copied as they
-  came, with the newest widget that is no image beside them, none from an older daemon. The project is the one the session's daemon keeps on its row, set by a person's
+  came, with the one widget for a page that draws one (`one_widget`) beside them, none from an older daemon. The project is the one the session's daemon keeps on its row, set by a person's
   `workspace.create` or `workspace.place` (rows' contract), and the window reads it itself to list the session in Projects mode; the widgets it also draws (the Widgets drawer). A widget
   of a session's folder (rows' contract, Widgets) reaches the hub's `states` from another computer through this
   declaration alone, so only while this window is connected to both computers, and only for the computer this window

@@ -103,7 +103,8 @@ as a window is connected.
 - Of a folder with more than 4,096 files, some are not seen.
 - Where many sessions show long series at once, each series shows fewer of its last numbers.
 
-Two more places show them: the [Projects page](modes.md#projects-mode) has the newest of a session's texts, bars and lines, and a
+Two more places show them: the [Projects page](modes.md#projects-mode) has one of a session's texts, bars and lines, the first by name of
+those written within 15 minutes of the last one written, and a
 [page of your own](previews.md#A-session's-widgets-on-a-page) can read them all.
 
 ## The command

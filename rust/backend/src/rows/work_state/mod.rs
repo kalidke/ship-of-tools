@@ -435,7 +435,7 @@ pub(crate) fn states(
     // Cut together as the list's are, so that many long series make no long answer, which the Queue page asks every 3 s.
     sot_protocol::fit_widgets(&mut out.iter_mut().map(|row| &mut row.widgets).collect::<Vec<_>>());
     for row in &mut out {
-        row.widget = sot_protocol::newest_widget(&row.widgets).or(row.widget.take());
+        row.widget = sot_protocol::one_widget(&row.widgets).or(row.widget.take());
     }
     out.sort_by(|a, b| a.handle.cmp(&b.handle));
     out

@@ -353,8 +353,8 @@ pub struct WorkspaceListEntry {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub mail_withheld_reason: String,
     /// The session's project and the widgets of its folder (wire guarantee 20), each defaulted and left out when none, so an
-    /// older daemon's entry reads as none; the widgets are read as a declared session's are, `widget` being the newest one a
-    /// page draws. The window copies them into its declaration of its daemon's sessions.
+    /// older daemon's entry reads as none; the widgets are read as a declared session's are, `widget` being the one for a
+    /// page that draws one. The window copies them into its declaration of its daemon's sessions.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "super::project_widget::lenient_project")]
     pub project: Option<ProjectRef>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "super::project_widget::lenient_widget")]

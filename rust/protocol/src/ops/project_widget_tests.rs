@@ -129,13 +129,24 @@ fn a_number_is_read_as_its_text_and_a_null_label_as_none() {
     }
 }
 
-/// The one widget beside the list is the last written that a page with three forms draws.
+/// The one widget beside the list, for a page with three forms: while a job writes a bar and a line in turn it is the same one of
+/// them, whichever was written last, and it stays so when the job has ended; one of an earlier job gives its place, and an image is
+/// never it.
 #[test]
-fn the_one_widget_is_the_newest_that_is_no_image() {
-    let value = |at| widget("v", at, WidgetForm::Value { text: "x".into(), unit: None });
-    let image = |at| widget("i", at, WidgetForm::Image { file: "a.png".into() });
-    assert_eq!(newest_widget(&[value(3), value(5), value(4), image(9)]), Some(value(5)));
-    assert_eq!(newest_widget(&[image(9)]), None);
+fn the_one_widget_stays_the_same_while_a_job_writes_several() {
+    let named = |name: &str, at, form| Widget { name: name.into(), ..widget("", at, form) };
+    let bar = |at| named("epoch", at, WidgetForm::Progress { value: 1.0, of: 2.0 });
+    let line = |at| named("loss", at, WidgetForm::Series { points: vec![1.0], unit: None });
+    let image = |at| named("a-fit", at, WidgetForm::Image { file: "a.png".into() });
+    let earlier = |at| named("a-stage", at, WidgetForm::Value { text: "x".into(), unit: None });
+    let start = 100_000;
+    for look in 0..16 {
+        let (b, l) = if look % 2 == 0 { (start + look, start + look - 1) } else { (start + look - 1, start + look) };
+        assert_eq!(one_widget(&[earlier(start - WIDGET_RUNS_SECS), image(b + 9), bar(b), line(l)]), Some(bar(b)), "look {look}");
+    }
+    assert_eq!(one_widget(&[line(start), bar(start)]), Some(bar(start)), "whatever the list's order");
+    assert_eq!(one_widget(&[bar(start - WIDGET_RUNS_SECS), line(start)]), Some(line(start)), "the bar's job has stopped");
+    assert_eq!(one_widget(&[image(start)]), None);
 }
 
 /// No folder's widgets make an answer too long to be sent: together they are cut to their bound, the last points of a series

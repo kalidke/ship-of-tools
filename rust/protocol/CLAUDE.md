@@ -525,7 +525,8 @@ name is in this crate's one op table.
     (255): the name is the file's, whole, and a reader keys a widget by it, so a cut one would be another widget's. A `text` that is a
     number is read as its text, and a `label` of `null` as none.
     `DeclaredSession` (the entry of `fe.sessions` and of a client's declared list) has `project`, `widgets`, at most
-    `MAX_WIDGETS` (8) by name, and `widget`, the newest of them that is no image (`newest_widget`), for a page that draws one;
+    `MAX_WIDGETS` (8) by name, and `widget`, for a page that draws one (`one_widget`): of those that are no image and were written within `WIDGET_RUNS_SECS` (15 minutes) of
+    the last written, the first by name, so a job that writes several in turn does not change it, nor does its end;
     each is defaulted and left out when none, so a peer that predates them reads as none and one that does not know them ignores
     them, and `PROTOCOL_VERSION` stays 4 (guarantee 3). The project is read leniently, by one
     function (`lenient_project`, `deserialize_with` on a declared session's and a list entry's field): a project this build
@@ -545,7 +546,7 @@ name is in this crate's one op table.
     file alone: no op sets one. Tests `ops/project_widget_tests.rs`:
     `a_declared_session_with_neither_field_reads_as_none_and_one_with_both_round_trips`,
     `a_widget_past_each_bound_is_cut_and_not_refused`, `a_number_json_cannot_carry_never_reaches_the_wire`,
-    `a_list_of_widgets_leaves_out_what_it_cannot_read_and_keeps_eight`, `a_number_is_read_as_its_text_and_a_null_label_as_none`, `the_one_widget_is_the_newest_that_is_no_image`,
+    `a_list_of_widgets_leaves_out_what_it_cannot_read_and_keeps_eight`, `a_number_is_read_as_its_text_and_a_null_label_as_none`, `the_one_widget_stays_the_same_while_a_job_writes_several`,
     `the_widgets_of_an_answer_are_cut_to_their_bound_together`,
     `a_widget_form_this_build_does_not_know_reads_as_no_widget_and_its_neighbors_are_read`,
     `a_list_entry_with_neither_field_reads_as_none_and_one_with_both_round_trips` and

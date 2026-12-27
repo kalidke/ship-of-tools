@@ -10,7 +10,7 @@ use crate::ui::chrome::{cell_row, cut, Cut};
 use crate::ui::WsKey;
 
 /// A widget not written for this long is old: dim, with how long ago.
-const OLD_SECS: u64 = 15 * 60;
+const OLD_SECS: u64 = sot_protocol::WIDGET_RUNS_SECS;
 /// The rows of a plot and of a picture.
 const PLOT_ROWS: usize = 3;
 const PICTURE_ROWS: usize = 6;

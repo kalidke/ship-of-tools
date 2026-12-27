@@ -5543,6 +5543,8 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     - A picture asked for without an answer held up every other computer's: the ask ends after 10 s. Seen in the built window over a dead folder with three pictures: that alone let two of them take turns for ever, so one not tried comes first, then
       the one refused the longest ago.
     - A label with no letter or digit made every such series one file: the command keeps nothing and asks for a name. A number is read as a text, a null label as none, the answer of the states is cut as the list is, and the last-key cell shows the drawer's keys.
+    - The one widget the projects page draws of a session was the last written, so a job with a bar and a line made it change between them every few seconds: it is the first by name of those written within 15 minutes of the last one written, which also holds
+      after the job has ended, where 15 minutes by the clock would have gone to one of a day before.
     - Product 166 lines in, 137 out, and a new file of 62; tests 218 in, 35 out, and a new file of 31, comments included. Each fix was undone alone and its test failed.
     - Seen in the built window under a virtual display on Linux, with a stand-in that makes every file call under one session's folder wait: for 110 s the list came in 0.2 s, words typed into another session of the same daemon showed, a file opened there, and the
       dead folder's pictures came once it answered; five widgets whose names share their first 40 characters, each marked in turn, with two pictures; and 12 jobs in one folder, whose 8 stood through six lists.

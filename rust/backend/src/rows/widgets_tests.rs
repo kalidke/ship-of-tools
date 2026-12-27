@@ -294,7 +294,7 @@ fn the_states_answer_is_cut_as_the_list_is() {
     let rows = crate::rows::work_state::states(&[], &serde_json::Map::new(), "host-a", &declared);
     let bytes = serde_json::to_vec(&rows).unwrap().len();
     assert!(bytes < 2 * sot_protocol::MAX_WIDGETS_BYTES, "{bytes}");
-    assert!(rows.len() == 60 && rows.iter().all(|row| row.widgets.len() == 2 && row.widget.as_ref() == row.widgets.last()));
+    assert!(rows.len() == 60 && rows.iter().all(|row| row.widgets.len() == 2 && row.widget.as_ref() == row.widgets.first()));
 }
 
 /// A folder that does not answer holds a thread and its own widgets, which stay as they were; the next look reads the others.

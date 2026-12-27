@@ -19,6 +19,8 @@ pub const MAX_WIDGET_UNIT: usize = 16;
 pub const MAX_WIDGET_POINTS: usize = 500;
 /// The most widgets a folder shows.
 pub const MAX_WIDGETS: usize = 8;
+/// A widget whose file was not written for this many seconds is taken for one of a job that does not run.
+pub const WIDGET_RUNS_SECS: u64 = 15 * 60;
 /// The longest path of an `image` widget's file, in characters: a longer one is no widget, since a cut path names another file.
 pub const MAX_WIDGET_FILE: usize = 512;
 /// The most bytes the widgets of one answer take, as JSON ([`fit_widgets`]). Each entry says its newest twice, so with this
@@ -145,10 +147,13 @@ fn keep_last(points: &mut Vec<f64>, max: usize) {
     points.drain(..extra);
 }
 
-/// The one widget a record still says beside its list, for a page that draws one (`widget`): the last written of those with a
-/// form such a page draws, which an image is not.
-pub fn newest_widget(widgets: &[Widget]) -> Option<Widget> {
-    widgets.iter().filter(|w| !matches!(w.form, WidgetForm::Image { .. })).max_by_key(|w| w.at).cloned()
+/// The one widget a record still says beside its list, for a page that draws one (`widget`), of those with a form such a page
+/// draws, which an image is not: the first by name of those written within [`WIDGET_RUNS_SECS`] of the last written, so it stays
+/// the same one while a job writes several in turn, and after the job.
+pub fn one_widget(widgets: &[Widget]) -> Option<Widget> {
+    let drawn = || widgets.iter().filter(|w| !matches!(w.form, WidgetForm::Image { .. }));
+    let last = drawn().map(|w| w.at).max()?;
+    drawn().filter(|w| last - w.at < WIDGET_RUNS_SECS).min_by(|a, b| a.name.cmp(&b.name)).cloned()
 }
 
 /// Cuts the widgets of one answer's entries to [`MAX_WIDGETS_BYTES`] together, so that no folder's files can make a list too

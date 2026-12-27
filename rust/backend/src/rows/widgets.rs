@@ -28,7 +28,7 @@ const MAX_BYTES: u64 = 1024 * 1024;
 /// The entries of a folder looked at, in the system's order; past them a file is not seen.
 const MAX_ENTRIES: usize = 4096;
 /// A widget whose file was written within this is taken for one of a job that runs, and comes before the others.
-const RUNS: Duration = Duration::from_secs(15 * 60);
+const RUNS: Duration = Duration::from_secs(sot_protocol::WIDGET_RUNS_SECS);
 /// A widget whose file was last written longer ago is not shown.
 const SHOWN_FOR: Duration = Duration::from_secs(24 * 3600);
 

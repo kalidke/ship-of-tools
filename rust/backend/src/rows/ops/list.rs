@@ -110,7 +110,7 @@ pub async fn handle_workspace_list(
         .collect();
     sot_protocol::fit_widgets(&mut entries.iter_mut().map(|entry| &mut entry.widgets).collect::<Vec<_>>());
     for entry in &mut entries {
-        entry.widget = sot_protocol::newest_widget(&entry.widgets);
+        entry.widget = sot_protocol::one_widget(&entry.widgets);
     }
     // Pin the default workspace (the daemon's home anchor) FIRST: the FE never
     // lists it, but its position is the strip's own active-index fallback.

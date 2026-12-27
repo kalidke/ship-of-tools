@@ -287,7 +287,7 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   such a session has no card. Each entry carries `project` (`{workspace, node}`), `widgets` and `widget` (wire guarantee 20) when its
   session has them and no key when it has none: a declared session's are copied from its declaration, and a session
   of this daemon's gets the project its row keeps (set by `workspace.place`, rows' contract) and, while it runs, the widgets of its folder (rows' contract, Widgets),
-  `widget` being the newest of them that is no image, for a page that draws one. A session of another computer has its widgets here only while a window is
+  `widget` being one of them that is no image (`one_widget`), for a page that draws one. A session of another computer has its widgets here only while a window is
   connected to both computers, which copies that daemon's list entry into its declaration (fe-ui's contract), and as late
   as that list and declaration: at most about 3 s of the daemon's looks and the two round trips after the write. The tests
   are `a_declared_sessions_project_and_widgets_are_on_its_states_entry_and_the_keys_are_absent_when_none`,
