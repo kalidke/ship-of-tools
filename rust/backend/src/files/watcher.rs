@@ -688,7 +688,7 @@ fn should_skip(path: &Path, self_roots: &[PathBuf]) -> bool {
             if let Some(name) = s.to_str() {
                 if matches!(
                     name,
-                    ".git" | "target" | "node_modules" | ".julia" | "dist" | "build"
+                    ".git" | "target" | "node_modules" | ".julia" | "dist" | "build" | ".sot-widgets"
                 ) {
                     return true;
                 }

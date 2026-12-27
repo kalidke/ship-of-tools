@@ -6,6 +6,7 @@ fn should_skip_known_high_churn_dirs() {
     assert!(should_skip(Path::new("/a/target/debug/foo"), &[]));
     assert!(should_skip(Path::new("/a/sub/node_modules/x"), &[]));
     assert!(should_skip(Path::new("/a/.julia/registries/General.toml"), &[]));
+    assert!(should_skip(Path::new("/a/.sot-widgets/epoch.json"), &[]));
 }
 
 #[test]

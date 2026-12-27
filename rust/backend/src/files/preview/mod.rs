@@ -247,8 +247,10 @@ async fn build_preview_payload(
     // A plugin match, resolved up front so the `is_dir`/plugin/fallback
     // three-way below can stay a plain `if`/`else if`/`else` — `Err` means
     // the kernel is unavailable for a file type with no sane bytes-level
-    // fallback, and short-circuits this whole function.
-    let plugin_matched = if path.is_dir() {
+    // fallback, and short-circuits this whole function. A picture is no
+    // plugin's: the daemon reads it without asking, since the ask would start
+    // the session's kernel, a Julia process that then stays.
+    let plugin_matched = if path.is_dir() || mime_for_path(&path).starts_with("image/") {
         None
     } else {
         match try_plugin_preview(&kernel, &path, &req.node_id, req.page, req.fit_w, req.fit_h, false)

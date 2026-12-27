@@ -81,6 +81,9 @@ Per workspace row (built in `rows/workspace.rs`):
   (Unix; `ink_tests::a_fifo_named_like_an_image_answers_at_once`); the crop picks its decoder from the file's bytes, not its name (a file of
   an unsupported format answers `decode_failed`), and is a PNG of the clamped rect
   (`a_crop_is_a_png_of_the_rect_beneath_the_captures_folder`).
+- A picture's preview (a name `mime_for_path` calls `image/`) starts no kernel: no plugin claims one, so `preview.get` reads it
+  without asking (`preview_gate_tests.rs`: `a_picture_is_read_and_its_sessions_kernel_is_not_asked`). A plugin for a kind of picture would first take
+  it out of that rule. The Widgets drawer rests on it: it shows pictures of many sessions at once, and a kernel started for each would stay.
 - `preview.get`'s bytes-level reader, which answers what no plugin answered, opens only a regular file and reads it to
   its cap and one byte more; anything else at the path is answered a note, unopened. The rule, its limits and its
   tests are in `preview/CLAUDE.md`.
@@ -140,7 +143,8 @@ Per workspace row (built in `rows/workspace.rs`):
   the others go on, and a batch the budget or the system cuts short is still put in force. Test: `watcher_tests.rs`:
   `a_walk_restarts_the_systems_one_stream_a_few_times_and_not_once_a_folder`, with a stand-in for that stream. Limits: a read of
   a folder not yet watched, and a folder made later, restart the stream once each; not run on a Mac.
-- The watcher never watches the daemon's own state, install or updates trees (`self_owned_roots`, `should_skip`), never
+- The watcher never watches the daemon's own state, install or updates trees (`self_owned_roots`, `should_skip`), nor a folder
+  whose files change all the time and are not read in the preview (`.git`, a build's, `.sot-widgets`, which rows looks at by itself), never
   crosses a filesystem (`device_of`) and never exceeds its budget (`watch_budget`, `SOT_WATCH_BUDGET`).
 - `preview.changed` is live-only and carries no revision.
 - A path's first dequeued event schedules its close 200 ms later. Further events before that deadline join the same

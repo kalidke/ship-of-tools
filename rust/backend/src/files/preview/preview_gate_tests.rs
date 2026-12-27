@@ -331,6 +331,26 @@ async fn microscope_header_reaches_preview_with_scale_through_a_file_and_a_symli
     }
 }
 
+/// A picture's preview starts no kernel, whichever kind it is; a text file's asks it.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_picture_is_read_and_its_sessions_kernel_is_not_asked() {
+    for (name, mime) in [("fit.png", "image/png"), ("fit.JPG", "image/jpeg"), ("fit.svg", "image/svg+xml"), ("notes.txt", "of the plugin")] {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join(name), b"the file").unwrap();
+        let ws = crate::rows::Workspace::meta_only(
+            "ws-preview".into(), "preview".into(), "Preview".into(), dir.path().to_path_buf(),
+            "preview".into(), 0, false, "none".into(), String::new(), String::new(),
+        );
+        ws.set_kernel(stub_kernel(dir.path(), matched("of the plugin", b"from the kernel")));
+        let req = sot_protocol::PreviewGetReq { node_id: format!("files:{name}"), workspace_id: None, page: None, fit_w: None, fit_h: None, words: false };
+        let (answered, bytes, _) = build_preview_payload(&ws, &req).await.unwrap().unwrap();
+        let picture = name != "notes.txt";
+        assert_eq!((answered.as_str(), bytes.as_slice()), (mime, if picture { &b"the file"[..] } else { &b"from the kernel"[..] }), "{name}");
+        assert_eq!(dir.path().join("request").exists(), !picture, "{name}: whether the kernel was asked");
+    }
+}
+
 /// The one line the stand-in kernel read as `file.preview`: its payload.
 #[cfg(unix)]
 fn requested(dir: &Path) -> serde_json::Value {
