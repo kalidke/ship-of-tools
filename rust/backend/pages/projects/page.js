@@ -37,11 +37,13 @@
 // nothing. A key that reaches the page while &keys is absent is still taken, so that a person who clicks into a text box can
 // type. Where the document does hear that it lost focus, the same things close then. Any other fragment, or none: the page
 // is not beside the window's tree, and keeps its own column and keys.
+// The window may tell its person's keys in the address, as bindings= (ProjectsKeys, in the cards skin's file). The page asks at its own
+// address without them, and says in its title which places' keys it takes (sayScopes).
 // The Queue (queue.js) and the sessions of each project come from the rows of the page's own channel, live
 // every 3 s. No name is written in this file.
 (() => {
 'use strict';
-const V = window.ProjectsView, L = window.ProjectsLink;
+const V = window.ProjectsView, L = window.ProjectsLink, K = window.ProjectsKeys;
 const $ = (id) => document.getElementById(id);
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const stage = $('cards-stage'), note = $('cards-note');
@@ -55,7 +57,7 @@ const KEPT_PAGE = store ? 'Your top level is kept in this browser.' : 'Your top 
 async function post(body, ms) {
   const controller = new AbortController(), timer = setTimeout(() => controller.abort(), ms);
   try {
-    const r = await fetch(location.pathname + location.search, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: controller.signal });
+    const r = await fetch(K.address(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: controller.signal });
     let answer = null; try { answer = await r.json(); } catch (_) {}
     return { status: r.status, answer };
   } finally { clearTimeout(timer); }
@@ -307,7 +309,7 @@ function renderSandbox() {
 sandbox.addEventListener('click', (e) => { const li = e.target.closest('[data-session]'); if (li) host.enter(li.dataset.session); });
 // The Sandbox page's cursor is the session row the keys are on, kept by its session's name across a draw. While the window says
 // the keys are in the page (&keys) it is on a row: the one it was on, else the first; when the keys go, the row lets go. Up, Down,
-// Home and End move it, and Enter, or Ctrl+Enter as on a card, goes into that session.
+// Home and End move it, and Enter, or the key into a session as on a card, goes into that session.
 const SB = { at: '' };
 const sandboxRows = () => [...sandbox.querySelectorAll('[data-session]')];
 function sandboxKeys() {
@@ -318,11 +320,12 @@ function sandboxKeys() {
 }
 document.addEventListener('keydown', (e) => {
   const t = e.target;
-  if (sandbox.hidden || e.defaultPrevented || e.altKey || (t !== document.body && t !== document.documentElement && !sandbox.contains(t))) return;
+  if (sandbox.hidden || e.defaultPrevented || (t !== document.body && t !== document.documentElement && !sandbox.contains(t))) return;
   const rows = sandboxRows(), i = rows.indexOf(document.activeElement), k = e.key;
   if (!rows.length) return;
-  if (k === 'Enter' && !e.shiftKey) { if (i >= 0) { e.preventDefault(); if (!e.repeat) host.enter(rows[i].dataset.session); } return; }
-  if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+  const chord = e.ctrlKey || e.metaKey || e.altKey || e.shiftKey;
+  if (k === 'Enter' && !chord || K.is('projects.chat', e)) { if (i >= 0) { e.preventDefault(); if (!e.repeat) host.enter(rows[i].dataset.session); } return; }
+  if (chord) return;
   const to = k === 'ArrowDown' ? Math.min(rows.length - 1, i + 1) : k === 'ArrowUp' ? Math.max(0, i - 1) : k === 'Home' ? 0 : k === 'End' ? rows.length - 1 : -1;
   if (to < 0) return;
   e.preventDefault(); SB.at = rows[to].dataset.session; rows[to].focus();
@@ -346,9 +349,19 @@ function fragmentChanged() {
   if (!sb && sandbox.contains(document.activeElement)) document.activeElement.blur();   // a row of a page no longer shown holds no keys
   stage.hidden = sb || WIN.alone; sandbox.hidden = !sb; note.hidden = WIN.alone;
   tellQueue();
-  if (queue) queue.sayKeys();
+  if (queue) queue.sayKeys(); else sayScopes();
   renderSandbox();
   if (SH.first) redraw();
+}
+// Where the window told its keys, the title names the places whose keys the page takes at the moment, for the window to leave to it:
+// ' (keys: ' with overview, unless the Queue is alone, then the Queue's own (queue, queue.page) while the keys are in it, and ')'; with the
+// keys elsewhere, nothing. Without a table the Queue says in it which arrows it takes, as ever.
+const TITLE = document.title;
+let inQueue = [];
+function sayScopes(of = inQueue) {
+  inQueue = of; if (!K.told) return;
+  const on = !WIN.on || WIN.frag.keys ? [...(WIN.alone ? [] : ['overview']), ...of] : [], t = TITLE + (on.length ? ` (keys: ${on.join(' ')})` : '');
+  if (document.title !== t) document.title = t;
 }
 const tellQueue = () => { if (queue) queue.alone(WIN.alone ? WIN.frag.session : null, WIN.on && WIN.frag.keys); };
 window.addEventListener('hashchange', fragmentChanged);
@@ -369,7 +382,7 @@ skin = window.ProjectsSkins.cards.create(stage, host);
 fragmentChanged();
 window.ProjectsPage = { state: () => ({ at: T.at, mine: T.mine, here: T.here, top: clone(T.top), shown: SH.shown, connection: SH.state, why: SH.why, gone: SH.gone, drawn: SH.first, stored: !!store, screen: skin.screen, inWindow: WIN.on }), view, host, skin, poll };
 const LQ = window.ProjectsQueue;
-window.ProjectsPage.queue = !LQ ? Promise.resolve(null) : LQ.mount({ frame: document.body, root: stage, shown: () => (stage.hidden ? sandbox : stage), skin, host, redraw, onRows: (rows) => sessionsFrom(rows), projects: () => view().projects, keys: () => !WIN.on || !!WIN.frag.keys, onLeft: () => { if (WIN.on && WIN.frag.keys && !WIN.keys) redraw(); },
+window.ProjectsPage.queue = !LQ ? Promise.resolve(null) : LQ.mount({ frame: document.body, root: stage, shown: () => (stage.hidden ? sandbox : stage), skin, host, redraw, onRows: (rows) => sessionsFrom(rows), projects: () => view().projects, keys: () => !WIN.on || !!WIN.frag.keys, scopes: K.told ? sayScopes : null, inWindow: () => WIN.on, onLeft: () => { if (WIN.on && WIN.frag.keys && !WIN.keys) redraw(); },
   // the person's name as the record has it, for a question that begins with it; '' until the record is read
   person: () => String(((SH.shown && link.raw()) || { me: {} }).me.name || ''),
   title: 'Ship of Tools has not answered yet',

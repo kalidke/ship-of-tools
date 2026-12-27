@@ -442,10 +442,13 @@ does nothing. The Help drawer closes it as well, and `Escape` there gives the ke
 
 The keys start on the answer the session recommends, or on the first one where it recommends none; a question whose answer cannot be undone starts
 on its `I understand` box. `Tab` goes on to the next one. While a decision page is open `Space` scrolls it and answers nothing.
+Only `Enter` with nothing held answers or sends a reply. `Space` presses the button the keys are on while no decision page is open, unless you gave `Space` to an action.
+Held with `Shift`, `Ctrl` or another, `Enter` and `Space` do what you bound them to, or nothing.
 
-When the Queue has just opened, when the card you were on has gone and the next one has the keys, or when its question has changed, `Enter`, `Space`, `D` and `Tab` do nothing
+When the Queue has just opened, when the card you were on has gone and the next one has the keys, or when its question has changed, `Enter`, `Space`, `d` and `Tab` do nothing
 until you have pressed no key for one second, so a key you meant for something else answers no question; letters still go into a reply box, and a key held down never answers twice.
-If the card you were typing a reply to goes, the next card says so, and those keys wait there until you press `Ctrl` with the up or down arrow, or `Escape`, or click.
+If the card you were typing a reply to goes, the next card says so, and those keys wait there until you press `Ctrl` with the up or down arrow, or `Escape`, or click;
+where you gave both of those moves a letter, they wait for one second with no key pressed.
 
 A picture or a plain text file shown as a decision page is not scrolled by the keys, nor is a page that forbids scripts in its own content policy, one that
 scrolls a part of itself and not the whole page, or one saved in UTF-16; the mouse wheel scrolls them.

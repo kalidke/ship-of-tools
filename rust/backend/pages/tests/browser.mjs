@@ -8,7 +8,7 @@
 //                                                        answers a POST to the page's own address, and P.posted keeps each request
 //                                                        pages: (path) => a web page's text or null, for pages outside the
 //                                                        folder, served in the sandbox Ship of Tools serves a framed page in
-//   await P.evaluate(expression)   P.click(selector)   P.over(selector)   P.mouse(event)   P.type(text)   P.key(name, { shift, ctrl, alt, meta, repeat })   P.shot(file)
+//   await P.evaluate(expression)   P.click(selector)   P.over(selector)   P.mouse(event)   P.type(text)   P.key(name, { shift, ctrl, alt, meta, repeat, held })   held: repeats before the release   P.shot(file)
 //   P.requests   P.opened   P.log   P.close()
 // Needs node 22 and chrome-headless-shell (the one under ~/.cache/puppeteer, or CHROME).
 import http from 'node:http'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { spawn } from 'node:child_process';
@@ -86,12 +86,13 @@ export async function open({ dir, file = 'index.html', sandbox = false, size = [
   }
   const mouse = async (event) => { await raw('Input.dispatchMouseEvent', event); };
   const type = async (text) => { await raw('Input.insertText', { text }); await pause(30); };
-  const KEYS = { Enter: [13, '\r'], Escape: [27, ''], Tab: [9, ''], ' ': [32, ' '], ArrowLeft: [37, ''], ArrowUp: [38, ''], ArrowRight: [39, ''], ArrowDown: [40, ''], PageUp: [33, ''], PageDown: [34, ''] };
+  const KEYS = { Enter: [13, '\r'], Escape: [27, ''], Tab: [9, ''], ' ': [32, ' '], ArrowLeft: [37, ''], ArrowUp: [38, ''], ArrowRight: [39, ''], ArrowDown: [40, ''], PageUp: [33, ''], PageDown: [34, ''], Insert: [45, ''], Delete: [46, ''], ...Object.fromEntries([...Array(12)].map((_, i) => ['F' + (i + 1), [112 + i, '']])) };
   // a key as a person presses it: with Shift, Ctrl, Alt or Cmd held, or as a key held down repeats
-  async function key(name, { shift = false, ctrl = false, alt = false, meta = false, repeat = false } = {}) {
+  async function key(name, { shift = false, ctrl = false, alt = false, meta = false, repeat = false, held = 0 } = {}) {
     const [code, text] = KEYS[name] || [name.toUpperCase().charCodeAt(0), name];
     const bits = (alt ? 1 : 0) | (ctrl ? 2 : 0) | (meta ? 4 : 0) | (shift ? 8 : 0), mods = bits ? { modifiers: bits } : {};
     await raw('Input.dispatchKeyEvent', { type: 'keyDown', key: name, windowsVirtualKeyCode: code, text, autoRepeat: repeat, ...mods });
+    for (let i = 0; i < held; i++) await raw('Input.dispatchKeyEvent', { type: 'keyDown', key: name, windowsVirtualKeyCode: code, text, autoRepeat: true, ...mods });
     await raw('Input.dispatchKeyEvent', { type: 'keyUp', key: name, windowsVirtualKeyCode: code, ...mods });
     await pause(60);
   }

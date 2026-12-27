@@ -51,6 +51,9 @@ const refusal = (detail) => ({
   not_typeable: 'Ship of Tools cannot type into this session. Go to it and answer there.',
   typed_not_sent: 'typed but not entered. Go to the session and press Enter there.'
 }[String(detail || '').split(/[^a-z_]/)[0]] || String(detail || 'Ship of Tools refused this reply.'));
+// The keys the cards are worked with, which the page tells it (use); cards.js says what they answer.
+let KEYS = null;
+const use = (keys) => { KEYS = keys; };
 const channel = async (verb, handle, text, id, embed = false) => {
   const request = handle === undefined ? { verb } : { verb, handle };
   if (verb === 'open' && embed) request.embed = true;
@@ -62,7 +65,7 @@ const channel = async (verb, handle, text, id, embed = false) => {
   const timer = setTimeout(() => controller.abort(), verb === 'reply' ? 16000 : 8000);
   let received = false;
   try {
-    const response = await fetch(location.pathname + location.search, {
+    const response = await fetch(KEYS.address(), {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body, signal: controller.signal
     });
     if (verb === 'reply' && response.status === 202) { received = true; throw new Error(notTaken); }
@@ -121,16 +124,22 @@ const optionReply = (option) => {
 };
 const DISMISS = 'Dismissed: drop this question, take no action on it, and stamp idle.';
 const editable = (node) => !!node && (/^(INPUT|TEXTAREA|SELECT)$/.test(node.tagName) && node.type !== 'checkbox' || node.isContentEditable);
+// Enter answers and sends, and Space presses the button and ticks the box it is on, only with nothing held; and Space presses no button of a card where it
+// belongs to an action (given), one of the window's that it cannot take from the page included. ticks: a Space that ticks, whatever it belongs to.
+const bare = (event) => !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey;
+const ticks = (event) => event.key === ' ' && bare(event) && event.target.type === 'checkbox';
+const GIVEN = ['queue.next', 'queue.previous', 'queue.page.open', 'queue.page.close', 'queue.dismiss', 'queue.toggle', 'overview.queue', 'overview.tasks', 'overview.new_task', 'overview.keys', 'projects.chat'];
+const given = (event) => GIVEN.some((action) => KEYS.is(action, event));
 // What a key pressed in the Queue does to the decision page shown: [by, dir], by a line or a page, down (1) or up (-1); null, nothing.
-// Space scrolls as in any page, whatever button the keys are on, but where it types or ticks.
+// One that writes a character types in a field. Space scrolls as in any page, whatever button the keys are on, but where it ticks.
+const SCROLLS = [['line_down', ['line', 1]], ['line_up', ['line', -1]], ['page_down', ['page', 1]], ['page_up', ['page', -1]]];
 const scrollKey = (event) => {
-  if (event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return null;
-  if (event.key === ' ') return editable(event.target) || event.target.type === 'checkbox' ? null : ['page', event.shiftKey ? -1 : 1];
-  return event.shiftKey ? null : { ArrowUp: ['line', -1], ArrowDown: ['line', 1], PageUp: ['page', -1], PageDown: ['page', 1] }[event.key] || null;
+  if (event.isComposing || ticks(event) || KEYS.writes(event) && editable(event.target)) return null;
+  return (SCROLLS.find(([action]) => KEYS.is('queue.page.' + action, event)) || [])[1] || null;
 };
 // person: () => the name of the person the page belongs to, or ''. openPage(card): asked to show the page of a card that has
 // one. onCurrent(card): told the current card (or null) each time it is set or drawn again.
-const createList = ({ openPage, onCurrent = () => {}, blocked: blockedGroup, prompts, promptCards, empty, scrollRoot = null, reply = false, onCount = () => {}, isActive = () => true,
+const createList = ({ around = [], openPage, onCurrent = () => {}, blocked: blockedGroup, prompts, promptCards, empty, scrollRoot = null, reply = false, onCount = () => {}, isActive = () => true,
   person = () => '', snapshotTitle = 'Ship of Tools has not answered yet' }) => {
   const cards = new Map(), answered = new Map(), pendingCards = new Set();
   let live = false, latestRows = [], latestState = {}, direct = false, scopeRefused = false, freshStates = 0;
@@ -143,34 +152,38 @@ const createList = ({ openPage, onCurrent = () => {}, blocked: blockedGroup, pro
   // loaded, the card that had them went, or it asks something else now. hold: null, or what the keys wait for before they can answer,
   // tick, send or dismiss:
   //   { at }           a second with no key pressed; at, when the last one was, or when the Queue put the keys there
-  //   { typed: true }  the person's own word that they are done, since the caret was in the reply of the card that went: Ctrl with
-  //                    the up or down arrow, or Escape. said: the card that says so
-  // A press of the pointer, and a move along the cards with Ctrl, end either; opening the Queue again ends the second and starts the
+  //   { typed: true }  the person's own word that they are done, since the caret was in the reply of the card that went: a key to the
+  //                    next or the previous card that writes no character, or Escape. said: the card that says so
+  //                    Where neither move has such a key, a second with no key pressed ends it too, since in Ship of Tools' window Escape is the window's
+  // A press of the pointer, and a move along the cards by such a key, end either; opening the Queue again ends the second and starts the
   // first. The Queue gives the keys to the current card with focusCurrent, which holds them; focusCard, which does not, is for what the
   // person's own key does.
   let hold = null, said = null;
-  const PAUSE = 1000, GONE = 'The question you were answering is gone: press Ctrl+\u2191 or Ctrl+\u2193 to go on.';
+  const PAUSE = 1000, GOES = ['queue.previous', 'queue.next'].map((a) => KEYS.name(a, true)).filter(Boolean).join(' or '), GONE = 'The question you were answering is gone' + (GOES ? `: press ${GOES} to go on.` : '.');
   // what a card says to the person whose keys are on it, in the look of a notice ('' for nothing)
   const tell = (card, text) => { if (said === card) said = null; setText(card.told, text); card.told.hidden = !text; };
   const setHold = (next, over = true) => {
     if (said && over) tell(said, '');
     hold = next;
     if (hold && hold.typed && current) { tell(current, GONE); said = current; }
+    if (hold && hold.typed && !GOES) { const mine = hold, ends = () => { const left = mine.at + PAUSE - performance.now(); if (hold === mine) { if (left > 0) setTimeout(ends, left); else setHold(null); } }; setTimeout(ends, PAUSE); }
   };
   const focusCurrent = (to = null, typed = false) => { focusCard(to); setHold({ at: performance.now(), typed: typed || !!hold && hold.typed }); };
   // the words go once the click is done: the buttons would move from under it
   window.addEventListener('pointerdown', () => setHold(null, false), true);
   for (const up of ['pointerup', 'pointercancel']) window.addEventListener(up, () => setTimeout(() => { if (!hold) setHold(null); }, 0), true);
   window.addEventListener('keydown', (event) => {
-    const key = event.key, chord = event.ctrlKey || event.altKey || event.metaKey, writes = editable(event.target);
+    const key = event.key, writes = KEYS.writes(event), inField = editable(event.target), dismisses = KEYS.is('queue.dismiss', event);
     if (!isActive() || event.isComposing || ['Control', 'Shift', 'Alt', 'Meta'].includes(key)) return;
-    const acts = !!current && !event.defaultPrevented && (key === 'Enter' || !writes && (key === ' ' || !chord && key.toLowerCase() === 'd'));
+    const own = (...actions) => actions.some((a) => KEYS.is('queue.' + a, event)), moves = own('next', 'previous'), goes = moves && !writes, shows = own('page.open', 'page.close');
+    const acts = !!current && !event.defaultPrevented && (!goes && !shows && (key === 'Enter' || !inField && key === ' ' && !moves) || !inField && dismisses);
     // a key held down never acts, whoever put the keys where they are
-    let stop = event.repeat && acts && (key.toLowerCase() === 'd' || !!event.target.closest('.q'));
-    if (hold && hold.typed) {
+    let stop = event.repeat && acts && (dismisses || !!event.target.closest('.q'));
+    if (hold && hold.typed && (GOES || performance.now() - hold.at < PAUSE)) {
+      hold.at = performance.now();
       if (key === 'Escape') setHold(null);
-      else stop = stop || ['Enter', 'Tab', ' ', 'Backspace', 'Delete'].includes(key) || !chord && key.length === 1;
-    } else if (hold && performance.now() - hold.at < PAUSE) { hold.at = performance.now(); stop = stop || acts || !!current && key === 'Tab'; }
+      else if (!goes) stop = stop || dismisses || writes || ['Enter', 'Tab', ' ', 'Backspace', 'Delete'].includes(key);
+    } else if (hold && performance.now() - hold.at < PAUSE) { hold.at = performance.now(); stop = stop || acts || !!current && key === 'Tab' && !(event.ctrlKey || event.altKey || event.metaKey) || writes && !inField && (moves || shows); }
     else setHold(null);
     if (stop) { event.preventDefault(); event.stopImmediatePropagation(); }
   }, true);
@@ -224,22 +237,33 @@ const createList = ({ openPage, onCurrent = () => {}, blocked: blockedGroup, pro
     if (confineTab(event)) return;
     const target = event.target, inReply = current && target === current.input;
     if (editable(target) && !inReply) return;
-    // Ctrl with the left or right arrow on a card is the Queue's: its drawer (queue.js) says what each does
-    if (current && !inReply && event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && ['ArrowRight', 'ArrowLeft'].includes(event.key)) {
-      event.preventDefault(); event.stopPropagation(); return;
+    if (ticks(event)) return;
+    const next = KEYS.is('queue.next', event);
+    // the drawer (queue.js) shows a card's page, and has the key that shuts it
+    if (current && !inReply && KEYS.is('queue.page.open', event)) {
+      event.preventDefault(); event.stopPropagation();
+      if (!event.repeat && current.page) current.open.click();
+      return;
     }
-    if (event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
-      event.preventDefault(); move(event.key === 'ArrowDown' ? 1 : -1); return;
+    if ((next || KEYS.is('queue.previous', event)) && !(inReply && KEYS.writes(event))) {
+      event.preventDefault(); move(next ? 1 : -1); return;
+    }
+    if (current && KEYS.is('queue.dismiss', event) && !inReply) {
+      if (!event.repeat) { event.preventDefault(); current.dismiss.click(); }
+      return;
     }
     if (!current || event.ctrlKey || event.altKey || event.metaKey) return;
-    if (event.key === 'Escape' && inReply) {
+    if (event.key === 'Escape' && inReply && !given(event)) {
       event.preventDefault(); event.stopPropagation(); focusCard();
-    } else if (event.key === 'Enter' && target === current.check && !current.check.disabled) {
+    } else if (event.key === 'Enter' && bare(event) && target === current.check && !current.check.disabled) {
       event.preventDefault(); clearNotice(current); current.check.checked = !current.check.checked; controls(current);
-    } else if (event.key.toLowerCase() === 'd' && !inReply && !event.repeat) {
-      event.preventDefault(); current.dismiss.click();
     }
   }, true);
+  // what no action took: the browser would press or tick with it
+  window.addEventListener('keydown', (event) => {
+    const { target, key } = event, on = target.matches && target.matches('button, input[type=checkbox]') && (target.closest('.q') || around.some((e) => e.contains(target)));
+    if (on && !event.defaultPrevented && isActive() && (key === 'Enter' || key === ' ') && (!bare(event) || key === ' ' && !ticks(event) && given(event))) event.preventDefault();
+  });
   const noScopeNote = 'This page was opened with no right to answer: go to the session and answer there.';
   const snapshotNote = "Answer in the session's pane.";
   const decisionRequest = "Please make one HTML file in this project's folder that says what you ask, the options and what each costs, then stamp blocked again with the same question and Page: <its absolute path>.";
@@ -482,7 +506,7 @@ const createList = ({ openPage, onCurrent = () => {}, blocked: blockedGroup, pro
     card.send.type = 'button';
     card.send.addEventListener('click', () => sendReply(card));
     card.input.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); sendReply(card); }
+      if (event.key === 'Enter' && bare(event) && !event.isComposing && !event.defaultPrevented) { event.preventDefault(); sendReply(card); }
     });
     field.append(card.input, card.send);
     card.note = element('div', 'reply-note');
@@ -542,7 +566,7 @@ const createList = ({ openPage, onCurrent = () => {}, blocked: blockedGroup, pro
     setText(card.open, card.page ? card.offered ? 'Open page' : 'Open decision page' : card.making ? 'Making the page…' : 'Make decision page');
     controls(card);
     card.goto.title = card.dismiss.title = live ? '' : snapshotTitle;
-    card.open.title = live ? card.open.textContent + (card.page ? ' (Ctrl+→)' : '') : snapshotTitle;
+    card.open.title = live ? card.open.textContent + (card.page ? KEYS.hint('queue.page.open') : '') : snapshotTitle;
     card.input.title = card.send.title = live ? '' : snapshotNote;
     card.check.title = live ? '' : snapshotNote;
     for (const chip of card.options.querySelectorAll('button')) chip.title = live ? '' : snapshotNote;
@@ -638,5 +662,5 @@ const createList = ({ openPage, onCurrent = () => {}, blocked: blockedGroup, pro
   };
   return { render, activate, shownAgain, say: showResult, focusCurrent, restoreCurrent };
 };
-window.WaitingQueue = { parseQuestion, offeredPage, localTime, age, channel, scrollKey, createList };
+window.WaitingQueue = { parseQuestion, offeredPage, localTime, age, channel, use, ticks, given, scrollKey, createList };
 })();

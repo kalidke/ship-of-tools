@@ -64,23 +64,70 @@ A `<session>` that cannot be decoded makes a fragment the page does not know. Th
 with no workspace joined and before the first `shared.read` has answered. Before the first `states` answer the page says that it
 is asking. For one session it says how many questions wait in other sessions, and names Ctrl+q, the key with which the window
 goes from that head to `#queue`; the page leaves that key to the window. With `keys` the current card has the keys; without it
-nothing of the Queue has them. Q and Escape do not close the Queue here; Escape shuts a decision page that is shown. From
+nothing of the Queue has them. The key q and Escape do not close the Queue here; Escape shuts a decision page that is shown. From
 `#queue=<session>` to `#queue` the current card stays, and its decision page with it. Any other head shuts the decision page and
 brings back what was there, the Queue's drawer open or shut as it was. An open drawer comes back with its current card where it
 stood; where the person moved to another card meanwhile, that one is current, if the drawer shows it. Words typed in a reply
 stay through all of it.
 
-The page says in its title which arrows held with Ctrl it takes at the moment, for the window to leave to it; every other
-Ctrl with an arrow is the window's.
+**The keys.** Each key below can be changed by the person who uses it. The window tells the page the keys in the address's query:
+`bindings=<percent-encoded JSON>`, one object with an action's name and the list of its keys. The page reads it once, at load. An
+action that is missing, or whose value is not a list of texts, has its default; an empty list means that the action has no key; a
+name the page does not know is ignored. With no `bindings`, or one that cannot be read, every action has its default. This page
+names the defaults wherever it names a key.
+
+| where | actions and defaults |
+|---|---|
+| `overview` | `overview.queue` q, `overview.tasks` t, `overview.new_task` n, `overview.keys` ?, `overview.task_done` Space and x |
+| `queue` | `queue.next` Ctrl+ArrowDown, `queue.previous` Ctrl+ArrowUp, `queue.page.open` Ctrl+ArrowRight, `queue.dismiss` d |
+| `queue.page` | `queue.page.close` Ctrl+ArrowLeft, `queue.page.line_down` ArrowDown, `queue.page.line_up` ArrowUp, `queue.page.page_down` PageDown and Space, `queue.page.page_up` PageUp and Shift+Space |
+| the window's own | `workspace.cycle_next` Shift+ArrowRight and `workspace.cycle_prev` Shift+ArrowLeft, along the projects of the line; `projects.chat` Ctrl+Enter, into the session; `queue.toggle` Ctrl+q, which the page names and leaves to the window |
+
+A key is spelled by the modifiers held, in the order Ctrl, Alt, Shift, Super, and then the key, joined by `+`. A letter is in
+lower case, with Shift named (`Shift+q`). Any other character is the one typed, and Shift is not named (`?`, `Ctrl++`). Named
+keys, with Shift named: `Space`, `ArrowUp` and the other arrows, `PageUp`, `PageDown`, `Home`, `End`, `Insert`, `Delete`, `F1` to
+`F12`, `Enter`. A character typed with AltGr is itself, also where the system says that Ctrl and Alt are held for it.
+
+The host sends a key for one action only among those that hold at the same time, and none of these, which are the page's for
+good: Enter, Escape, Tab, Shift+Tab, Backspace, and outside a decision page the plain arrows, Home and End. Enter, Escape and Tab
+held with another modifier can be sent. The overview and the Queue may share a key: it is that of the one the keys are in, the key
+into a session included, and does nothing else there.
+
+A key that writes a character does nothing of the page's in a field. Of the others, only those for the next and the previous
+question, for scrolling a decision page and for going into a session act there.
+
+In the Queue only Enter with nothing held answers or sends a reply. Space with nothing held presses the button the keys are on,
+but not while a decision page is shown, nor where it belongs to one of these: any of the Queue's actions, any of the overview's but
+`overview.task_done`, `projects.chat`, and `queue.toggle`, which the page leaves to the window. So it is in the Queue alone too,
+where the overview's actions are not done and such a Space does nothing. On "I understand" Enter and Space tick, whatever Space
+belongs to. Enter or Space held with a modifier does its action or nothing: it presses, ticks and sends nothing. This holds with no
+`bindings` too. In the overview, with `bindings`, the same is so of Enter and Space held with a modifier, and a Space that belongs
+to an action done where the keys are does that action on a button as well.
+
+A default key that the person took away does nothing where the browser would scroll by it: Space and Shift with an arrow in the
+overview, and the keys that scroll a decision page while one is shown.
+
+Every title, mark and sentence that names a key names the first of its action, with its letter small (`q`, `Shift+q`), and an
+action with no key is not mentioned. The cross of the Queue's drawer names the first key of `overview.queue` that is not one of
+the Queue's too, since such a key does not close the drawer from inside it. While the address has a fragment, no title of a cross
+names Escape, which is the window's.
+
+The page says in its title where its keys hold at the moment, for the window to leave them to it. The ending is ` (keys: `, names
+from `overview`, `queue`, `queue.page` in that order with one space between, and `)`.
 
 | title | when |
 |---|---|
-| `Projects` | none: the Queue is shut, or does not have the keys |
-| `Projects (arrows: up down right)` | the Queue has the keys and no decision page is shown |
-| `Projects (arrows: up down left right)` | the Queue has the keys and a decision page is shown |
+| `Projects` | the keys are not in the page |
+| `Projects (keys: overview)` | they are, and not in the Queue |
+| `Projects (keys: overview queue)` | they are in the Queue's drawer |
+| `Projects (keys: overview queue queue.page)` | the same, and a decision page is shown |
+| `Projects (keys: queue)` | they are in the Queue alone |
+| `Projects (keys: queue queue.page)` | the same, and a decision page is shown |
 
-The ending is ` (arrows: `, names from up, down, left, right in that order with one space between, and `)`. Any other title
-means none. While the address has a fragment, the Queue has the keys only while the flag `keys` is there.
+With no `bindings`, or one that cannot be read, the title says instead which arrows held with Ctrl the page takes, as it did
+before the keys were told: ` (arrows: up down right)` while the Queue has the keys, ` (arrows: up down left right)` while it also
+shows a decision page, and nothing otherwise. While the address has a fragment, the keys are in the page only while the flag
+`keys` is there. What the page posts goes to its address without `bindings`, with every other member of the query.
 
 **Scrolling a decision page.** While a decision page is shown, Up, Down, PageUp and PageDown pressed in the Queue, its reply box
 included, scroll it. The keys stay in the page, and the frame is told once per key event, repeats included, with
@@ -98,14 +145,20 @@ answer where it recommends none; on a card with "I understand" they stand there 
 fails leaves the keys on the button it was sent from, or in the reply, unless the person has moved them meanwhile.
 
 **Stray keys.** A person may still be typing for somewhere else when the Queue itself puts the keys on a card: it opened, alone or
-as the drawer, the page loaded, or the card that had the keys went. Enter, Space, D and Tab then do nothing until a second has
+as the drawer, the page loaded, or the card that had the keys went. Enter, Space, d and Tab then do nothing until a second has
 gone by with no key pressed. Words typed in a reply go in, and Enter there waits in the same way. Where the caret was in the
 reply of the card that went, no pause is enough: no plain key does anything until the person presses Ctrl with the up or down
 arrow, or Escape, or clicks, and the next card says so, naming Ctrl with the up and down arrows. Ctrl with the up or down arrow
 is a move to a card, and a click is a choice: both end either wait, and what follows acts at once. Ctrl with the left or right
 arrow ends neither, since in a reply box these move the caret by words and a person still typing presses them; they open and
-shut the decision page as always. Any other chord ends neither. Enter, Space and D held down answer, tick, send and dismiss
+shut the decision page as always. Any other chord ends neither. Enter, Space and d held down answer, tick, send and dismiss
 nothing. The rule is in `queue-common.js`, for every way the Queue is shown.
+
+With other keys the rule is the same. The key that dismisses does nothing in either wait, whatever it is. A key that writes a
+character is typing: in either wait it moves to no card and opens or shuts no decision page. The next card names the first key of
+each move that writes nothing. Where neither move has such a key, the second with no key pressed is the wait after a reply's card
+went as well, since Escape is the window's and never reaches the page: the next card says only that the question is gone, until
+that second has gone by.
 
 A session may ask something new while the person is answering it. When the question on the current card changes while the keys are
 on that card, the same second starts, words typed and the caret in them stay, and the card says "The question changed; read it

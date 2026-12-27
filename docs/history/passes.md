@@ -5462,3 +5462,18 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     - Seen in the built window before the review, under a virtual display on Linux, with real key presses: with the page as it was before its own half, the Queue's keys, its decision page's and the overview's as before;
       with a changed keys file, Help with those keys; and with a stand-in for the page that says each title, the keys going to the page or to the window as the title says.
     - Not run: anything on Windows, where the change compiles.
+- The keys inside the Projects page and its Queue are the person's to change, the page's half, on the same branch, 2026-12-26, not on `main`.
+    - A delivery of the page's owner, put in as it came: five files of the page, its contract and its checks. One table at the head of `cards.js` has every key with its default, reads the address, spells
+      a press, and writes a key for a person, its letter small; the page, its cards and its Queue ask it. Told no table, the page says the older title and takes the older keys.
+    - The first delivery was joined with the window's half and reviewed in the built window. A key made of Space or Enter sent the focused answer in place of what it was bound to; with letters for both moves the
+      drawer stayed dead to the keys after a card had gone; and a key of the Queue that was also the one into a session did both. In this one only Enter with nothing held answers or sends, a Space that belongs to an
+      action presses nothing, the wait is one second where both moves are letters, and one key does one thing. The Sandbox page makes room beside the Queue's drawer, which had covered its rows.
+    - The page 230 lines in, 99 out, comments included; its checks 307 in, 8 out.
+    - Checks on the two halves together, none failing: the page's cases under node, 387, and in a headless browser, 571; the daemon's tests of its pages and of the page channel; the window's and the web view's, as in
+      the entry above; the defects check.
+    - In the built window under a virtual display on Linux, with real key presses. Space, Shift+Space, Ctrl+Space, Shift+Enter and Ctrl+Enter, each bound in turn to eight actions and pressed on an answer, beside a decision
+      page and in a half-typed reply, in the Queue alone and in the drawer, 240 presses: each did what a function key bound to the same action did there, or, on the Queue's own key, which the web view cannot take, nothing;
+      a space was typed in a reply; and nothing was sent but the dismissals, one for each press of a key bound to that. A card that went while its reply was typed, in both places. The daemon started again under changed
+      keys: the keys, the words typed and an answer on its way were kept. With no keys file the same 100 presses were given to the window and the page of the line before, side by side: the pictures differ in the small
+      letters and the Sandbox page alone.
+    - Not run: Windows, macOS.

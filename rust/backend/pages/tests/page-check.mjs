@@ -61,6 +61,11 @@
 //   K12 Space with a page shown, the drawer come back to, the words after Go to, a question that changes, an answer sent or refused, and where the keys start
 //   K13 the page loaded again at another address, as a window that finds its hub again does: an answer on its way or held, and words typed, are still there,
 //   also where the old address was first answered as ended; and a list whose rows stop being live and come back on the same page
+// And, the keys told in the address as bindings= (part T, at 1366x768): with every action on another key each does its work and its key of
+// today does nothing; with nothing told, or nothing that can be read, all is as today; an action with no key, with two, or missing;
+// letters where a chord was and the other way, in a field, within the second after the Queue placed the keys, held down, and after the card of a reply went; every word
+// that names a key; the title in each state; what the page posts, which goes to its address without them; Space where the person took it off
+// the keys that scroll or gave it to an action of the Queue; the Sandbox page beside the open Queue; and what lies under a decision page.
 // And, in a narrow window (part N, 710 px, on a project's own screen and on the line): every button of the bar stands whole inside
 // the page with its words on one line, and the Queue's drawer starts where the bar ends; in Ready to check a space stands between a
 // task's title and its person; a long address wraps in the task list, which has nothing to scroll sideways; and the count on the
@@ -964,6 +969,297 @@ try {
     }
   }
 
+  // ------------------------------------------------------------------------------------------------ the keys, told in the address
+  // OTHER has every action on another key: letters where a chord was and a chord where a letter was, a function key, a character that
+  // needs Shift, one that is + itself, the command key, two keys for one action. The query has members of its own on both sides.
+  {
+    const OTHER = { 'overview.queue': ['F6'], 'overview.tasks': ['Alt+t', 'F7'], 'overview.new_task': ['!'], 'overview.keys': ['Ctrl++'], 'overview.task_done': ['Super+m'],
+      'queue.next': ['j', 'Alt+j'], 'queue.previous': ['Ctrl+k'], 'queue.page.open': ['o'], 'queue.dismiss': ['Delete'], 'queue.page.close': ['Shift+h'], 'queue.page.line_down': ['Ctrl+e'], 'queue.page.line_up': ['u'],
+      'queue.page.page_down': ['F8'], 'queue.page.page_up': ['Shift+F8'], 'workspace.cycle_next': ['l'], 'workspace.cycle_prev': ['Alt+ArrowLeft'], 'projects.chat': ['F4'], 'queue.toggle': ['Ctrl+Shift+q'] };
+    const NONE1 = Object.fromEntries(Object.keys(OTHER).map((a) => [a, []]));
+    const row = (handle, question, more = {}) => ({ handle, row: 'ws-' + handle, repo: 'Cobble survey', state: 'blocked', question, summary: question, status: '', status_at: '2030-03-04T08:00:00-07:00', last_seen: '2030-03-04T08:59:00-07:00', host: 'invented-host', ...more });
+    const ASK = (what) => `Is the ${what} right? Options: (a) yes; (b) no. Recommend (a).`;
+    const ROWS = () => [row('beds', ASK('map'), { page: '/survey/beds.html' }), row('gate', ASK('gate')), row('trays', ASK('tray'), { page: '/survey/trays.html' }), row('walker', '', { state: 'working', summary: 'walking the north bed' })];
+    // bindings: the table, or a text as it stands in the address, or null for none
+    const start = async (bindings, hash, rows = ROWS()) => {
+      const H = hub(), replies = []; let at = ''; H.rows = rows;
+      const channel = (q) => {
+        if (q && q.verb === 'open') { at = '/embed/' + q.handle + '.html'; H.posts.push(q); return [200, { ok: true, url: at }]; }
+        if (q && q.verb === 'reply') { H.posts.push(q); replies.push([q.handle, q.text]); H.rows = H.rows.filter((x) => x.handle !== q.handle); return [200, { ok: true, receipt: { request_id: q.request_id, handle: q.handle, outcome: 'sent' } }]; }
+        return H.channel(q);
+      };
+      const pages = (u) => (u === at ? `<!DOCTYPE html><title>x</title><style>body{height:3000px}</style><h1>x</h1><script>addEventListener('message', (e) => parent.postMessage('got ' + JSON.stringify(e.data), '*')); parent.postMessage('shown', '*');</script>` : null);
+      const told = bindings === null ? '' : '&bindings=' + (typeof bindings === 'string' ? bindings : encodeURIComponent(JSON.stringify(bindings)));
+      const P = await open({ dir: build, file: `${PAGE}?from=window${told}&k=2#projects`, size: [1366, 768], channel, pages });
+      await started(P);
+      await until(P, `document.querySelectorAll('#queue-drawer .q').length === ${rows.filter((x) => x.state === 'blocked').length} && !!document.querySelector('.lq-b') && !!document.querySelector('[data-session]')`, 5000);
+      await P.evaluate(`window.__heard = []; addEventListener('message', (e) => __heard.push(String(e.data))); true`);
+      const S = () => P.evaluate(`(() => { const $ = (s) => document.querySelector(s), a = document.activeElement, d = $('#queue-drawer'), c = d.querySelector('.q.current'), k = $('.cd-line .cd-card.cd-kb, .cd-line .cd-kb');
+        return { title: (/ \\([a-z]+: .*\\)$/.exec(document.title) || [''])[0], on: (a && a.closest && a.closest('.cd-line .cd-card') || { dataset: {} }).dataset.pid || '', tasks: !!$('.cd-drawer.open'), list: !!$('.cd-keys'), adds: !!a.closest('.cd-drawer .cd-add'), queue: !d.hidden, card: c ? c.dataset.handle : '',
+          page: !$('#queue-page').hidden, got: window.__heard.filter((x) => x.startsWith('got ')).map((x) => { const m = JSON.parse(x.slice(4)); return m.by + ' ' + m.dir; }), reply: c && c.querySelector('.reply input') ? c.querySelector('.reply input').value : '', said: c ? [...c.querySelectorAll('.told:not([hidden])')].map((e) => e.textContent).join() : '', left: d.querySelectorAll('.q').length }; })()`);
+      const to = async (h) => { await P.evaluate(`location.hash = ${JSON.stringify(h)}; true`); await P.pause(120); }, rest = () => P.pause(1100), inReply = (h) => P.click(`#queue-drawer .q[data-handle="${h}"] .reply input`);
+      const page = () => until(P, `__heard.includes('shown') && !!document.querySelector('#queue-page iframe')`, 4000);
+      if (hash !== '#projects') await to(hash);
+      return { P, H, S, to, rest, inReply, page, replies };
+    };
+    const T = async (what, bindings, hash, run, rows) => { let r, X = null; try { X = await start(bindings, hash, rows); r = await run(X); if (r === true && !quiet(X.P)) r = X.P.log; } catch (err) { r = String(err && err.stack || err); } finally { if (X) await X.P.close(); } ok(r === true, 'T: ' + what, JSON.stringify(r)); };
+    // presses keys one after another and compares, after each, the members of the page's state that the step names
+    const steps = async (X, list) => { for (const [name, mods, want] of list) { if (name) await X.P.key(name, mods || {}); await X.P.pause(80); const s = await X.S(); for (const k of Object.keys(want)) if (JSON.stringify(s[k]) !== JSON.stringify(want[k])) return [name, mods, k, want[k], s]; } return true; };
+    const C = { ctrl: true }, A = { alt: true }, M = { meta: true }, U = { shift: true };
+
+    await T('on the line of cards each action answers to its other key, and its key of today does nothing', OTHER, '#projects&keys', async (X) => {
+      const r = await steps(X, [['', 0, { on: 'cobble', queue: false }], ['ArrowRight', U, { on: 'cobble' }], ['l', 0, { on: 'plot' }], ['ArrowLeft', U, { on: 'plot' }], ['ArrowLeft', A, { on: 'cobble' }],
+        ['t', 0, { tasks: false }], ['t', A, { tasks: true }], ['t', A, { tasks: false }], ['F7', 0, { tasks: true }], ['F7', 0, { tasks: false }],
+        ['?', U, { list: false }], ['+', { ctrl: true, shift: true }, { list: true }], ['+', C, { list: false }],
+        ['n', 0, { tasks: false }], ['!', U, { tasks: true, adds: true }], ['Escape', 0, {}], ['Escape', 0, { tasks: false }],
+        ['q', 0, { queue: false }], ['F6', 0, { queue: true, card: 'beds' }], ['F6', 0, { queue: false }]]);
+      if (r !== true) return r;
+      await X.to('#project=cobble&keys'); await X.P.key('Enter', C); if (X.H.goto.length) return ['Ctrl+Enter', X.H.goto];
+      await X.P.key('F4'); return JSON.stringify(X.H.goto) === '["beds"]' || ['F4', X.H.goto];
+    });
+    await T('a task is marked done by the other key, and by neither x nor Space', OTHER, '#project=cobble&open&task=t4&keys', async ({ P, H }) => {
+      if (!await until(P, `(document.activeElement.closest('.cd-task') || { dataset: {} }).dataset.task === 't4'`)) return 'the task has not the keys';
+      await P.key('x'); await P.key(' '); if (H.changes.length) return H.changes;
+      await P.key('m', M); await until(P, `!!document.querySelector('[data-task="t4"].done')`, 3000); return H.changes.length === 1 && H.changes[0][0].id === 't4' && H.changes[0][0].value === 'done' || H.changes;
+    });
+    await T('in the Queue each action answers to its other key, and its key of today does nothing', OTHER, '#queue&keys', async (X) => {
+      await X.rest(); let r = await steps(X, [['ArrowDown', C, { card: 'beds' }], ['j', 0, { card: 'gate' }], ['ArrowUp', C, { card: 'gate' }], ['k', C, { card: 'beds' }], ['ArrowRight', C, { page: false }], ['o', 0, { page: true }]]);
+      if (r !== true) return r; if (!await X.page()) return 'no page';
+      r = await steps(X, [['ArrowDown', 0, { got: [] }], ['ArrowUp', 0, { got: [] }], ['PageDown', 0, { got: [] }], ['PageUp', 0, { got: [] }], ['e', C, { got: ['line 1'] }], ['u', 0, { got: ['line 1', 'line -1'] }],
+        ['F8', 0, { got: ['line 1', 'line -1', 'page 1'] }], ['F8', U, { got: ['line 1', 'line -1', 'page 1', 'page -1'] }], ['ArrowLeft', C, { page: true }], ['h', 0, { page: true }], ['h', U, { page: false, card: 'beds' }], ['d', 0, { left: 3 }]]);
+      if (r !== true) return r; if (X.replies.length) return X.replies;
+      await X.rest(); await X.P.key('Delete'); await X.P.pause(200); return X.replies.length === 1 && X.replies[0][0] === 'beds' && /^Dismissed/.test(X.replies[0][1]) || X.replies;
+    });
+    // a key of the Queue that is also the one into a session: the Queue's alone while the keys are in it
+    for (const [action, key, name, did] of [['queue.next', 'Ctrl+Enter', 'Enter', (s) => s.card === 'gate'], ['queue.previous', 'Ctrl+Enter', 'Enter', (s) => s.card === 'beds'], ['queue.page.open', 'Ctrl+Enter', 'Enter', (s) => s.page], ['queue.dismiss', 'Ctrl+Enter', 'Enter', (s, X) => X.replies.length === 1 && /^Dismissed/.test(X.replies[0][1])], ['projects.chat', 'Ctrl+ArrowDown', 'ArrowDown', (s) => s.card === 'gate']])
+      await T(`${key} for ${action}, which another action has as well, does the one in the Queue and goes into no session`, { [action]: [key] }, '#project=cobble&open&keys', async (X) => { await X.P.key('q'); await X.rest(); await X.P.key(name, C); await X.P.pause(200); const s = await X.S(); return did(s, X) && !X.H.goto.length && X.replies.length === (action === 'queue.dismiss' ? 1 : 0) || [s, X.H.goto, X.replies]; });
+    // held down: the browser presses the button at the release, unless every press of it was the page's
+    for (const [action, did] of [['overview.keys', 'list'], ['overview.tasks', 'tasks'], ['overview.queue', 'queue']]) await T(`a held Space for ${action} on a project's name does that once and opens no project`, { [action]: ['Space'], 'overview.task_done': ['x'] }, '#projects&keys', async (X) => {
+      await X.P.evaluate(`document.querySelector('.cd-name[data-pid="cobble"]').focus(); true`); await X.P.key(' ', { held: 3 }); await X.P.pause(150);
+      const s = await X.S(); return s[did] && !X.replies.length && await X.P.evaluate(`document.querySelector('#cards-stage').dataset.screen === 'line'`) || [s, X.replies]; });
+    await T('in the second after the Queue opened Ctrl+Enter goes into no session', null, '#project=cobble&open&keys', async (X) => {
+      await X.P.key('q'); await X.P.key('Enter', C); await X.P.pause(100); return !X.H.goto.length && !X.replies.length || [X.H.goto, X.replies]; });
+    await T('and as the key of the decision page, in the same second, it opens that and nothing else', { 'queue.page.open': ['Ctrl+Enter'] }, '#project=cobble&open&keys', async (X) => {
+      await X.P.key('q'); await X.P.key('Enter', C); await X.P.pause(100); const s = await X.S(); return s.page && !X.H.goto.length && !X.replies.length || [s, X.H.goto, X.replies]; });
+    // Space, where the person took it off the keys that scroll or gave it to another action: the keys rest on the answer a card recommends
+    const GATE = [row('beds', ASK('map'), { page: '/survey/beds.html' }), row('gate', 'Merge the sheets? Irreversible: the old sheets go. Options: (a) merge; (b) wait. Recommend (b).', { page: '/survey/gate.html' }), row('trays', ASK('tray'))];
+    const on = (X, h, what) => X.P.evaluate(`{ const q = document.querySelector('.q[data-handle="${h}"]'); (${JSON.stringify(what)} ? [...q.querySelectorAll('button, input')].find((b) => (b.type === 'checkbox' ? 'tick' : b.textContent).startsWith(${JSON.stringify(what)})) : q).focus(); } true`);
+    const ticked = (X, h) => X.P.evaluate(`document.querySelector('.q[data-handle="${h}"] .ack input').checked`), nothing = async (X) => (!X.replies.length && !X.H.goto.length) || [X.replies, X.H.goto];
+    await T('Space, no longer a key that scrolls, presses no button of a card beside a page and does nothing else there; it types in a reply and ticks \u201cI understand\u201d, Enter answers, and with no page shown it presses as ever', { 'queue.page.page_down': ['F8'], 'queue.page.page_up': ['F9'] }, '#queue&keys', async (X) => {
+      const { P, S, rest, inReply, replies } = X; await rest(); await P.key('ArrowRight', C); if (!await X.page()) return 'no page';
+      for (const what of ['a yes', 'b no', 'Go to', 'Open', 'Dismiss', 'Send', '']) for (const m of [0, U, C, { repeat: true }]) { await on(X, 'beds', what); await P.key(' ', m || {}); await P.pause(60); const s = await S(); if (await nothing(X) !== true || s.got.length || !s.page || s.card !== 'beds') return [what, m, await nothing(X), s]; }
+      await inReply('beds'); await P.key('x'); await P.key(' '); await P.key('y'); let s = await S(); if (s.reply !== 'x y') return s; await P.evaluate(`document.querySelector('.q.current .reply input').value = ''; true`);
+      await on(X, 'beds', 'a yes'); await rest(); await P.key('Enter'); await P.pause(1400); if (replies.length !== 1 || (await S()).card !== 'gate') return [replies, await S()];
+      await on(X, 'gate', 'tick'); await P.key(' '); if (!await ticked(X, 'gate')) return 'not ticked'; await P.key('ArrowLeft', C); await on(X, 'gate', 'b wait'); await rest(); await P.key(' '); await P.pause(200); return JSON.stringify(replies.map((x) => x[1])) === '["(a) yes","(b) wait"]' || replies;
+    }, GATE);
+    const FREE = { 'queue.page.page_down': ['PageDown'], 'queue.page.page_up': ['PageUp'] }, space = (action, what, run, rows) => T(`Space given to ${what} does that on the buttons of a card too, with a page shown and with none, and answers nothing`, { ...FREE, [action]: ['Space'] }, '#queue&keys', async (X) => { await X.rest(); return run(X); }, rows);
+    await space('queue.next', 'the next question', async (X) => { const { P, S, rest, replies, H, inReply } = X;
+      for (const what of ['a yes', 'Go to', 'Dismiss']) { await on(X, 'beds', what); await rest(); await P.key(' '); if ((await S()).card !== 'gate' || await nothing(X) !== true) return [what, await S(), replies]; await P.key('ArrowUp', C); }
+      await rest(); await P.key('ArrowRight', C); if (!await X.page()) return 'no page'; await P.key(' '); let s = await S(); if (s.card !== 'gate' || !s.page || s.got.length) return s;
+      await rest(); await P.key(' '); if (!await ticked(X, 'gate') || (await S()).card !== 'gate') return 'not ticked'; await P.key('ArrowUp', C); await inReply('beds'); await P.key('x'); await P.key(' '); s = await S(); if (s.reply !== 'x ' || s.card !== 'beds') return s;
+      await P.evaluate(`document.querySelector('.q.current .reply input').value = ''; true`); await X.to('#projects&keys'); await X.to('#queue&keys'); await on(X, 'beds', 'a yes'); await P.key(' '); if ((await S()).card !== 'beds') return 'it moved in the first second'; await rest(); await P.key(' ', { repeat: true }); if (await nothing(X) !== true) return replies;
+      await P.key('ArrowUp', C); await P.key('ArrowUp', C); await inReply('beds'); await P.key('x'); H.rows = H.rows.filter((x) => x.handle !== 'beds'); if (!await until(P, `!!document.querySelector('.told:not([hidden])')`, 8000)) return 'nothing is said'; const w = (await S()).card; await on(X, w, 'Go to'); await rest(); await P.key(' '); s = await S(); return s.card === w && s.said === 'The question you were answering is gone: press Ctrl+\u2191 to go on.' && await nothing(X) === true || [s, replies]; }, GATE);
+    await space('queue.previous', 'the previous question', async (X) => { await X.P.key('ArrowDown', C); await X.rest(); await X.P.key(' '); return (await X.S()).card === 'beds' && await nothing(X) === true || [await X.S(), X.replies]; });
+    await space('queue.page.open', 'the decision page', async (X) => { await X.P.key(' '); if (!await X.page()) return ['no page', X.replies]; await X.P.key(' '); await X.P.key('ArrowDown', C); await X.rest(); await X.P.key(' '); const s = await X.S(); return s.card === 'gate' && !s.page && await nothing(X) === true || [s, X.replies]; });
+    await space('queue.page.close', 'shutting it', async (X) => { await X.P.key('ArrowRight', C); if (!await X.page()) return 'no page'; await X.P.key(' '); const s = await X.S(); return !s.page && s.card === 'beds' && await nothing(X) === true || [s, X.replies]; });
+    await space('queue.dismiss', 'dismissing', async (X) => { await on(X, 'beds', 'a yes'); await X.P.key(' ', { repeat: true }); if (await nothing(X) !== true) return X.replies; await X.P.key(' '); await X.P.pause(200); return X.replies.length === 1 && /^Dismissed/.test(X.replies[0][1]) || X.replies; });
+    await T('in a reply a key that writes types and does nothing else; one that writes none moves on, scrolls and goes into the session, and opens, shuts or dismisses nothing', { ...OTHER, 'queue.page.open': ['F9'], 'queue.page.close': ['F10'], 'overview.keys': ['F2'] }, '#projects&keys', async (X) => {
+      await X.P.key('F6'); await X.rest(); await X.P.key('F9'); if (!await X.page()) return 'no page'; await X.inReply('beds');
+      let r = await steps(X, [['j', 0, { reply: 'j', card: 'beds' }], ['u', 0, { reply: 'ju', got: [] }], ['l', 0, { reply: 'jul' }], ['F10', 0, { page: true }], ['F6', 0, { queue: true }], ['F7', 0, { tasks: false }], ['F2', 0, { list: false }], ['Delete', 0, { left: 3, reply: 'jul' }], ['e', C, { got: ['line 1'], reply: 'jul' }], ['F8', 0, { got: ['line 1', 'page 1'] }]]);
+      if (r !== true || X.replies.length) return [r, X.replies];
+      await X.P.key('j', A); r = await X.S(); return r.card === 'gate' && !X.replies.length || r;
+    });
+    await T('within the second after the Queue placed the keys a letter that moves, opens or shuts does nothing and no key dismisses, while a chord moves on; and a key held down dismisses nothing', OTHER, '#queue&keys', async (X) => {
+      await X.rest(); await X.P.key('j', A); await X.P.key('k', C); let s = await X.S(); if (s.card !== 'beds') return s;   // moves end the wait
+      await X.to('#projects&keys'); await X.to('#queue&keys');
+      let r = await steps(X, [['Delete', 0, { left: 3 }], ['j', 0, { card: 'beds' }], ['o', 0, { page: false }], ['j', A, { card: 'gate' }]]); if (r !== true || X.replies.length) return [r, X.replies];
+      await X.rest(); r = await steps(X, [['Delete', { repeat: true }, { left: 3 }], ['k', C, { card: 'beds' }], ['j', 0, { card: 'gate' }]]); return r === true && !X.replies.length || [r, X.replies];
+    });
+    const gone = async (X, words, go) => {
+      await X.rest(); await X.inReply('beds'); await X.P.key('j'); X.H.rows = X.H.rows.filter((x) => x.handle !== 'beds');
+      if (!await until(X.P, `!document.querySelector('.q[data-handle="beds"]') && !!document.querySelector('.told:not([hidden])')`, 8000)) return 'the card stays';
+      let s = await X.S(); if (s.said !== words) return s; await X.rest();
+      for (const [k, m] of [['j'], ['o'], ['Delete'], [' '], ['Enter']]) await X.P.key(k, m);
+      s = await X.S(); if (s.card !== 'gate' || s.page || X.replies.length || s.said !== words) return [s, X.replies];
+      if (go) { await X.P.key(...go); s = await X.S(); return s.said === '' && s.card === (go[0] === 'j' ? 'trays' : 'gate') || s; }
+      await X.P.key('Escape'); await X.P.key('j'); s = await X.S(); return s.said === '' && s.card === 'trays' || s;
+    };
+    await T('after the card of a reply went only the keys the sentence names go on, none that writes', OTHER, '#queue&keys', (X) => gone(X, 'The question you were answering is gone: press Ctrl+k or Alt+j to go on.', ['j', A]));
+    // as in the window of Ship of Tools, whose own key Escape is: it never reaches the page, and the window takes the keys away and gives them back by the address
+    for (const [where, hash, off] of [['the Queue alone', '#queue&keys', '#queue'], ['the drawer', '#projects&keys', '#projects']]) await T(`and where both move by letters a second with no key pressed does, in ${where}: the card names no key, and none is dead after it, nor after the keys were in the window's tree`, { 'queue.next': ['j'], 'queue.previous': ['k'], 'queue.dismiss': ['F9'] }, hash, async (X) => {
+      const { P, H, S, rest, inReply, replies } = X, words = 'The question you were answering is gone.'; if (hash.startsWith('#projects')) await P.key('q'); await rest(); await inReply('beds'); await P.key('x'); H.rows = H.rows.filter((x) => x.handle !== 'beds');
+      if (!await until(P, `!document.querySelector('.q[data-handle="beds"]') && !!document.querySelector('.told:not([hidden])')`, 8000)) return 'the card stays'; if ((await S()).said !== words) return await S();
+      for (const k of ['a', 'j', 'q', 't', 'Enter', ' ', 'F9', 'Tab', 'k']) await P.key(k); let s = await S(); if (s.card !== 'gate' || s.said !== words || s.tasks || !s.queue || replies.length) return ['typed on', s, replies];
+      await X.to(off); await P.pause(100); await X.to(hash); s = await S(); if (s.said !== words) return ['back', s]; await P.key('j'); if ((await S()).card !== 'gate') return 'it moved at once';
+      await rest(); if ((await S()).said) return 'the words stay after the wait'; await P.key('j'); s = await S(); if (s.card !== 'trays' || s.said) return ['j', s]; await P.key('k'); await rest(); await P.key('Enter'); await P.pause(200); return replies.length === 1 && replies[0][0] === 'gate' || replies;
+    });
+
+    // Every action on every key made of Enter, Space, Tab or Escape with a modifier, and on plain Space, in each place of the Queue the keys can be: it does its
+    // action or nothing, never two things, and nothing but plain Enter, or a Space that belongs to nothing there, answers. Each table gives every one of the
+    // keys to another action. what: what the press changes, of { sent, goto, tick, card, page, queue, tasks, list, scroll, words }
+    {
+      const KEYS8 = [['Shift+Enter', 'Enter', U], ['Ctrl+Enter', 'Enter', C], ['Alt+Enter', 'Enter', A], ['Space', ' ', 0], ['Shift+Space', ' ', U], ['Ctrl+Space', ' ', C], ['Ctrl+Tab', 'Tab', C], ['Shift+Escape', 'Escape', U]];
+      const ACTS = ['queue.next', 'queue.previous', 'queue.page.open', 'queue.page.close', 'queue.dismiss', 'queue.toggle', 'overview.queue', 'overview.tasks', 'overview.keys', 'overview.task_done', 'projects.chat', 'queue.page.line_down'];
+      const QS = () => [row('alder', ASK('alder'), { page: '/s/a.html' }), row('beds', ASK('bed'), { page: '/s/b.html' }), row('gate', 'Merge? Irreversible: the old go. Options: (a) merge; (b) wait. Recommend (a).', { page: '/s/g.html' }), row('trays', ASK('tray'), { page: '/s/t.html' }), row('walker', '', { state: 'working', summary: 'walking' })];
+      const want = (action, key, place, paged, alone) => {
+        const space = key === 'Space', types = space || key === 'Shift+Space', free = ['overview.task_done', 'queue.page.line_down', ''].includes(action);
+        if (place === 'tick' && space) return 'tick';
+        if (place === 'reply') return types ? 'words' : { 'queue.next': 'card', 'queue.previous': 'card', 'queue.page.line_down': paged ? 'scroll' : '', 'projects.chat': alone ? '' : 'goto' }[action] || '';
+        if (action === 'queue.next' || action === 'queue.previous') return place === 'none' ? '' : 'card';
+        if (action === 'queue.dismiss') return place === 'none' ? '' : 'sent Dismissed';
+        if (action === 'queue.page.open') return paged || place === 'none' ? '' : 'page'; if (action === 'queue.page.close') return paged ? 'page' : ''; if (action === 'queue.page.line_down' && paged) return 'scroll';
+        if (action === 'projects.chat') return alone ? '' : 'goto'; if (action === 'overview.queue') return alone || place === 'tick' ? '' : 'queue'; if (action === 'overview.tasks' || action === 'overview.keys') return alone || place === 'tick' || place === 'header' ? '' : action.slice(9).replace('keys', 'list');
+        return space && free && place === 'answer' && !paged ? 'sent (a) yes' : '';
+      };
+      // told: [[name of the key, its action]]; rows: none for the drawer where nothing waits
+      const table = async (what, bindings, keys, places) => {
+        let X = null; const wrong = []; let n = 0;
+        const fresh = async (hash, rows) => { if (X) await X.P.close(); X = null; X = await start(bindings, '#projects', rows); await X.to(hash); if (hash.startsWith('#project=')) await X.P.evaluate(`document.querySelector('.lq-b').click(); true`); };
+        const look = () => X.P.evaluate(`(() => { const $ = (s) => document.querySelector(s), d = $('#queue-drawer'), c = d.querySelector('.q.current'); return { tick: [...d.querySelectorAll('.ack input')].some((x) => x.checked), card: c ? c.dataset.handle : '', page: !$('#queue-page').hidden, queue: !d.hidden, tasks: !!$('.cd-drawer.open'), list: !!$('.cd-keys'), scroll: __heard.filter((x) => x.startsWith('got ')).length, words: [...d.querySelectorAll('.reply input')].map((x) => x.value).join('|') }; })()`);
+        try {
+          for (const [place, paged, hash] of places) { const alone = hash === '#queue&keys', card = place === 'tick' ? 'gate' : 'beds'; if (!X || X.replies.length || X.at !== hash + (place === 'none')) await fresh(hash, place === 'none' ? QS().slice(4) : QS()); X.at = hash + (place === 'none');
+            for (const [action, name, key, mods] of keys) {
+              if (X.replies.length) { await fresh(hash, QS()); X.at = hash + false; }
+              await X.P.evaluate(`(() => { const $ = (s) => document.querySelector(s), d = $('#queue-drawer'), alone = ${alone}, card = d.querySelector('.q[data-handle="${card}"]'), page = () => !$('#queue-page').hidden;
+                if (!alone) { if ($('.cd-drawer.open')) $('.cd-mine-b').click(); if ($('.cd-keys')) $('.cd-keys-b').click(); if (d.hidden) $('.lq-b').click(); } for (const x of d.querySelectorAll('.ack input')) if (x.checked) x.click(); for (const x of d.querySelectorAll('.reply input')) x.value = '';
+                if (card) { card.querySelector('.reply input').focus(); if (page() !== ${paged}) (page() ? $('#queue-page-close') : card.querySelectorAll('.acts button')[1]).click(); } return true; })()`);
+              if (paged && action === 'queue.page.line_down') { await until(X.P, `!!document.querySelector('#queue-page iframe')`, 3000); await X.P.pause(150); }
+              await X.P.evaluate(`(() => { const $ = (s) => document.querySelector(s), c = $('.q[data-handle="${card}"]'), at = { answer: () => c.querySelector('.opt'), tick: () => c.querySelector('.ack input'), reply: () => c.querySelector('.reply input'), header: () => $('#queue-page-close'), none: () => $('#queue-heading') }['${place}'](); if ('${place}' === 'reply') at.value = 'half'; at.focus(); window.dispatchEvent(new Event('pointerdown')); window.dispatchEvent(new Event('pointerup')); return true; })()`);
+              X.H.goto.length = 0; const a = await look(); await X.P.key(key, mods || {}); await X.P.pause(paged && action === 'queue.page.line_down' ? 60 : 15); const b = await look(), w = want(action, name, place, paged, alone), sent = X.replies.map((x) => 'sent ' + x[1].slice(0, 9).trim());
+              const did = [...sent, ...X.H.goto.map(() => 'goto'), ...Object.keys(a).filter((k) => a[k] !== b[k] && !(['card', 'words'].includes(k) && sent.length) && !(k === 'page' && (sent.length || a.tasks !== b.tasks || a.queue !== b.queue)))].join(' and '); n++;
+              if (did !== w) wrong.push(`${name} for ${action || 'nothing'} on ${place}${paged ? ', a page shown' : ''}${alone ? ', alone' : ''}: ${did || 'nothing'}, not ${w || 'nothing'}`);
+            } }
+        } catch (err) { wrong.push(String(err && err.message || err)); } finally { if (X) await X.P.close(); }
+        ok(!wrong.length && n === keys.length * places.length, `T: ${what}: each does its action or nothing, in ${places.length} places`, n + ' presses; ' + wrong.join('; '));
+      };
+      const DRAWER = [['answer', false], ['tick', false], ['reply', false], ['none', false], ['answer', true], ['header', true]].map((x) => [...x, '#project=cobble&open&keys']), ALONE = [['answer', false, '#queue&keys']];
+      const all = [];   // two tables at a time, each with a browser of its own
+      for (let i = 0; i < ACTS.length; i++) { const keys = KEYS8.map(([name, key, mods], j) => [ACTS[(i + j) % ACTS.length], name, key, mods]); all.push(() => table(`keys made of Enter, Space, Tab and Escape, table ${i + 1} of ${ACTS.length}`, { ...NONE1, ...Object.fromEntries(keys.map(([a, name]) => [a, [name]])) }, keys, [...DRAWER, ...ALONE])); }
+      // and on the cards: on a project's name, on a task, on a button that takes a task, and in the field of a new task half written
+      const over = async (what, bindings, keys) => {
+        let X = null; const wrong = []; let n = 0;
+        const look = () => X.P.evaluate(`(() => { const $ = (s) => document.querySelector(s), a = document.activeElement; return { queue: !$('#queue-drawer').hidden, tasks: !!$('.cd-drawer.open'), list: !!$('.cd-keys'), project: $('#cards-stage').dataset.screen === 'project', along: (a.closest('.cd-line .cd-card') || { dataset: {} }).dataset.pid || '', words: ($('.cd-surface .cd-add input[type=text]') || {}).value || '' }; })()`);
+        const wants = (action, key, place) => { const space = key === 'Space', done = { 'overview.queue': 'queue', 'overview.tasks': 'tasks', 'overview.keys': 'list', 'projects.chat': 'goto' };
+          if (place === 'field') return space || key === 'Shift+Space' ? 'words' : action === 'projects.chat' ? 'goto' : ''; if (done[action]) return done[action]; if (action.startsWith('workspace.') && place === 'name') return 'along';
+          if (action === 'overview.task_done' && place === 'task') return 'changed'; return space && action !== 'queue.toggle' ? { name: 'project', take: 'changed' }[place] || '' : ''; };
+        try {
+          for (const place of ['name', 'task', 'take', 'field']) { const hash = place === 'name' ? '#projects&keys' : '#project=cobble&open&keys';
+            for (const [action, name, key, mods] of keys) {
+              if (!X || X.place !== place || X.used) { if (X) await X.P.close(); X = await start(bindings, '#projects', QS()); X.place = place; await X.to(hash); await until(X.P, place === 'name' ? `!!document.querySelector('.cd-kb')` : `!!document.querySelector('.cd-surface .cd-task[data-task="t2"]')`, 4000); }
+              await X.P.evaluate(`(() => { const $ = (s) => document.querySelector(s); if ($('.cd-drawer.open')) $('.cd-mine-b').click(); if ($('.cd-keys')) $('.cd-keys-b').click(); if (!$('#queue-drawer').hidden) $('.lq-b').click();
+                const at = $({ name: '.cd-name[data-pid="cobble"]', task: '.cd-surface .cd-task[data-task="t4"]', take: '.cd-surface [data-act="task.take:t2"]', field: '.cd-surface .cd-add input[type=text]' }['${place}']); if ('${place}' === 'field') at.value = 'half'; at.focus(); return true; })()`);
+              X.H.goto.length = 0; const c = X.H.changes.length, a = await look(); await X.P.key(key, mods || {}); await X.P.pause(40); const b = await look(), w = wants(action, name, place), changed = X.H.changes.length - c; X.used = changed > 0 || b.project !== a.project;
+              const did = [...X.H.goto.map(() => 'goto'), ...Array(changed).fill('changed'), ...Object.keys(a).filter((k) => a[k] !== b[k] && !(k === 'along' && (a.tasks !== b.tasks || a.queue !== b.queue || a.project !== b.project)))].join(' and '); n++; if (did !== w) wrong.push(`${name} for ${action || 'nothing'} on ${place}: ${did || 'nothing'}, not ${w || 'nothing'}`);
+            } }
+        } catch (err) { wrong.push(String(err && err.message || err)); } finally { if (X) await X.P.close(); }
+        ok(!wrong.length && n === keys.length * 4, `T: ${what}: on the cards each does its action or nothing, in 4 places`, n + ' presses; ' + wrong.join('; '));
+      };
+      const OVER = [...ACTS, 'workspace.cycle_next'].filter((a) => !/^queue\.(previous|page\.open|page\.close|page\.line_down)$/.test(a));
+      for (let i = 0; i < OVER.length; i++) { const keys = KEYS8.map(([name, key, mods], j) => [OVER[(i + j) % OVER.length], name, key, mods]); all.push(() => over(`the same keys, table ${i + 1} of ${OVER.length}`, { ...NONE1, ...Object.fromEntries(keys.map(([a, name]) => [a, [name]])) }, keys)); }
+      all.push(() => over('the same keys given to nothing', NONE1, KEYS8.map(([...x]) => ['', ...x])));
+      all.push(() => table('the same keys given to nothing', NONE1, KEYS8.map(([...x]) => ['', ...x]), [...DRAWER, ...ALONE]));
+      await Promise.all([0, 1].map(async () => { while (all.length) await all.shift()(); }));
+    }
+
+    // the words: every title, mark and sentence that names a key
+    const words = (P) => P.evaluate(`(() => { const t = (s) => { const e = document.querySelector(s); return e ? e.innerText.replace(/\\s+/g, ' ').trim() : null; }, h = (s) => (document.querySelector(s) || {}).title;
+      return { line: t('.cd-klist'), list: ['b', ...document.querySelectorAll('.cd-keys > span')].map((e) => (e === 'b' ? t('.cd-keys b') : e.innerText)).join(' ').replace(/\\s+/g, ' '), tasks: [h('.cd-mine-b'), t('.cd-mine-b').replace(/ /g, '')], keys: h('.cd-keys-b'), queue: [h('.lq-b'), t('.lq-b').replace(/ /g, '')], shut: h('#queue-close'), page: h('#queue-page-close'), open: h('#queue-drawer .acts button:nth-child(2)') }; })()`);
+    const alone = async (X) => { await X.to('#queue=beds&keys'); await X.P.pause(200); return X.P.evaluate(`[document.getElementById('queue-source').innerText, document.getElementById('queue-room').innerText]`); };
+    const said = (want, room) => async (X) => { await X.P.evaluate(`document.querySelector('.cd-keys-b').click(); true`); const w = await words(X.P); for (const k of Object.keys(want)) if (JSON.stringify(w[k]) !== JSON.stringify(want[k])) return [k, w[k], want[k]]; const a = await alone(X); return JSON.stringify(a) === JSON.stringify(room) || a; };
+    const TODAY = { line: 'q Queue t tasks Shift+\u2190\u2192 move between projects Enter open the one outlined ? all keys', list: 'Keys q Queue t the task list Shift+\u2190\u2192 the previous or next project \u2190\u2191\u2192\u2193 move Enter go in Backspace back, or close Esc to the tree of projects n new task Space done ? these keys',
+      tasks: ['The task list (t)', 'Tasks1t'], keys: 'Keys (?)', queue: ['The Queue: what waits on you (q)', 'Queue3q'], shut: 'Close (q)', page: 'Close the page (Ctrl+\u2190)', open: 'Open decision page (Ctrl+\u2192)' };
+    const ROOM = ['What waits on you in this session. 2 questions wait in other sessions: Ctrl+q shows them.', 'Ctrl+\u2192 shows this question\u2019s decision page here.'];
+    for (const [what, b] of [['nothing told', null], ['an empty table', {}], ['a table that cannot be read', '%7B%22overview.tasks'], ['one that is no text of an address', '%E0%A4%A'], ['one that is a list', '%5B%22t%22%5D'],
+      ['members that are no lists of texts, and names the page does not know', { 'overview.tasks': 't', 'overview.queue': null, 'overview.keys': [1], 'queue.next': {}, 'other.act': ['t'], toString: ['q'] }]]) {
+      const table = b !== null && typeof b !== 'string';
+      await T(`with ${what} every key is today\u2019s, in what it does and in the words, and the title ${table ? 'names the places' : 'the arrows'}`, b, '#projects&keys', async (X) => {
+        const r = await steps(X, [['', 0, { title: table ? ' (keys: overview)' : '' }], ['ArrowRight', U, { on: 'plot' }], ['t', 0, { tasks: true }], ['t', 0, { tasks: false }], ['q', 0, { queue: true, title: table ? ' (keys: overview queue)' : ' (arrows: up down right)' }], ['ArrowDown', C, { card: 'gate' }], ['q', 0, { queue: false }]]);
+        return r === true ? said(TODAY, ROOM)(X) : r;
+      });
+    }
+    await T('the words name the keys as they are set, the first of each action', OTHER, '#projects&keys', said({ line: 'F6 Queue Alt+t tasks Alt+\u2190 l move between projects Enter open the one outlined Ctrl++ all keys',
+      list: 'Keys F6 Queue Alt+t the task list Alt+\u2190 l the previous or next project \u2190\u2191\u2192\u2193 move Enter go in Backspace back, or close Esc to the tree of projects ! new task Super+m done Ctrl++ these keys', tasks: ['The task list (Alt+t)', 'Tasks1Alt+t'], keys: 'Keys (Ctrl++)',
+      queue: ['The Queue: what waits on you (F6)', 'Queue3F6'], shut: 'Close (F6)', page: 'Close the page (Shift+h)', open: 'Open decision page (o)' },
+      ['What waits on you in this session. 2 questions wait in other sessions: Ctrl+Shift+q shows them.', 'o shows this question\u2019s decision page here.']));
+    await T('an action with no key loses its mention, what is left still reads, and its button works by the pointer', NONE1, '#projects&keys', async (X) => {
+      const { P } = X; for (const [k, m] of [['q'], ['t'], ['n'], ['?', U], ['ArrowRight', U]]) await P.key(k, m);
+      let s = await X.S(); if (s.queue || s.tasks || s.list || s.on !== 'cobble') return s;
+      const r = await said({ line: 'Enter open the one outlined', list: 'Keys \u2190\u2191\u2192\u2193 move Enter go in Backspace back, or close Esc to the tree of projects', tasks: ['The task list', 'Tasks1'], keys: 'Keys', queue: ['The Queue: what waits on you', 'Queue3'],
+        shut: 'Close', page: 'Close the page', open: 'Open decision page' }, ['What waits on you in this session. 2 questions wait in other sessions.', 'The button on the card shows this question\u2019s decision page here.'])(X); if (r !== true) return r;
+      await P.click('.q[data-handle="beds"] .acts button:nth-child(2)'); if (!await X.page()) return 'no page'; await P.click('#queue-page-close'); if ((await X.S()).page) return 'the page stays';
+      await X.to('#projects&keys'); await P.click('.lq-b'); s = await X.S(); if (!s.queue) return s; await P.click('.lq-b'); await P.click('.cd-mine-b'); s = await X.S(); return !s.queue && s.tasks || s;
+    });
+    // the two crosses, of the Queue's drawer and of the task list: a key only where it closes from inside, and Esc only outside the window, whose own it is
+    const crosses = async (X) => { await X.P.evaluate(`document.querySelector('.cd-mine-b').click(); true`); return X.P.evaluate(`[document.querySelector('#queue-close').title, document.querySelector('.cd-drawer .cd-x').title].join()`); };
+    for (const [what, b, inside, outside] of [['with nothing told', null, 'Close (q),Close (t)', 'Close (q or Esc),Close (t or Esc)'], ['with other keys', OTHER, 'Close (F6),Close (Alt+t)', 'Close (F6 or Esc),Close (Alt+t or Esc)'], ['where the key is one of the Queue\u2019s too', { 'overview.queue': ['d'] }, 'Close,Close (t)', 'Close (Esc),Close (t or Esc)'], ['where the second key is not', { 'overview.queue': ['d', 'F6'], 'overview.tasks': [] }, 'Close (F6),Close', 'Close (F6 or Esc),Close (Esc)']])
+      await T(`${what} the crosses of the drawer and of the task list name a key only where it closes them, and Esc only outside the window of Ship of Tools`, b, '#projects&keys', async (X) => { const a = await crosses(X); await X.P.evaluate(`document.querySelector('.cd-mine-b').click(); true`); await X.to(''); const c = await crosses(X); return a === inside && c === outside || [a, c]; });
+    await T('one of the two along the projects without a key is left out alone', { 'workspace.cycle_prev': [] }, '#projects&keys', async ({ P }) => { const w = (await words(P)).line; return w === 'q Queue t tasks Shift+\u2192 the next project Enter open the one outlined ? all keys' || w; });
+
+    await T('Shift+Enter as the next question moves on from a reply and from an answer, and sends neither', { 'queue.next': ['Shift+Enter'] }, '#queue&keys', async (X) => {
+      await X.rest(); await X.inReply('beds'); await X.P.type('not yet'); const r = await steps(X, [['Enter', U, { card: 'gate' }], ['', 0, {}]]); if (r !== true) return r; await X.rest(); await X.P.key('Enter', U); return (await X.S()).card === 'trays' && !X.replies.length || [await X.S(), X.replies];
+    });
+    await T('on the Sandbox page the other key goes into the session, and Ctrl+Enter does not', OTHER, '#sandbox&keys', async ({ P, H }) => {
+      if (!await until(P, `!!document.activeElement.closest('#cards-sandbox [data-session]')`, 3000)) return 'no row has the keys'; await P.key('Enter', C); if (H.goto.length) return H.goto; await P.key('F4'); await P.key('Enter'); return JSON.stringify(H.goto) === '["stray","stray"]' || H.goto;
+    }, [...ROWS(), row('stray', '', { repo: 'Unlisted thing', state: 'idle', summary: 'on nothing of these' })]);
+    await T('on the Sandbox page the open Queue stands beside the session rows, not over them, and the keys are on a row that is in sight', {}, '#sandbox&keys', async ({ P }) => {
+      const at = () => P.evaluate(`(() => { const d = document.getElementById('queue-drawer'), r = [...document.querySelectorAll('#cards-sandbox [data-session]')].map((e) => e.getBoundingClientRect()), a = document.activeElement.closest('[data-session]'), b = a && a.getBoundingClientRect(); return { drawer: d.hidden ? 0 : d.getBoundingClientRect().right, rows: r.length, left: Math.min(...r.map((x) => x.left)), seen: b ? document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2).closest('[data-session]') === a : null }; })()`);
+      if (!await until(P, `!!document.activeElement.closest('#cards-sandbox [data-session]')`, 3000)) return 'no row has the keys'; const a = await at(); await P.evaluate(`window.__row = document.activeElement; true`); await P.key('q'); await P.evaluate(`document.querySelector('#cards-sandbox [data-session]').focus(); true`); const b = await at(); await P.key('ArrowDown'); const c = await at(); await P.click('#queue-close'); const d = await at();
+      return a.drawer === 0 && a.seen && b.drawer > 400 && b.left >= b.drawer && b.seen && c.seen && d.drawer === 0 && d.left === a.left || [a, b, c, d];
+    }, [...ROWS(), row('stray', '', { repo: 'Unlisted thing', state: 'idle', summary: 'on nothing of these' }), row('other', '', { repo: 'Unlisted thing', state: 'idle', summary: 'nor this' })]);
+    // a project whose page is longer than the window, scrolled to a place of the person's own
+    const TALL = [1, 2, 3, 4, 5, 6, 7, 8].flatMap((n) => [['node', 'cobble'], ['title', 'Bed number ' + n], ['met_when', 'it is walked'], ['order', 10 + n], ['state', 'open']].map(([field, value]) => ({ kind: 'goal', id: 'tall' + n, field, value })));
+    const tall = async ({ P, H }) => { H.other(TALL); if (!await until(P, `!!document.querySelector('.cd-surface') && document.querySelector('.cd-surface').scrollHeight > document.querySelector('.cd-surface').clientHeight + 300`, 6000)) return false; await P.evaluate(`document.querySelector('.cd-surface').scrollTop = 120; true`); return true; };
+    const surface = (P) => P.evaluate(`(() => { const s = document.querySelector('.cd-surface'), c = getComputedStyle(s); return [c.overflowY, s.scrollTop, s.clientWidth]; })()`);
+    await T('what a decision page lies over shows no scrollbar, and keeps its place and its width', {}, '#project=cobble&open&keys', async (X) => {
+      const { P, rest } = X; if (!await tall(X)) return 'too short'; await P.key('q'); await P.evaluate(`document.querySelector('.cd-surface').scrollTop = 120; true`); await rest(); const a = await surface(P); await P.key('ArrowRight', C); if (!await X.page()) return 'no page'; const b = await surface(P); await P.key('ArrowLeft', C); await P.pause(200); const c = await surface(P);
+      return a[0] === 'auto' && a[1] === 120 && JSON.stringify(b) === JSON.stringify(['hidden', 120, a[2]]) && JSON.stringify(c) === JSON.stringify(a) || [a, b, c];
+    });
+    // what the browser itself does by a key the page left alone
+    const stopped = (P) => P.evaluate(`window.__stopped = null; addEventListener('keydown', (e) => { __stopped = e.defaultPrevented; }); true`), was = (P) => P.evaluate('__stopped');
+    await T('today\u2019s key of an action on another key scrolls nothing by the browser: Space on a task and beside it, and Shift with an arrow along the projects; Space still presses the button it is on', { 'overview.task_done': ['z'], 'workspace.cycle_next': ['Alt+l'], 'workspace.cycle_prev': ['Alt+h'] }, '#project=cobble&open&task=t4&keys', async (X) => {
+      const { P, H } = X; if (!await tall(X)) return 'too short'; await stopped(P); for (const sel of ['.cd-task[data-task="t4"]', '.cd-gh']) { await P.evaluate(`document.querySelector('${sel}').focus({ preventScroll: true }); document.querySelector('.cd-surface').scrollTop = 120; true`); for (const m of [{}, U, { repeat: true }]) { await P.key(' ', m); await P.pause(500); const s = await surface(P); if (s[1] !== 120 || !await was(P) || H.changes.length) return [sel, m, s, H.changes]; } }
+      await P.evaluate(`document.querySelector('.cd-keys-b').focus({ preventScroll: true }); true`); await P.key(' '); const l = (await X.S()).list; await P.key(' '); await X.to('#projects'); await X.to('#projects&keys'); for (const k of ['ArrowRight', 'ArrowLeft']) { await P.key(k, U); if ((await X.S()).on !== 'cobble' || !await was(P)) return [k, await X.S(), await was(P)]; } await P.key('l', A); return l && (await X.S()).on === 'plot' || [l, await X.S()];
+    });
+    await T('with nothing changed Space beside a task scrolls the page by the browser, as ever', {}, '#project=cobble&open&keys', async (X) => { const { P } = X; if (!await tall(X)) return 'too short'; await P.evaluate(`document.querySelector('.cd-gh').focus({ preventScroll: true }); true`); await P.key(' '); await P.pause(600); const s = await surface(P); return s[1] > 200 || s; });
+    await T('the title names the places whose keys the page takes, in each of five states, and nothing with the keys elsewhere', OTHER, '#projects', async (X) => {
+      const r = [], say = async () => { await X.P.pause(150); r.push((await X.S()).title); };
+      await say(); await X.to('#projects&keys'); await say(); await X.P.key('F6'); await say(); await X.rest(); await X.P.key('o'); await X.page(); await say(); await X.to('#projects'); await say();
+      await X.to('#queue&keys'); await say(); await X.rest(); await X.P.key('o'); await say(); await X.to('#queue'); await say(); await X.to('#projects&keys'); await X.P.key('F6'); await X.to('#sandbox&keys'); await say();
+      const want = ['', ' (keys: overview)', ' (keys: overview queue)', ' (keys: overview queue queue.page)', '', ' (keys: queue)', ' (keys: queue queue.page)', '', ' (keys: overview)'];
+      return JSON.stringify(r) === JSON.stringify(want) || r;
+    });
+    await T('what the page asks goes to its own address with every other member of its query, and without the keys', OTHER, '#projects&keys', async ({ P, H }) => {
+      await P.key('l'); await P.key('F6'); await P.pause(200); const u = [...new Set(P.requests.filter((r) => r.method === 'POST').map((r) => r.url))];
+      return u.length === 1 && u[0] === `${P.origin}/${PAGE}?from=window&k=2` && ['shared.read', 'states', 'select'].every((v) => H.posts.some((q) => q.verb === v)) || u;
+    });
+    // a key that an action of the overview and one of the Queue both have is told to both; the page goes by where the keys are
+    await T('F7 for the task list and for the next question: on the cards the list alone, in the drawer the question alone', { 'overview.tasks': ['F7'], 'queue.next': ['F7'] }, '#projects&keys', (X) => steps(X, [['F7', 0, { tasks: true, card: 'beds' }], ['F7', 0, { tasks: false }], ['q', 0, { queue: true, card: 'beds' }], ['F7', 0, { card: 'gate', tasks: false }]]));
+    await T('d for the task list and to dismiss: on the cards, the drawer shut or open beside them, the list alone; in the drawer the question alone, and nothing in its first second, nor held down, nor where nothing waits', { 'overview.tasks': ['d'], 'queue.dismiss': ['d'] }, '#projects&keys', async (X) => {
+      const { P, H, S, rest, replies } = X, tasks = (on) => steps(X, [['d', 0, { tasks: on, left: 3 }]]); let r = [await tasks(true), await tasks(false)]; await P.key('q'); r.push(await steps(X, [['d', 0, { tasks: false, left: 3 }]]));
+      await rest(); r.push(await steps(X, [['d', { repeat: true }, { tasks: false, left: 3 }]])); if (replies.length) return replies;
+      await P.evaluate(`document.querySelector('.cd-line .cd-name').focus(); true`); r.push(await steps(X, [['', 0, { queue: true, on: 'cobble' }], ['d', 0, { tasks: true, left: 3 }], ['d', 0, { tasks: false, left: 3 }]])); if (replies.length) return replies;
+      await P.evaluate(`document.querySelector('.q[data-handle="beds"] .opt').focus(); true`); await rest(); await P.key('d'); await P.pause(300); r.push(replies.length === 1 && replies[0][0] === 'beds' && !(await S()).tasks || replies);
+      H.rows = []; if (!await until(P, `!document.querySelector('#queue-drawer .q')`, 8000)) return 'the cards stay'; await rest(); r.push(await steps(X, [['d', 0, { tasks: false, queue: true }]])); return r.every((x) => x === true) && replies.length === 1 || r;
+    });
+    // Space is a key of both without any change: it marks a task done, and scrolls a decision page
+    await T('Space, with nothing changed, marks a task done and scrolls no page while the keys are on it, and scrolls a page and marks nothing while they are in the Queue', {}, '#project=cobble&open&task=t4&keys', async (X) => {
+      const { P, H, S, rest } = X; if (!await until(P, `(document.activeElement.closest('.cd-task') || { dataset: {} }).dataset.task === 't4'`)) return 'the task has not the keys';
+      await P.key('q'); await rest(); await P.key('ArrowRight', C); if (!await X.page()) return 'no page'; await P.key(' '); let s = await S(); if (H.changes.length || s.got.join() !== 'page 1') return [H.changes, s.got];
+      await P.key('q'); await P.pause(200); await P.evaluate(`document.querySelector('.cd-task[data-task="t4"]').focus(); true`); await P.key(' '); await until(P, `!!document.querySelector('[data-task="t4"].done')`, 3000); return H.changes.length === 1 && (await S()).got.length === 1 || [H.changes, (await S()).got];
+    });
+    // what a test cannot press: a letter with Caps Lock on, and a character typed with AltGr, for which some systems say Ctrl and Alt
+    const press = (o) => `document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...${JSON.stringify(o)} })); true`;
+    await T('a letter counts with Caps Lock on, and with Shift only where Shift is named; a character typed with AltGr is itself', { 'overview.keys': ['@'] }, '#projects&keys', async (X) => {
+      const r = [], say = async (o) => { await X.P.evaluate(press(o)); const s = await X.S(); r.push(s.tasks || s.list); };
+      await say({ key: 'T', shiftKey: true }); await say({ key: 'T' }); await say({ key: 'T' }); await say({ key: '@', ctrlKey: true, altKey: true }); await say({ key: '@', ctrlKey: true, altKey: true, modifierAltGraph: true });
+      return JSON.stringify(r) === '[false,true,false,false,true]' || r;
+    });
+    await T('a press made with AltGr writes a character: it moves along the cards, but not in a reply, nor in the first second, nor after the card of a reply went', { 'queue.next': ['@'], 'queue.dismiss': ['#'] }, '#queue&keys', async (X) => {
+      const { P, H, S, rest, replies } = X, alt = (key) => P.evaluate(press({ key, ctrlKey: true, altKey: true, modifierAltGraph: true })), at = async () => (await S()).card, r = [];
+      await X.to('#projects&keys'); await X.to('#queue&keys'); await alt('@'); await alt('#'); r.push(await at()); await rest(); await alt('@'); r.push(await at()); await rest(); await P.click('#queue-drawer .q[data-handle="gate"] .reply input'); await alt('@'); await alt('#'); r.push(await at());
+      await P.key('x'); H.rows = H.rows.filter((x) => x.handle !== 'gate'); if (!await until(P, `!!document.querySelector('.told:not([hidden])')`, 8000)) return 'nothing is said'; const w = await at(); await rest(); await alt('@'); await alt('#'); r.push(await at() === w, (await S()).said); return JSON.stringify(r) === JSON.stringify(['beds', 'gate', 'gate', true, 'The question you were answering is gone: press Ctrl+\u2191 to go on.']) && !replies.length || [r, replies];
+    });
+  }
   // ------------------------------------------------------------------------------------------------ the hub's own order of the projects
   {
     const H = hub({ tree: true }); H.top = ['plot', 'cobble']; H.others = ['sieve']; H.treeRevision = 5;

@@ -13,6 +13,9 @@
    both, the Queue above and the page below. */
 .lq-frame > #queue-page { position: absolute; left: min(var(--queue-width), 100vw); right: 0; bottom: 0; z-index: 9; display: flex; flex-direction: column; background: #f4f1ea; color: #18202e; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 .lq-frame > #queue-page[hidden] { display: none; }
+/* What the page lies over keeps its place and its width, and shows no scrollbar: one that lies over what it scrolls, as WebKitGTK's do, is
+   drawn over the page too. */
+.lq-paged :is(.cd-scroll, .cd-surface, .cd-rail, .cd-drawer) { overflow: hidden; scrollbar-gutter: stable; }
 #queue-page header { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 12px; border-bottom: 1px solid #cfc6b0; }
 #queue-page h2 { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
 #queue-page button { flex: none; width: 32px; height: 32px; border: 1px solid #cfc6b0; border-radius: 4px; background: #fff; color: inherit; font-size: 18px; line-height: 1; cursor: pointer; }
@@ -23,6 +26,8 @@
   .lq-frame.lq-paged > #queue-drawer { width: auto; right: 0; bottom: 55%; }
   .lq-frame > #queue-page { left: 0; top: 45% !important; border-top: 2px solid #8e96a3; }
 }
+/* The Sandbox page makes room beside the drawer, as the line of cards does (its layout: at least 300 px are left, or the drawer lies over it). */
+@media (min-width: 740px) { .lq-frame:has(> #queue-drawer:not([hidden])) .cd-sbx { --cd-l: var(--queue-width); } }
 /* Beside the Queue alone, while no page is shown: one line on the dark page. */
 .lq-frame > #queue-room { position: absolute; left: min(var(--queue-width), 100vw); right: 0; top: 0; bottom: 0; box-sizing: border-box; margin: 0; padding: 0 24px; display: flex; align-items: center; justify-content: center; text-align: center; overflow: hidden; color: #a9b6cc; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 .lq-frame > #queue-room[hidden], .lq-frame.lq-paged > #queue-room { display: none; }

@@ -406,12 +406,14 @@ selected) and nothing else.
 ### The keys, and the Queue
 
 Shift with the left or right arrow moves between the top-level projects, outlining the card in blue, and Enter opens the
-one outlined; T opens the task list on the right (from the line every project's, inside a project that project's, with a
-switch to every project's); Q opens the Queue, as a drawer on the left. The Queue is the page's and not the skin's:
+one outlined; t opens the task list on the right (from the line every project's, inside a project that project's, with a
+switch to every project's); q opens the Queue, as a drawer on the left. The Queue is the page's and not the skin's:
 `queue.js` builds the drawer from `queue-common.js` and gives the skin, through its host, a button for the bar
-(`host.bar`) and the key to name in its line of keys (`host.keys`, `[[key, words]]`). The skin gives the page
-`room({ left })` (the room the Queue takes, so that the line and a project use the room beside it), `key(event)` (the
-skin's letter keys, pressed while the keys are in the Queue), `layered` (whether the skin has something of its own open,
+(`host.bar`) and the key to name in its line of keys (`host.keys`, `[[press, words]]`). The keys named here are the defaults: a
+person's own come in the page's address (`ProjectsKeys`, at the head of `cards.js`, which spells a press and writes
+a key for a person). The skin gives the page
+`room({ left })` (the room the Queue takes, so that the line and a project use the room beside it), `key(event)` (the keys of
+the task list, a new task and the list of keys, pressed while the keys are in the Queue), `layered` (whether the skin has something of its own open,
 which Escape closes before the Queue), `top` (where its screens start below its bar) and `focusKeys()` (the keys back
 where they were in the skin). The Queue's rows are the answer of the page's own channel (the verb `states`), asked every
 3 s. A card's decision page is shown in a frame beside the drawer (the verb `open` with `embed`). On the line the Queue holds every waiting

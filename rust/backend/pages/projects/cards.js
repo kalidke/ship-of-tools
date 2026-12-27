@@ -31,7 +31,7 @@
 //                               host.open); or came back to the line: the card the keys rest on, or '' where they rest on
 //                               none. Never called for what skin.show did.
 //     host.bar                  optional: elements of the page's own (a button of its own drawer), kept at the bar's start
-//     host.keys                 optional: the page's own keys, [[key, words]], said with the skin's in its line of keys
+//     host.keys                 optional: the page's own keys, [[press, words]], a press as it is spelled, said with the skin's in its line of keys
 //   skin.draw({ projects, project, list, everyone, tops, yours })   the view's answers, any of them may be null; tops, where the
 //                             page gives it, holds the project's answer for each project at the top level, by node id; yours,
 //                             where the page gives it, how many open tasks in every project have the person's name
@@ -69,19 +69,74 @@
 //   skin.blurred()            the document lost focus: the list of keys closes, and so does the open form when nothing is typed in
 //                             it; a form with typed text and the task list stay
 //   skin.room({ left })       the width the page's own drawer takes on the left; the line and a project use the rest
-//   skin.key(event)           a key the page passes on from an element of its own: the skin's letter keys (T, N, ?) only
+//   skin.key(event)           a key the page passes on from an element of its own: only those of the task list, a new task and the list of keys count
 //   skin.layered              whether something of the skin's own is open (the task list, a form, the keys), which
 //                             Escape closes before anything of the page's
 //   skin.top                  where the skin's screens start, below its bar, in px from its top
 //   skin.focusKeys()          the keys back where they were in the skin; false when there is no such place
-// Keys, the same at every scale: arrows move, Enter goes in, Escape goes back, T opens and closes the task list on the right,
-// N adds a task, Space marks the task in focus done, ? lists them all. On the line, Shift with the left or right arrow moves
-// to the previous or next top-level project, and cycles. Tab from the project in focus goes into its readout, and Escape
-// there comes back to the project. A bare letter does nothing in a field, with Ctrl, Alt or the command key, or on a key's
-// repeat; a key the page took first (its event's default prevented) is not the skin's.
+// Keys, the same at every scale: arrows move, Enter goes in, Escape goes back; and one key each (ProjectsKeys, below) opens and closes
+// the task list on the right, adds a task, marks the task in focus done, lists them all, and on the line moves to the previous or
+// next top-level project, and cycles. Tab from the project in focus goes into its readout, and Escape there comes back to the
+// project. None of the page's own keys but the one into a session does anything in a field, and but for the move along the line none
+// acts again while it is held down; a key the page took first (its event's default prevented) is not the skin's.
 // Every control carries data-act with the action's id (or data-in for a field of one), or data-ui for the skin's own.
+
+// The keys of the projects page, its Queue's among them. Each can be changed by the person who uses it: a window that knows them tells
+// them in the address, bindings=<percent-encoded JSON>, one object with an action's name and the list of its presses. An action it
+// does not name has the presses given here, and an empty list is no key. With nothing told, or nothing that can be read, all are as here.
+// A press is spelled by the modifiers held, in the order Ctrl, Alt, Shift, Super, and then the key, joined by +. A letter is in lower
+// case, with Shift named. Any other character is the one typed, and Shift is not named (?, Ctrl++). Space, ArrowUp, PageDown, F1, Enter
+// and the like go by their names, with Shift named. A character typed with AltGr is itself: some systems say Ctrl and Alt for it.
+// Enter, Escape, Tab, Backspace, the plain arrows, Home and End are no one's to change, and are tested where they are used.
+//   told                  whether a table came
+//   is(action, event)     whether the press is one of the action's
+//   writes(event)         whether the press writes a character: such a key does nothing of the page's in a field
+//   spelled(action, quiet, free), parts(spelling), name(action, quiet, free)   its first press (quiet: that writes nothing; free: that no
+//                         action of the Queue has too), or '': as spelled; the parts a person reads (Ctrl and an arrow; a letter small, as it is
+//                         spelled); and those joined by +
+//   hint(action)          ' (its name)' for the end of a title, or ''
+//   address()             where the page posts: its own address without the table
+window.ProjectsKeys = (() => {
+  const KEYS = {
+    'overview.queue': ['q'], 'overview.tasks': ['t'], 'overview.new_task': ['n'], 'overview.keys': ['?'], 'overview.task_done': ['Space', 'x'],
+    'queue.next': ['Ctrl+ArrowDown'], 'queue.previous': ['Ctrl+ArrowUp'], 'queue.page.open': ['Ctrl+ArrowRight'], 'queue.dismiss': ['d'],
+    'queue.page.close': ['Ctrl+ArrowLeft'], 'queue.page.line_down': ['ArrowDown'], 'queue.page.line_up': ['ArrowUp'], 'queue.page.page_down': ['PageDown', 'Space'], 'queue.page.page_up': ['PageUp', 'Shift+Space'],
+    // the window's own, which it tells the page
+    'workspace.cycle_next': ['Shift+ArrowRight'], 'workspace.cycle_prev': ['Shift+ArrowLeft'], 'projects.chat': ['Ctrl+Enter'], 'queue.toggle': ['Ctrl+q'],
+  };
+  // where nothing is told, a letter counts with Shift held too, and the command key for Ctrl with Enter
+  const TOO = { 'overview.queue': ['Shift+q'], 'overview.tasks': ['Shift+t'], 'overview.new_task': ['Shift+n'], 'overview.task_done': ['Shift+Space', 'Shift+x'], 'queue.dismiss': ['Shift+d'], 'projects.chat': ['Super+Enter', 'Ctrl+Super+Enter'] };
+  const table = (() => {
+    const m = /[?&]bindings=([^&]*)/.exec(location.search); if (!m) return null;
+    try { const x = JSON.parse(decodeURIComponent(m[1])); return x && typeof x === 'object' && !Array.isArray(x) ? x : null; } catch (_) { return null; }
+  })();
+  const listed = (x) => Array.isArray(x) && x.every((k) => typeof k === 'string');
+  const held = new Map(Object.entries(KEYS).map(([a, own]) => [a, !table ? [...own, ...(TOO[a] || [])] : Object.prototype.hasOwnProperty.call(table, a) && listed(table[a]) ? table[a].filter(Boolean) : own]));
+  const one = (k) => [...k].length === 1, letter = (k) => one(k) && k.toLowerCase() !== k.toUpperCase();
+  const typed = (e) => one(e.key || '') && !!e.getModifierState && e.getModifierState('AltGraph');
+  const spell = (e) => {
+    const k = e.key === ' ' ? 'Space' : e.key || '', by = typed(e);
+    return (e.ctrlKey && !by ? 'Ctrl+' : '') + (e.altKey && !by ? 'Alt+' : '') + (e.shiftKey && (letter(k) || !one(k)) ? 'Shift+' : '') + (e.metaKey ? 'Super+' : '') + (letter(k) ? k.toLowerCase() : k);
+  };
+  const split = (s) => { const m = /^((?:(?:Ctrl|Alt|Shift|Super)\+)*)([^]+)$/.exec(s); return m ? [m[1].split('+').filter(Boolean), m[2]] : [[], '']; };
+  const chord = (mods) => mods.some((m) => m !== 'Shift');
+  const quietOne = (s) => { const [mods, k] = split(s); return chord(mods) || !(one(k) || k === 'Space'); };
+  const ARROWS = { ArrowLeft: '\u2190', ArrowUp: '\u2191', ArrowRight: '\u2192', ArrowDown: '\u2193' };
+  const parts = (s) => { const [mods, k] = split(s); return k ? [...mods, ARROWS[k] || k] : []; };
+  const queues = [...held].filter(([a]) => a.startsWith('queue.') && a !== 'queue.toggle').flatMap(([, own]) => own);
+  const spelled = (action, quiet = false, free = false) => (held.get(action) || []).find((s) => (!quiet || quietOne(s)) && !(free && queues.includes(s))) || '';
+  const name = (action, quiet, free) => parts(spelled(action, quiet, free)).join('+');
+  return {
+    told: !!table, spelled, parts, name,
+    is: (action, e) => (held.get(action) || []).includes(spell(e)),
+    writes: (e) => one(e.key || '') && (typed(e) || !(e.ctrlKey || e.altKey || e.metaKey)),
+    hint: (action) => { const n = name(action); return n ? ` (${n})` : ''; },
+    address: () => location.pathname + (/[?&]bindings=/.test(location.search) ? location.search.slice(1).split('&').filter((p) => !p.startsWith('bindings=')).join('&').replace(/^(?=.)/, '?') : location.search),
+  };
+})();
 (() => {
 'use strict';
+const K = window.ProjectsKeys;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const LABEL = { 'task.add': 'Add', 'task.done': 'Mark done', 'task.reopen': 'Open again', 'task.take': 'Take it', 'task.assign': 'Who does it', 'task.date': 'Target date',
   'task.give': 'Give it to a project', 'task.goal': 'Its goal', 'task.keep': 'Kept for a person', 'task.doneWhen': 'What done means', 'task.ready': 'Ready to check',
@@ -317,7 +372,7 @@ const kind = (p) => `<span class="cd-kind">${icon(p.type)}${esc(p.typeWords)}</s
   // no panel of a project's details opens beside its card or over the page: what it said of progress is on the card
   const PANEL = false;
   // a project's sessions, where the page knows them (host.sessions(id) -> [{ name, state, line, owner }]): each with its
-  // state and its one line; a click, or Ctrl+Enter with the keys on it, goes to it in Ship of Tools (host.enter(name)).
+  // state and its one line; a click, or the key into a session with the keys on it, goes to it in Ship of Tools (host.enter(name)).
   // owner is the name of the person whose session it is, and is absent on the person's own. Only the person's own session
   // says that it waits on them: another person's session that waits on its owner reads as waiting, since whether its
   // owner has answered it is that person's own matter.
@@ -511,7 +566,8 @@ const kind = (p) => `<span class="cd-kind">${icon(p.type)}${esc(p.typeWords)}</s
   // the switch to every project's
   function drawerHtml() {
     const l = S.view.list;
-    let h = `<header class="cd-dh"><h2>Tasks</h2><button type="button" class="cd-x" data-ui="drawer" aria-label="Close the task list" title="Close (T or Esc)">&#215;</button>`;
+    const shuts = [K.name('overview.tasks'), S.held == null && 'Esc'].filter(Boolean).join(' or ');   // in the window Esc is the window's
+    let h = `<header class="cd-dh"><h2>Tasks</h2><button type="button" class="cd-x" data-ui="drawer" aria-label="Close the task list" title="Close${shuts && esc(` (${shuts})`)}">&#215;</button>`;
     if (!l) return h + '</header><p class="cd-small">No list yet.</p>';
     h += `<div class="cd-switch" role="group" aria-label="Whose tasks"><button type="button" data-ui="mine" data-mine="1" aria-pressed="${l.mine}">Mine</button><button type="button" data-ui="mine" data-mine="0" aria-pressed="${!l.mine}">Everyone&#8217;s</button></div>`
       + (S.screen === 'project' && l.at ? `<div class="cd-switch" role="group" aria-label="Which projects"><button type="button" data-ui="here" data-here="1" aria-pressed="${!!l.here}">This project</button><button type="button" data-ui="here" data-here="0" aria-pressed="${!l.here}">Every project</button></div>` : '')
@@ -542,10 +598,20 @@ const kind = (p) => `<span class="cd-kind">${icon(p.type)}${esc(p.typeWords)}</s
   // the keys, in one quiet line on the home page: the page's own first (its Queue), then the task list, moving between
   // projects, opening one, and the key that lists the rest
   const kb = (k) => `<kbd>${k}</kbd>`;
-  const ownKeys = () => pageKeys().map(([k, w]) => `<span>${kb(esc(k))} ${esc(w)}</span>`);
+  // a press as marks; an action's marks with what it does, or nothing where it has no key; and the two that move along the projects
+  const marks = (press) => K.parts(press).map((p) => kb(esc(p))).join('+');
+  const inButton = (action) => { const m = marks(K.spelled(action)); return K.parts(K.spelled(action)).length > 1 ? `<span>${m}</span>` : m; };   // a button spaces what it holds
+  const sayKey = (action, words) => { const m = marks(K.spelled(action)); return m ? `<span>${m} ${words}</span>` : ''; };
+  const alongKeys = (both) => {
+    const a = K.parts(K.spelled('workspace.cycle_prev')), b = K.parts(K.spelled('workspace.cycle_next'));
+    if (!a.length || !b.length) return sayKey('workspace.cycle_prev', 'the previous project') + sayKey('workspace.cycle_next', 'the next project');
+    const with1 = a.slice(0, -1).map((p) => kb(p) + '+').join('');
+    return `<span>${a.slice(0, -1).join() === b.slice(0, -1).join() ? with1 + kb(esc(a.at(-1))) + kb(esc(b.at(-1))) : marks(K.spelled('workspace.cycle_prev')) + ' ' + marks(K.spelled('workspace.cycle_next'))} ${both}</span>`;
+  };
+  const ownKeys = () => pageKeys().map(([k, w]) => `<span>${marks(k)} ${esc(w)}</span>`);
   function keyLine() {
-    return `<p class="cd-klist">${[...ownKeys(), `<span>${kb('T')} tasks</span>`, `<span>${kb('Shift')}+${kb('&#8592;')}${kb('&#8594;')} move between projects</span>`,
-      `<span>${kb('Enter')} open the one outlined</span>`, `<span>${kb('?')} all keys</span>`].join('')}</p>`;
+    return `<p class="cd-klist">${[...ownKeys(), sayKey('overview.tasks', 'tasks'), alongKeys('move between projects'),
+      `<span>${kb('Enter')} open the one outlined</span>`, sayKey('overview.keys', 'all keys')].join('')}</p>`;
   }
   function barHtml() {
     const A = P(), L = S.view.list, make = (A && A.make) || (L && L.make);
@@ -559,10 +625,10 @@ const kind = (p) => `<span class="cd-kind">${icon(p.type)}${esc(p.typeWords)}</s
       + `<nav class="cd-crumbs" aria-label="The way you came">${crumbs.join('')}</nav>`
       + `<span class="cd-bar-said" role="status">${S.saidAt === '' ? esc(S.said) : ''}</span>`
       + '<div class="cd-bar-acts">' + (make ? `<div class="cd-make">${control(make, 'New project', 'cd-ghost')}${S.form === make.id ? `<div class="cd-pop">${form(make)}</div>` : ''}</div>` : '')
-      + `<button type="button" class="cd-keys-b" data-ui="keys" aria-expanded="${S.keys}" title="Keys (?)">?</button>`
-      + `<button type="button" class="cd-mine-b${S.drawer ? ' on' : ''}" data-ui="drawer" aria-expanded="${S.drawer}" title="The task list (T)">Tasks${n != null ? `<span class="cd-n">${n}</span>` : ''}<kbd>T</kbd></button></div></div>`
-      + (S.keys ? `<div class="cd-keys" role="note"><b>Keys</b> ${ownKeys().join('')}<span>${kb('T')} the task list</span><span>${kb('Shift')}+${kb('&#8592;')}${kb('&#8594;')} the previous or next project</span>`
-        + `<span>${kb('&#8592;')}${kb('&#8593;')}${kb('&#8594;')}${kb('&#8595;')} move</span><span>${kb('Enter')} go in</span>${S.held == null ? `<span>${kb('Esc')} back, or close</span>` : `<span>${kb('Backspace')} back, or close</span><span>${kb('Esc')} to the tree of projects</span>`}<span>${kb('N')} new task</span><span>${kb('Space')} done</span><span>${kb('?')} these keys</span>`
+      + `<button type="button" class="cd-keys-b" data-ui="keys" aria-expanded="${S.keys}" title="Keys${esc(K.hint('overview.keys'))}">?</button>`
+      + `<button type="button" class="cd-mine-b${S.drawer ? ' on' : ''}" data-ui="drawer" aria-expanded="${S.drawer}" title="The task list${esc(K.hint('overview.tasks'))}">Tasks${n != null ? `<span class="cd-n">${n}</span>` : ''}${inButton('overview.tasks')}</button></div></div>`
+      + (S.keys ? `<div class="cd-keys" role="note"><b>Keys</b> ${ownKeys().join('')}${sayKey('overview.tasks', 'the task list')}${alongKeys('the previous or next project')}`
+        + `<span>${kb('&#8592;')}${kb('&#8593;')}${kb('&#8594;')}${kb('&#8595;')} move</span><span>${kb('Enter')} go in</span>${S.held == null ? `<span>${kb('Esc')} back, or close</span>` : `<span>${kb('Backspace')} back, or close</span><span>${kb('Esc')} to the tree of projects</span>`}${sayKey('overview.new_task', 'new task')}${sayKey('overview.task_done', 'done')}${sayKey('overview.keys', 'these keys')}`
         + `${A && A.rule ? `<p>${esc(A.rule)}</p>` : ''}${Object.entries((A && A.terms) || {}).filter(([k]) => k !== 'main').map(([, w]) => `<p>${esc(w)}</p>`).join('')}</div>` : '');
   }
   function draw(view) {
@@ -881,7 +947,7 @@ const kind = (p) => `<span class="cd-kind">${icon(p.type)}${esc(p.typeWords)}</s
     }
     if (best) show(best);
   }
-  // Shift+ArrowLeft and Shift+ArrowRight: the previous or next top-level project, its card outlined and in view; from the
+  // the previous or next top-level project, its card outlined and in view; from the
   // first, back to the last, and from the last to the first; with none outlined, the first (or the last)
   function moveTop(dir) {
     const names = [...root.querySelectorAll('.cd-line .cd-card .cd-name')]; if (!names.length) return;
@@ -1070,9 +1136,12 @@ const kind = (p) => `<span class="cd-kind">${icon(p.type)}${esc(p.typeWords)}</s
   // whether an element is the goal's head or the task's row the page named, or in it
   const stopOf = (e) => (e && e.closest && e.closest('[data-stop]')) || null;
   const atItem = (e) => { const s = markedStop(); return !!s && stopOf(e) === s; };
-  const LETTERS = new Set(['t', 'n', '?', 'x', ' ']);
-  // a key: from the skin's own page (or the page's body), or passed on by the page from an element of its own, which
-  // gives the skin its letter keys only
+  // the skin's own actions, and those of them a key passed on by the page can do
+  const ACTS = ['workspace.cycle_prev', 'workspace.cycle_next', 'overview.tasks', 'overview.new_task', 'overview.keys', 'overview.task_done'], PASSED = ACTS.slice(2, 5);
+  // Space ticks the box it is on, whatever it belongs to; on a button it does its action where that is one done there, since the keys rest on a
+  // project's name, which is a button
+  const ticks = (e) => e.key === ' ' && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && !!e.target.matches && e.target.matches('input, select, summary');
+  // a key: from the skin's own page (or the page's body), or passed on by the page from an element of its own
   function onKey(e, passed = false) {
     const on = () => (stopOf(document.activeElement) || { dataset: {} }).dataset.stop, was = on();
     S.act = true;
@@ -1083,14 +1152,15 @@ const kind = (p) => `<span class="cd-kind">${icon(p.type)}${esc(p.typeWords)}</s
   }
   function keyed(e, passed) {
     if (e.defaultPrevented) return;   // the page took it first (its own key)
-    if (!e.ctrlKey && !e.metaKey && !e.altKey) S.keyed = true;
-    if (!root.isConnected || root.closest('[hidden]') || e.ctrlKey || e.metaKey || e.altKey) return;
+    const act = !ticks(e) && ACTS.find((a) => K.is(a, e)) || '', chord = e.ctrlKey || e.metaKey || e.altKey;
+    if (!chord || act) S.keyed = true;
+    if (!root.isConnected || root.closest('[hidden]') || chord && !act) return;
     const t = e.target, inside = root.contains(t);
     if (!passed && !inside && t !== document.body && t !== document.documentElement) return;
     const typing = t.matches && t.matches(WRITES);
     const f = t.closest && t.closest('[data-form]');
     if (typing) {
-      if (passed || !inside) return;
+      if (passed || !inside || chord) return;
       // Escape closes an open form, or leaves the field for the goal, list or project around it; a second Escape goes back
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -1099,19 +1169,26 @@ const kind = (p) => `<span class="cd-kind">${icon(p.type)}${esc(p.typeWords)}</s
         if (to && to.focus) to.focus(); else t.blur();
         return;
       }
-      if (e.key === 'Enter' && f && t.matches('input, select') && !(t.matches('select') && f.querySelector('[data-submit]') == null)) { e.preventDefault(); const a = S.actions.get(f.dataset.form); if (a) go(a, entered(a, f), f.hasAttribute('data-line')); }
+      if (e.key === 'Enter' && !(K.told && e.shiftKey) && f && t.matches('input, select') && !(t.matches('select') && f.querySelector('[data-submit]') == null)) { e.preventDefault(); const a = S.actions.get(f.dataset.form); if (a) go(a, entered(a, f), f.hasAttribute('data-line')); }
       return;
     }
-    const k = e.key, key = k.length === 1 ? k.toLowerCase() : k;
-    if (passed && !(LETTERS.has(key) && key !== ' ' && key !== 'x')) return;
-    if (k.length === 1 && e.repeat) return;   // a letter held down acts once
+    const k = e.key, along = act.startsWith('workspace.');
+    if (passed && !PASSED.includes(act)) return;
+    // told its keys: a Space that the person gave to nothing here, and an arrow with Shift, do not scroll the page by the browser either
+    if (K.told && (k === ' ' && !act && !(t.matches && t.matches('button, input, select, summary')) || e.shiftKey && k.startsWith('Arrow'))) e.preventDefault();
+    if (e.repeat && !along && (k.length === 1 || act)) { if (K.told && act && act !== 'overview.task_done') e.preventDefault(); return; }   // held down, a key acts once, but for a move along the projects
     const stop = inside && t.closest && t.closest('[data-stop]');
     const row = inside && t.closest && t.closest('.cd-task');
     const ro = S.screen === 'line' && root.querySelector('.cd-ro-in .cd-ro');
     if (k === 'Tab' && !e.shiftKey && ro && t.matches && t === keyEl()) { const f2 = ro.querySelector('[data-stop]'); if (f2) { e.preventDefault(); f2.focus(); return; } }
-    if (k === 'Escape' && ro && ro.contains(t) && !S.form) { e.preventDefault(); const n = keyEl(); if (n) n.focus(); return; }
+    if (k === 'Escape' && !act && ro && ro.contains(t) && !S.form) { e.preventDefault(); const n = keyEl(); if (n) n.focus(); return; }
     const inList = S.drawer && root.querySelector('.cd-drawer').contains(t);
-    if ((k === 'ArrowLeft' || k === 'ArrowRight') && e.shiftKey && S.screen === 'line' && !inList) { e.preventDefault(); moveTop(k === 'ArrowRight' ? 1 : -1); return; }
+    if (along && S.screen === 'line' && !inList) { e.preventDefault(); moveTop(act === 'workspace.cycle_next' ? 1 : -1); return; }
+    if (act === 'overview.tasks') { e.preventDefault(); return setDrawer(!S.drawer); }
+    if (act === 'overview.new_task') { e.preventDefault(); return newTask(); }
+    if (act === 'overview.keys') { e.preventDefault(); S.keys = !S.keys; draw(); return; }
+    if (act === 'overview.task_done') { if (row && !t.matches('input, button')) { e.preventDefault(); const b = row.querySelector('.cd-box[data-act]'); if (b) b.click(); } return; }
+    if (chord || K.told && e.shiftKey) return;   // told its keys, the page has none of its own with Shift but those
     if (k === 'ArrowDown' || k === 'ArrowUp' || k === 'ArrowLeft' || k === 'ArrowRight') {
       if (t.matches && t.matches('[role=tab]') && (k === 'ArrowLeft' || k === 'ArrowRight')) { S.tab = S.tab === 'goals' ? 'everyone' : 'goals'; S.back = `[data-tab="${S.tab}"]`; draw(); e.preventDefault(); return; }
       e.preventDefault(); move(k.slice(5).toLowerCase()); return;
@@ -1133,15 +1210,11 @@ const kind = (p) => `<span class="cd-kind">${icon(p.type)}${esc(p.typeWords)}</s
       if (row) { const fb = row.querySelector('.cd-fold-btn'); if (fb) fb.click(); }
       return;
     }
-    if (key === 't') { e.preventDefault(); return setDrawer(!S.drawer); }
-    if (key === 'n') { e.preventDefault(); return newTask(); }
-    if (key === '?') { e.preventDefault(); S.keys = !S.keys; draw(); return; }
-    if ((key === ' ' || key === 'x') && row && !t.matches('input, button')) { e.preventDefault(); const b = row.querySelector('.cd-box[data-act]'); if (b) b.click(); }
   }
-  // Ctrl+Enter: into Ship of Tools, on the session the keys are on, else the first session of the project the keys are
+  // the key into a session: into Ship of Tools, on the session the keys are on, else the first session of the project the keys are
   // on (the line) or the project in front; the page says so when the project has none
   function intoSession(e) {
-    if (!(e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) || !root.isConnected || root.closest('[hidden]') || !host.enter) return false;
+    if (e.defaultPrevented || !K.is('projects.chat', e) || ticks(e) || K.writes(e) && e.target.matches && e.target.matches(WRITES) || !root.isConnected || root.closest('[hidden]') || !host.enter) return false;
     e.preventDefault(); e.stopPropagation(); if (e.repeat) return true;
     const on = document.activeElement && document.activeElement.closest && document.activeElement.closest('[data-session]');
     const front = S.screen === 'line' ? null : entryAt(S.path.at(-1));
@@ -1151,6 +1224,12 @@ const kind = (p) => `<span class="cd-kind">${icon(p.type)}${esc(p.typeWords)}</s
     return true;
   }
   document.addEventListener('keydown', (e) => { if (!intoSession(e)) onKey(e); });
+  // told its keys, Enter or Space with a modifier, which no action took, presses and ticks nothing by the browser; nor does a Space that is the
+  // window's key, where the window cannot take it from the page
+  window.addEventListener('keydown', (e) => {
+    const plain = !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey;
+    if (K.told && !e.defaultPrevented && root.contains(e.target) && e.target.matches('button, summary, input[type=checkbox]') && (e.key === 'Enter' && !plain || e.key === ' ' && (!plain || K.is('queue.toggle', e) && !ticks(e)))) e.preventDefault();
+  });
 
   function show(o = {}) {
     const was = S.screen;
