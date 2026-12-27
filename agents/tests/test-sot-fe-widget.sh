@@ -118,16 +118,24 @@ case_free_text_arrives_as_typed() {
     quiet && [ "$(jq -r .text "$DIR/main.json")" = "-3" ] || { said; return 1; }
 }
 
-# A name is the label's, cut to 40, `main` where nothing of it is left, or --name's.
+# A name is the label's or --name's, whole, so two labels are two files, and `main` with neither. A label that leaves no name
+# keeps nothing and says to give one: every such label would be one file.
 case_a_name_is_made_of_the_label() {
     local bad=0 c
-    local long; long="$(printf 'n%.0s' $(seq 1 50))"
-    for c in "latest fit|latest-fit" "../../etc|etc" "日本|main" "$long|${long:0:40}"; do
+    local run=train_lr0.001_bs64_hidden256_dropout0.1_seed
+    for c in "latest fit|latest-fit" "../../etc|etc" "|main" "${run}1|${run}1" "${run}2|${run}2"; do
         widget -- value ok --label "${c%%|*}"
         quiet && [ -f "$DIR/${c#*|}.json" ] || { echo "$c: $(said) $(ls "$DIR")"; bad=1; }
     done
     widget -- value ok --label "a label" --name a..b_1
     quiet && [ "$(jq -r .label "$DIR/a..b_1.json")" = "a label" ] || { said; bad=1; }
+    widget -- value ok --name "$run-of-the-second-computer"
+    quiet && [ -f "$DIR/$run-of-the-second-computer.json" ] || { said; bad=1; }
+    rm -f "$DIR/main.json"
+    for c in "σ" "χ²" "--"; do
+        widget -- series 0.1 --label "$c"
+        [ "$SH_RC" = 0 ] && [ -z "$SH_OUT" ] && [ ! -e "$DIR/main.json" ] && contains "$SH_ERR" "give one with --name" || { echo "$c: $(said)"; bad=1; }
+    done
     [ "$(find "$WORK" -name etc.json | wc -l | tr -d ' ')" = 1 ] || bad=1
     [ "$bad" = 0 ]
 }

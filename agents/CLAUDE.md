@@ -842,8 +842,8 @@ of each.
   is run in. It asks no daemon, so it works on any computer that has the folder. The file is written beside and renamed, so no
   reader meets half of it; two of the verb at once on one series can lose the points of one. The first use makes the folder with a
   `.gitignore` of `*` in it and changes no file of the project; a folder already there is left as it is. The name is `--name`
-  (letters, digits, `-`, `_` and `.`, no `.` first, cut to 40), else the label with a `-` for each run of other characters, else
-  `main`. `--state done|failed` says how the job ended. A `series` adds its numbers to those its file has under the same label and
+  (letters, digits, `-`, `_` and `.`, no `.` first, at most 200), else the label with a `-` for each run of other characters (its
+  first 200), else, with no label, `main`. A label that leaves no name keeps nothing and says to give `--name`, since every such label would be one file. `--state done|failed` says how the job ended. A `series` adds its numbers to those its file has under the same label and
   unit, the last 500 kept, unless that series had ended or the file does not read; with a state and no number it ends the series
   there is. An image is a PNG, a JPEG or an SVG by its name, in the project's folder with every folder on the way resolved, and is written
   as its path from there. `clear` removes one name's file, or with no name every widget's file of the folder and nothing else.

@@ -74,17 +74,43 @@ fn each_form_is_read_with_its_files_name_and_time() {
     assert!(at("epoch") + 99 <= unix(SystemTime::now()));
 }
 
-/// The bounds cut and refuse nothing: the newest eight of a folder's widgets, a file that is none taking no place of theirs, a
-/// long label, and the last points of a long series.
+/// Of more than eight, those written in the last 15 minutes come first and then the first by name, so the same eight show at
+/// every look while their jobs run, whichever of them wrote last. A file that is no widget takes no place of theirs, and
+/// however many old files the folder has, those that are written are seen.
 #[test]
-fn a_folder_past_the_bounds_is_cut() {
+fn the_same_eight_show_while_their_jobs_run() {
     let project = Project::new();
-    for n in 0..12u64 {
-        project.write(&format!("w{n:02}"), r#"{"form": "value", "text": "x"}"#);
-        project.written(&format!("w{n:02}"), Duration::from_secs(100 - n));
+    let value = r#"{"form": "value", "text": "x"}"#;
+    for n in 0..600 {
+        project.write(&format!("old{n:03}"), value);
+        project.written(&format!("old{n:03}"), Duration::from_secs(2 * 3600));
     }
     project.write("none", r#"{"form": "picture"}"#);
-    assert_eq!(names(&project.read(&[])), ["w04", "w05", "w06", "w07", "w08", "w09", "w10", "w11"]);
+    let shown = |project: &Project| names(&project.read(&[])).join(" ");
+    assert_eq!(shown(&project), "old000 old001 old002 old003 old004 old005 old006 old007");
+    for n in 0..5 {
+        project.write(&format!("run{n:02}"), value);
+    }
+    assert_eq!(shown(&project), "old000 old001 old002 run00 run01 run02 run03 run04");
+    for look in 0..12u64 {
+        for n in 0..12u64 {
+            project.write(&format!("run{n:02}"), value);
+            project.written(&format!("run{n:02}"), Duration::from_secs((n * 5 + look * 7) % 12));
+        }
+        assert_eq!(shown(&project), "run00 run01 run02 run03 run04 run05 run06 run07", "look {look}");
+    }
+    project.written("run03", Duration::from_secs(16 * 60));
+    assert_eq!(shown(&project), "run00 run01 run02 run04 run05 run06 run07 run08", "one that has stopped gives its place");
+}
+
+/// The bounds cut and refuse nothing: a long label, and the last points of a long series, one of hours of points too.
+#[test]
+fn a_widget_past_the_bounds_is_cut() {
+    let project = Project::new();
+    let losses: Vec<String> = (0..50_000).map(|n| format!("{:.16}", 1.0 / f64::from(n + 1))).collect();
+    project.write("loss", format!(r#"{{"form": "series", "points": [{}]}}"#, losses.join(", ")));
+    let Some(Widget { form: WidgetForm::Series { points, .. }, .. }) = project.one() else { panic!("a series") };
+    assert_eq!((points.len(), points[499]), (MAX_WIDGET_POINTS, losses[49_999].parse().unwrap()));
 
     let project = Project::new();
     let points: Vec<usize> = (0..MAX_WIDGET_POINTS + 20).collect();
@@ -109,7 +135,7 @@ fn a_number_that_is_not_finite_is_left_out() {
 }
 
 /// A file caught in the middle of a write shows what it last said until it reads again; one that reads and is no widget, one
-/// that is gone and one past 64 KiB show nothing.
+/// that is gone and one past 1 MiB show nothing.
 #[test]
 fn a_half_written_file_leaves_the_widget_as_it_last_read() {
     let project = Project::new();
@@ -129,26 +155,33 @@ fn a_half_written_file_leaves_the_widget_as_it_last_read() {
         assert_eq!(project.read(&before), [], "{none}");
     }
     let padded = |bytes: usize| format!("{whole}{}", " ".repeat(bytes - whole.len()));
-    project.write("epoch", padded(64 * 1024));
+    project.write("epoch", padded(1024 * 1024));
     assert_eq!(project.read(&[]).len(), 1);
-    project.write("epoch", padded(64 * 1024 + 1));
+    project.write("epoch", padded(1024 * 1024 + 1));
     assert_eq!(project.read(&before), []);
     std::fs::remove_file(project.path("epoch")).unwrap();
     assert_eq!(project.read(&before), []);
 }
 
-/// A file's name is the widget's, with a `-` for each character a name does not have, cut to 40; a hidden file and one of
-/// another kind are none.
+/// A file's name is the widget's, whole and as it is, so two files are two widgets; a name that is no text, a hidden file and
+/// one of another kind are none.
 #[test]
-fn a_file_name_that_is_no_widget_name_is_made_one() {
+fn a_widgets_name_is_its_files_whole() {
     let project = Project::new();
     let value = r#"{"form": "value", "text": "x"}"#;
-    for file in ["latest fit", "a..b", ".hidden", "..", &"n".repeat(60)] {
+    let runs = [1, 2].map(|seed| format!("train_lr0.001_bs64_hidden256_dropout0.1_seed{seed}"));
+    let longest = "z".repeat(250);
+    for file in ["a b", "a-b", "a..b", ".hidden", "..", &runs[0], &runs[1], &longest] {
         project.write(file, value);
+    }
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        std::fs::write(project.dir.path().join(FOLDER).join(std::ffi::OsStr::from_bytes(b"\xff.json")), value).unwrap();
     }
     std::fs::write(project.dir.path().join(FOLDER).join(".epoch.json.tmp.1"), value).unwrap();
     std::fs::write(project.dir.path().join(FOLDER).join("notes.txt"), value).unwrap();
-    assert_eq!(names(&project.read(&[])), ["a..b", "latest-fit", &"n".repeat(40)]);
+    assert_eq!(names(&project.read(&[])), ["a b", "a-b", "a..b", &runs[0], &runs[1], &longest]);
 }
 
 /// A day without a write and a widget is not shown; its file stays. One that has not read since is as old as what it last said.
@@ -243,6 +276,25 @@ async fn the_sessions_of_a_folder_show_its_widgets_while_they_run() {
         let entry = serde_json::to_value(&crate::rows::work_state::states(&rows.list(), &agents, "host-a", &[])[0]).unwrap();
         assert_eq!((&entry["widget"]["name"], &entry["widgets"][0]["value"]), (&json!("epoch"), &json!(3.0)));
     }
+}
+
+/// The answer that says every session's state is cut as the list is: many sessions with long series make no long one, and the
+/// one widget beside each list is of the list.
+#[test]
+fn the_states_answer_is_cut_as_the_list_is() {
+    let series = |name: &str| Widget {
+        name: name.into(), label: String::new(), at: 1, state: None,
+        form: WidgetForm::Series { points: vec![0.123_456_789_012_345_6; MAX_WIDGET_POINTS], unit: None },
+    };
+    let session = |n: usize| -> sot_protocol::DeclaredSession {
+        let session = json!({"handle": format!("s{n}"), "state": "working", "summary": "", "status_at": "", "widgets": [series("a"), series("b")]});
+        serde_json::from_value(session).unwrap()
+    };
+    let declared: Vec<_> = (0..60).map(|n| ("far".to_string(), session(n))).collect();
+    let rows = crate::rows::work_state::states(&[], &serde_json::Map::new(), "host-a", &declared);
+    let bytes = serde_json::to_vec(&rows).unwrap().len();
+    assert!(bytes < 2 * sot_protocol::MAX_WIDGETS_BYTES, "{bytes}");
+    assert!(rows.len() == 60 && rows.iter().all(|row| row.widgets.len() == 2 && row.widget.as_ref() == row.widgets.last()));
 }
 
 /// A folder that does not answer holds a thread and its own widgets, which stay as they were; the next look reads the others.

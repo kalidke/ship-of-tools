@@ -517,11 +517,13 @@ name is in this crate's one op table.
     that is built, they are shown in the program on a person's own computers; in the second, not built, the same object would also be written
     to the shared workspace for every member of the project, an image as its small copy (fe-ui's contract, the Widgets
     drawer) and never as its path. `Widget::bounded` is the one function of its bounds, which the reader of the file and every
-    reader of a peer's widget apply: a name is cut to `MAX_WIDGET_NAME` (40) characters, a label to `MAX_WIDGET_LABEL` (60), a
+    reader of a peer's widget apply: a label is cut to `MAX_WIDGET_LABEL` (60) characters, a
     text to `MAX_WIDGET_TEXT` (40), a unit to `MAX_WIDGET_UNIT` (16, an empty one is none), a series keeps its last
     `MAX_WIDGET_POINTS` (500) points; a cut is on a character boundary and never a refusal. A number JSON cannot carry (not
     finite) never reaches the wire: a series drops that point, before it keeps its last ones. What cannot be cut is no widget: a
-    progress with such a number, and an image whose path is empty or past `MAX_WIDGET_FILE` (512).
+    progress with such a number, an image whose path is empty or past `MAX_WIDGET_FILE` (512), and a name past `MAX_WIDGET_NAME`
+    (255): the name is the file's, whole, and a reader keys a widget by it, so a cut one would be another widget's. A `text` that is a
+    number is read as its text, and a `label` of `null` as none.
     `DeclaredSession` (the entry of `fe.sessions` and of a client's declared list) has `project`, `widgets`, at most
     `MAX_WIDGETS` (8) by name, and `widget`, the newest of them that is no image (`newest_widget`), for a page that draws one;
     each is defaulted and left out when none, so a peer that predates them reads as none and one that does not know them ignores
@@ -537,13 +539,13 @@ name is in this crate's one op table.
     (fe-ui's contract), so the fields travel from a daemon's entry through the window's declaration to the hub's
     `states`. `fit_widgets` cuts the widgets of one list's entries together to `MAX_WIDGETS_BYTES` (a quarter of an envelope, as
     JSON), by halving the points every series keeps and then by keeping fewer widgets of every entry, so no folder's files can
-    make a list too long to be sent; the daemon calls it before it writes a list, and a window declares what it was listed. The
+    make a list too long to be sent; the daemon calls it before it writes a list and before it answers `states`, and a window declares what it was listed. The
     project is set by `workspace.create` and `workspace.place` (guarantee 22), and the daemon's list entry and
     `states` give it from the session's row; every other place that builds a declared session gives none. A widget is set by its
     file alone: no op sets one. Tests `ops/project_widget_tests.rs`:
     `a_declared_session_with_neither_field_reads_as_none_and_one_with_both_round_trips`,
     `a_widget_past_each_bound_is_cut_and_not_refused`, `a_number_json_cannot_carry_never_reaches_the_wire`,
-    `a_list_of_widgets_leaves_out_what_it_cannot_read_and_keeps_eight`, `the_one_widget_is_the_newest_that_is_no_image`,
+    `a_list_of_widgets_leaves_out_what_it_cannot_read_and_keeps_eight`, `a_number_is_read_as_its_text_and_a_null_label_as_none`, `the_one_widget_is_the_newest_that_is_no_image`,
     `the_widgets_of_an_answer_are_cut_to_their_bound_together`,
     `a_widget_form_this_build_does_not_know_reads_as_no_widget_and_its_neighbors_are_read`,
     `a_list_entry_with_neither_field_reads_as_none_and_one_with_both_round_trips` and

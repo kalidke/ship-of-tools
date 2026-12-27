@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
-use sot_protocol::{Widget, WidgetForm, MAX_WIDGETS, MAX_WIDGET_NAME};
+use sot_protocol::{Widget, WidgetForm, MAX_WIDGETS};
 use tokio::sync::broadcast;
 
 use super::{Workspace, WorkspaceChanged, Workspaces};
@@ -23,23 +23,27 @@ const AFTER_A_CHANGE: Duration = Duration::from_secs(3);
 const ANSWER: Duration = Duration::from_secs(1);
 
 const FOLDER: &str = ".sot-widgets";
-/// A larger file is no widget.
-const MAX_BYTES: u64 = 64 * 1024;
+/// A larger file is no widget. It holds about 50,000 points of a job that writes all it has, of which the last are kept.
+const MAX_BYTES: u64 = 1024 * 1024;
 /// The entries of a folder looked at, in the system's order; past them a file is not seen.
-const MAX_ENTRIES: usize = 256;
+const MAX_ENTRIES: usize = 4096;
+/// A widget whose file was written within this is taken for one of a job that runs, and comes before the others.
+const RUNS: Duration = Duration::from_secs(15 * 60);
 /// A widget whose file was last written longer ago is not shown.
 const SHOWN_FOR: Duration = Duration::from_secs(24 * 3600);
 
-/// The widgets of the folder `files` stands on, by name: the newest [`MAX_WIDGETS`] files that are one. `before` is what the
-/// folder's last read gave; a widget of it stands while its file does not read, as in the middle of a write.
+/// The widgets of the folder `files` stands on, by name: the first [`MAX_WIDGETS`] files that are one, those written within
+/// [`RUNS`] before the others and each part by name, so that the same ones show while their jobs run, whichever wrote last.
+/// `before` is what the folder's last read gave; a widget of it stands while its file does not read, as in the middle of a write.
 fn read_folder(files: &FilesMode, before: &[Widget]) -> Vec<Widget> {
     let now = SystemTime::now();
-    let shown = |at: SystemTime| now.duration_since(at).map_or(true, |age| age < SHOWN_FOR);
+    let within = |at: SystemTime, bound: Duration| now.duration_since(at).map_or(true, |age| age < bound);
+    let shown = |at: SystemTime| within(at, SHOWN_FOR);
     let list = || files.node_id_to_path_confined(&format!("{ID_PREFIX}{FOLDER}")).and_then(|dir| Ok(std::fs::read_dir(dir)?));
     // On a network drive the system goes on saying for half a minute and more that a folder another computer has made is not
     // there, until the folder it stands in is opened (seen on NFS 4.2: 21 s, and 1 s with it).
     let listed = list().or_else(|_| std::fs::read_dir(files.root_path()).map_err(Into::into).and_then(|_| list()));
-    let mut found: Vec<(SystemTime, String)> = listed
+    let mut found: Vec<(bool, String)> = listed
         .into_iter()
         .flatten()
         .take(MAX_ENTRIES)
@@ -47,10 +51,10 @@ fn read_folder(files: &FilesMode, before: &[Widget]) -> Vec<Widget> {
             let entry = entry.ok()?;
             let name = entry.file_name().into_string().ok()?.strip_suffix(".json")?.to_string();
             let at = std::fs::metadata(entry.path()).ok()?.modified().ok()?;
-            (!name.is_empty() && !name.starts_with('.') && shown(at)).then_some((at, name))
+            (!name.is_empty() && !name.starts_with('.') && shown(at)).then(|| (!within(at, RUNS), name))
         })
         .collect();
-    found.sort_unstable_by(|a, b| b.cmp(a));
+    found.sort_unstable();
     let mut widgets: Vec<Widget> = found
         .iter()
         .filter_map(|(_, name)| read_widget(files, name, before))
@@ -61,12 +65,11 @@ fn read_folder(files: &FilesMode, before: &[Widget]) -> Vec<Widget> {
     widgets
 }
 
-/// The widget of the file `<file>.json`, or none: a file outside the folder (a link's target counts), a larger one than
+/// The widget of the file `<name>.json`, or none: a file outside the folder (a link's target counts), a larger one than
 /// [`MAX_BYTES`], or one that reads and is no widget. A file that does not read, or is no JSON, is taken for one caught in a
 /// write: the widget `before` had under its name stands.
-fn read_widget(files: &FilesMode, file: &str, before: &[Widget]) -> Option<Widget> {
-    let path = files.node_id_to_path_confined(&format!("{ID_PREFIX}{FOLDER}/{file}.json")).ok()?;
-    let name: String = file.chars().take(MAX_WIDGET_NAME).map(|c| if c.is_alphanumeric() || "-_.".contains(c) { c } else { '-' }).collect();
+fn read_widget(files: &FilesMode, name: &str, before: &[Widget]) -> Option<Widget> {
+    let path = files.node_id_to_path_confined(&format!("{ID_PREFIX}{FOLDER}/{name}.json")).ok()?;
     let read = || -> std::io::Result<(u64, Vec<u8>)> {
         let file = sot_platform::host::open_regular(&path)?;
         let at = file.metadata()?.modified()?.duration_since(UNIX_EPOCH).map_or(0, |at| at.as_secs());

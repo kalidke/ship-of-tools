@@ -176,7 +176,8 @@ has the folder, sets it by writing the file again and again:
 {"form": "image", "label": "latest fit", "file": "dev/output/fit.png"}
 ```
 
-In Julia: `mkpath(".sot-widgets"); write(".sot-widgets/epoch.json", ...)`. Or the command, which writes the same file:
+In Julia: `mkpath(".sot-widgets"); write(".sot-widgets/epoch.json", ...)`, and for a series the points as
+`$(join(last(losses, 500), ", "))`, since the last 500 are drawn. Or the command, which writes the same file:
 
 ```bash
 ~/.sot-comm/bin/sot-fe widget progress 3 10 --label epoch     # a value of a whole
@@ -186,8 +187,10 @@ In Julia: `mkpath(".sot-widgets"); write(".sot-widgets/epoch.json", ...)`. Or th
 ~/.sot-comm/bin/sot-fe widget clear --name epoch              # with no --name, every widget of the folder
 ```
 
-- The name is `--name`, else the label's. The newest 8 of a folder show, for a day after their last write; 15 minutes
-  after it they are drawn dim.
+- The name is `--name`, else the label's letters and digits; a label with none, such as `σ`, needs a `--name`. A folder
+  shows 8: first those written in the last 15 minutes, then the others, each by name. 15 minutes after its last write a
+  widget is drawn dim, and after a day it is not shown.
+- Two processes that add points to one series lose some, so each process keeps a file of its own.
 - When the job ends, write the file once more with `"state": "done"` or `"failed"` (`--state done`; for a series
   `sot-fe widget series --label loss --state done`), or clear it.
 - For a picture, save it first and write its widget after.

@@ -8,15 +8,16 @@ use super::*;
 pub const MAX_PROJECT_ID: usize = 128;
 /// The longest widget label, in characters.
 pub const MAX_WIDGET_LABEL: usize = 60;
-/// The longest widget name, in characters.
-pub const MAX_WIDGET_NAME: usize = 40;
+/// The longest widget name, in characters, which is a file name's length: a longer one is no widget, since a cut name is
+/// another widget's.
+pub const MAX_WIDGET_NAME: usize = 255;
 /// The longest text of a `value` widget, in characters.
 pub const MAX_WIDGET_TEXT: usize = 40;
 /// The longest unit of a `value` or `series` widget, in characters.
 pub const MAX_WIDGET_UNIT: usize = 16;
 /// The most points a `series` widget keeps: its last ones.
 pub const MAX_WIDGET_POINTS: usize = 500;
-/// The most widgets a folder shows: its newest ones.
+/// The most widgets a folder shows.
 pub const MAX_WIDGETS: usize = 8;
 /// The longest path of an `image` widget's file, in characters: a longer one is no widget, since a cut path names another file.
 pub const MAX_WIDGET_FILE: usize = 512;
@@ -53,6 +54,8 @@ impl ProjectRef {
 #[serde(tag = "form", rename_all = "snake_case")]
 pub enum WidgetForm {
     Value {
+        /// A number in its place is read as its text.
+        #[serde(deserialize_with = "text_or_number")]
         text: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         unit: Option<String>,
@@ -89,7 +92,8 @@ pub enum WidgetState {
 pub struct Widget {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub name: String,
-    #[serde(default)]
+    /// `null` is none.
+    #[serde(default, deserialize_with = "text_or_none")]
     pub label: String,
     pub at: u64,
     /// A state this build does not know reads as none.
@@ -109,12 +113,14 @@ fn cut(s: String, max: usize) -> String {
 
 impl Widget {
     /// The widget as the wire may carry it: the one function of its bounds, which the reader of a widget's file and every
-    /// reader of a peer's widget applies. A name is cut to `MAX_WIDGET_NAME` characters, a label to `MAX_WIDGET_LABEL`, a
-    /// text to `MAX_WIDGET_TEXT`, a unit to `MAX_WIDGET_UNIT` (an empty one is none), and a series keeps its last
+    /// reader of a peer's widget applies. A label is cut to `MAX_WIDGET_LABEL` characters, a text to `MAX_WIDGET_TEXT`, a unit to `MAX_WIDGET_UNIT` (an empty one is none), and a series keeps its last
     /// `MAX_WIDGET_POINTS` points; a cut is never a refusal. A number JSON cannot carry (not finite) never reaches the wire:
-    /// a series drops that point (before it keeps its last ones). `None` for the two that have nothing to cut to: a progress
-    /// with such a number, and an image whose path is empty or longer than `MAX_WIDGET_FILE`.
+    /// a series drops that point (before it keeps its last ones). `None` for those that have nothing to cut to: a progress
+    /// with such a number, an image whose path is empty or longer than `MAX_WIDGET_FILE`, and a name longer than `MAX_WIDGET_NAME`.
     pub fn bounded(self) -> Option<Widget> {
+        if self.name.chars().count() > MAX_WIDGET_NAME {
+            return None;
+        }
         let unit_of = |unit: Option<String>| unit.filter(|u| !u.is_empty()).map(|u| cut(u, MAX_WIDGET_UNIT));
         let form = match self.form {
             WidgetForm::Value { text, unit } => WidgetForm::Value { text: cut(text, MAX_WIDGET_TEXT), unit: unit_of(unit) },
@@ -129,7 +135,7 @@ impl Widget {
             WidgetForm::Image { .. } => return None,
         };
         Some(Widget {
-            name: cut(self.name, MAX_WIDGET_NAME), label: cut(self.label, MAX_WIDGET_LABEL), at: self.at, state: self.state, form,
+            name: self.name, label: cut(self.label, MAX_WIDGET_LABEL), at: self.at, state: self.state, form,
         })
     }
 }
@@ -163,6 +169,20 @@ pub fn fit_widgets(entries: &mut [&mut Vec<Widget>]) {
             }
         }
     }
+}
+
+/// `deserialize_with` for a text: a number is its text.
+fn text_or_number<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    match serde_json::Value::deserialize(d)? {
+        serde_json::Value::String(text) => Ok(text),
+        serde_json::Value::Number(number) => Ok(number.to_string()),
+        _ => Err(serde::de::Error::custom("a text or a number")),
+    }
+}
+
+/// `deserialize_with` for a label: `null` is an empty one.
+fn text_or_none<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    Ok(Option::<String>::deserialize(d)?.unwrap_or_default())
 }
 
 /// `deserialize_with` for a series: its numbers, whatever is not one left out.

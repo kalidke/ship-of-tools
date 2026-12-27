@@ -73,7 +73,7 @@ fn a_widget_past_each_bound_is_cut_and_not_refused() {
         (WidgetForm::Progress { value: 1.0, of: 2.0 }, WidgetForm::Progress { value: 1.0, of: 2.0 }),
     ];
     for (form, want) in cases {
-        let big = Widget { name: wide(MAX_WIDGET_NAME + 1), ..widget(&wide(MAX_WIDGET_LABEL + 9), 5, form) };
+        let big = Widget { name: wide(MAX_WIDGET_NAME), ..widget(&wide(MAX_WIDGET_LABEL + 9), 5, form) };
         let cut = big.clone().bounded().expect("a cut is not a refusal");
         assert_eq!(cut, Widget { name: wide(MAX_WIDGET_NAME), ..widget(&wide(MAX_WIDGET_LABEL), 5, want) });
         // A reader of a peer's oversized widget cuts it the same way, and does not drop the session.
@@ -85,7 +85,9 @@ fn a_widget_past_each_bound_is_cut_and_not_refused() {
     assert_eq!(exact.clone().bounded(), Some(exact), "a widget at its bounds is kept whole");
     let unit = widget("l", 1, WidgetForm::Value { text: "3".into(), unit: Some(String::new()) }).bounded().unwrap();
     assert_eq!(unit.form, WidgetForm::Value { text: "3".into(), unit: None }, "an empty unit is none");
-    // A path cannot be cut: it would name another file.
+    // Neither a name nor a path can be cut: it would be another widget's, and name another file.
+    let long = Widget { name: wide(MAX_WIDGET_NAME + 1), ..widget("l", 1, WidgetForm::Progress { value: 1.0, of: 2.0 }) };
+    assert_eq!(long.bounded(), None);
     for file in [String::new(), "p".repeat(MAX_WIDGET_FILE + 1)] {
         assert_eq!(widget("l", 1, WidgetForm::Image { file }).bounded(), None);
     }
@@ -108,6 +110,23 @@ fn a_list_of_widgets_leaves_out_what_it_cannot_read_and_keeps_eight() {
     }
     let odd = read(json!([{"form": "series", "at": 1, "points": [1, null, 2.5, "x"], "state": "resting", "unit": "nm"}]));
     assert_eq!(odd, [widget("", 1, WidgetForm::Series { points: vec![1.0, 2.5], unit: Some("nm".into()) })], "no label, a point that is no number and a state this build does not know");
+}
+
+/// What a job has at hand for a text is often a number, which is read as its text, and a label of `null` is none; anything
+/// else in a text's place is no widget.
+#[test]
+fn a_number_is_read_as_its_text_and_a_null_label_as_none() {
+    let read = |text: serde_json::Value| {
+        let raw = json!([{"form": "value", "name": "acc", "at": 1, "label": null, "text": text}]);
+        serde_json::from_value::<DeclaredSession>(declared(json!({"widgets": raw}))).unwrap().widgets.pop()
+    };
+    for (text, want) in [(json!(0.93), "0.93"), (json!(12), "12"), (json!(-1e-7), "-1e-7"), (json!("0.930"), "0.930")] {
+        let read = read(text).expect(want);
+        assert_eq!((read.label.as_str(), &read.form), ("", &WidgetForm::Value { text: want.into(), unit: None }));
+    }
+    for none in [json!(null), json!(true), json!([1])] {
+        assert_eq!(read(none), None);
+    }
 }
 
 /// The one widget beside the list is the last written that a page with three forms draws.

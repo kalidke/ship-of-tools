@@ -291,8 +291,9 @@
 #              is run in outside a session: one `value` (a text of at most 40 characters and an optional unit), one `progress`
 #              (a number of a whole), a `series` of numbers (a line of the last 500) or one `image` (a PNG, a JPEG or an SVG in the
 #              project's folder), each under a label of at most 60 characters. No daemon is asked, so it works on any computer
-#              that has the folder; every session of the folder shows its newest 8 widgets. The name is --name, else the label's
-#              letters, digits, `-`, `_` and `.`, else `main`; writing a name again updates it. A `series` adds its numbers to
+#              that has the folder; the folder's session shows 8 of its widgets, those of the last 15 minutes first. The name is
+#              --name, else the label's letters, digits, `-`, `_` and `.` (a label with none needs a --name), else `main`;
+#              writing a name again updates it. A `series` adds its numbers to
 #              those its file has under the same label and unit, unless that series had ended; --state done or failed says how the
 #              job ended, and for a `series` needs no number. `clear` takes one name's widget away, or with no --name every one of
 #              the folder. A number is a plain decimal with an optional exponent and may be negative; a text that starts with

@@ -58,7 +58,8 @@ set_widget() {
                     --label) label="$2" ;;
                     --name)
                         case "$2" in ''|.*|*[!A-Za-z0-9._-]*) _widget_usage "a name is letters, digits, '-', '_' and '.', and starts with no '.'" ;; esac
-                        name="${2:0:40}" ;;
+                        [ "${#2}" -le 200 ] || _widget_usage "a name is at most 200 characters"
+                        name="$2" ;;
                     --state)
                         case "$2" in done|failed) state="$2" ;; *) _widget_usage "a state is done or failed; a job with none runs" ;; esac ;;
                 esac
@@ -127,12 +128,13 @@ set_widget() {
             args[1]="$arg" ;;
     esac
 
-    # The widget's name is its label's, with one '-' for each run of characters a name does not have.
+    # The widget's name is its label's, with one '-' for each run of characters a name does not have; with no label, `main`.
+    # Labels that leave nothing, such as two Greek letters, would all be one file.
     if [ -z "$name" ]; then
-        name="$(printf '%s' "$label" | LC_ALL=C tr -cs 'A-Za-z0-9._-' '-' | cut -c1-40)"
+        name="$(printf '%s' "${label:-main}" | LC_ALL=C tr -cs 'A-Za-z0-9._-' '-' | cut -c1-200)"
         name="${name#"${name%%[!.-]*}"}"
         name="${name%-}"
-        [ -n "$name" ] || name=main
+        [ -n "$name" ] || _widget_not_kept "the label '$(_widget_word "$label")' leaves no name for the file; give one with --name."
     fi
     local file="$dir/$name.json" numbers="[]" json
 

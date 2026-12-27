@@ -5533,3 +5533,17 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     - After it, on the maintainer's plan of that day that a later phase writes the same widgets to the shared workspace: what the window shows of a picture is a small copy, at most 512 pixels a side, which one function makes and which
       holds nothing of the file's path. An SVG's had been up to 1,024 wide. Nothing of the later phase is built. Product 94 lines in, 57 out; tests 47 in, 3 out. The window's unit tests, 1,889, its State fixtures, the lints and the cross-checks pass, and the
       pictures were looked at again in the built window, one replaced by its job among them.
+- Fixes to the widgets after a review of both commits that operated the built window with 65 sessions and two scratch daemons, on the same branch and day. The review found four faults that held the branch and seven to fix with them.
+    - The drawer asks for every session's picture by itself, and a preview's file calls ran on the daemon's own threads, so one session whose folder does not answer stopped the daemon for every session. The calls now run on blocking threads within
+      10 s, 60 s for a read, and a session has two such threads, each kept until its call returns, so a folder that never answers holds two however often it is asked. A connection's four permits are taken for the kernel's call and for a decode alone.
+      The first form kept the permit through the wait and gave each session two of the four; two sessions on one dead drive would have held them all, so it was dropped.
+    - A widget's name was cut to 40 characters and rewritten, so the files of runs that differ at the end were one widget to the window, which fetched their pictures in turn for ever: the name is the file's, whole.
+    - A file past 64 KiB was no widget, which a job that writes all its losses reaches in hours: the bound is 1 MiB, and the manual's line writes the last 500. A folder with more than 256 files showed none of the newest: 4,096.
+    - The newest 8 of 12 jobs changed at every look. Those of the last 15 minutes come first and each part is by name, so the set stands while its jobs run.
+    - A picture asked for without an answer held up every other computer's: the ask ends after 10 s. Seen in the built window over a dead folder with three pictures: that alone let two of them take turns for ever, so one not tried comes first, then
+      the one refused the longest ago.
+    - A label with no letter or digit made every such series one file: the command keeps nothing and asks for a name. A number is read as a text, a null label as none, the answer of the states is cut as the list is, and the last-key cell shows the drawer's keys.
+    - Product 166 lines in, 137 out, and a new file of 62; tests 218 in, 35 out, and a new file of 31, comments included. Each fix was undone alone and its test failed.
+    - Seen in the built window under a virtual display on Linux, with a stand-in that makes every file call under one session's folder wait: for 110 s the list came in 0.2 s, words typed into another session of the same daemon showed, a file opened there, and the
+      dead folder's pictures came once it answered; five widgets whose names share their first 40 characters, each marked in turn, with two pictures; and 12 jobs in one folder, whose 8 stood through six lists.
+    - Not run: a real network drive that stops answering, Windows, macOS.

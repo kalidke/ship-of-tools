@@ -415,7 +415,7 @@ pub(crate) fn states(
             state: field("state"), summary, question: parts.question,
             options: parts.options, recommend: parts.recommend, page: parts.page,
             waiting: field("waiting"), status_at: field("status_at"), last_seen: field("last_seen"),
-            project: project_of(ws.map(|ws| &**ws)), widget: sot_protocol::newest_widget(&widgets), widgets,
+            project: project_of(ws.map(|ws| &**ws)), widget: None, widgets,
         });
     }
     for (computer, session) in declared {
@@ -427,8 +427,15 @@ pub(crate) fn states(
             state: session.state.clone(), summary: summary.trim().to_string(), question,
             options: Vec::new(), recommend: String::new(), page: String::new(),
             waiting: String::new(), status_at: session.status_at.clone(), last_seen: String::new(),
-            project: session.project.clone(), widget: session.widget.clone(), widgets: session.widgets.clone(),
+            project: session.project.clone(), widgets: session.widgets.clone(),
+            // A computer of an older release says its one widget and no list.
+            widget: session.widget.clone().filter(|_| session.widgets.is_empty()),
         });
+    }
+    // Cut together as the list's are, so that many long series make no long answer, which the Queue page asks every 3 s.
+    sot_protocol::fit_widgets(&mut out.iter_mut().map(|row| &mut row.widgets).collect::<Vec<_>>());
+    for row in &mut out {
+        row.widget = sot_protocol::newest_widget(&row.widgets).or(row.widget.take());
     }
     out.sort_by(|a, b| a.handle.cmp(&b.handle));
     out

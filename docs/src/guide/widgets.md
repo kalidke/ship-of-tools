@@ -2,8 +2,8 @@
 
 A job that runs for minutes or days can show how it is going as a small picture: a text, a bar, a line of numbers or an
 image. Such a picture is a *widget*. The job makes one by writing a small file in the folder `.sot-widgets` of its
-project's folder; writing the file again updates the widget, and deleting the file takes it away. Every session that
-runs in that folder shows it.
+project's folder; writing the file again updates the widget, and deleting the file takes it away. The session of that
+folder shows it while it runs.
 
 The job needs nothing of Ship of Tools to write the file. It may be a script of any language, and it may run on another
 computer, such as a compute server, as long as that computer has the project's folder on a shared drive.
@@ -19,7 +19,7 @@ The file `.sot-widgets/epoch.json` is the widget named `epoch`. It holds one JSO
 {"form": "image", "label": "latest fit", "file": "dev/output/fit.png"}
 ```
 
-- `label` may be left out, and so may `unit`.
+- `label` may be left out, and so may `unit`. A `text` may be a number, as in `"text": 0.93`.
 - `file` is the path of a PNG, a JPEG or an SVG from the project's folder. A path that leaves the folder is not shown,
   also when it leaves through a link inside the folder.
 - Add `"state": "done"` or `"state": "failed"` when the job has ended. A widget with no `state` is of a job that runs.
@@ -33,7 +33,7 @@ In Julia, run in the project's folder:
 ```julia
 mkpath(".sot-widgets")
 write(".sot-widgets/epoch.json", """{"form": "progress", "label": "epoch", "value": $epoch, "of": $epochs}""")
-write(".sot-widgets/loss.json", """{"form": "series", "label": "loss", "points": [$(join(losses, ", "))]}""")
+write(".sot-widgets/loss.json", """{"form": "series", "label": "loss", "points": [$(join(last(losses, 500), ", "))]}""")
 ```
 
 In Python:
@@ -58,7 +58,8 @@ script runs in, so a script that runs elsewhere, a subfolder of the project too,
 `/home/me/project/.sot-widgets/epoch.json`. An image's `file` is still its path from the project's folder.
 
 A job may write as often as it likes. For an image, save the picture first and write the widget's file after it: the
-picture is read again when that file is written.
+picture is read again when that file is written. Two processes that add points to one series lose some of them, so give
+each process a file of its own.
 
 ## The Widgets drawer
 
@@ -78,8 +79,8 @@ pictures give way to the words.
 | `PageDown` / `PageUp`, the mouse wheel | scroll |
 | `Escape` | give the keys to the navigation pane |
 
-A picture is asked for only while it is in view in the drawer. One that is missing or cannot be decoded says so in its
-place and is tried again every 10 seconds; a file caught in the middle of a write leaves the picture that was there.
+A picture is asked for only while it is in view in the drawer. One that is missing, cannot be decoded or does not come
+within 10 seconds says so in its place and is tried again 10 seconds later; a file caught in the middle of a write leaves the picture that was there.
 The sessions of a computer the window has lost the connection to are left out until it is back.
 
 ## What is shown, and for how long
@@ -87,16 +88,19 @@ The sessions of a computer the window has lost the connection to are left out un
 Ship of Tools looks at the folders of the sessions that run every 2 seconds, and every 3 while something changes, as long
 as a window is connected.
 
-- A folder shows its 8 newest widgets.
+- A folder shows 8 widgets: first those written in the last 15 minutes, by name, then the others, by name. So with more
+  than 8 jobs in a folder the same 8 stay while they run; delete the files of those you are done with to see others.
 - A widget is as old as the last write of its file. After 15 minutes without a write it is drawn dim. After a day it is
-  not shown; its file stays, and the next write brings it back.
+  not shown; its file stays, and the next write brings it back. The time is that of the computer that keeps the folder,
+  so where its clock is more than 15 minutes behind yours, a widget is dim while its job runs.
 - A file that cannot be read as JSON, as when the look falls in the middle of a write, leaves the widget as it last was.
   A file that is JSON and none of the four forms is no widget. Neither says anything, so when a widget does not appear,
   check the file with `jq . .sot-widgets/epoch.json`.
 - Longer content is cut: a label at 60 characters, a text at 40, a unit at 16, and a series at its last 500 numbers. A
-  file larger than 64 KiB is not shown.
-- A name is the file's name without `.json`: letters, digits, `-`, `_` and `.`, up to 40 of them. A file whose name starts
-  with a dot is none.
+  file larger than 1 MiB is not shown.
+- A widget's name is its file's name without `.json`, so two files are always two widgets. A file whose name starts with a
+  dot is none.
+- Of a folder with more than 4,096 files, some are not seen.
 - Where many sessions show long series at once, each series shows fewer of its last numbers.
 
 Two more places show them: the [Projects page](modes.md#projects-mode) has the newest of a session's texts, bars and lines, and a
@@ -107,7 +111,8 @@ Two more places show them: the [Projects page](modes.md#projects-mode) has the n
 `sot-fe widget` writes the same file, and needs no window and no running Ship of Tools. In a session it writes in the session's
 folder, wherever the job runs; outside one, in the folder you run it in.
 
-- The widget's name is `--name`, or else its label with a `-` for what a name cannot have, or else `main`.
+- The widget's name is `--name` (letters, digits, `-`, `_` and `.`), or else its label with a `-` for what a name cannot
+  have, or else `main`. A label with nothing a name can have, such as `σ`, needs a `--name`.
 - `series` adds its numbers to those the file has under the same label and unit, and starts over when that series had
   ended. `--state done` or `--state failed` says how the job ended, for any form; `sot-fe widget series --label loss --state done`
   ends a series and adds nothing.

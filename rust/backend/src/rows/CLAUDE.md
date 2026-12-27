@@ -826,11 +826,13 @@ wilt and the window's state order read it, never the new time.
 - **Widgets** (wire guarantee 20; `widgets.rs`). A widget is a small JSON file in a project's folder,
   `.sot-widgets/<name>.json`, and whoever writes the file sets it: a job of any language, on any computer that has the folder, or
   `sot-fe widget` (agents' contract). No op sets one; the daemon writes nothing there and keeps nothing but what it last read,
-  so a restart loses none. A widget belongs to its folder: every session that runs there shows it (`Workspace::widgets`,
-  answered while the row is Ready), two sessions of one folder the same ones, read once. `at` is the file's modification
-  time, whatever the file says of it, and the name is the file's, a `-` standing for each character a name does not have.
-  - Bounds: the newest 8 files that are widgets, of the first 256 entries the system lists; one written a day ago or longer is not shown, and its file
-    stays; the rest is cut by the wire type's one function (`Widget::bounded`). A file past 64 KiB is no widget. The words
+  so a restart loses none. A widget belongs to its folder, and the folder's session shows it (`Workspace::widgets`,
+  answered while the row is Ready); a folder has one session (`duplicate_root`). `at` is the file's modification
+  time, whatever the file says of it, and the name is the file's without `.json`, whole, since the window keys a widget by it; a
+  name that is not UTF-8 is no widget.
+  - Bounds: 8 files that are widgets, of the first 4,096 entries the system lists: those written in the last 15 minutes before the
+    others, and each part by name, so the same 8 show while their jobs run, whichever wrote last. One written a day ago or longer is not shown, and its file
+    stays; the rest is cut by the wire type's one function (`Widget::bounded`). A file past 1 MiB is no widget. The words
     programs print for a number that is not finite (`NaN`, `Inf`) are read as `null`, which JSON has for them, so the rest of
     the widget still shows.
   - A file that does not read, or is no JSON, is taken for one caught in the middle of a write, so a job may write in place:
@@ -849,17 +851,17 @@ wilt and the window's state order read it, never the new time.
   - One look reads its folders on one blocking thread and is waited for 1 s. A folder that has not answered by then keeps that
     thread and its widgets as they were, is passed over by the looks after it, and holds up nothing else but the folders of
     that one look that came after it, which the next look reads.
-  Tests (`widgets_tests.rs`): `each_form_is_read_with_its_files_name_and_time`, `a_folder_past_the_bounds_is_cut`,
+  Tests (`widgets_tests.rs`): `each_form_is_read_with_its_files_name_and_time`, `the_same_eight_show_while_their_jobs_run`, `a_widget_past_the_bounds_is_cut`,
   `a_number_that_is_not_finite_is_left_out`, `a_half_written_file_leaves_the_widget_as_it_last_read`,
-  `a_file_name_that_is_no_widget_name_is_made_one`, `a_widget_not_written_for_a_day_is_not_shown`,
+  `a_widgets_name_is_its_files_whole`, `a_widget_not_written_for_a_day_is_not_shown`,
   `an_images_file_is_a_picture_in_the_projects_folder`, `a_link_out_of_the_project_is_not_read`,
   `the_sessions_of_a_folder_show_its_widgets_while_they_run` (its `states` entry and a second daemon's start too),
-  `a_folder_that_does_not_answer_holds_up_its_own_widgets_alone`,
+  `the_states_answer_is_cut_as_the_list_is`, `a_folder_that_does_not_answer_holds_up_its_own_widgets_alone`,
   `a_change_is_told_within_a_look_and_at_most_once_in_three_seconds`; and the `workspace.list` entry by `ops/list.rs`'s
   `agent_str_host_filter_tests::the_list_entry_carries_the_widgets_of_a_running_sessions_folder`. Limits: a file that is no widget says so nowhere; a file
   that never becomes JSON shows its last widget until that is a day old; two writes of an image's widget within one second, with a look between them, are one; a row that passes
   through a phase other than Ready (the supervisor unreachable for a moment) shows none for that time; the time is the file
-  server's clock, so one ahead of the reader's makes a widget younger than it is.
+  server's clock, so one ahead of the reader's makes a widget younger than it is, and one more than 15 minutes behind draws a widget dim while its job runs.
 - Limits: a row whose supervisor was started by an install older than the capsule's field reports no input time and is
   placed by its creation and stamp until its supervisor next starts (a reset of its agent keeps the supervisor, so
   it does not count); a reboot, and the last window's `Close` (lifecycle's guarantee 3), end the capsules, so every
