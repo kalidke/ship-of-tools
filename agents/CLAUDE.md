@@ -618,18 +618,25 @@ of each.
 - The layer: `<comm home>/claude-layer/` (written by the installer from `agents/claude/` and `comm/adapters/claude/`,
   read by the recipe) and the table of hooks in `layer.rs`.
 - The skill `decision-page` (`claude/decision-page/`, and the row plugin's list): the one HTML page a person decides from
-  alone. `template.html` holds the question line the turn closes with, the answer box and its script; `check.sh PAGE` names
+  alone. `SKILL.md` holds the question line, the rules for plain words, the page from top to bottom, how it is built, checked
+  and asked, and stays under 11 KB, since a session reads it whole; `julia-change.md` says how a change inside a Julia package
+  shows its types and methods, and `reader.md` is the brief for a helper that has never seen the work, each read only when it is
+  needed. `template.html` holds the question line the turn closes with, every section with a comment on what goes in it, the
+  look, the answer box's script and the one that colors Julia; `fonts/` holds the five web fonts it names, their makers' own
+  files with their license, which a session copies beside its pages, since a page loads nothing from the internet. `check.sh PAGE` names
   what would break the page and exits 1, or prints `decision page: OK`: a mark of the template left in, no answer box or one
   of another session (the name `comm-context.sh` gives), an answer, its words or the recommendation that differ from the
   line's, a line that is not one line behind its mark, what cannot be undone said on one of the two alone or where the card
-  would ask for no tick, a `Page:` that is not this file, a frame, an embedded object or a PDF, a comment, script, style or
-  title left open, and anything loaded that is no file beside the page or below it, reached through no link (the entry of a
+  would ask for no tick, a `Page:` that is not this file, a frame, an embedded object or a PDF, a figure with no `viewBox` or
+  no title, markup inside a code block, a comment, script, style or title left open, and anything loaded that is no file beside the page or below it, reached through no link (the entry of a
   scoped grant serves no other, pages' contract). The parts of the line are the daemon's own reading, asked of the installed
   program (`sotd work-state question`, rows' contract); where none can read it the check exits 2 and calls nothing OK. Text
   and attributes are read, a script's text never. Where a Chrome, Chromium or Edge is on the computer it draws the page 400
-  and 1100 pixels wide with no network, names what spills, a script that fails and a page that a browser able to draw an empty
+  and 1100 pixels wide with no network, names what spills, text under 12 pixels, a script that fails and a page that a browser able to draw an empty
   one cannot finish, and leaves a picture beside the page, never through a link nor over a file it did not make. What it could
-  not look at (no browser, no session, no project folder, no room for a file) it says, and the verdict says it too. It uses
+  not look at (no browser, no session, no project folder, no room for a file) it says, and the verdict says it too, as it does
+  where the answer cannot be undone or the page shows code and its foot names no reader. Words outside the code that look like
+  code it lists, and they are no mistake. It uses
   bash 3.2 and `jq` 1.6. In the Queue the answer is given on the card, since
   the framed page may call no verb (pages' contract); the box's own buttons appear only where the page was opened with the
   right to answer (`sot-fe docs ... --direct`) and the session still asks the same. Tests: `tests/test-decision-page.sh` (each

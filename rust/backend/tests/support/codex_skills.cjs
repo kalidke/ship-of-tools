@@ -54,11 +54,12 @@ if (process.argv[2] === 'prepare') {
     // A question line's Page: holds no space, so this one page lies in a project folder of its own.
     const folder = native(fs.mkdtempSync(path.join(os.tmpdir(), 'sot-page-')));
     const line = `SITREP-QUESTION: Go on? Options: (a) yes; (b) no. Recommend (a). Page: ${folder}/page.html`;
+    fs.cpSync(path.join(skills, 'decision-page/fonts'), path.join(folder, 'fonts'), { recursive: true });
     write(path.join(folder, 'page.html'), read(path.join(skills, 'decision-page/template.html'))
       .replace(/^SITREP-QUESTION: .*/m, () => line).replace(/^<p id="irreversible".*\n/m, '')
       .replace('data-handle="REPLACE"', 'data-handle="session"')
       .replace('data-recommended>REPLACE', 'data-recommended>yes').replace('data-answer="b">REPLACE', 'data-answer="b">no')
-      .replaceAll('REPLACE', 'words'));
+      .replace(/REPLACE|^PUBLIC-HISTORY$/gm, 'words'));
     write('page folder', folder);
     const at = calls.findIndex(call => call.includes('$check $page'));
     calls[at] = '$row = $env:SOT_WORKSPACE_ROOT; $env:SOT_WORKSPACE_ROOT = $pageFolder; ' + calls[at] + '; $env:SOT_WORKSPACE_ROOT = $row';

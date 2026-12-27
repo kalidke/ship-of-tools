@@ -3,84 +3,238 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>REPLACE with the subject, two to four words</title>
+<title>REPLACE with the title, two to four words</title>
 <style>
-:root { color-scheme: light; --paper: #fbfcfd; --ink: #17212b; --soft: #55616e; --line: #d5dbe2; --panel: #f1f4f7; --blue: #2457a6; --green: #2a7348; --red: #b03427; }
+/* One light theme and one column. Colors come from these tokens only. The folder `fonts` lies beside the page. */
+:root {
+  color-scheme: light;
+  --paper: #fbfcfd; --ink: #15202b; --mute: #5b6673; --hair: #d9dee5; --panel: #f1f4f7;
+  --cobalt: #2457a6; --soft: #dbe5f4; --red: #c0392b; --green: #2e7d4f; --amber: #a86400; --gray: #9aa3ad;
+  --plum: #6f3d8f; --string: #7a5200; --add: #e2f1e7; --del: #f8e3e0;
+  --display: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --body: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@font-face { font-family: "Instrument Sans"; font-weight: 500; font-display: swap; src: url(fonts/InstrumentSans-Medium.woff2) format("woff2"); }
+@font-face { font-family: "Instrument Sans"; font-weight: 600; font-display: swap; src: url(fonts/InstrumentSans-SemiBold.woff2) format("woff2"); }
+@font-face { font-family: "Source Serif 4"; font-weight: 400; font-display: swap; src: url(fonts/SourceSerif4-Regular.woff2) format("woff2"); }
+@font-face { font-family: "Source Serif 4"; font-weight: 600; font-display: swap; src: url(fonts/SourceSerif4-Semibold.woff2) format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 400; font-display: swap; src: url(fonts/IBMPlexMono-Regular-Latin1.woff2) format("woff2"); }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow-wrap: anywhere; }
-main { max-width: 860px; margin: 0 auto; padding: 24px 16px 56px; }
-h1 { margin: 4px 0 10px; font-size: 28px; line-height: 1.2; }
-h2 { margin: 36px 0 8px; font-size: 20px; line-height: 1.3; }
-p { margin: 0 0 12px; }
-.about, figcaption, .from { color: var(--soft); font-size: 15px; }
-#answer { margin: 22px 0; padding: 4px 18px 14px; border: 1px solid var(--line); border-left: 4px solid var(--blue); background: var(--panel); }
-#answer h2 { margin-top: 14px; }
-.option { padding: 12px 0; border-top: 1px solid var(--line); }
-.option h3 { margin: 0 0 4px; font-size: 18px; }
-.option h3::before { content: "(" attr(data-answer) ") "; color: var(--blue); }
-.option h3[data-recommended]::after { content: "  recommended"; color: var(--green); font-size: 15px; }
-.option p { margin: 0 0 6px; }
-#irreversible { margin: 6px 0 14px; padding: 10px 12px; border: 1px solid var(--red); background: var(--paper); }
-#how { margin: 10px 0 0; color: var(--soft); font-size: 15px; }
-#answer button { margin: 4px 0; padding: 8px 14px; border: 1px solid var(--blue); border-radius: 6px; background: var(--paper); color: var(--ink); font: inherit; cursor: pointer; }
-#answer button:disabled { opacity: .55; cursor: default; }
-#answer label { display: block; margin: 0 0 14px; }
-figure { margin: 20px 0; }
-figure > svg { display: block; width: 100%; max-width: 640px; height: auto; font-family: inherit; }
-figure > img { display: block; max-width: 100%; height: auto; }
-.wide { overflow-x: auto; }
-table { border-collapse: collapse; font-size: 16px; }
-th, td { padding: 6px 12px 6px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 18px/1.55 var(--body); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.page { max-width: 1120px; margin: 0 auto; padding: 40px 16px 72px; }
+h1, h2, h3 { font-family: var(--display); font-weight: 600; line-height: 1.15; margin: 0; }
+h1 { font-size: clamp(34px, 6vw, 56px); letter-spacing: -.01em; }
+h2 { font-size: clamp(26px, 4vw, 34px); margin-bottom: 10px; }
+b, strong { font-weight: 600; }
+.eyebrow { font: 600 13px/1.4 var(--display); letter-spacing: .09em; text-transform: uppercase; color: var(--mute); margin: 0 0 14px; }
+.lede { font-size: 20px; max-width: 66ch; margin: 18px 0 28px; }
+.block { padding: 56px 0 8px; margin-top: 48px; border-top: 1px solid var(--hair); }
+.answer + .block { margin-top: 36px; }
+.block > h2 { margin-bottom: 18px; }
+.subline { color: var(--mute); margin: -6px 0 24px; max-width: 66ch; }
+.sub3 { font-size: 20px; margin: 40px 0 6px; }
+.note { font: 500 14px/1.45 var(--display); color: var(--mute); margin: 8px 0 0; max-width: 72ch; }
+.foot { margin: 56px 0 0; padding-top: 16px; border-top: 1px solid var(--hair); font: 500 13px/1.5 var(--display); color: var(--mute); }
+
+/* The answer box */
+.answer { border: 1px solid var(--hair); border-left: 4px solid var(--cobalt); background: var(--panel); padding: 20px 22px; margin: 30px 0 0; }
+.answer h2 { font-size: 22px; margin-bottom: 12px; }
+.answer p { margin: 0; font-size: 17px; }
+.answer .ask { font-size: 19px; font-weight: 600; }
+.answer .rec { color: var(--green); margin: 4px 0 16px; }
+.option { position: relative; padding: 12px 0 14px 44px; border-top: 1px solid var(--hair); }
+.option h3::before { content: attr(data-answer); position: absolute; left: 0; top: 8px; font-size: 34px; line-height: 1; color: var(--cobalt); }
+.option h3 { font-size: 18px; line-height: 1.35; margin-bottom: 3px; }
+.option h3[data-recommended]::after { content: "recommended"; margin-left: 10px; color: var(--green); font-size: 14px; }
+#irreversible { margin: 4px 0 14px; padding: 10px 14px; border: 1px solid var(--red); background: var(--paper); }
+#irreversible b { color: var(--red); }
+.answer .mute { color: var(--mute); font-size: 15.5px; margin-top: 10px; }
+#how { margin-top: 12px; }
+.answer button { display: block; margin-top: 10px; padding: 9px 14px; border: 1px solid var(--cobalt); border-radius: 6px; background: var(--paper); color: var(--ink); font: 500 16px/1.4 var(--display); cursor: pointer; }
+.answer button:disabled { opacity: .55; cursor: default; }
+.answer label { display: block; margin: 0 0 14px; font: 500 16px/1.4 var(--display); }
+
+/* Figures: an inline svg whose every shape has a fill class or fn (none) and, where it is outlined, a stroke class. A drawing
+   that a script sizes has no viewBox, and keeps its size. */
+svg[viewBox] { display: block; width: 100%; height: auto; font-family: var(--display); font-weight: 600; font-variant-numeric: tabular-nums; }
+svg.fig[viewBox] { max-width: 760px; } svg.narrow-only, .card svg[viewBox] { max-width: 520px; }
+img { display: block; max-width: 100%; height: auto; }
+.scroll { overflow-x: auto; }
+.f-paper { fill: var(--paper); } .f-ink { fill: var(--ink); } .f-mute { fill: var(--mute); } .f-hair { fill: var(--hair); } .f-panel { fill: var(--panel); }
+.f-cobalt { fill: var(--cobalt); } .f-soft { fill: var(--soft); } .f-red { fill: var(--red); } .f-green { fill: var(--green); } .f-amber { fill: var(--amber); } .f-gray { fill: var(--gray); }
+.s-ink { stroke: var(--ink); } .s-mute { stroke: var(--mute); } .s-hair { stroke: var(--hair); } .s-cobalt { stroke: var(--cobalt); }
+.s-red { stroke: var(--red); } .s-green { stroke: var(--green); } .s-amber { stroke: var(--amber); } .s-gray { stroke: var(--gray); }
+.fn { fill: none; } .m { font-family: var(--mono); font-weight: 400; } .d5 { font-weight: 500; } .strike { text-decoration: line-through; }
+svg.narrow-only { display: none; }
+
+/* Grids, cards, labeled lines and chips */
+.pair, .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; margin-top: 22px; align-items: start; }
+.three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; margin-top: 22px; align-items: start; }
+.two > .card, .three > .card { height: 100%; }
+.card { border: 1px solid var(--hair); border-top: 3px solid var(--cobalt); padding: 16px 18px 6px; min-width: 0; }
+.card .code { font: 600 12px/1.4 var(--display); letter-spacing: .09em; text-transform: uppercase; color: var(--cobalt); }
+.card h3 { font-size: 20px; margin: 2px 0 12px; }
+.card svg[viewBox], .card img { margin-bottom: 14px; }
+.line { margin: 0 0 18px; }
+.line p { margin: 0; font-size: 17px; line-height: 1.5; }
+.three > .line { margin: 0; }
+.lab { display: block; font: 600 12px/1.4 var(--display); letter-spacing: .09em; color: var(--cobalt); margin-bottom: 3px; }
+.chip { display: inline-block; font: 600 14px/1.2 var(--display); padding: 7px 13px; border-radius: 16px; border: 1.5px solid var(--gray); color: var(--mute); background: var(--paper); }
+.chip.green { border-color: var(--green); color: var(--green); }
+.chip.amber { border-color: var(--amber); color: var(--amber); }
+.chip.red { border-color: var(--red); color: var(--red); }
+
+/* The side by side, and the steps after the answer */
+.matrix { width: 100%; max-width: 940px; border-collapse: collapse; border-bottom: 1px solid var(--hair); font: 600 16px/1.3 var(--display); }
+.matrix th, .matrix td { padding: 12px 10px; text-align: center; font-weight: 600; }
+.matrix thead th { border-bottom: 2px solid var(--mute); vertical-align: bottom; }
+.matrix tbody th { text-align: left; }
+.matrix tbody tr:nth-child(odd) { background: var(--panel); }
+.matrix .plain { font-weight: 500; font-size: 15px; color: var(--mute); }
+.steps { display: flex; gap: 38px; list-style: none; margin: 22px 0 0; padding: 0; font: 500 16px/1.4 var(--display); }
+.steps li { position: relative; flex: 1 1 0; min-width: 0; padding: 14px 16px; border: 1.5px solid var(--cobalt); border-radius: 6px; }
+.steps li:first-child { background: var(--soft); }
+.steps li + li::before { content: ""; position: absolute; left: -33px; top: calc(50% - 6px); width: 28px; height: 12px; background: var(--cobalt); clip-path: polygon(0 5px, 18px 5px, 18px 0, 28px 6px, 18px 12px, 18px 7px, 0 7px); }
+
+/* Code: text only inside the pre. The script at the end colors pre.jl as Julia, and the + and - lines of pre.jl.diff. */
+code { font-family: var(--mono); font-size: .86em; background: var(--panel); border: 1px solid var(--hair); border-radius: 3px; padding: 0 4px; }
+pre { margin: 10px 0 20px; padding: 12px 16px; background: var(--panel); border: 1px solid var(--hair); border-radius: 4px; overflow-x: auto; font: 14.5px/1.55 var(--mono); tab-size: 4; overflow-wrap: normal; }
+pre.quoted { white-space: pre-wrap; overflow-wrap: anywhere; }
+pre.jl { padding: 12px 0; }
+pre.jl > code { display: inline-block; min-width: 100%; font-size: inherit; background: none; border: 0; padding: 0; }
+pre.jl .ln { display: block; padding: 0 16px; white-space: pre; }
+pre.jl .add { background: var(--add); } pre.jl .del { background: var(--del); }
+pre.jl .mk { display: inline-block; width: 1.5em; color: var(--mute); user-select: none; }
+pre.jl .kw, pre.jl .mc { color: var(--cobalt); } pre.jl .ty { color: var(--plum); } pre.jl .st { color: var(--string); }
+pre.jl .cm { color: var(--mute); font-style: italic; }
+.pair > * { min-width: 0; }
+.pair pre { margin-top: 6px; }
+.rows { margin-top: 14px; border-bottom: 1px solid var(--hair); }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 6px 28px; padding: 13px 0; border-top: 1px solid var(--hair); font-size: 16.5px; line-height: 1.45; }
+.row > :first-child { font-family: var(--display); font-weight: 600; }
+
+@media (max-width: 860px) {
+  svg.wide-only { display: none; }
+  svg.narrow-only { display: block; }
+  .pair, .two, .three, .row { grid-template-columns: minmax(0, 1fr); }
+  .lede { font-size: 18px; }
+}
+@media (max-width: 620px) {
+  .matrix, .matrix thead, .matrix tbody { display: block; }
+  .matrix tr { display: flex; flex-wrap: wrap; padding: 8px 0; }
+  .matrix th, .matrix td { flex: 1 1 0; padding: 4px; }
+  .matrix thead th { border: 0; }
+  .matrix thead { border-bottom: 2px solid var(--mute); }
+  .matrix thead th:first-child { display: none; }
+  .matrix tbody th { flex: 0 0 100%; }
+  .steps { flex-direction: column; }
+  .steps li + li::before { left: calc(50% - 14px); top: -26px; transform: rotate(90deg); }
+}
 </style>
 </head>
 <body>
-<!-- The line your turn will close with, word for word. The check and the answer box below read it here. -->
+<!-- The line your turn will close with, word for word. The check and the answer box read it here. -->
 <script type="text/plain" id="question-line">
-SITREP-QUESTION: REPLACE? Options: (a) REPLACE; (b) REPLACE. Recommend (a). Page: REPLACE
+SITREP-QUESTION: REPLACE? Irreversible: REPLACE. Options: (a) REPLACE; (b) REPLACE. Recommend (a). Page: REPLACE
 </script>
-<main>
-<p class="about">REPLACE with the project, as an outsider would name it, and the date</p>
-<h1>REPLACE with the question, as you would ask it aloud?</h1>
-<p>REPLACE with why it comes up now, in two or three sentences.</p>
+<main class="page">
+<!-- HEADER. "Decision" or "Merge request", then the project as an outsider would name it, then the date. The title has two
+     to four words. The lede has two or three plain sentences: what this is, and why it comes up now. -->
+<p class="eyebrow">Decision · REPLACE · REPLACE</p>
+<h1>REPLACE</h1>
+<p class="lede">REPLACE</p>
 
-<!-- One .option per answer, its letter and its words those of the line. data-recommended marks the one you recommend.
-     data-handle is your session's name. -->
-<section id="answer" data-handle="REPLACE">
-<h2>REPLACE with the answer you recommend, and the reason in one sentence</h2>
-<!-- Only where the line has an Irreversible: part. Delete it otherwise. -->
+<!-- THE ANSWER BOX. data-handle is your session's name. One .option per answer, its letter and its words those of the
+     question line; data-recommended marks the one you recommend. #irreversible only where the line has an Irreversible:
+     part. The last line: for a package, whether the change is breaking and why; and what still comes to the person later. -->
+<section class="answer" id="answer" data-handle="REPLACE">
+<h2>What I need from you</h2>
+<p class="ask">REPLACE with the question?</p>
+<p class="rec">Recommend (a): REPLACE with the reason, in one line.</p>
 <p id="irreversible"><b>Cannot be undone:</b> REPLACE</p>
 <div class="option"><h3 data-answer="a" data-recommended>REPLACE</h3>
 <p>REPLACE with what changes for the reader, and what it costs.</p></div>
 <div class="option"><h3 data-answer="b">REPLACE</h3>
 <p>REPLACE with what changes for the reader, and what it costs.</p></div>
-<p id="how">Answer on this question's card in the Queue, or in the session's pane.</p>
+<p id="how">Answer "a" or "b" on this question's card in the Queue, or in the session's pane.</p>
+<p class="mute">REPLACE</p>
 </section>
 
-<!-- A picture, where one says it faster than words. Delete it otherwise. A drawing is 400 units wide with text of 13
-     units or more, so it can be read in a narrow window; one that needs more room goes in a div of class wide. A picture
-     file lies beside the page or in a folder below it: <img alt="" src="plot.png"> in place of the svg. -->
-<figure>
-<svg viewBox="0 0 400 110" role="img"><title>REPLACE with what the picture shows</title>
-<g font-size="14" fill="#17212b">
-<text x="0" y="28">REPLACE</text><rect x="110" y="12" width="230" height="24" fill="#2457a6"/><text x="348" y="29">0 s</text>
-<text x="0" y="76">REPLACE</text><rect x="110" y="60" width="115" height="24" fill="#9aa5b1"/><text x="233" y="77">0 s</text>
-</g></svg>
-<figcaption>REPLACE with what was measured, on what, and when.</figcaption>
-</figure>
+<!-- WHAT IT IS. One figure of what the thing does, drawn for someone who has never seen it, then two or three short lines. -->
+<section class="block" id="what"><h2>REPLACE with What it does, or What it is</h2>
+<svg class="fig" viewBox="0 0 640 200" role="img"><title>REPLACE with what the figure shows</title>
+<rect x="4" y="40" width="200" height="90" rx="6" stroke-width="2" class="f-soft s-cobalt"/><text x="104" y="92" text-anchor="middle" font-size="23" class="f-ink">REPLACE</text>
+</svg>
+<div class="three"><div class="line"><p>REPLACE</p></div><div class="line"><p>REPLACE</p></div><div class="line"><p>REPLACE</p></div></div>
+</section>
 
-<h2>What is known</h2>
-<p>REPLACE with the facts the answer turns on, each number with its unit and where it comes from.</p>
+<!-- THE CODE. Only for a change inside a Julia package (julia-change.md says what goes in). Delete it otherwise. -->
+<section class="block" id="code"><h2>The code</h2>
+<p class="subline">What the change adds and alters in REPLACE, shown so that it reads without opening the package.</p>
+<h3 class="sub3">Where it sits</h3>
+<svg class="fig" viewBox="0 0 640 200" role="img"><title>The types around the change, and the way from the user's call to the changed methods</title></svg>
+<h3 class="sub3">The types</h3>
+<!-- A block that shows a part of a docstring begins with its opening quotes, or the rest is colored as text. -->
+<pre class="jl diff">  struct REPLACE{T&lt;:Real} &lt;: REPLACE
+-     old::Any         # what it held
++     new::Vector{T}   # what it holds, in what unit
+  end</pre>
+<h3 class="sub3">The methods</h3>
+<pre class="jl diff">- old_name(x)
++ new_name(x; keyword = default)</pre>
+<h3 class="sub3">In use</h3>
+<div class="pair"><div><p class="note">Before</p><pre class="jl">REPLACE</pre></div><div><p class="note">After</p><pre class="jl">REPLACE</pre></div></div>
+<h3 class="sub3">Why this is good Julia</h3>
+<div class="rows"><div class="row"><span>REPLACE with the claim, in one line</span><span>REPLACE with its evidence: the code above, or the test that checks it.</span></div></div>
+<h3 class="sub3">The design not taken</h3>
+<pre class="jl">REPLACE</pre>
+<p>REPLACE with why this one is better.</p>
+</section>
 
-<h2>Background</h2>
-<p>REPLACE with what a reader who has never seen this work must know to decide, and nothing else.</p>
+<!-- WHAT FAILS. One card per problem: a figure, how often (a number, and whether it was seen in real use or only in a test
+     made for it), and what each option does to it. For a change with no options to compare: What it fixes. -->
+<section class="block" id="problems"><h2>What fails, and how often</h2><div class="two">
+<article class="card"><span class="code">Problem 1</span><h3>REPLACE</h3>
+<svg viewBox="0 0 400 100" role="img"><title>REPLACE with what the chart shows</title></svg>
+<div class="line"><span class="lab">HOW OFTEN</span><p>REPLACE</p></div>
+<div class="line"><span class="lab">(a) DOES</span><p>REPLACE</p></div>
+<div class="line"><span class="lab">(b) DOES</span><p>REPLACE</p></div></article>
+</div></section>
 
-<p class="from">REPLACE with where the facts come from.</p>
+<!-- SIDE BY SIDE. Options as columns, consequences as rows, the work in hours or days among them. Chips: green good, amber
+     accepted or later, red bad, no color for neither. Nothing to compare: delete it. -->
+<section class="block" id="compare"><h2>The options</h2>
+<table class="matrix"><thead><tr><th></th><th>(a) REPLACE</th><th>(b) REPLACE</th></tr></thead><tbody>
+<tr><th>REPLACE</th><td><span class="chip green">REPLACE</span></td><td><span class="chip red">REPLACE</span></td></tr>
+<tr><th>Work</th><td class="plain">REPLACE</td><td class="plain">REPLACE</td></tr>
+</tbody></table>
+</section>
+
+<!-- AFTER. Three or four steps on the recommended answer, the last one what comes back to the person; below them, what
+     happens on the other answers. -->
+<section class="block" id="after"><h2>After your answer</h2>
+<ol class="steps"><li>REPLACE</li><li>REPLACE</li><li>REPLACE</li></ol>
+<p class="note">REPLACE with what happens on (b).</p>
+</section>
+
+<!-- PUBLIC HISTORY. Only for a merge into a repository others can read: the exact text it adds, never retyped. It takes the
+     place of PUBLIC-HISTORY below (SKILL.md has the command). Delete the section otherwise. -->
+<section class="block" id="public-history"><h2>What the merge puts on the record</h2>
+<p class="subline">Quoted exactly, and it stays in the project's public history: REPLACE.</p>
+<pre class="quoted">
+PUBLIC-HISTORY
+</pre>
+</section>
+
+<p class="foot">Facts from REPLACE. Asked by REPLACE. REPLACE with Read blind, or Not read blind and why.</p>
 </main>
 <script>
 // Keep this. In the Queue the question's card has the answer buttons and this box has none. A page your person had opened by
 // itself, with the right to answer (sot-fe docs ... --direct), gets a button for each answer here.
 (() => {
   const box = document.getElementById('answer'), how = document.getElementById('how'), undone = document.getElementById('irreversible');
+  if (!box || !how) return;
   const options = [...box.querySelectorAll('[data-answer]')], buttons = [], words = (e) => e.textContent.replace(/\s+/g, ' ').trim();
   const handle = box.dataset.handle, wait = (ms) => new Promise((done) => setTimeout(done, ms));
   let tick = null, busy = false;
@@ -125,6 +279,41 @@ SITREP-QUESTION: REPLACE? Options: (a) REPLACE; (b) REPLACE. Recommend (a). Page
     }
     draw(); how.textContent = "A press is your answer and goes to the session. To say it in your own words, answer in the session's pane.";
   }).catch(() => {});
+})();
+// Keep this where the page shows code. It colors the text of each pre.jl as Julia; in pre.jl.diff a line starts with "+ ",
+// "- " or two spaces.
+(() => {
+  const keywords = new Set(('abstract baremodule begin break catch const continue do else elseif end export false finally for function global if ' +
+    'import in isa let local macro module mutable nothing primitive public quote return struct true try type using where while').split(' '));
+  const kinds = [['cm', /#.*/y], ['st', /"(?:\\.|[^"\\])*"?/y], ['mc', /@[\p{L}_][\p{L}\p{N}_]*!?/uy],
+    ['st', /(?<![\p{L}\p{N}_:)\]<>]):[\p{L}_][\p{L}\p{N}_]*/uy], ['', /[\p{L}_][\p{L}\p{N}_]*!?/uy], ['', /./uy]];
+  const span = (cls, text) => { const e = document.createElement('span'); e.className = cls; e.textContent = text; return e; };
+  for (const pre of document.querySelectorAll('pre.jl')) {
+    const diff = pre.classList.contains('diff'), code = document.createElement('code');
+    let doc = false;
+    for (let text of pre.textContent.replace(/^\n/, '').trimEnd().split('\n')) {
+      const mark = diff ? text[0] || ' ' : '', line = span('ln' + (mark === '+' ? ' add' : mark === '-' ? ' del' : ''), '');
+      if (diff) { line.append(span('mk', mark)); text = text.slice(2); }
+      for (let at = 0; at < text.length;) {
+        const quotes = text.indexOf('"""', at);
+        let cls, piece;
+        if (doc || quotes === at) {
+          piece = !doc ? '"""' : quotes < 0 ? text.slice(at) : text.slice(at, quotes + 3);
+          cls = 'st'; if (quotes >= 0) doc = !doc;
+        } else {
+          let found;
+          [cls] = kinds.find(([, kind]) => { kind.lastIndex = at; return found = kind.exec(text); });
+          piece = found[0];
+          if (!cls && keywords.has(piece) && text[at - 1] !== '.') cls = 'kw';
+          else if (!cls && /^\p{Lu}/u.test(piece)) cls = 'ty';
+        }
+        line.append(cls ? span(cls, piece) : piece); at += piece.length;
+      }
+      if (!text) line.append(' ');
+      code.append(line);
+    }
+    pre.replaceChildren(code);
+  }
 })();
 </script>
 </body>

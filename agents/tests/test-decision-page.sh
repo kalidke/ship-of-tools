@@ -2,8 +2,8 @@
 # test-decision-page.sh: the decision-page skill's check (agents/claude/decision-page/check.sh): it passes the template
 # filled in, and names each mistake that breaks a page. A page is the template with words in place of its marks; each row
 # below makes one mistake in it with sed and reads the check's words. The session's name comes from a stand-in
-# comm-context.sh, and the parts of the question line from the built sotd. The rows that need no picture draw none (CHROME=none); how a browser's answer is read is run with a
-# stand-in, and what the page itself measures with the computer's own Chrome where there is one (said when there is none).
+# comm-context.sh, and the parts of the question line from the built sotd. The rows that need no picture draw none
+# (CHROME=none); how a browser's answer is read is run with a stand-in, and what the page itself measures with the computer's own Chrome where there is one (said when there is none).
 #
 # HERMETIC: writes only under a temp folder of its own; the check asks nothing of the network.
 #
@@ -31,11 +31,12 @@ PAGE="$WORK/row/pages/page.html"
 for f in row/pages/here.png row/pages/below/here.png row/above.png; do echo picture > "$WORK/$f"; done
 ln -s here.png "$WORK/row/pages/link.png"; ln -s below "$WORK/row/pages/linked"
 printf '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="300"><rect width="1200" height="300"/></svg>' > "$WORK/row/pages/wide.svg"
+cp -R "$SKILL/fonts" "$WORK/row/pages/"
 
 # The template as a session leaves it: its line, its two answers, its name, and words for every mark that is left.
 sed -e "s|^SITREP-QUESTION: .*|SITREP-QUESTION: Move the clocks? Irreversible: the old times are gone. Options: (a) move them now; (b) wait \&amp; see (a) again. I recommend (a). Page: $PAGE|" \
     -e 's|\(data-answer="a"[^>]*\)>REPLACE|\1>move <b>them</b> now|' -e 's|\(data-answer="b"\)>REPLACE|\1>wait \&amp; see (a) again|' \
-    -e 's|data-handle="REPLACE"|data-handle="demo-box"|' -e 's|REPLACE|Words|g' "$SKILL/template.html" \
+    -e 's|data-handle="REPLACE"|data-handle="demo-box"|' -e 's/REPLACE\|^PUBLIC-HISTORY$/Words/g' "$SKILL/template.html" \
     | sed '/^SITREP-QUESTION/s/&amp;/\&/' > "$WORK/good.html"
 
 # run [ENV=VALUE...]: the check on $PAGE as a session's shell runs it; its words in $WORK/out, its exit code in $RC.
@@ -65,10 +66,11 @@ finds() {
 
 holds "the template filled in" -e ''
 holds "a page saved with CRLF" -e "s/\$/$(printf '\r')/"
-holds "pictures beside it, below it and within it, and an address in its words" -e 's|^<h2>Background.*|<img src="here.png?v=2"><img src="./below/here.png"><img src="data:image/png;base64,AA"><p>see https://example.invalid/a</p><!-- <img src="https://example.invalid/b.png"> -->|'
+holds "pictures beside it, below it and within it, and an address in its words" -e 's|^<p class="foot">.*|&<img src="here.png?v=2"><img src="./below/here.png"><img src="data:image/png;base64,AA"><p>see https://example.invalid/a</p><!-- <img src="https://example.invalid/b.png"> -->|'
 ln -s "$WORK/row" "$WORK/by-link"
 holds "a page its line names through a link to the project" -e "/^SITREP-QUESTION/s|Page: .*|Page: $WORK/by-link/pages/page.html|"
 holds "a plot whose library is in the page, with addresses and marks of its own" -e "s|^</main>|</main><script>/* <img src='/x.png'> */ const cdn = 'https://example.invalid/lib.js', REPLACE = '<iframe src=\"//example.invalid\">';</script>|"
+holds "code as text, and a figure of its own size that a script draws" -e "s|^</main>|<pre><code>a \&lt; b</code></pre></main><script>document.body.append('<svg width=9>')</script>|"
 holds "four answers with accents, quotes, < and \&" -e '/^SITREP-QUESTION/s/ again\. I/; (c) keep "both" caf\xc3\xa9s where a<b \& c>d; (d) neither. I/' \
     -e 's|^<p id="how"|<div class="option"><h3 data-answer="c">keep \&quot;both\&quot; caf\xc3\xa9s where a\&lt;b \&amp; c\&gt;d</h3></div><div class="option"><h3 data-answer="d">neither</h3></div>&|' -e 's|see (a) again<|see (a)<|'
 
@@ -94,8 +96,8 @@ finds "a line with no page" "has no Page:" -e '/^SITREP-QUESTION/s/ Page: .*//'
 finds "a line that names another page" "names $WORK/row/pages/other.html" -e '/^SITREP-QUESTION/s/page\.html/other.html/'
 finds "a line that names it by a relative path" "names pages/page.html" -e '/^SITREP-QUESTION/s|Page: .*|Page: pages/page.html|'
 
-# with LINE: the page with LINE in it, before its background.
-with() { { sed '/^<h2>Background/,$d' "$WORK/good.html"; printf '%s\n' "$1"; sed -n '/^<h2>Background/,$p' "$WORK/good.html"; } > "$PAGE"; }
+# with LINE: the page with LINE in it, before its foot.
+with() { { sed '/^<p class="foot"/,$d' "$WORK/good.html"; printf '%s\n' "$1"; sed -n '/^<p class="foot"/,$p' "$WORK/good.html"; } > "$PAGE"; }
 own="from outside its own folder"
 for row in "a picture from the internet|<img alt='' src='https://example.invalid/a.png'>|https://example.invalid/a.png, $own" \
     "a style sheet from the internet|<link rel=stylesheet href=//example.invalid/a.css>|//example.invalid/a.css, $own" \
@@ -103,7 +105,7 @@ for row in "a picture from the internet|<img alt='' src='https://example.invalid
     "a font from the internet|<style>@font-face{font-family:x;src:url(https://example.invalid/a.woff2)}</style>|https://example.invalid/a.woff2, $own" \
     "styles brought in from the internet|<style>@import 'https://example.invalid/a.css';</style>|https://example.invalid/a.css, $own" \
     "one of several sizes from the internet|<img src='here.png' srcset='here.png 1x, https://example.invalid/b.png 2x'>|https://example.invalid/b.png, $own" \
-    "a picture in a figure from the internet|<svg viewBox='0 0 9 9'><image href='https://example.invalid/c.png'/></svg>|https://example.invalid/c.png, $own" \
+    "a picture in a figure from the internet|<svg viewBox='0 0 9 9'><title>a</title><image href='https://example.invalid/c.png'/></svg>|https://example.invalid/c.png, $own" \
     "a path from the top of the site|<img src='/pages/here.png'>|/pages/here.png, $own" \
     "a file address|<img src='file:///tmp/here.png'>|file:///tmp/here.png, $own" \
     "a picture of the project above the page's folder|<img src='../above.png'>|../above.png, $own" \
@@ -114,6 +116,11 @@ for row in "a picture from the internet|<img alt='' src='https://example.invalid
     "an embedded file|<embed src='here.png'>|it holds an <embed>, which stays empty" \
     "an object|<object data='here.png'></object>|it holds an <object>, which stays empty" \
     "a PDF for a picture|<img src='here.pdf'>|here.pdf, and no PDF shows in a page" \
+    "a figure with no viewBox|<svg width='90'><title>a</title></svg>|has no viewBox, so it does not shrink" \
+    "a figure with no title|<svg viewBox='0 0 9 9'><text>a</text></svg>|has no <title> that says what it shows" \
+    "markup in a code block|<pre class='jl'>x::Vector<T></pre>|a code block in it has markup or a plain <" \
+    "a script in a code block|<pre><script>1</script></pre>|a code block in it has markup or a plain <" \
+    "a public history that nobody quoted|<pre>PUBLIC-HISTORY</pre>|1 of the template's REPLACE marks" \
     "styles that are not closed|<style>p { color: red }|a <style in it is not closed" \
     "a comment that is not closed|<!-- a word|a <!-- in it is not closed"; do
     name="${row%%|*}" rest="${row#*|}"
@@ -126,6 +133,15 @@ sed 's|^</script>$||' "$WORK/good.html" | sed '/^SITREP-QUESTION/a </script>' > 
 if [ "$RC" -eq 1 ] && grep -qF "a <script in it is not closed" "$WORK/out"; then pass "finds a last script that is not closed"; else fail "finds a last script that is not closed"; fi
 sed 's|^\(<title>.*\)</title>|\1|' "$WORK/good.html" > "$PAGE"; run
 if [ "$RC" -eq 1 ] && grep -qF "it has 0 answer boxes" "$WORK/out"; then pass "finds a title that is not closed, which hides the page"; else fail "finds a title that is not closed, which hides the page"; fi
+
+with '<section class="block" id="code"><p>it calls <code>read_page()</code></p></section><pre>in page.jl</pre><p>The file page.jl holds read_page() and maxWidth, at 0a1b2c3d.</p>'; run
+if [ "$RC" -eq 0 ] && grep -qF "read again: these words look like code: 0a1b2c3d, maxWidth, page.jl, read_page." "$WORK/out"; then pass "words that look like code are listed, those of the code section and of a block left out"; else fail "words that look like code are listed, those of the code section and of a block left out"; fi
+for undone in yes no; do
+    sed -e 's/[Rr]ead blind/words/g' -e '/ id="code"/d' "$WORK/good.html" > "$PAGE"
+    [ $undone = yes ] || sed -i.bak -e '/id="irreversible"/d' -e 's/Irreversible: the old times are gone\. //' "$PAGE"
+    run; name="where no reader is named it says so, for an answer that cannot be undone: $undone"
+    if [ "$RC" -eq 0 ] && [ "$(grep -c "^not looked at: whether a reader who has never seen the work" "$WORK/out")" -eq "$([ $undone = yes ] && echo 1 || echo 0)" ]; then pass "$name"; else fail "$name"; fi
+done
 
 cp "$SKILL/template.html" "$PAGE"; run
 if [ "$RC" -eq 1 ] && grep -q "REPLACE marks are still in it" "$WORK/out"; then pass "the template itself does not pass"; else fail "the template itself does not pass"; fi
@@ -158,7 +174,7 @@ if [ "$RC" -eq 0 ] && not_all && grep -q "^not looked at: what spills in a narro
 told() { printf '%s' "$1" | jq -Rr '"<p>sot-told:" + @base64 + ":</p>"'; }
 cat > "$WORK/browser" << 'STUB'
 #!/usr/bin/env bash
-for a in "$@"; do case "$a" in --screenshot=*) echo picture > "${a#--screenshot=}"; exit 0 ;; esac; done
+for a in "$@"; do case "$a" in --screenshot=*) echo picture > "${a#--screenshot=}"; printf '%s\n' "$@" > "$(dirname "$0")/asked"; exit 0 ;; esac; done
 for last in "$@"; do :; done
 [ -f "$(dirname "$0")/only-empty" ] && grep -q 'id="answer"' "$(dirname "${last#file://}")/copy.html" && exit 0
 cat "$(dirname "$0")/told"
@@ -176,8 +192,9 @@ if [ "$RC" -eq 1 ] && grep -qx 'decision page: 1 to fix' "$WORK/out" && grep -q 
 else fail "a page that a working browser cannot finish is at fault, not the browser"; fi
 
 # The picture: made again over the check's own, and never over another file or through a link.
-P="$WORK/row/pages/page-check.png"; told '[{"wide":400,"high":900,"bad":[]},{"wide":1100,"high":700,"bad":[]}]' > "$WORK/told"
+P="$WORK/row/pages/page-check.png"; told '[{"wide":400,"high":13500,"bad":[]},{"wide":1100,"high":700,"bad":[]}]' > "$WORK/told"
 run CHROME="$WORK/browser"
+if grep -qx -- '--window-size=1520,13500' "$WORK/asked"; then pass "the picture is as high as a long page"; else fail "the picture is as high as a long page"; fi
 if [ "$RC" -eq 0 ] && grep -qx "decision page: OK" "$WORK/out" && grep -q "^look at $P" "$WORK/out"; then pass "the check's own picture is made again"; else fail "the check's own picture is made again"; fi
 echo mine > "$P"; run CHROME="$WORK/browser"
 if [ "$RC" -eq 0 ] && not_all && [ "$(cat "$P")" = mine ]; then pass "a person's file at the picture's name stays"; else fail "a person's file at the picture's name stays"; fi
@@ -202,14 +219,15 @@ else
         else fail "$1"; fi
     }
     drawn "drawn: the template filled in spills nowhere" "" ""
-    drawn "drawn: a picture of 1200 pixels in a figure is made to fit" "" '<figure><img alt="" src="wide.svg"></figure>'
-    drawn "drawn: a drawing that a script sized, in a figure, keeps its size" "" '<figure><div class="wide"><svg width="720" height="90"><text x="650" y="80" font-size="14">the end</text></svg></div></figure>'
-    drawn "drawn: a wide table that scrolls by itself is right" "" '<div class="wide"><table><tr><td><pre>a line of seventy characters or so, which no narrow window can hold whole</pre></td></tr></table></div>'
+    drawn "drawn: a picture of 1200 pixels in a figure is made to fit" "" '<article class="card"><img alt="" src="wide.svg"></article>'
+    drawn "drawn: a drawing that a script sized keeps its size" "" '<div class="scroll" id="plot"></div><script>document.getElementById("plot").innerHTML = `<svg width="720" height="90"><text x="650" y="80" font-size="14">the end</text></svg>`</script>'
+    drawn "drawn: a wide table that scrolls by itself is right" "" '<div class="scroll"><table><tr><td><pre>a line of seventy characters or so, which no narrow window can hold whole</pre></td></tr></table></div>'
     drawn "drawn: a wide block spills in the narrow window" '"a wide block" reaches past the right edge in a window 400 pixels wide' '<div style="width:600px">a wide block</div>'
     drawn "drawn: a line that does not break spills" 'in a window 400 pixels wide' '<p style="white-space:nowrap">a line of seventy characters or so, which no narrow window can hold whole</p>'
     drawn "drawn: words cut at the end of their box" '"a line of seventy characters or so, which no narro" spills out of its box in a window 400' '<p style="white-space:nowrap;overflow:hidden">a line of seventy characters or so, which no narrow window can hold whole</p>'
-    drawn "drawn: a figure's words that shrink out of reading" 'of a figure are 5 pixels high in a window 400' '<svg viewBox="0 0 1000 40" width="100%"><text x="5" y="30" font-size="14">small words</text></svg>'
-    with '<svg viewBox="0 0 400 40" width="100%"><text x="330" y="30" font-size="14">words that run out</text></svg>'
+    drawn "drawn: a figure's words that shrink out of reading" 'of a figure are 11 pixels high in a window 400' '<svg viewBox="0 0 1000 40"><title>a</title><text x="5" y="30" font-size="30">small words</text></svg>'
+    drawn "drawn: words of the page that are too small to read" 'the words "small words" are 10 pixels high in a window 400' '<p style="font-size:2.5vw">small words</p>'
+    with '<svg viewBox="0 0 400 40"><title>a</title><text x="330" y="30" font-size="14">words that run out</text></svg>'
     run CHROME="$real"
     if [ "$RC" -eq 1 ] && grep -qF 'the words "words that run out" run out of their figure in a window 400' "$WORK/out"; then pass "drawn: words that run out of their figure"; else fail "drawn: words that run out of their figure"; fi
     with '<script>let a = 1'; run CHROME="$real"

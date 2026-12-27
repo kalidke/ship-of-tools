@@ -5626,3 +5626,16 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     - Not run: Windows, macOS, a graphics card, a real agent.
     - The time a running bar has left, a change of its own: worked out in the window from the moves of the bar that its lists showed, with nothing new in a widget's file or on the wire. Product 101 lines in, 7 out; tests 122 in, 2 out.
       Seen in the built window: none in the first seconds; after 100 s 8 min for a job with 62 steps of 8 s to go and 70 min for one with 70.1 min to go; and none 80 s after both jobs were stopped. Twelve rules undone one at a time, each noticed.
+- The shipped decision-page skill is made from the instructions the maintainer uses, on the branch `line08/decision-page-his`, 2026-12-27. The maintainer asked that day why the product does not use them directly; what stood in the way was
+  names, quotations and one lab's own tools, which are left out.
+    - Taken over: the rules for plain words, the page from top to bottom, the whole part on a change inside a Julia package (`julia-change.md`), the reader who has never seen the work (`reader.md`), the public history quoted and never
+      retyped, and the look. Kept: the question line, what the Queue needs, the check that asks the daemon, the request from the card, the words on a person's own skill.
+    - Otherwise than in those instructions: the fonts lie in the skill and are copied beside the page, 250 KB, where they came from the internet, which a page may not need; the side by side is a table and the steps are a list, where
+      they were drawings, since a drawing 640 units wide with text of 16 is 9 pixels high in a 400 pixel window; a figure's text is at least 1/30 of its width for the same reason; and one page asks one question, as its card does.
+    - The check names three things more (a figure with no `viewBox` or title, markup inside a code block, text under 12 pixels), says when no reader is named where one is needed, lists words that look like code, and its picture holds
+      a page of 24,000 pixels, where a page with a code section was cut at 12,000. Ten of the suite's 82 rows fail on the check as it was.
+    - Two pages were made with the skill for made-up decisions: a deletion with three answers side by side, and a merge that changes a type and its methods in a small package written for it, whose 24 tests pass and whose changed lines
+      the page is proved to show. They found two faults that are mended: the template's rule for figures squeezed a drawing that a script sizes, and a diff that began inside a docstring was colored as text.
+    - Seen in the built window under a virtual display on Linux with stand-in sessions: both pages beside their cards, wide and narrow, with their fonts; a page opened by itself, ticked and answered.
+    - The instructions are 10 KB where they were 6.6, the Julia file 5, the reader's brief 3, the template 22 where it was 8.
+    - Not run: Windows, macOS, a real agent, and the reader's brief, since the session that made the pages starts no helper.

@@ -34,26 +34,36 @@ def loads: flat | if . == "" or test("^(#|data:|blob:|about:)"; "i") then empty
   else {file: sub("[?#].*$"; "")} end;
 # (?>...) never goes back, so a library of megabytes and a part left open are both read in one pass
 "((?>(?:[^>\"\u0027]|\"[^\"]*\"|\u0027[^\u0027]*\u0027)*))>" as $rest
-| ("<!--(?>(?:[^-]+|-(?!->))*)-->|<(script|style|title|textarea)\\b" + $rest + "((?>(?:[^<]+|<(?!/\\1\\b))*))</\\1\\s*>") as $whole
+| ("<!--(?>(?:[^-]+|-(?!->))*)-->|<(?<t>script|style|title|textarea)\\b" + $rest + "((?>(?:[^<]+|<(?!/\\k<t>\\b))*))</\\k<t>\\s*>") as $whole
 | [match($whole; "gi").captures | select(.[0].string) | {tag: (.[0].string | ascii_downcase), at: .[1].string, text: (.[2].string // "")}] as $inner
-| gsub($whole; " "; "i") as $body
+# each leaves its mark: <x-title>, or <x-> for a comment
+| gsub($whole; "<x-\(.t // "")>"; "i") as $body
 | [$body | match("<([a-z][a-z0-9]*)" + $rest; "gi") | {tag: (.captures[0].string | ascii_downcase), at: .captures[1].string}] as $tags
 | ([$inner[] | select(.tag == "script" and (.at | attr("id")) == "question-line") | .text][0] // "" | sub("^\\s+"; "") | sub("\\s+$"; "")) as $line
 | [$tags[] | . as $t | (.at | attr("src"), attr("poster"), (attr("srcset") // "" | split(",")[] | flat | split(" ")[0]),
       (if $t.tag == "link" or $t.tag == "image" or $t.tag == "use" then attr("href") // attr("xlink:href") else null end)) // empty | loads] as $marked
 | [$inner[] | select(.tag == "script") | .at | attr("src") // empty | loads] as $scripts
 | [$body, ($inner[] | select(.tag == "style") | .text) | match("(?:url\\(\\s*[\"\u0027]?|@import\\s+[\"\u0027])([^\"\u0027)]*)"; "gi").captures[0].string | loads] as $styled
+| [$body | match("<svg\\b" + $rest + "((?>(?:[^<]+|<(?!/svg\\b))*))"; "gi").captures | map(.string)] as $figures
+| ($body | gsub("<section\\b[^>]*\\bid=\"(?:code|public-history)\"(?>(?:[^<]+|<(?!/section\\b))*)|<pre\\b(?>(?:[^<]+|<(?!/pre\\b))*)"; " "; "i") | gsub("<[^>]*>"; " ")) as $prose
 | ([$body | match("<(!--|(?:script|style|title|textarea)\\b)"; "i").captures[0].string][0] // "") as $open
 | {line: $line, open: $open, files: [($marked + $scripts + $styled)[] | .file // empty] | unique,
    boxes: [$tags[] | select((.at | attr("id")) == "answer") | .at | attr("data-handle") // ""],
+   words: [$prose | match("\\b[a-z]+_[a-z_]+\\b|\\b[a-z]{2,}[A-Z]\\w*|\\b\\w+\\(\\)|(?<![\\w:]):[a-z_]+\\b|\\b[\\w-]+\\.(?:jl|py|js|rs|sh|toml|md|html)\\b|\\b(?=[0-9a-f]*[a-f])(?=[0-9a-f]*[0-9])[0-9a-f]{7,40}\\b"; "g").string] | unique,
+   unread: (($body | test("\\bid=\"(?:irreversible|code)\"")) and ($prose | test("\\bread blind\\b"; "i") | not)),
    undone: ([$tags[] | select((.at | attr("id")) == "irreversible")] | length > 0),
    answers: [$body | match("<h3\\b([^>]*)>([\\s\\S]*?)</h3>"; "gi").captures | select(.[0].string | attr("data-answer"))
      | {key: (.[0].string | attr("data-answer") | ascii_downcase), rec: (.[0].string | test("\\sdata-recommended\\b")),
         text: (.[1].string // "" | gsub("<[^>]*>"; ""))}],
    bad: ([(if test("^\\s*<!doctype html"; "i") then empty else "it does not begin with <!doctype html>" end),
      (if $open == "" then empty else "a <\($open) in it is not closed, and hides what comes after it" end),
-     ([$body, $line, ($inner[] | select(.tag == "title") | .text)] | join(" ") | [match("\\bREPLACE\\b"; "g")] | length
+     ([$body, $line, ($inner[] | select(.tag == "title") | .text)] | join(" ") | [match("\\b(?:REPLACE|PUBLIC-HISTORY)\\b"; "g")] | length
        | if . > 0 then "\(.) of the template\u0027s REPLACE marks are still in it" else empty end),
+     ($figures | to_entries[] | "figure \(.key + 1) of the page has no " as $lacks
+       | (if .value[0] | attr("viewBox") then empty else $lacks + "viewBox, so it does not shrink with the window" end),
+         (if .value[1] | test("<x-title>") then empty else $lacks + "<title> that says what it shows" end)),
+     ($body | match("<pre\\b" + $rest + "((?>(?:[^<]+|<(?!/pre\\b))*))"; "gi").captures[1].string | select(test("<(?!/?code\\b)[a-z/!]"; "i"))
+       | "a code block in it has markup or a plain <, which is lost there: write &lt;"),
      ($tags[] | .tag | select(test("^(iframe|frame|embed|object)$")) | "it holds an <\(.)>, which stays empty in the Queue: make a picture of what it shows")]
      + [($marked + $scripts + $styled)[] | .bad // empty] | unique)}'
 
@@ -90,6 +100,7 @@ if [ -z "$parts" ]; then
     exit 2
 fi
 bad="${said//$'\r'/}"
+[ "$(of .unread)" = false ] || unseen "whether a reader who has never seen the work understands it, since its foot says of none (reader.md beside this check)"
 named="$(printf '%s' "$parts" | jq -r '.page // ""' | tr -d '\r')"
 case "$named" in "") ;; /*|[A-Za-z]:/*) [ "$named" -ef "$page" ] ;; *) false ;; esac \
     || bad "the question line's Page: names $named, and this page is $page (an absolute path, with no space in it)"
@@ -125,9 +136,10 @@ addEventListener('load', () => setTimeout(() => {
       if (e.tagName !== 'text' || !e.textContent.trim()) continue;
       const frame = figure.getBoundingClientRect(), size = parseFloat(look.fontSize) * Math.abs(e.getScreenCTM().a || 1);
       if (box.left < frame.left - 1 || box.right > frame.right + 1 || box.top < frame.top - 2 || box.bottom > frame.bottom + 2) found.push([e, 'the words ' + name(e) + ' run out of their figure']);
-      else if (size < 10.5) found.push([e, 'the words ' + name(e) + ' of a figure are ' + size.toFixed(0) + ' pixels high']);
+      else if (size < 11.9) found.push([e, 'the words ' + name(e) + ' of a figure are ' + size.toFixed(0) + ' pixels high']);
     } else if (box.right > wide + 1 && !scrolls(e.parentElement)) found.push([e, name(e) + ' reaches past the right edge']);
     else if (e.clientWidth && e.scrollWidth > e.clientWidth + 1 && !/auto|scroll/.test(look.overflowX) && e.tagName !== 'svg') found.push([e, name(e) + ' spills out of its box']);
+    else if (own(e) && parseFloat(look.fontSize) < 11.9 && !e.closest('sub, sup, .katex')) found.push([e, 'the words ' + name(e) + ' are ' + parseFloat(look.fontSize).toFixed(0) + ' pixels high']);
   }
   const bad = found.filter(([e]) => !found.some(([o]) => o !== e && e.contains(o))).map(([, words]) => words);
   parent.postMessage({ wide, failed: window.sotFailed, high: Math.ceil(document.documentElement.scrollHeight), bad: [...new Set(bad)].slice(0, 6) }, '*');
@@ -189,7 +201,7 @@ if [ -n "$told" ]; then
         unseen "the picture of the page, since $picture is there and this check did not make it"
     else
         draw "$page" "$browser" --screenshot="$(native "$work/shot.png")" \
-            --window-size="1520,$(printf '%s' "$told" | jq -r '[.[].high] | max | if . > 12000 then 12000 else . end' | tr -d '\r')" > /dev/null
+            --window-size="1520,$(printf '%s' "$told" | jq -r '[.[].high] | max | if . > 24000 then 24000 else . end' | tr -d '\r')" > /dev/null
         if [ -s "$work/shot.png" ] && cat "$work/shot.png" "$work/mark" > "$picture"; then
             look="look at $picture: the page 400 and 1100 pixels wide, side by side"
         else unseen "the picture of the page, since none could be written"; fi
@@ -202,4 +214,6 @@ elif [ -n "$unseen" ]; then echo "decision page: OK, but for what was not looked
 else echo "decision page: OK"; fi
 [ -z "$unseen" ] || printf '%s\n' "$unseen"
 [ -z "$look" ] || printf '%s\n' "$look"
+code="$(of '.words[:12] | join(", ")')"
+[ -z "$code" ] || printf 'read again: these words look like code: %s. Say what each does, unless your person must type it\n' "$code"
 [ -z "$bad" ]
