@@ -31,6 +31,14 @@ fn a_verb_names_its_event_and_the_text_comes_from_stdin() {
     assert_eq!(e, Event::Dialog("codex permission request: Bash".into()));
 }
 
+/// `question` prints the card's parts and what it asks the person to tick.
+#[test]
+fn the_question_verb_prints_what_the_card_makes_of_a_line() {
+    let line = "Merge? Irreversible: main moves. Options: (a) yes; (b) no. Recommend (b). Page: /p/d.html";
+    assert_eq!(question_json(line), serde_json::json!({"question": "Merge? Irreversible: main moves.", "irreversible": "main moves.",
+        "options": [{"key": "a", "text": "yes"}, {"key": "b", "text": "no"}], "recommend": "b", "page": "/p/d.html"}));
+}
+
 /// `--machine-turn` makes a machine prompt the turn's correction; with another verb or a person's origin it is refused.
 #[test]
 fn the_machine_turn_flag_goes_with_a_machine_prompt() {

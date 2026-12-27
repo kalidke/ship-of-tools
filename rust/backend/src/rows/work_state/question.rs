@@ -71,6 +71,17 @@ pub(crate) fn parts(text: &str) -> Parts {
     out
 }
 
+/// What a question's card asks the person to tick before an answer: the words after `Irreversible:` and those after an
+/// older `Pane only:`, each up to the other, in the part before `Options:` (`Parts::question`); empty, and one click answers.
+pub(crate) fn caution(question: &str) -> String {
+    let marks = ["Irreversible:", "Pane only:"];
+    let said = marks.map(|mark| {
+        let after = question.split_once(mark).map_or("", |(_, after)| after);
+        after[..marks.iter().filter_map(|m| after.find(m)).min().unwrap_or(after.len())].trim()
+    });
+    said.join(" ").trim().to_string()
+}
+
 /// Why a blocked question owes a decision page it does not name (`Page:`), or `None`: a merge, a tag or a registration
 /// (an `Irreversible:` clause, or an older line's `Pane only:`) always carries one. Whether any other question needs
 /// one is its decision's context, not its length (the maintainer, 2026-10-27: a question often has one or two sentences

@@ -9,6 +9,8 @@
 //! person typed that ends with a visible reply, which it may not nudge, so a closing line is never left unstamped. `--machine-turn` with a machine `prompt` says the running turn is a machine's
 //! whatever the floor read ([`super::Event::MachineTurn`]); a plain machine `prompt` leaves a person's floor. `comm-status.sh` keeps its own identity, gate and markers.
 //! Exit 3 tells the hook to leave the dialog marker alone when the turn check declined its write.
+//!
+//! `sotd work-state question` writes nothing: it prints as JSON what the card makes of the question line on standard input.
 
 use std::io::Read;
 use std::time::Duration;
@@ -17,7 +19,7 @@ use super::{codex_turn, write_hook_event, Declaration, Event, Origin, StampError
 use crate::comm::registry::registry::EditError;
 
 pub(crate) const USAGE: &str = "usage: sotd work-state <prompt|answered|stop|interrupt|dialog|resumed|tick|working|idle|blocked|waiting|done> \
---handle <h> [--origin user|machine] [--text] [--lock-wait <secs>] [--page-nudged] [--machine-turn]";
+--handle <h> [--origin user|machine] [--text] [--lock-wait <secs>] [--page-nudged] [--machine-turn]\n       sotd work-state question < <line>";
 
 /// The registry lock's wait when `--lock-wait` is not given: `comm-lib.sh`'s `SOT_LOCK_WAIT_SECS`.
 const LOCK_WAIT: Duration = Duration::from_secs(10);
@@ -100,8 +102,22 @@ fn wait_refusal(event: &Event, nudged: bool) -> Option<String> {
         -- stamp discarded"))
 }
 
+/// What the card makes of a question line: its question, answers, recommendation and page, and what the person ticks first.
+fn question_json(line: &str) -> serde_json::Value {
+    let p = super::question::parts(line);
+    serde_json::json!({"irreversible": super::question::caution(&p.question), "question": p.question, "options": p.options,
+        "recommend": p.recommend, "page": p.page})
+}
+
 /// Runs the command; the process's exit code.
 pub(crate) fn run(args: &[String]) -> i32 {
+    if args == ["question"] {
+        let mut line = String::new();
+        return match std::io::stdin().read_to_string(&mut line) {
+            Ok(_) => { println!("{}", question_json(&line)); 0 }
+            Err(e) => { eprintln!("sotd work-state: the line could not be read: {e}"); 1 }
+        };
+    }
     let (event, handle, lock_wait, nudged) = match parse(args, || {
         let mut s = String::new();
         std::io::stdin().read_to_string(&mut s).map(|_| s)

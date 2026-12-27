@@ -743,6 +743,12 @@ its name:
   option's. An option starts only at a mark whose letter follows the one before it (the first any letter), so a letter
   an option's text repeats stays text, and an option with no text is left out: no card shows a blank or repeated
   button. No `Options:` means no options or recommendation.
+  `sotd work-state question` writes nothing and prints as JSON what `parts` makes of the line on its standard input, and as
+  `irreversible` what the card asks the person to tick before an answer (`question::caution`, as the Queue's
+  `parseQuestion` finds it: words after `Irreversible:` or `Pane only:` in the part before `Options:`), so a program that
+  needs the parts has no reading of its own; the `decision-page` skill's check asks it. Tests:
+  `cli::tests::the_question_verb_prints_what_the_card_makes_of_a_line`,
+  `question::tests::a_card_asks_for_the_tick_only_for_words_before_the_options`.
   The page server requires an absolute page under the row's canonical project root and grants a plain site there;
   Unix file requests walk beneath a pin of that row's original directory object when serving bytes. Windows keeps
   its path-based open and its check/open replacement gap (pages' contract).

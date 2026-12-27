@@ -102,6 +102,8 @@ Pure queries (no startup side effects, answered before any of the above):
   work-state <verb> --handle <h> [--origin user|machine] [--text]
                           one work-state write for a session's row, the
                           way comm-status.sh reaches it (text on stdin)
+  work-state question     what the card makes of the question line on stdin,
+                          as JSON; writes nothing
   shared join             join a shared workspace: the invitation is read from
                           standard input (`sotd shared join --help`)
   shared node <type> <name>

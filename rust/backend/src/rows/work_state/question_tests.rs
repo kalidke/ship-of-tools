@@ -31,6 +31,21 @@ fn the_question_line_parses_like_the_queue() {
     }
 }
 
+/// The tick a card asks for is what the Queue's `parseQuestion` finds: before the options, and with words.
+#[test]
+fn a_card_asks_for_the_tick_only_for_words_before_the_options() {
+    let cases = [
+        ("Merge? Irreversible: main moves. Options: (a) yes; (b) no. Recommend (a).", "main moves."),
+        ("Merge? Options: (a) yes; (b) no. Recommend (a). Irreversible: main moves. Page: /p/d.html", ""),
+        ("Merge? Irreversible: Options: (a) yes; (b) no.", ""),
+        ("Tag? Pane only: the tag. Irreversible: it stays. Options: (a) yes; (b) no.", "it stays. the tag."),
+        ("Merge? Options: (a) yes; (b) no.", ""),
+    ];
+    for (line, asked) in cases {
+        assert_eq!(caution(&parts(line).question), asked, "{line}");
+    }
+}
+
 /// An Irreversible question (or an older Pane only one) owes a decision page unless it names one; any other question's
 /// page is the session's judgment of its context, so a long question is not refused.
 #[test]
