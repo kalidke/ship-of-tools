@@ -1515,6 +1515,9 @@ owned by `docs/CLAUDE.md`.
 - **WIDGETS-PICTURE-OPENED-OVER-AN-OPEN-EDIT** [note] Enter on a widget's picture in a session whose editor is open draws the
   picture through the editor's text, as the navigation pane's cursor does on a picture, so it is older than the drawer.
   The edit was saved to its own file and nothing was lost. Seen on 2026-12-26 by a reviewer's probe, met by no person in use.
+- **WIDGETS-SMALL-COPY-SMALLER-THAN-ITS-PLACE** [note] In a 4K window with text at twice the size, a wide picture in the
+  Widgets drawer takes half of its place: what is shown is a small copy of at most 512 pixels a side, which is never
+  enlarged. Seen on 2026-12-26 by a reviewer's probe, met by no person in use.
 
 ## distribution
 

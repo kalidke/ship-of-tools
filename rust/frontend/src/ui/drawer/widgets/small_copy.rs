@@ -7,7 +7,8 @@ use crate::ui::preview::image::svg_draws::{Draw, SvgDraws, QUEUED_BYTES};
 use crate::ui::preview::image::svg_run::{Job, Outcome};
 use crate::ui::preview::image::svg_wire::Ask;
 
-/// The longest side of a small copy, larger than a drawer's rows show it.
+/// The longest side of a small copy. A copy is never enlarged, so where a drawer's rows are taller than it needs, as in a 4K
+/// window with text at twice the size, a wide picture is shown smaller than its place.
 pub(super) const SIDE: u32 = 512;
 
 pub(super) struct SmallCopy {
