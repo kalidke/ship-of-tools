@@ -50,7 +50,7 @@ def loads: flat | if . == "" or test("^(#|data:|blob:|about:)"; "i") then empty
 | {line: $line, open: $open, files: [($marked + $scripts + $styled)[] | .file // empty] | unique,
    boxes: [$tags[] | select((.at | attr("id")) == "answer") | .at | attr("data-handle") // ""],
    words: [$prose | match("\\b[a-z]+_[a-z_]+\\b|\\b[a-z]{2,}[A-Z]\\w*|\\b\\w+\\(\\)|(?<![\\w:]):[a-z_]+\\b|\\b[\\w-]+\\.(?:jl|py|js|rs|sh|toml|md|html)\\b|\\b(?=[0-9a-f]*[a-f])(?=[0-9a-f]*[0-9])[0-9a-f]{7,40}\\b"; "g").string] | unique,
-   unread: (($body | test("\\bid=\"(?:irreversible|code)\"")) and ($prose | test("\\bread blind\\b"; "i") | not)),
+   unread: (($body | test("\\bid=\"(?:irreversible|code)\"")) and ($prose | test("\\bnew to this work\\b"; "i") | not)),
    undone: ([$tags[] | select((.at | attr("id")) == "irreversible")] | length > 0),
    answers: [$body | match("<h3\\b([^>]*)>([\\s\\S]*?)</h3>"; "gi").captures | select(.[0].string | attr("data-answer"))
      | {key: (.[0].string | attr("data-answer") | ascii_downcase), rec: (.[0].string | test("\\sdata-recommended\\b")),

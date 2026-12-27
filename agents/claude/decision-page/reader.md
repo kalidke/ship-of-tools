@@ -9,7 +9,8 @@ absolute path, and nothing else: no summary, no background, no word about what t
 - A reader that has seen the page once is no longer new to it. After fixing, start another one.
 - The page is ready when a new reader's DECIDE is yes, THE ASK matches, CODE is yes or "no code", and UNDEFINED holds only
   names your person must see exactly. A reader is stricter than your person, so two are the usual stop, and what the
-  second one leaves is yours to judge. Then write `Read blind <date>.` in the foot.
+  second one leaves is yours to judge. Then write in the foot `On <date> another agent, new to this work, read this page
+  alone and could decide from it.`
 
 ## The brief
 

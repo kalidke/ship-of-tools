@@ -5642,6 +5642,8 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       longer use. The merge's page said of all answers what held for one (the version, the messages of the history), and claimed what its code did not do: a deprecation warning nobody sees unless Julia is started with
       `--depwarn=yes`, and one breaking thing where there are five. So the skill says that the box holds for every option it names, whose time an answer costs, and that both axes of a chart are named; and `julia-change.md` says that a
       claim about what a caller sees is run as the caller runs it, and that every argument type the change narrows is named. The page's one caller is now a program, run on every version the page names.
+    - A new reader then read each page, on the branch `line08/page-words`, 2026-12-27. Both could decide. Two lines that the template puts on every page were not clear to them: how to answer, and that the page was read blind. The first now
+      says where the buttons are and what to do where there are none, in the same words for any number of answers; the second says who read the page and what came of it, and the check looks for its new words.
     - Not run: Windows, macOS, a real agent, and a new reader after these mends.
 - The keys that switch sessions work from a web page in the preview, on the branch `line08/page-session-keys`, 2026-12-27.
     - A page in the preview pane gave the window its Global, Quit, Restore and Reading keys, and not the Workspace scope's, a limit the manual stated; the maintainer met it at a window. One condition in `Context::allows` lets them through, and the

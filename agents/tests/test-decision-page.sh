@@ -137,7 +137,7 @@ if [ "$RC" -eq 1 ] && grep -qF "it has 0 answer boxes" "$WORK/out"; then pass "f
 with '<section class="block" id="code"><p>it calls <code>read_page()</code></p></section><pre>in page.jl</pre><p>The file page.jl holds read_page() and maxWidth, at 0a1b2c3d.</p>'; run
 if [ "$RC" -eq 0 ] && grep -qF "read again: these words look like code: 0a1b2c3d, maxWidth, page.jl, read_page." "$WORK/out"; then pass "words that look like code are listed, those of the code section and of a block left out"; else fail "words that look like code are listed, those of the code section and of a block left out"; fi
 for undone in yes no; do
-    sed -e 's/[Rr]ead blind/words/g' -e '/ id="code"/d' "$WORK/good.html" > "$PAGE"
+    sed -e 's/new to this work/words/g' -e '/ id="code"/d' "$WORK/good.html" > "$PAGE"
     [ $undone = yes ] || sed -i.bak -e '/id="irreversible"/d' -e 's/Irreversible: the old times are gone\. //' "$PAGE"
     run; name="where no reader is named it says so, for an answer that cannot be undone: $undone"
     if [ "$RC" -eq 0 ] && [ "$(grep -c "^not looked at: whether a reader who has never seen the work" "$WORK/out")" -eq "$([ $undone = yes ] && echo 1 || echo 0)" ]; then pass "$name"; else fail "$name"; fi

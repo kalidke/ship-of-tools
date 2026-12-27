@@ -73,7 +73,8 @@ never seen this project understands it on first reading.
 7. **After your answer.** Three or four steps, the last one what comes back to the person.
 8. **What the merge puts on the record**, for a merge into a repository others can read: the exact text it adds to the
    public history (below).
-9. **Foot.** Where the facts came from, who asks (what the agent does, not its name), and whether the page was read blind.
+9. **Foot.** Where the facts came from, who asks (what the agent does, not its name), and whether a reader new to the work
+   has read the page.
 
 Say each thing once, and leave out a section the decision does not need.
 
@@ -140,7 +141,8 @@ paths with forward slashes:
 
 **A reader who has never seen the work** finds the words you cannot see. Where you can start a helper agent, have one read
 the page by the brief in `reader.md`: always for an answer that cannot be undone and for a change inside a package, else
-where you doubt the words. Say in the foot `Read blind <date>.`, or `Not read blind: nobody new to the work has read it.`
+where you doubt the words. Say in the foot `On <date> another agent, new to this work, read this page alone and could decide
+from it.`, or `Nobody new to this work has read this page.`
 
 End the turn with the line from the page, word for word, and below it the same in a few sentences. Open the page nowhere:
 the line puts it into the Queue. If your person asks to see it by itself, or has no Queue (a Mac, a Wayland desktop),
