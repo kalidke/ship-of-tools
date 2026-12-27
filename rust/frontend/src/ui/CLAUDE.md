@@ -1255,8 +1255,9 @@ The remaining concepts below still reach shared fields through `impl State` bloc
     The drawer shows its small copy alone, which one function makes (`SmallCopies::make`, `small_copy.rs`): pixels, at most 512 a side,
     with nothing of the file's path. The bounded child (`svg_child`) makes it, through a `SvgDraws` of the drawer's own with a generation for
     each picture, so a new preview ends none of them and none ends the preview's. The last picture shows until the next is
-    there; one that cannot be read or shown says so and is asked for again after 10 s in view. A computer that goes
-    takes its ask with it, so it holds up no other's picture. Past 32 held, those out of view go.
+    there; one that cannot be read or shown says so and is asked for again after 10 s in view. An ask that has had no answer for
+    10 s ends as one that cannot be read and its late answer is dropped, and a computer that goes
+    takes its ask with it. The next asked is one not tried yet, else the one refused the longest ago, so the pictures of a folder that does not answer hold up another for 10 s at most. Past 32 held, those out of view go.
   - Enter is a person's switch (`switch_to_workspace`), then the agent pane has the keys; for an image, the file is opened as an agent's
     in-place preview is (`drive_same_ws_open`), what covers the preview ends and the preview has the keys. A session that
     cannot be shown is refused in words and nothing moves.

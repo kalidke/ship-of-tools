@@ -11,7 +11,7 @@ mod small_copy;
 use std::ops::ControlFlow::{self, Break, Continue};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-use crate::ui::input::keypress::KeyPress;
+use crate::ui::input::keypress::{KeyCell, KeyPress};
 use crate::ui::render::cells::CellQuad;
 use crate::ui::*;
 use body::{Body, CellSpan, Figure, Group, Size, WidgetKey};
@@ -183,7 +183,7 @@ impl State {
 }
 
 /// A key in the drawer: the mark, the scroll, Enter, and Escape back to the navigation pane.
-pub(in crate::ui) fn widgets_key(state: &mut State, key: KeyPress<'_>) -> ControlFlow<()> {
+pub(in crate::ui) fn widgets_key(state: &mut State, key: KeyPress<'_>, label: KeyCell) -> ControlFlow<()> {
     let size = state.widgets_size();
     let page = (size.1 / 2).max(1) as i64;
     match key.action {
@@ -195,6 +195,7 @@ pub(in crate::ui) fn widgets_key(state: &mut State, key: KeyPress<'_>) -> Contro
         Some(Action::ReturnNav) if !key.event.repeat => state.set_focus(PaneFocus::NavTree),
         _ => return Continue(()),
     }
+    state.last_key = Some(label);
     state.window.request_redraw();
     Break(())
 }

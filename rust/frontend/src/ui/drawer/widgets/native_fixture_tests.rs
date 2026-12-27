@@ -38,7 +38,10 @@ impl State {
         self.hosts.host_connected.insert(FAR.to_string(), true);
         let press = |s: &mut State, key: Key, ctrl: bool| -> Result<()> {
             let primary = Modifiers { ctrl: ctrl && !cfg!(target_os = "macos"), super_: ctrl && cfg!(target_os = "macos"), ..Default::default() };
+            s.last_key = Some(KeyCell::for_test("sentinel"));
             send_key(s, event_loop, key, primary, false);
+            let cell = s.last_key.as_ref().map_or("", KeyCell::text);
+            anyhow::ensure!(cell != "sentinel", "the last-key cell does not show a key the drawer took");
             s.redraw()
         };
         let toggle = |s: &mut State| press(s, Key::Character("w".into()), true);

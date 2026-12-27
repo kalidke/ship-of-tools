@@ -8,7 +8,8 @@ use super::body::WidgetKey;
 use super::small_copy::{SmallCopies, SmallCopy};
 use crate::ui::preview::image::svg_draws::Draw;
 
-/// A file that could not be shown is asked for again after this, while it is in view: a job may write its widget first.
+/// A file that could not be shown is asked for again after this, while it is in view: a job may write its widget first. An ask
+/// without an answer ends after it too, so a computer or a folder that does not answer holds up the others' pictures this long.
 const AGAIN: Duration = Duration::from_secs(10);
 /// The pictures held; past it one that is not in view goes.
 const HELD: usize = 32;
@@ -32,6 +33,7 @@ struct Asked {
     key: WidgetKey,
     of: Of,
     copying: bool,
+    since: Instant,
 }
 
 /// `Q` is a texture (`Quad`); a test's is anything.
@@ -57,18 +59,23 @@ impl<Q> Pictures<Q> {
     }
 
     /// The next picture to ask for among those in view, `key` with the file and the time of its widget: its widget and the ask's
-    /// name. None while one is on its way.
+    /// name. None while one is on its way; one that has had no answer for [`AGAIN`] no longer is, and its late answer is nobody's.
     pub(super) fn ask<'a>(&mut self, view: impl IntoIterator<Item = (&'a WidgetKey, &'a str, u64)>, now: Instant) -> Option<(WidgetKey, String)> {
-        if self.asked.is_some() {
-            return None;
+        match &self.asked {
+            Some(asked) if asked.copying || now.saturating_duration_since(asked.since) < AGAIN => return None,
+            Some(_) => self.settle(Err("does not answer"), now),
+            None => {}
         }
-        let (key, file, at) = view.into_iter().find(|(key, file, at)| {
-            self.held.get(key).is_none_or(|held| {
-                held.of != (file.to_string(), *at) || held.refused.as_ref().is_some_and(|(_, when)| now.saturating_duration_since(*when) >= AGAIN)
-            })
-        })?;
+        // One not tried comes before one tried again, and of those the longest refused, so the pictures of a folder that does not
+        // answer never keep the others from their turn.
+        let due = view.into_iter().filter_map(|(key, file, at)| {
+            let tried = self.held.get(key).filter(|held| held.of.0 == file && held.of.1 == at);
+            let refused = tried.map(|held| held.refused.map(|(_, when)| when).filter(|when| now.saturating_duration_since(*when) >= AGAIN));
+            (refused != Some(None)).then_some((refused, key, file, at))
+        });
+        let (_, key, file, at) = due.min_by_key(|(refused, ..)| *refused)?;
         self.number += 1;
-        self.asked = Some(Asked { number: self.number, key: key.clone(), of: (file.to_string(), at), copying: false });
+        self.asked = Some(Asked { number: self.number, key: key.clone(), of: (file.to_string(), at), copying: false, since: now });
         Some((key.clone(), format!("{ASK}{}", self.number)))
     }
 

@@ -42,7 +42,7 @@ pub(in crate::ui) fn drawer_pane_key(state: &mut State, key: KeyPress<'_>, label
             }
             return Continue(());
         }
-        help::DrawerInput::Widgets => return drawer::widgets::widgets_key(state, key),
+        help::DrawerInput::Widgets => return drawer::widgets::widgets_key(state, key, label),
         help::DrawerInput::Inert => {
             if action == Some(Action::ReturnNav) && !event.repeat {
                 state.set_focus(PaneFocus::NavTree);

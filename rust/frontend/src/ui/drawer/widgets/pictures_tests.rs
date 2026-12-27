@@ -116,6 +116,46 @@ fn a_picture_on_its_way_from_a_computer_that_has_gone_holds_no_other() {
 }
 
 #[test]
+fn an_ask_without_an_answer_ends_and_the_next_picture_is_asked_for() {
+    let mut bench = Bench::new();
+    let view = [("a", AT), ("b", AT)];
+    let (_, ask) = bench.ask(&view).unwrap();
+    bench.now += AGAIN - Duration::from_millis(1);
+    assert_eq!(bench.ask(&view), None, "it may still answer");
+    bench.now += Duration::from_millis(1);
+    let (next, second) = bench.ask(&view).expect("the next is asked for");
+    assert_eq!((next.as_str(), bench.pictures.refused(&key("a"))), ("b", Some("does not answer")));
+    bench.pictures.arrived(&ask, Some(("image/png", vec![1])), bench.now);
+    assert_eq!(bench.pictures.shown(&key("a")), None, "the late answer is dropped");
+    bench.pictures.arrived(&second, Some(("image/png", vec![7])), bench.now);
+    bench.now += AGAIN;
+    assert_eq!(bench.ask(&view), None, "a file that has come is the child's to end");
+    bench.drawn();
+    assert_eq!(bench.pictures.shown(&key("b")), Some(&7));
+    assert_eq!(bench.ask(&view).expect("again").0, "a");
+}
+
+/// Two pictures of a folder that does not answer, first in the list, would take turns for ever: one not tried comes first, then
+/// the one refused the longest ago.
+#[test]
+fn pictures_that_never_come_do_not_keep_the_others_from_their_turn() {
+    let mut bench = Bench::new();
+    let dead = [("a", AT), ("b", AT)];
+    let mut turns = String::new();
+    for at in [5, 5, 5, 6, 6, 6, 6] {
+        let (name, ask) = bench.ask(&[dead[0], dead[1], ("live", ("out/live.png", at))]).expect("a turn");
+        if name == "live" {
+            bench.pictures.arrived(&ask, Some(("image/png", vec![at as u8])), bench.now);
+            bench.drawn();
+        } else {
+            bench.now += AGAIN;
+        }
+        turns += &format!("{name} ");
+    }
+    assert_eq!((turns.as_str(), bench.pictures.shown(&key("live"))), ("a b live live a b a ", Some(&6)));
+}
+
+#[test]
 fn pictures_of_no_widget_go_and_past_the_bound_those_out_of_view() {
     let mut bench = Bench::new();
     let names: Vec<String> = (0..HELD + 1).map(|n| format!("p{n}")).collect();
