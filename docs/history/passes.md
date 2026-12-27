@@ -5655,3 +5655,6 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
 - The Projects page's browser check runs its parts side by side, on the branch `line08/page-check-fast`, 2026-12-27.
     - One part after another it took almost 24 minutes on a loaded computer, so it was run once at a change's end or not at all. Its 255 parts now run in processes of their own, each with its own browser (`tests/side-by-side.mjs`), and one part can be
       run alone by its code. The 611 checks are the same; a part that dies or says nothing counts as a failure. The page itself is unchanged.
+- An answered question stays answered when the Queue's page is loaded again, on the branch `line08/answer-stays`, 2026-12-27.
+    - A window that finds its hub again loads the page at a new address, and a card whose answer had been sent came back at once as if never answered while its session still asked, so a second press sent the answer twice; a decision page could be asked for
+      twice in the same way. The page keeps what was sent, beside the words and unsettled answers it kept already, and the card stays away for what is left of its 30 s. The same question asked again since, or another, shows at once. 20 checks more, 631.

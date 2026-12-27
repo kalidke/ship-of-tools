@@ -352,33 +352,45 @@ const createList = ({ around = [], openPage, onCurrent = () => {}, blocked: bloc
       if (card.pending === pending) accept(card, pending, null);
     }, Math.max(0, 30000 - (Date.now() - pending.started)));
   };
-  // An answer with no outcome (on its way, held, being checked, or in doubt), and words typed and not sent, outlive the page being loaded again, as a window that finds its hub
-  // again loads it at a new address. They are kept with their question in this tab's session storage, before an answer is sent and as
-  // the page goes, and the first live rows take them up where the card still asks the same. Until then what is kept stays as it is.
+  // An answer that was sent takes its card away until then, by the clock; a card back after that says that the session did not pick the answer up
+  const hideSent = (handle, statusAt, until) => {
+    const previous = answered.get(handle), left = until - Date.now();
+    if (previous) clearTimeout(previous.timer);
+    answered.set(handle, { statusAt, until, timer: left > 0 ? setTimeout(() => render(latestRows, live), left) : 0 });
+  };
+  const sentFor = (row) => { const sent = answered.get(row.handle); return sent && sent.statusAt === row.status_at ? sent : null; };   // none for a question asked since
+  // What was answered and what was typed outlive the page being loaded again, as a window that finds its hub again loads it at a new address: an
+  // answer with no outcome (on its way, held, being checked, or in doubt), one that was sent, a decision page asked for, words typed and not sent,
+  // and which questions were shown (questionStamps). They are kept with their question in this tab's session storage, before an answer is sent
+  // and as the page goes. What was sent and what was shown hold from the start; the rest the first live rows take up where the card still asks the
+  // same. Until then what is kept stays as it is.
   // They are kept too as the rows stop being live: a hub started again says that the old address is ended before the window loads the
   // new one, and no card is there by then. A card that stands until the rows are live again, with the same question all along, has them itself (stood).
   const keptStore = 'waiting-queue-kept';
+  const readKept = () => { try { const items = JSON.parse(sessionStorage.getItem(keptStore)); return Array.isArray(items) ? items : []; } catch (_) { return []; } };
   let tookUp = false;
   const keep = () => {
     if (!tookUp) return;
-    const kept = [];
+    const items = [];
     for (const card of cards.values()) {
-      const p = card.sentFor === card.asks && (card.pending || card.sending || card.unsure), words = card.input.value;
-      if (p || words) kept.push({ handle: card.handle, asks: card.asks, words, answer: p ? { id: p.id, statusAt: p.statusAt, hide: p.hide, started: p.started, outcome: p.outcome } : null });
+      const p = card.sentFor === card.asks && (card.pending || card.sending || card.unsure), words = card.input.value, sent = answered.get(card.handle);
+      if (p || words || sent || card.making) items.push({ handle: card.handle, asks: card.asks, statusAt: card.statusAt, words, making: card.making, said: card.result.textContent, until: sent ? sent.until : 0,
+        answer: p ? { id: p.id, statusAt: p.statusAt, hide: p.hide, started: p.started, outcome: p.outcome } : null });
     }
-    try { if (kept.length) sessionStorage.setItem(keptStore, JSON.stringify(kept)); else sessionStorage.removeItem(keptStore); } catch (_) {}
+    for (const row of latestRows) if (questionStamps.get(row.handle) === row.status_at) items.push({ handle: row.handle, statusAt: row.status_at, shown: true });
+    try { if (items.length) sessionStorage.setItem(keptStore, JSON.stringify(items)); else sessionStorage.removeItem(keptStore); } catch (_) {}
   };
   window.addEventListener('pagehide', keep);
   const takeUp = (rows) => {
-    let kept = null; try { kept = JSON.parse(sessionStorage.getItem(keptStore)); } catch (_) {}
     tookUp = true;
-    for (const { handle, asks, words, answer: sent } of Array.isArray(kept) ? kept : []) {
+    for (const { handle, asks, statusAt, words, making, said, answer: sent } of readKept().filter((item) => item.asks)) {
       const row = rows.find((item) => item.handle === handle && waits(item));
       if (!row) continue;
       if (!cards.has(handle)) cards.set(handle, makeCard(handle));
       const card = cards.get(handle); updateCard(card, row);
       if (card.asks !== asks || card.stood) continue;
       card.input.value = words;
+      if (row.status_at === statusAt) { card.making = making && !card.page; card.result.textContent = said; }   // not under a question asked since
       if (sent) { card.sentFor = asks; awaitOutcome(card, { ...sent, row: { ...row } }, sent.outcome === 'held' ? 'held' : 'checking'); }
     }
   };
@@ -403,13 +415,7 @@ const createList = ({ around = [], openPage, onCurrent = () => {}, blocked: bloc
       card.unsure = pending;
     } else {
       showResult(card, card.statusAt === pending.statusAt ? 'Sent to ' + card.handle + '.' : '', false, true);   // not under a question asked since
-      if (pending.hide && cards.get(card.handle) === card && card.statusAt === pending.statusAt) {
-        const previous = answered.get(card.handle);
-        if (previous) clearTimeout(previous.timer);
-        const sent = { statusAt: pending.statusAt, until: Date.now() + 30000 };
-        sent.timer = setTimeout(() => render(latestRows, live), 30000);
-        answered.set(card.handle, sent);
-      }
+      if (pending.hide && cards.get(card.handle) === card && card.statusAt === pending.statusAt) hideSent(card.handle, pending.statusAt, Date.now() + 30000);
     }
     const accepted = outcome === 'sent' || outcome === 'held';
     if (!pending.hide && accepted) card.making = !card.page;
@@ -457,6 +463,7 @@ const createList = ({ around = [], openPage, onCurrent = () => {}, blocked: bloc
   const pageKey = (row) => JSON.stringify([row.handle, offeredPage(row), row.status_at]);
   // a page comes with a stamp of its own, never the stamp of a question this Queue showed (answered, it is not offered)
   const questionStamps = new Map();
+  for (const { handle, statusAt, until, shown } of readKept()) { if (until) hideSent(handle, statusAt, until); if (shown) questionStamps.set(handle, statusAt); }
   const offered = (row) => !!offeredPage(row) && !seenPages.has(pageKey(row)) && questionStamps.get(row.handle) !== row.status_at;
   const waits = (row) => ['blocked', 'prompt', 'dialog'].includes(row.state) || offered(row);
   const forgetPage = (card) => {
@@ -542,7 +549,7 @@ const createList = ({ around = [], openPage, onCurrent = () => {}, blocked: bloc
     }
     card.ack.hidden = !card.caution;
     setText(card.ackText, 'I understand: ' + card.caution);
-    const sent = answered.get(card.handle);
+    const sent = sentFor(row);
     card.retry.hidden = !sent || Date.now() < sent.until;
     setText(card.retry, 'Not picked up yet: answer again or use Go to.');
     card.node.classList.toggle('prompt', row.state !== 'blocked' && !card.offered);
@@ -612,11 +619,11 @@ const createList = ({ around = [], openPage, onCurrent = () => {}, blocked: bloc
       .sort((a, b) => stamp(b) - stamp(a) || String(a.handle).localeCompare(String(b.handle)));   // newest first
     const present = new Set(allWaiting.map((row) => row.handle));
     for (const [handle, sent] of answered) {
-      if (!allWaiting.some((row) => row.handle === handle && row.status_at === sent.statusAt)) {
+      if (live && !allWaiting.some((row) => row.handle === handle && row.status_at === sent.statusAt)) {
         clearTimeout(sent.timer); answered.delete(handle);
       }
     }
-    const waiting = allWaiting.filter((row) => !answered.has(row.handle) || Date.now() >= answered.get(row.handle).until);
+    const waiting = allWaiting.filter((row) => !sentFor(row) || Date.now() >= sentFor(row).until);
     const shown = scope ? waiting.filter((row) => scope(row)) : waiting;
     for (const [handle, card] of cards) {
       if (!present.has(handle)) { clearTimeout(card.resultTimer); card.node.remove(); cards.delete(handle); }
