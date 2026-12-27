@@ -296,7 +296,7 @@ fn a_lock_key_leaves_no_line_and_no_cell() {
 }
 
 /// The chords a page in the preview takes are the defaults of the actions the one decider lets run there (the window's own
-/// keys, Global and Quit, and the preview pane's Escape), and every one of them converts to the view's form: none of those
+/// keys, Global, Quit and the session keys, and the preview pane's Escape), and every one of them converts to the view's form: none of those
 /// actions is left out. The defaults are the bindings' own, so a platform's extra default (macOS's second fullscreen chord)
 /// is counted too.
 #[test]
@@ -304,7 +304,7 @@ fn every_default_window_chord_maps_to_a_view_chord() {
     let (bindings, context) = (KeyBindings::defaults(), help::Context::web_chords());
     let mut actions = 0;
     for spec in ACTIONS.iter().filter(|s| context.allows(s.action)) {
-        assert!(matches!(spec.scope, Scope::Global | Scope::Quit | Scope::Restore | Scope::Reading), "{} is not a window key", spec.name);
+        assert!(matches!(spec.scope, Scope::Global | Scope::Quit | Scope::Restore | Scope::Reading | Scope::Workspace), "{} is not a window key", spec.name);
         assert!(bindings.chord_count(spec.action) >= spec.defaults.len(), "{} lost a catalog default", spec.name);
         assert_eq!(bindings.view_chords(spec.action).len(), bindings.chord_count(spec.action), "{} has a default the page cannot take", spec.name);
         actions += 1;

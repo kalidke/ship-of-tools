@@ -66,9 +66,9 @@ F5, Ctrl+`p` (so it does not print the page), and Ctrl+`=`, Ctrl+`-` and Ctrl+`0
   the preview pane: it no longer closes the page's own dialog, menu or full-screen video, and no longer cancels typing in an
   input method there. With nothing to undo the keys go to the navigation pane, so the next arrow key moves the selected
   file. The Windows conversion of Escape has not been seen working on Windows, and nothing of this was run on macOS.
-- The keys that act on workspaces (`Shift+ArrowLeft` and `Shift+ArrowRight`, `Ctrl+Alt+ArrowLeft` and
-  `Ctrl+Alt+ArrowRight`, `Primary+Shift+n`) and `Primary+o` are not passed from a page, and do not run while the preview is
-  focused with a page shown: click the navigation pane first.
+- The keys that switch sessions (`Shift+ArrowLeft` and `Shift+ArrowRight`, `Ctrl+Alt+ArrowLeft` and
+  `Ctrl+Alt+ArrowRight`, `Primary+Shift+n`) work from a page in the preview too, so there `Shift` with an arrow selects no
+  text in a page's own text box. `Primary+o` is not passed from a page: click the navigation pane first.
 - Symbol keys (`?`, `=`, `+`, `-`, `_`) are read as the US keyboard layout has them, on Windows and on Linux. On another
   layout a key that is one of those symbols there is taken as a window key and withheld from the page, and a symbol key
   of this table that sits elsewhere reaches the page.

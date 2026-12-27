@@ -5643,3 +5643,6 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       `--depwarn=yes`, and one breaking thing where there are five. So the skill says that the box holds for every option it names, whose time an answer costs, and that both axes of a chart are named; and `julia-change.md` says that a
       claim about what a caller sees is run as the caller runs it, and that every argument type the change narrows is named. The page's one caller is now a program, run on every version the page names.
     - Not run: Windows, macOS, a real agent, and a new reader after these mends.
+- The keys that switch sessions work from a web page in the preview, on the branch `line08/page-session-keys`, 2026-12-27.
+    - A page in the preview pane gave the window its Global, Quit, Restore and Reading keys, and not the Workspace scope's, a limit the manual stated; the maintainer met it at a window. One condition in `Context::allows` lets them through, and the
+      overview's page, which does these keys itself, keeps its own list by `Context::overview_chords`.

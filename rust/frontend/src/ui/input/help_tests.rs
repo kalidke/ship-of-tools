@@ -368,7 +368,9 @@ fn a_web_page_pane_allows_only_the_window_keys() {
     let (page, text) = (Context::web_chords(), Context { pane: Pane::Preview, restore: true, ..Context::default() });
     for spec in ACTIONS {
         let window_key = matches!(spec.scope, Scope::Global | Scope::Quit | Scope::Restore | Scope::Reading);
-        assert_eq!(page.allows(spec.action), window_key && text.allows(spec.action), "{}", spec.name);
+        let session_key = spec.scope == Scope::Workspace;
+        assert_eq!(page.allows(spec.action), (window_key || session_key) && text.allows(spec.action), "{}", spec.name);
+        assert_eq!(Context::overview_chords().allows(spec.action), window_key && text.allows(spec.action), "{} over the overview, whose page does the session keys", spec.name);
     }
     assert!(text.allows(Action::ScrollLineDown) && !page.allows(Action::ScrollLineDown), "the text preview scrolls, the page does not");
     // Escape restores where there is something to restore, as in the text preview, and otherwise leaves the pane

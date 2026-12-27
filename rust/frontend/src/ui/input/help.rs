@@ -109,6 +109,10 @@ impl Context {
     pub fn web_chords() -> Self {
         Self { pane: Pane::Preview, web_page: true, restore: true, ..Self::default() }
     }
+    /// `web_chords` of the overview's and the Queue's page, which does the session keys itself (`page_keys`).
+    pub fn overview_chords() -> Self {
+        Self { overview: true, ..Self::web_chords() }
+    }
     /// `input.cancel` lets the held session go here, before `pane.restore` and the pane's own way back: in the navigation pane
     /// and the preview's, a page there included, and in any other pane but Help where a layer would be undone. A program's
     /// pane with nothing to undo, an editor, a prompt and the picker keep their own Escape.
@@ -144,7 +148,8 @@ impl Context {
                 _ => {}
             }
         }
-        if self.web_page && self.pane == Pane::Preview && !matches!(action.spec().scope, Global | Quit | Restore | Reading) {
+        if self.web_page && self.pane == Pane::Preview && !matches!(action.spec().scope, Global | Quit | Restore | Reading)
+            && (self.overview || action.spec().scope != Workspace) {
             return false;
         }
         let nav = self.pane == Pane::Nav && !self.picker && !self.prompt;

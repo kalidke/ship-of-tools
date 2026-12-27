@@ -68,7 +68,7 @@ impl KeyBindings {
 
     /// `page_chords` where the page has the keyboard, with a layer to undo or not.
     fn told_chords(&self, action: Action) -> Vec<&Chord> {
-        let page = Context::web_chords();
+        let page = Context::overview_chords();
         let scope = Some(action.spec().scope).filter(|s| s.in_title().is_some()).unwrap_or(Scope::Overview);
         self.page_chords(action, scope, |a| page.allows(a))
     }
