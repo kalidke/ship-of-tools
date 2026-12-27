@@ -6,6 +6,7 @@ mod figures;
 #[cfg(all(test, feature = "test-window-progress"))]
 mod native_fixture_tests;
 mod pictures;
+mod small_copy;
 
 use std::ops::ControlFlow::{self, Break, Continue};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
@@ -32,7 +33,7 @@ pub(in crate::ui) struct WidgetsPane {
 impl WidgetsPane {
     pub(in crate::ui) fn new(wake: impl Fn() + Send + Sync + 'static) -> Self {
         let none = ScreenRect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 };
-        Self { body: Body::default(), pictures: Pictures::new(wake, pictures::child()), placed: Vec::new(), clip: none }
+        Self { body: Body::default(), pictures: Pictures::new(wake, small_copy::child()), placed: Vec::new(), clip: none }
     }
 
     /// The drawer's text in `size`.
@@ -126,10 +127,10 @@ impl State {
         self.window.request_redraw();
     }
 
-    /// The pictures the child has drawn, made textures.
+    /// The small copies that have come, made textures.
     pub(in crate::ui) fn settle_widget_pictures(&mut self) {
         let (device, queue, pipeline) = (self.gpu.device(), self.gpu.queue(), self.brushes.pipeline());
-        if self.widgets.pictures.drain(|rgba, w, h| Quad::from_rgba8(device, queue, pipeline, rgba, w, h).ok(), Instant::now()) {
+        if self.widgets.pictures.drain(|copy| Quad::from_rgba8(device, queue, pipeline, &copy.rgba, copy.w, copy.h).ok(), Instant::now()) {
             self.pacer.mark_dirty();
         }
     }

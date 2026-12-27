@@ -5529,3 +5529,6 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     - Checks, none failing but as said: the window's unit tests, 1,888, and its State fixtures; the daemon's unit tests, 2,119 of 2,123, the four that need the MathJax packages failing; its tests of the page channel, the roster, the control session and the status, 60; the lints, the web view
       helper's too; the Windows and macOS cross-checks; the defects check. Eleven rules were broken at once: ten tests failed, and the one that did not was made to.
     - Not run: Windows, macOS, a second real computer's daemon (the second one ran beside the first), a real agent.
+    - After it, on the maintainer's plan of that day that a later phase writes the same widgets to the shared workspace: what the window shows of a picture is a small copy, at most 512 pixels a side, which one function makes and which
+      holds nothing of the file's path. An SVG's had been up to 1,024 wide. Nothing of the later phase is built. Product 94 lines in, 57 out; tests 47 in, 3 out. The window's unit tests, 1,889, its State fixtures, the lints and the cross-checks pass, and the
+      pictures were looked at again in the built window, one replaced by its job among them.

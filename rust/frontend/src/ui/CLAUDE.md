@@ -1251,15 +1251,16 @@ The remaining concepts below still reach shared fields through `impl State` bloc
     cut to the drawer. A line has a rectangle for each step across, from the lowest to the highest it comes to there, so a
     peak between two steps shows.
   - Pictures (`pictures.rs`): the file of an image widget in view is asked of its computer by `figure.get`, under a url of its own
-    (`WidgetsPane::asked`) that no markdown address can be, once for each write of its widget and one at a time, so nothing is asked while the drawer is closed. Its
-    bytes are decoded in the bounded child (`svg_child`) through a `SvgDraws` of the drawer's own, with a generation for
+    (`WidgetsPane::asked`) that no markdown address can be, once for each write of its widget and one at a time, so nothing is asked while the drawer is closed.
+    The drawer shows its small copy alone, which one function makes (`SmallCopies::make`, `small_copy.rs`): pixels, at most 512 a side,
+    with nothing of the file's path. The bounded child (`svg_child`) makes it, through a `SvgDraws` of the drawer's own with a generation for
     each picture, so a new preview ends none of them and none ends the preview's. The last picture shows until the next is
     there; one that cannot be read or shown says so and is asked for again after 10 s in view. A computer that goes
     takes its ask with it, so it holds up no other's picture. Past 32 held, those out of view go.
   - Enter is a person's switch (`switch_to_workspace`), then the agent pane has the keys; for an image, the file is opened as an agent's
     in-place preview is (`drive_same_ws_open`), what covers the preview ends and the preview has the keys. A session that
     cannot be shown is refused in words and nothing moves.
-  Tests: `body_tests.rs`, `figures_tests.rs`, `pictures_tests.rs` (a stand-in for the child), and the State fixture
+  Tests: `body_tests.rs`, `figures_tests.rs`, `pictures_tests.rs` and `small_copy_tests.rs` (a stand-in for the child), and the State fixture
   `the_widgets_drawer_lists_every_session_and_enter_goes_to_one`. Limits: a computer whose connection is down is left out, so
   the mark moves off its widgets and does not come back by itself; ages are by this computer's clock against the file server's; a
   picture whose widget was not written again is not read again, though its file was; and a picture's whole file is fetched at each write of its widget while it is in view.

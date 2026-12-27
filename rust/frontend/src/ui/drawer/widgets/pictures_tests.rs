@@ -2,6 +2,9 @@
 //! widget, one at a time, and shows until the next is there.
 
 use super::*;
+use crate::ui::preview::image::svg_run::{Job, Outcome};
+use crate::ui::preview::image::svg_wire::Ask;
+use std::sync::Arc;
 use std::sync::mpsc::{channel, Receiver};
 
 const AT: (&str, u64) = ("out/a.png", 5);
@@ -12,7 +15,7 @@ fn pictures() -> (Pictures<u8>, Receiver<()>) {
     let draw: Draw = Arc::new(|jobs: Vec<Job>, _: &_| {
         jobs.iter().map(|job| match (&job.ask, job.svg[0]) {
             (_, b'!') => Outcome::Refused("it does not decode".into()),
-            (Ask::Picture { cap: SIDE }, byte) => Outcome::Picture { w: 1, h: 1, png: png(byte) },
+            (Ask::Picture { .. }, byte) => Outcome::Picture { w: 1, h: 1, png: png(byte) },
             (Ask::Fit { .. }, byte) => Outcome::Drawn { w: 1, h: 1, rgba: vec![byte, 0, 0, 255] },
             (ask, _) => Outcome::Refused(format!("{ask:?}")),
         }).collect()
@@ -23,7 +26,7 @@ fn pictures() -> (Pictures<u8>, Receiver<()>) {
 
 fn png(red: u8) -> Vec<u8> {
     let mut out = std::io::Cursor::new(Vec::new());
-    RgbaImage::from_pixel(1, 1, image::Rgba([red, 0, 0, 255])).write_to(&mut out, image::ImageFormat::Png).unwrap();
+    image::RgbaImage::from_pixel(1, 1, image::Rgba([red, 0, 0, 255])).write_to(&mut out, image::ImageFormat::Png).unwrap();
     out.into_inner()
 }
 
@@ -46,7 +49,7 @@ impl Bench {
 
     fn drawn(&mut self) {
         self.woken.recv_timeout(Duration::from_secs(20)).expect("the child's outcome");
-        assert!(self.pictures.drain(|rgba, _, _| Some(rgba[0]), self.now));
+        assert!(self.pictures.drain(|copy| Some(copy.rgba[0]), self.now));
     }
 
     /// Asks for `name` at `of` and answers with `bytes`.

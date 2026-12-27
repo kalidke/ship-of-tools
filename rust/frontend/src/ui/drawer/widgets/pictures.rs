@@ -1,20 +1,13 @@
-//! The pictures of the image widgets in view: each file asked of its computer once for each write of its widget, one at a time,
-//! and decoded in the window's bounded child (`svg_child`), never in the window's own process. A picture that is being read
-//! again shows as it was until then.
+//! The pictures of the image widgets in view: each file asked of its computer once for each write of its widget, one at a time, and
+//! shown by its small copy (`small_copy.rs`). A picture that is being read again shows as it was until then.
 
 use std::collections::HashMap;
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use image::RgbaImage;
-
 use super::body::WidgetKey;
-use crate::ui::preview::image::svg_draws::{Draw, SvgDraws, QUEUED_BYTES};
-use crate::ui::preview::image::svg_run::{Job, Outcome};
-use crate::ui::preview::image::svg_wire::Ask;
+use super::small_copy::{SmallCopies, SmallCopy};
+use crate::ui::preview::image::svg_draws::Draw;
 
-/// A picture's longest side as it is held: larger than a drawer's rows show it.
-const SIDE: u32 = 512;
 /// A file that could not be shown is asked for again after this, while it is in view: a job may write its widget first.
 const AGAIN: Duration = Duration::from_secs(10);
 /// The pictures held; past it one that is not in view goes.
@@ -33,12 +26,12 @@ struct Picture<Q> {
     refused: Option<(&'static str, Instant)>,
 }
 
-/// The one picture on its way: from its computer until `drawing`, then from the child.
+/// The one picture on its way: its file until `copying`, then its small copy.
 struct Asked {
     number: u64,
     key: WidgetKey,
     of: Of,
-    drawing: bool,
+    copying: bool,
 }
 
 /// `Q` is a texture (`Quad`); a test's is anything.
@@ -46,13 +39,12 @@ pub(super) struct Pictures<Q> {
     held: HashMap<WidgetKey, Picture<Q>>,
     asked: Option<Asked>,
     number: u64,
-    /// This drawer's own, so that a change of the preview, which ends the preview's drawings, ends none here.
-    draws: SvgDraws,
+    copies: SmallCopies,
 }
 
 impl<Q> Pictures<Q> {
     pub(super) fn new(wake: impl Fn() + Send + Sync + 'static, draw: Draw) -> Self {
-        Self { held: HashMap::new(), asked: None, number: 0, draws: SvgDraws::new(QUEUED_BYTES, wake, draw) }
+        Self { held: HashMap::new(), asked: None, number: 0, copies: SmallCopies::new(wake, draw) }
     }
 
     pub(super) fn shown(&self, key: &WidgetKey) -> Option<&Q> {
@@ -76,7 +68,7 @@ impl<Q> Pictures<Q> {
             })
         })?;
         self.number += 1;
-        self.asked = Some(Asked { number: self.number, key: key.clone(), of: (file.to_string(), at), drawing: false });
+        self.asked = Some(Asked { number: self.number, key: key.clone(), of: (file.to_string(), at), copying: false });
         Some((key.clone(), format!("{ASK}{}", self.number)))
     }
 
@@ -85,27 +77,22 @@ impl<Q> Pictures<Q> {
         ask.starts_with(ASK)
     }
 
-    /// The file's bytes, or none where they did not come: handed to the child.
+    /// The file's type and bytes, or none where they did not come.
     pub(super) fn arrived(&mut self, ask: &str, file: Option<(&str, Vec<u8>)>, now: Instant) {
-        let Some(asked) = self.asked.as_mut().filter(|asked| !asked.drawing && format!("{ASK}{}", asked.number) == ask) else { return };
+        let Some(asked) = self.asked.as_mut().filter(|asked| !asked.copying && format!("{ASK}{}", asked.number) == ask) else { return };
         let Some((mime, bytes)) = file.filter(|(_, bytes)| !bytes.is_empty()) else { return self.settle(Err("cannot be read"), now) };
-        let how = if mime == "image/svg+xml" { Ask::Fit { pane: (2 * SIDE, SIDE), cap: 2 * SIDE } } else { Ask::Picture { cap: SIDE } };
-        asked.drawing = true;
-        // A generation for each job: a file that ends its drawing at a bound takes no chance from the next.
-        if self.draws.submit(String::new(), asked.number, Job { ask: how, svg: bytes.into() }).is_err() {
+        asked.copying = true;
+        if !self.copies.make(asked.number, mime, bytes) {
             self.settle(Err("is too large to show"), now);
         }
     }
 
-    /// Takes the child's outcomes: whether one came. `make` makes the texture.
-    pub(super) fn drain(&mut self, make: impl Fn(&[u8], u32, u32) -> Option<Q>, now: Instant) -> bool {
-        let mut came = Vec::new();
-        self.draws.drain(|done| came.push((done.generation, done.outcome)));
+    /// Takes the small copies that have come: whether one was awaited. `make` makes the texture.
+    pub(super) fn drain(&mut self, make: impl Fn(&SmallCopy) -> Option<Q>, now: Instant) -> bool {
         let mut any = false;
-        for (number, outcome) in came {
-            if self.asked.as_ref().is_some_and(|asked| asked.drawing && asked.number == number) {
-                let made = pixels(outcome).and_then(|(rgba, w, h)| make(&rgba, w, h));
-                self.settle(made.ok_or("cannot be shown"), now);
+        for (number, copy) in self.copies.ready() {
+            if self.asked.as_ref().is_some_and(|asked| asked.copying && asked.number == number) {
+                self.settle(copy.as_ref().and_then(&make).ok_or("cannot be shown"), now);
                 any = true;
             }
         }
@@ -128,29 +115,6 @@ impl<Q> Pictures<Q> {
         let full = self.held.len() > HELD;
         self.held.retain(|key, _| listed(key) && (!full || in_view(key)));
     }
-}
-
-/// The pixels of the child's answer, where it has any. A picture comes as the PNG the child made of it, at most [`SIDE`] a side.
-fn pixels(outcome: Outcome) -> Option<(Vec<u8>, u32, u32)> {
-    match outcome {
-        Outcome::Drawn { w, h, rgba } => Some((rgba, w, h)),
-        Outcome::Picture { png, .. } => decode(&png).map(|image| { let (w, h) = image.dimensions(); (image.into_raw(), w, h) }),
-        Outcome::Refused(why) | Outcome::Ended(why) => { tracing::info!(%why, "a widget's picture was not drawn"); None }
-        Outcome::Stale => None,
-    }
-}
-
-fn decode(png: &[u8]) -> Option<RgbaImage> {
-    let mut reader = image::ImageReader::with_format(std::io::Cursor::new(png), image::ImageFormat::Png);
-    let mut limits = image::Limits::default();
-    (limits.max_image_width, limits.max_image_height, limits.max_alloc) = (Some(SIDE), Some(SIDE), Some(16 << 20));
-    reader.limits(limits);
-    Some(reader.decode().ok()?.to_rgba8())
-}
-
-/// The draw of the window's bounded child.
-pub(super) fn child() -> Draw {
-    Arc::new(crate::ui::preview::image::svg_run::draw_in_own_child)
 }
 
 #[cfg(test)]

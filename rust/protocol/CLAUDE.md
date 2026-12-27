@@ -511,7 +511,12 @@ name is in this crate's one op table.
     session's folder (rows' contract, Widgets), `at` the Unix second of its last write, `state` `done` or `failed` once its job
     has ended, with the form's own members beside them on the wire: `{"form":"value","text":..,"unit"?:..}`,
     `{"form":"progress","value":..,"of":..}`, `{"form":"series","points":[..],"unit"?:..}` and `{"form":"image","file":..}`, the path
-    of a picture from the folder. `Widget::bounded` is the one function of its bounds, which the reader of the file and every
+    of a picture from the folder. This is the one definition of a widget. It is one object that holds all of itself, of one shape in its
+    file and on the wire; the file leaves out `name` and `at`, which the reader takes from the file itself. Nothing in it but an image's `file` needs the
+    project's folder to be understood. Widgets come in two phases (the maintainer's plan of 2026-12-26): in the first, the one
+    that is built, they are shown in the program on a person's own computers; in the second, not built, the same object would also be written
+    to the shared workspace for every member of the project, an image as its small copy (fe-ui's contract, the Widgets
+    drawer) and never as its path. `Widget::bounded` is the one function of its bounds, which the reader of the file and every
     reader of a peer's widget apply: a name is cut to `MAX_WIDGET_NAME` (40) characters, a label to `MAX_WIDGET_LABEL` (60), a
     text to `MAX_WIDGET_TEXT` (40), a unit to `MAX_WIDGET_UNIT` (16, an empty one is none), a series keeps its last
     `MAX_WIDGET_POINTS` (500) points; a cut is on a character boundary and never a refusal. A number JSON cannot carry (not
