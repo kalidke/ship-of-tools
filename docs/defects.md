@@ -1103,7 +1103,7 @@ owned by `docs/CLAUDE.md`.
   its close; these are not told. In pages: `docs.open`, `video.open` and `quarto.open` look up, resolve and read the paths
   they are given (`pages/ops.rs`), and `Site::open` resolves the site's folder (`site/links.rs`; its `git` children end at
   10 s). In files: the folder tree and
-  listing (`tree_ops.rs`), the previews (`preview/mod.rs`, `preview/crop.rs`), the transfers (`transfer.rs`), the concept
+  listing (`tree_ops.rs`), the check and the write of `preview.set_scale` (`preview/scale.rs`), the transfers (`transfer.rs`), the concept
   notes (`concept_ops.rs`) and the editor's read and write (`io_ops.rs`). Elsewhere: a session's post of a file
   (`read_file`, `chat/ops.rs`) and the picture a drawing is made on (`read_prefix`, `agents/selection.rs`). Some run on a
   thread of the runtime itself, which such a file system holds: the close of a served file, the editor's read and write,
@@ -1506,6 +1506,15 @@ owned by `docs/CLAUDE.md`.
   of the first press still show, does not start their ten seconds again, so they can leave the line a moment after the
   second press: `StatusLine::set_at` (`ui/chrome/status_line.rs`) takes a text equal to the one it holds as the same word.
   Seen on 2026-12-22 while the copy chord was probed, met by no person in use. A held chord's repeats rest on the same rule.
+- **WIDGETS-SCROLLED-MARK-ANSWERS-ENTER** [note] In the Widgets drawer PageDown and the wheel move the lines and leave the
+  mark where it is, so Enter can go to the session of a widget that is not in view. Seen on 2026-12-26 by a reviewer's
+  probe, met by no person in use.
+- **WIDGETS-UNDECODABLE-PICTURE-FETCHED-AGAIN** [note] A picture of a widget that cannot be decoded, such as one of 60,000
+  pixels a side, is fetched whole again every 10 s while it is in view, since the window cannot tell it from one caught in
+  the middle of a write. Seen on 2026-12-26 by a reviewer's probe, met by no person in use.
+- **WIDGETS-PICTURE-OPENED-OVER-AN-OPEN-EDIT** [note] Enter on a widget's picture in a session whose editor is open draws the
+  picture through the editor's text, as the navigation pane's cursor does on a picture, so it is older than the drawer.
+  The edit was saved to its own file and nothing was lost. Seen on 2026-12-26 by a reviewer's probe, met by no person in use.
 
 ## distribution
 

@@ -62,7 +62,8 @@ unknown_workspace_case!(
     preview_get,
     "preview.get",
     crate::files::preview::handle_preview_get,
-    json!({ "node_id": "x", "workspace_id": "ws-nosuch" })
+    json!({ "node_id": "x", "workspace_id": "ws-nosuch" }),
+    &tokio::sync::Semaphore::new(0)
 );
 unknown_workspace_case!(
     preview_set_scale,

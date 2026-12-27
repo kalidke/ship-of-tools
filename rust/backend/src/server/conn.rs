@@ -363,7 +363,6 @@ where
     // bounds, and its reply, with nobody left to write it, is dropped.
     let (out_tx, mut out_rx): (OutTx, _) = mpsc::channel(OFFLOOP_CONCURRENCY);
     let mut jobs = Jobs::default();
-    let job_sem = Arc::new(Semaphore::new(OFFLOOP_CONCURRENCY));
 
     // This connection's chat watches: subscribed here, like the buses above, so no event between is lost, and dropped
     // with the connection (any end of this function), which releases every slot it holds.
@@ -399,6 +398,7 @@ where
         selection: client_guard.as_ref().map(crate::clients::ClientGuard::selection).expect("registered above"),
         repl_numbers: client_guard.as_ref().map(crate::clients::ClientGuard::numbers).unwrap_or_default(),
         site_owner: client_guard.as_ref().map_or(0, crate::clients::ClientGuard::site_owner),
+        costly: Arc::new(Semaphore::new(OFFLOOP_CONCURRENCY)),
         chat_conn: chat_watch.conn.clone(),
     };
     // The window's REPL runs still running, read now that this connection is subscribed to the frame bus above: the
@@ -489,7 +489,7 @@ where
 
         dispatch(
             tx, frame, &shared, &mut deadline_armed, &mut read_deadline, &mut active_workspace, &mut watching,
-            &mut monitor_subscribed, &mut jobs, &job_sem, &out_tx,
+            &mut monitor_subscribed, &mut jobs, &out_tx,
         )
         .await?;
     }

@@ -210,3 +210,60 @@ async fn a_folder_that_does_not_answer_holds_its_own_rows_tree_alone() {
     drop((tx, rx));
     tokio::time::timeout(BOUND, task).await.unwrap().unwrap().unwrap();
 }
+
+/// A session whose folder does not answer: however many previews of it are asked for, two threads wait in the folder, another
+/// session's files and preview sent behind them on the same connection come while they wait, and each of them is refused in
+/// words at its bound. Virtual time from the first ask, so the bound costs none.
+#[tokio::test]
+async fn a_folder_that_does_not_answer_holds_two_threads_and_no_other_sessions_preview() {
+    let (root, folders) = (tempfile::tempdir().unwrap(), [tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap()]);
+    let services = Services::for_test("dead-folder", root.path());
+    let ids = [0, 1].map(|n| {
+        std::fs::write(folders[n].path().join("a.png"), b"not a picture").unwrap();
+        let row = crate::rows::Workspace::from_label(&format!("dead-folder-{n}"), folders[n].path().to_path_buf(), false, "none".into(), String::new(), String::new());
+        services.workspaces.insert(row).workspace_id.clone()
+    });
+    let arm = Holds::here().arm("files.preview").key(&ids[0]).hold(100);
+    let (mut tx, mut rx, task) = window(&services).await;
+    let ask = |id: usize| json!({ "node_id": "files:a.png", "workspace_id": ids[id] });
+    tokio::time::pause();
+    for id in 10..30 {
+        send(&mut tx, id, op::PREVIEW_GET, ask(0)).await;
+    }
+    send(&mut tx, 40, op::TREE_ROOT, json!({ "mode": "files", "workspace_id": ids[1] })).await;
+    send(&mut tx, 41, op::PREVIEW_GET, ask(1)).await;
+    let mut first = [reply(&mut rx).await, reply(&mut rx).await];
+    first.sort_unstable_by_key(|reply| reply.id);
+    assert_eq!(first.each_ref().map(|reply| reply.id), [40, 41], "answered while the folder is held");
+    assert!(first.iter().all(|reply| reply.payload.get("error").is_none()), "{first:?}");
+
+    // Read on a task of its own: the clock stands still while a thread is held, so a wait here would have no bound.
+    let (replies_tx, mut replies) = tokio::sync::mpsc::unbounded_channel();
+    let reading = tokio::spawn(async move {
+        while let Ok((frame, _)) = codec::read_frame(&mut rx).await {
+            if frame.kind == Kind::Res && replies_tx.send(frame).is_err() { return }
+        }
+    });
+    // The next ask, as the Widgets drawer makes one every 10 s, finds both threads still out.
+    send(&mut tx, 50, op::PREVIEW_GET, ask(0)).await;
+    let mut refused = Vec::new();
+    for _bound in 0..4 {
+        for _ in 0..500 { tokio::task::yield_now().await }
+        tokio::time::advance(Duration::from_secs(10)).await;
+        for _ in 0..500 { tokio::task::yield_now().await }
+        while let Ok(reply) = replies.try_recv() { refused.push((reply.id, reply.payload["error"].as_str().unwrap_or_default().to_string())) }
+    }
+    refused.sort_unstable();
+    assert_eq!(refused.iter().map(|(id, _)| *id).collect::<Vec<_>>(), (10..30).chain([50]).collect::<Vec<_>>());
+    let folder = "the session's folder did not answer within 10 s";
+    assert_eq!((refused[0].1.as_str(), refused[1].1.as_str()), (folder, folder));
+    assert!(refused.iter().all(|(_, said)| said == folder || said.contains("timed out after 10s")), "{refused:?}");
+    assert_eq!(arm.arrivals(), 2, "the threads that wait in the folder");
+    arm.release(0);
+    arm.release(1);
+
+    drop(tx);
+    reading.abort();
+    let _ = reading.await;
+    task.await.unwrap().unwrap();
+}

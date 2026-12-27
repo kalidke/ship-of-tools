@@ -169,7 +169,7 @@ pub async fn handle_preview_set_scale(
         fit_h: None,
         words: false,
     };
-    match build_preview_payload(&ws, &get_req).await? {
+    match build_preview_payload(&ws, &get_req, None).await {
         Ok((mime, bytes, extras)) => {
             let res = PreviewGetRes {
                 mime: mime.clone(),

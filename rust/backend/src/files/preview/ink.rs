@@ -32,12 +32,14 @@ pub(crate) async fn page_png(ws: &Workspace, node_id: &str, page: u32) -> Result
     let files = ws.files_mode().map_err(|e| (BAD_NODE_ID, format!("{e:#}")))?;
     let path = files.node_id_to_path(node_id).map_err(|e| (BAD_NODE_ID, format!("{e:#}")))?;
     // The plugin's own rule for a PDF, the daemon's one (`is_pdf_path`).
-    let pdf = super::is_pdf_path(&path) && std::fs::metadata(&path).is_ok_and(|m| m.is_file());
-    if page == 0 || !pdf {
+    let at = path.clone();
+    let looked = async { ws.preview_calls.answer(super::LOOK, move || std::fs::metadata(&at).ok().filter(|m| m.is_file()).map(|m| m.len())).await };
+    let len = if page > 0 && super::is_pdf_path(&path) { looked.await.map_err(|(_, words)| (NOT_AN_IMAGE, words))? } else { None };
+    if len.is_none() {
         return Err((NOT_AN_IMAGE, format!("{path:?} page {page} is no page of a PDF file")));
     }
     let fit = Some(ink::INK_RASTER_MAX);
-    match super::try_plugin_preview(&ws.kernel(), &path, node_id, Some(page), fit, fit, false).await {
+    match super::try_plugin_preview(&ws.kernel(), &path, len, node_id, Some(page), fit, fit, false).await {
         Ok(Some((mime, png, Some(extras)))) if mime.starts_with("image/") && extras["page"] == page => Ok(png),
         other => Err((NOT_AN_IMAGE, format!("{path:?} page {page} was not drawn: {:?}", other.map(|o| o.map(|p| (p.0, p.2)))))),
     }

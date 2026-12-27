@@ -9,6 +9,7 @@ use sot_protocol::BlobDescriptor;
 use sot_protocol::Frame;
 use sot_protocol::PreviewGetReq;
 use sot_protocol::PreviewGetRes;
+use tokio::sync::Semaphore;
 
 use crate::files::tree::mime_for_path;
 use sot_protocol::reply::HandlerOutput;
@@ -18,10 +19,12 @@ use crate::rows::Workspace;
 use crate::rows::row_or_reply;
 use crate::rows::Workspaces;
 
+pub(crate) mod calls;
 pub(crate) mod crop;
 pub(crate) mod ink;
 pub(crate) mod scale;
 
+use calls::{turn, LOOK, READ};
 use scale::{merge_png_phys_scale, merge_scale_sidecar};
 
 /// Fallback markdown served when the requested node id is the project-root
@@ -207,41 +210,37 @@ fn rescale_physical_scale(
 /// resolve the node → (dir stub | plugin preview | bytes fallback), merge the
 /// `<image>.scale.json` scale sidecar, and apply the F1 downsample rescale.
 ///
-/// The OUTER `anyhow::Result` carries INFRA failures (a downsample task panic)
-/// so both callers' `?` yields the server's `handler_error` — preserving
-/// `preview.get`'s prior behavior when the `spawn_blocking` join fails. The
-/// INNER `Result` carries DOMAIN errors (bad node id / read failure) that the
-/// caller turns into a frame under its own op. Uses `node_id_to_path` (the READ
-/// resolver) — write confinement is the caller's concern.
+/// A refusal is a code and its words, which the caller turns into a frame under its own op. Uses `node_id_to_path` (the READ
+/// resolver) — write confinement is the caller's concern. `costly` holds the permits of the connection that asks: one is
+/// held for the kernel's call and one for the decode, and none while the session's folder is waited for (`calls`).
 async fn build_preview_payload(
     ws: &Workspace,
     req: &PreviewGetReq,
-) -> anyhow::Result<
-    std::result::Result<(String, Vec<u8>, Option<serde_json::Value>), (String, String)>,
-> {
-    let files_mode = match ws.files_mode() {
-        Ok(fm) => fm,
-        Err(e) => {
-            return Ok(Err((
-                "files_mode_init_failed".to_string(),
-                format!("files_mode init failed: {e:#}"),
-            )))
-        }
-    };
+    costly: Option<&Semaphore>,
+) -> std::result::Result<(String, Vec<u8>, Option<serde_json::Value>), (String, String)> {
+    let files_mode = ws.files_mode().map_err(|e| ("files_mode_init_failed".to_string(), format!("files_mode init failed: {e:#}")))?;
     let kernel = ws.kernel();
 
-    let path = match files_mode.node_id_to_path(&req.node_id) {
-        Ok(p) => p,
-        Err(e) => return Ok(Err(("bad_node_id".to_string(), format!("{e:#}")))),
-    };
-    if let (Some(watcher), Some(folder)) = (ws.watcher(), path.parent()) {
-        watcher.watch_ahead(folder);
-    }
+    let path = files_mode.node_id_to_path(&req.node_id).map_err(|e| ("bad_node_id".to_string(), format!("{e:#}")))?;
+    // Every call that touches the folder runs on a thread of the session's two, within a bound (`calls`).
+    let (watcher, at, row) = (ws.watcher(), path.clone(), ws.workspace_id.clone());
+    let look = ws.preview_calls.answer(LOOK, move || {
+        sot_platform::hold_point!("files.preview", row);
+        if let (Some(watcher), Some(folder)) = (watcher, at.parent()) {
+            watcher.watch_ahead(folder);
+        }
+        std::fs::metadata(&at).map_or((false, None), |meta| (meta.is_dir(), Some(meta.len())))
+    });
+    let (is_dir, len) = look.await?;
 
     // A words request is answered with words or refused: never the page's picture, a folder's page, the file's bytes,
     // and never a scale sidecar's merge, which is for pictures.
     if req.words {
-        return Ok(if path.is_dir() { Err(no_words()) } else { words_answer(&kernel, &path, req).await });
+        if is_dir {
+            return Err(no_words());
+        }
+        let _turn = turn(costly).await?;
+        return words_answer(&kernel, &path, len, req).await;
     }
 
     // A plugin match, resolved up front so the `is_dir`/plugin/fallback
@@ -250,22 +249,18 @@ async fn build_preview_payload(
     // fallback, and short-circuits this whole function. A picture is no
     // plugin's: the daemon reads it without asking, since the ask would start
     // the session's kernel, a Julia process that then stays.
-    let plugin_matched = if path.is_dir() || mime_for_path(&path).starts_with("image/") {
+    let plugin_matched = if is_dir || mime_for_path(&path).starts_with("image/") {
         None
     } else {
-        match try_plugin_preview(&kernel, &path, &req.node_id, req.page, req.fit_w, req.fit_h, false)
-            .await
-        {
-            Ok(matched) => matched,
-            Err(code_msg) => return Ok(Err(code_msg)),
-        }
+        let _turn = turn(costly).await?;
+        try_plugin_preview(&kernel, &path, len, &req.node_id, req.page, req.fit_w, req.fit_h, false).await?
     };
 
     // The 4th element is preview PROVENANCE: true only when `bytes` is the
     // file itself. `merge_png_phys_scale` is gated on it — see its doc for
     // why a plugin's generated blob must never be read for embedded scale.
     // The 5th says the text shown is not the file's own (see `mark_generated`).
-    let (mime, bytes, extras, raw_file_bytes, generated) = if path.is_dir() {
+    let (mime, bytes, extras, raw_file_bytes, generated) = if is_dir {
         // Directory preview: short markdown stub naming the dir. Frontend
         // would otherwise render an empty pane on dir selection.
         let label = path
@@ -287,32 +282,21 @@ async fn build_preview_payload(
         // `try_plugin_preview`). Fall back to the bytes-level reader so
         // files outside any plugin's coverage still get served, with
         // mime inferred from extension. `read_bytes_preview` is a
-        // synchronous read (up to `PREVIEW_BINARY_CAP` bytes and one more) —
-        // real blocking I/O, so it runs via `spawn_blocking` rather than
-        // inline on this async task.
+        // synchronous read (up to `PREVIEW_BINARY_CAP` bytes and one more).
         let path_for_blk = path.clone();
         let node_id_for_blk = req.node_id.clone();
-        match tokio::task::spawn_blocking(move || read_bytes_preview(&path_for_blk, &node_id_for_blk))
-            .await
-            .context("preview bytes-level read task")?
-        {
-            Ok((mime, bytes, note)) => (mime, bytes, None, true, note),
-            Err(e) => return Ok(Err(("io_error".to_string(), format!("read {path:?}: {e}")))),
-        }
+        let read = ws.preview_calls.answer(READ, move || read_bytes_preview(&path_for_blk, &node_id_for_blk)).await?;
+        let (mime, bytes, note) = read.map_err(|e| ("io_error".to_string(), format!("read {path:?}: {e}")))?;
+        (mime, bytes, None, true, note)
     };
 
     // ADR 0034: attach a `<path>.scale.json` sidecar's contents as
     // `extras.physical_scale` so the FE can render a dynamic scalebar on
     // raster previews. Backend-side (rasters are served here, not via the
-    // kernel) — `merge_scale_sidecar` is a synchronous `std::fs::read_to_string`,
-    // so it runs via `spawn_blocking` too.
+    // kernel) — `merge_scale_sidecar` is a synchronous `std::fs::read_to_string`.
     let path_for_scale = path.clone();
     let mime_for_scale = mime.clone();
-    let extras = tokio::task::spawn_blocking(move || {
-        merge_scale_sidecar(&path_for_scale, &mime_for_scale, extras)
-    })
-    .await
-    .context("preview scale-sidecar read task")?;
+    let extras = ws.preview_calls.answer(LOOK, move || merge_scale_sidecar(&path_for_scale, &mime_for_scale, extras)).await?;
     // ADR 0034 tier 2 (embedded metadata, PNG half): a PNG that declares its
     // own density via `pHYs` gets a scalebar with no sidecar on disk. Fills
     // only when the sidecar tier produced nothing (resolution order, §1).
@@ -321,13 +305,11 @@ async fn build_preview_payload(
     // Ship an oversize raster as a preview-sized PNG instead of the raw file.
     // Only oversize rasters take the spawn_blocking detour (decode is CPU-heavy
     // and must stay off the async reactor). A panicking decode is near-impossible
-    // (the helper is all `.ok()?`); a JoinError is INFRA — propagate via `?` so
-    // the server returns `handler_error` exactly as it did before this refactor.
+    // (the helper is all `.ok()?`).
     let (mime, bytes, downsample_scale) =
         if bytes.len() > PREVIEW_DOWNSAMPLE_TRIGGER && is_downsampleable_raster(&mime) {
-            tokio::task::spawn_blocking(move || preview_bytes_for_wire(mime, bytes))
-                .await
-                .context("preview downsample task")?
+            let _turn = turn(costly).await?;
+            tokio::task::spawn_blocking(move || preview_bytes_for_wire(mime, bytes)).await.map_err(calls::failed)?
         } else {
             (mime, bytes, None)
         };
@@ -344,7 +326,7 @@ async fn build_preview_payload(
 
     let extras = if generated { mark_generated(extras) } else { extras };
 
-    Ok(Ok((mime, bytes, extras)))
+    Ok((mime, bytes, extras))
 }
 
 /// Says in the reply's extras that the text of a preview is not the file's own: a folder's page, a summary or a note a
@@ -365,6 +347,7 @@ pub async fn handle_preview_get(
     payload_json: serde_json::Value,
     session: &Session,
     workspaces: &Workspaces,
+    costly: &Semaphore,
 ) -> Result<HandlerOutput> {
     let req: PreviewGetReq = serde_json::from_value(payload_json).context("preview.get payload")?;
     tracing::info!(
@@ -378,7 +361,7 @@ pub async fn handle_preview_get(
         Err(reply) => return Ok(reply),
     };
 
-    match build_preview_payload(&ws, &req).await? {
+    match build_preview_payload(&ws, &req, Some(costly)).await {
         Ok((mime, bytes, extras)) => {
             let res = PreviewGetRes {
                 mime: mime.clone(),
@@ -403,7 +386,7 @@ pub async fn handle_preview_get(
     }
 }
 
-/// Ask the kernel `file.preview {path}` and decode the response. Returns
+/// Ask the kernel `file.preview {path}` for the file of `len` bytes (none where there is no file) and decode the response. Returns
 /// `Some((mime, bytes))` if a loaded plugin claimed the path; `None` if no
 /// plugin matched, the kernel was unreachable, or the response was malformed
 /// — in those cases the caller falls back to the bytes-level reader. Errors
@@ -423,6 +406,7 @@ pub async fn handle_preview_get(
 async fn try_plugin_preview(
     kernel: &Kernel,
     path: &std::path::Path,
+    len: Option<u64>,
     node_id: &str,
     page: Option<u32>,
     fit_w: Option<u32>,
@@ -443,17 +427,14 @@ async fn try_plugin_preview(
     // shows a blank pane, and — the bug this fixes — a multi-GB `.h5` (the whole
     // point of the HDF5 feature) skips the metadata-only plugin and falls back
     // to the bytes reader, which returns raw HDF5 binary.
-    match path.metadata() {
-        Ok(md) if md.len() as usize > PREVIEW_BYTE_CAP && !is_bounded_output_plugin(path) => {
-            tracing::info!(
-                %node_id,
-                size = md.len(),
-                cap = PREVIEW_BYTE_CAP,
-                "skipping plugin path on oversize input; falling back to bytes-level reader"
-            );
-            return Ok(None);
-        }
-        _ => {}
+    if let Some(size) = len.filter(|len| *len > PREVIEW_BYTE_CAP as u64 && !is_bounded_output_plugin(path)) {
+        tracing::info!(
+            %node_id,
+            size,
+            cap = PREVIEW_BYTE_CAP,
+            "skipping plugin path on oversize input; falling back to bytes-level reader"
+        );
+        return Ok(None);
     }
     // Request params ride a nested `params` object (ADR 0021) so the kernel
     // payload stays open for future per-request knobs (dpi, sheet, …)
@@ -573,9 +554,10 @@ fn no_words() -> (String, String) {
 async fn words_answer(
     kernel: &Kernel,
     path: &std::path::Path,
+    len: Option<u64>,
     req: &PreviewGetReq,
 ) -> std::result::Result<(String, Vec<u8>, Option<serde_json::Value>), (String, String)> {
-    match try_plugin_preview(kernel, path, &req.node_id, req.page, None, None, true).await? {
+    match try_plugin_preview(kernel, path, len, &req.node_id, req.page, None, None, true).await? {
         Some((mime, bytes, extras)) if mime == sot_protocol::ops::PAGE_WORDS_MIME => Ok((mime, bytes, extras)),
         other => {
             let note = other.as_ref().and_then(|(mime, bytes, _)| plugin_note(path, mime, bytes));
@@ -592,11 +574,10 @@ async fn words_answer(
 pub(crate) async fn page_words(ws: &Workspace, node_id: &str, page: u32) -> std::result::Result<sot_protocol::ops::PageWords, ink::Refusal> {
     use sot_protocol::ops::selection_code::{BAD_NODE_ID, NOT_FILE_TEXT};
     let req = PreviewGetReq { node_id: node_id.to_string(), workspace_id: None, page: Some(page), fit_w: None, fit_h: None, words: true };
-    match build_preview_payload(ws, &req).await {
-        Ok(Ok((_, bytes, _))) => serde_json::from_slice(&bytes).map_err(|e| (NOT_FILE_TEXT, format!("the page's words: {e}"))),
-        Ok(Err((code, message))) if code == "bad_node_id" => Err((BAD_NODE_ID, message)),
-        Ok(Err((code, message))) => Err((NOT_FILE_TEXT, format!("{code}: {message}"))),
-        Err(e) => Err((NOT_FILE_TEXT, format!("{e:#}"))),
+    match build_preview_payload(ws, &req, None).await {
+        Ok((_, bytes, _)) => serde_json::from_slice(&bytes).map_err(|e| (NOT_FILE_TEXT, format!("the page's words: {e}"))),
+        Err((code, message)) if code == "bad_node_id" => Err((BAD_NODE_ID, message)),
+        Err((code, message)) => Err((NOT_FILE_TEXT, format!("{code}: {message}"))),
     }
 }
 

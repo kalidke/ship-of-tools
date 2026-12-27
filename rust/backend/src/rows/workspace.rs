@@ -190,6 +190,7 @@ impl Workspace {
             start_queued: std::sync::atomic::AtomicBool::new(false),
             mail_withheld: Mutex::new(None),
             widgets: Mutex::new(Vec::new()),
+            preview_calls: Default::default(),
             files_mode: OnceLock::new(),
             concept: OnceLock::new(),
             kernel: OnceLock::new(),
@@ -206,7 +207,7 @@ impl Workspace {
             workspace_id, slug, label, project_root, session_name, created, autostart_claude, agent: _, agent_name: _, task, runtime,
             account: _, project: _, project_chat, agent_handle,
             phase_cell: _, watched: _, input_at: _, mail_at: _, watchdog_owner: _, activation_error: _, start_queued: _, mail_withheld: _,
-            widgets: _, files_mode: _, concept: _, kernel: _, repl: _, watcher: _,
+            widgets: _, preview_calls: _, files_mode: _, concept: _, kernel: _, repl: _, watcher: _,
         } = self;
         let mut facts = Workspace::meta_only(
             workspace_id.clone(),

@@ -14,7 +14,9 @@ fn the_lists_are_disjoint_and_reasoned() {
     assert_eq!(place(op::PING), Place::Inline);
     assert_eq!(place(op::WORKSPACE_LIST), Place::Inline);
     assert_eq!(place(op::QUARTO_OPEN), Place::Job);
-    assert_eq!(place(op::PREVIEW_GET), Place::Pooled);
+    assert_eq!(place(op::IMAGE_CROP), Place::Pooled);
+    // It waits on a folder that may be on a network drive, and takes a permit itself for what is costly.
+    assert_eq!(place(op::PREVIEW_GET), Place::Job);
     assert_eq!(place("no.such"), Place::Job);
     // A chat request waits on Slack (the setup ops also on a file's write and a reload): each is a job, never in the loop.
     for name in [op::CHAT_POST, op::CHAT_POST_FILE, op::CHAT_DELETE_POST, op::CHAT_READ, op::CHAT_SEEN, op::CHAT_HISTORY, op::CHAT_RESOLVE, op::CHAT_CONNECT, op::CHAT_CHANNELS, op::CHAT_PAIR, op::CHAT_ROW_PAIR, op::CHAT_WORKSPACES, op::SHARED_JOIN, op::SHARED_STATUS, op::SHARED_NODE, op::SHARED_INVITE, op::SHARED_ROW_READ, op::SHARED_ROW_CHANGE, op::SHARED_PROJECTS, op::SHARED_OPEN_PLACE] {

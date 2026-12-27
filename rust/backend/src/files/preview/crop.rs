@@ -62,14 +62,14 @@ pub async fn handle_image_crop(
         .to_string();
     let path_for_blk = path.clone();
     let files_for_blk = files_mode.clone();
-    let crop_result = tokio::task::spawn_blocking(move || {
-        crop_to_captures(&files_for_blk, &path_for_blk, &stem, (req_x, req_y, req_w, req_h))
-    })
-    .await;
+    let crop_result = ws
+        .preview_calls
+        .answer(super::READ, move || crop_to_captures(&files_for_blk, &path_for_blk, &stem, (req_x, req_y, req_w, req_h)))
+        .await;
     let (out_path, x, y, w, h, src_w, src_h) = match crop_result {
         Ok(Ok(v)) => v,
         Ok(Err((code, msg))) => return err(&code, msg),
-        Err(e) => return err("crop_task_panicked", format!("crop task failed: {e}")),
+        Err((code, msg)) => return err(&code, msg),
     };
 
     let rev = session

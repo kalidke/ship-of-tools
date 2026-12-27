@@ -256,7 +256,7 @@ fn matched(mime: &str, blob: &[u8]) -> serde_json::Value {
 async fn plugin_answer(path: &str, len: usize) -> Result<Option<(String, Vec<u8>, Option<serde_json::Value>)>, (String, String)> {
     let dir = tempfile::tempdir().unwrap();
     let kernel = stub_kernel(dir.path(), matched("image/png", &vec![0x89; len]));
-    try_plugin_preview(&kernel, Path::new(path), "n", None, None, None, false).await
+    try_plugin_preview(&kernel, Path::new(path), None, "n", None, None, None, false).await
 }
 
 /// The call site hands `fit_plugin_output` the path it was asked about: a PDF page past the text cap, through a
@@ -317,7 +317,7 @@ async fn microscope_header_reaches_preview_with_scale_through_a_file_and_a_symli
         let req = sot_protocol::PreviewGetReq {
             node_id: node_id.into(), workspace_id: None, page: None, fit_w: None, fit_h: None, words: false,
         };
-        let (mime, bytes, extras) = build_preview_payload(&ws, &req).await.unwrap().unwrap();
+        let (mime, bytes, extras) = build_preview_payload(&ws, &req, None).await.unwrap();
         assert_eq!(mime, "image/png");
         assert_eq!(bytes, png);
         let extras = extras.expect("the preview reply carries the embedded physical scale");
@@ -344,7 +344,7 @@ async fn a_picture_is_read_and_its_sessions_kernel_is_not_asked() {
         );
         ws.set_kernel(stub_kernel(dir.path(), matched("of the plugin", b"from the kernel")));
         let req = sot_protocol::PreviewGetReq { node_id: format!("files:{name}"), workspace_id: None, page: None, fit_w: None, fit_h: None, words: false };
-        let (answered, bytes, _) = build_preview_payload(&ws, &req).await.unwrap().unwrap();
+        let (answered, bytes, _) = build_preview_payload(&ws, &req, None).await.unwrap();
         let picture = name != "notes.txt";
         assert_eq!((answered.as_str(), bytes.as_slice()), (mime, if picture { &b"the file"[..] } else { &b"from the kernel"[..] }), "{name}");
         assert_eq!(dir.path().join("request").exists(), !picture, "{name}: whether the kernel was asked");
@@ -367,14 +367,14 @@ async fn a_words_request_reaches_the_plugin_with_the_parameter_and_a_page_reques
     for (words, want) in [(true, serde_json::json!({"page": 3, "words": true})), (false, serde_json::json!({"page": 3}))] {
         let dir = tempfile::tempdir().unwrap();
         let kernel = stub_kernel(dir.path(), matched("image/png", b"png"));
-        try_plugin_preview(&kernel, Path::new("paper.pdf"), "n", Some(3), None, None, words).await.expect("answered");
+        try_plugin_preview(&kernel, Path::new("paper.pdf"), None, "n", Some(3), None, None, words).await.expect("answered");
         assert_eq!(requested(dir.path())["params"], want, "words {words}");
     }
     // The same request through the words path: asked for words, with no page, the parameter alone.
     let dir = tempfile::tempdir().unwrap();
     let kernel = stub_kernel(dir.path(), matched(sot_protocol::ops::PAGE_WORDS_MIME, br#"{"page":1,"cut":false,"lines":[]}"#));
     let req = sot_protocol::PreviewGetReq { node_id: "n".into(), workspace_id: None, page: None, fit_w: None, fit_h: None, words: true };
-    words_answer(&kernel, Path::new("paper.pdf"), &req).await.expect("words");
+    words_answer(&kernel, Path::new("paper.pdf"), None, &req).await.expect("words");
     assert_eq!(requested(dir.path())["params"], serde_json::json!({"words": true}));
 }
 
@@ -401,7 +401,7 @@ async fn a_words_request_is_answered_with_words_or_refused_never_with_a_picture_
         let dir = tempfile::tempdir().unwrap();
         let kernel = stub_kernel(dir.path(), reply);
         let req = sot_protocol::PreviewGetReq { node_id: "n".into(), workspace_id: None, page: Some(1), fit_w: None, fit_h: None, words: true };
-        let answer = words_answer(&kernel, Path::new("paper.pdf"), &req).await;
+        let answer = words_answer(&kernel, Path::new("paper.pdf"), None, &req).await;
         match (served, answer) {
             (true, Ok((mime, bytes, _))) => assert_eq!((mime.as_str(), bytes.as_slice()), (sot_protocol::ops::PAGE_WORDS_MIME, &words[..]), "{name}"),
             (false, Err((code, _))) => assert_eq!(code, "no_words", "{name}"),
@@ -454,7 +454,7 @@ fn words_ask(node: &str, page: Option<u32>, words: bool) -> sot_protocol::Previe
 async fn a_words_request_for_a_folder_is_no_words() {
     let dir = tempfile::tempdir().unwrap();
     let ws = folder_workspace(dir.path());
-    let refused = build_preview_payload(&ws, &words_ask("files:folder", Some(2), true)).await.unwrap().expect_err("a folder");
+    let refused = build_preview_payload(&ws, &words_ask("files:folder", Some(2), true), None).await.expect_err("a folder");
     assert_eq!(refused.0, "no_words");
 }
 
@@ -467,7 +467,7 @@ async fn a_words_request_for_a_folder_is_no_words() {
 async fn a_words_request_through_the_assembly_with_no_kernel_is_one_refusal_by_its_code() {
     let dir = tempfile::tempdir().unwrap();
     let ws = words_workspace(dir.path(), dead_kernel(dir.path()));
-    let page = build_preview_payload(&ws, &words_ask("files:notes.txt", None, false)).await.unwrap().expect("a page request");
+    let page = build_preview_payload(&ws, &words_ask("files:notes.txt", None, false), None).await.expect("a page request");
     assert_eq!(page.1, b"plain bytes");
     for (node, code) in [
         ("files:folder", "no_words"),
@@ -477,7 +477,7 @@ async fn a_words_request_through_the_assembly_with_no_kernel_is_one_refusal_by_i
         ("files:a.h5", "kernel_unavailable"),
         ("files:a.mp4", "kernel_unavailable"),
     ] {
-        let refused = build_preview_payload(&ws, &words_ask(node, Some(2), true)).await.unwrap().expect_err(node);
+        let refused = build_preview_payload(&ws, &words_ask(node, Some(2), true), None).await.expect_err(node);
         assert_eq!(refused.0, code, "{node}: {refused:?}");
     }
 }
@@ -490,12 +490,12 @@ async fn a_words_request_through_the_assembly_is_answered_with_the_plugins_words
     let dir = tempfile::tempdir().unwrap();
     let words = br#"{"page":2,"cut":false,"lines":[[[0,0,9,9,"a"]]]}"#;
     let ws = words_workspace(dir.path(), stub_kernel(dir.path(), matched(sot_protocol::ops::PAGE_WORDS_MIME, words)));
-    let refused = build_preview_payload(&ws, &words_ask("files:folder", Some(2), true)).await.unwrap().expect_err("a folder");
+    let refused = build_preview_payload(&ws, &words_ask("files:folder", Some(2), true), None).await.expect_err("a folder");
     assert_eq!(refused.0, "no_words");
     assert!(!dir.path().join("request").exists(), "the kernel was not asked about a folder");
     // A fit the window never sends with words is not forwarded: the plugin is asked for the page and `words` alone.
     let asked_with_a_fit = sot_protocol::PreviewGetReq { fit_w: Some(800), fit_h: Some(600), ..words_ask("files:a.pdf", Some(2), true) };
-    let (mime, bytes, _) = build_preview_payload(&ws, &asked_with_a_fit).await.unwrap().expect("words");
+    let (mime, bytes, _) = build_preview_payload(&ws, &asked_with_a_fit, None).await.expect("words");
     assert_eq!((mime.as_str(), bytes.as_slice()), (sot_protocol::ops::PAGE_WORDS_MIME, &words[..]));
     let asked = requested(dir.path());
     assert_eq!(asked["params"], serde_json::json!({"page": 2, "words": true}));
@@ -524,7 +524,7 @@ async fn a_plugins_note_is_logged_with_its_node_and_its_reason_through_words_ans
         let dir = tempfile::tempdir().unwrap();
         let kernel = stub_kernel(dir.path(), reply);
         let log = sot_platform::test_log::capture();
-        let answered = words_answer(&kernel, Path::new(node.trim_start_matches("files:")), &words_ask(node, Some(2), true)).await;
+        let answered = words_answer(&kernel, Path::new(node.trim_start_matches("files:")), None, &words_ask(node, Some(2), true)).await;
         let text = log.text();
         let event = "words request not answered with words";
         let line = text.lines().find(|l| l.contains(event)).unwrap_or("");
@@ -568,7 +568,7 @@ async fn a_text_that_is_not_the_files_own_is_marked_generated() {
     let generated = |reply: serde_json::Value, node: &'static str| async move {
         let dir = tempfile::tempdir().unwrap();
         let ws = words_workspace(dir.path(), stub_kernel(dir.path(), reply));
-        let (_, _, extras) = build_preview_payload(&ws, &words_ask(node, None, false)).await.unwrap().expect(node);
+        let (_, _, extras) = build_preview_payload(&ws, &words_ask(node, None, false), None).await.expect(node);
         extras.and_then(|e| e.get("generated").cloned()) == Some(serde_json::json!(true))
     };
     let summary = matched("text/markdown", b"# a summary the plugin wrote");

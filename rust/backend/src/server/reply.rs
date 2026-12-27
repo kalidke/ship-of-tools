@@ -95,7 +95,7 @@ pub(super) type OutTx = mpsc::Sender<(Frame, Option<Vec<u8>>)>;
 /// test), and neither does a job without a permit.
 pub(super) const OFFLOOP_CONCURRENCY: usize = 4;
 
-/// Cap on how long a queued pooled job may wait for its `job_sem` PERMIT
+/// Cap on how long a queued pooled job may wait for its PERMIT
 /// before being discarded outright — never running the handler at all.
 /// Without this, N jobs queued behind a live-but-hung kernel each wait
 /// successive `OFFLOOP_CONCURRENCY`-sized batches with no overall bound: 40

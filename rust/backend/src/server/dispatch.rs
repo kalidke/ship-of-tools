@@ -90,7 +90,6 @@ const COSTLY: &str = "costly work, a kernel call or an image decode: one connect
 
 /// The ops that take one of the connection's `OFFLOOP_CONCURRENCY` permits.
 pub(super) const POOLED: &[(&str, &str)] = &[
-    (op::PREVIEW_GET, COSTLY),
     (op::IMAGE_CROP, COSTLY),
     (op::KERNEL_REQUEST, COSTLY),
 ];
@@ -128,6 +127,8 @@ pub(super) struct Shared {
     pub(super) repl_numbers: crate::sidecars::repl::numbers::CallerNumbers,
     /// The owner of the pages this connection opens (`ClientGuard::site_owner`): its window's, kept across its redials.
     pub(super) site_owner: u64,
+    /// This connection's permits for costly work: a pooled job's, and a preview's for its kernel call and its decode.
+    pub(super) costly: Arc<Semaphore>,
     /// This connection's side of the chat watches.
     pub(super) chat_conn: crate::chat::watch::Conn,
 }
@@ -137,7 +138,7 @@ pub(super) struct Shared {
 pub(super) async fn dispatch<W>(
     tx: &mut W, frame: Frame, shared: &Shared, deadline_armed: &mut bool,
     read_deadline: &mut tokio::time::Instant, active_workspace: &mut Option<String>, watching: &mut Option<Arc<Watcher>>,
-    monitor_subscribed: &mut bool, jobs: &mut Jobs, job_sem: &Arc<Semaphore>, out_tx: &OutTx,
+    monitor_subscribed: &mut bool, jobs: &mut Jobs, out_tx: &OutTx,
 ) -> Result<()>
 where
     W: AsyncWrite + Unpin,
@@ -219,7 +220,7 @@ where
             }
             off_loop => {
                 let mut frame = frame;
-                let permit = (off_loop == Place::Pooled).then(|| job_sem.clone());
+                let permit = (off_loop == Place::Pooled).then(|| shared.costly.clone());
                 if permit.is_some()
                     && !canonicalize_workspace_id(tx, &shared.services.workspaces, req_id, &op_name, &mut frame.payload).await?
                 {
@@ -259,7 +260,7 @@ async fn serve(frame: Frame, shared: &Shared) -> Result<HandlerOutput> {
         op::NAV_TOGGLE_HIDDEN => {
             crate::files::tree_ops::handle_nav_toggle_hidden(req_id, payload, session, workspaces).await
         }
-        op::PREVIEW_GET => crate::files::preview::handle_preview_get(req_id, payload, session, workspaces).await,
+        op::PREVIEW_GET => crate::files::preview::handle_preview_get(req_id, payload, session, workspaces, &shared.costly).await,
         op::PREVIEW_SET_SCALE => {
             crate::files::preview::scale::handle_preview_set_scale(req_id, payload, session, workspaces).await
         }

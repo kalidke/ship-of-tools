@@ -182,6 +182,8 @@ pub struct Workspace {
     /// The widgets of the row's folder as the looks last read them ([`widgets`]); answered while a session runs in the row
     /// ([`Workspace::widgets`]). Never persisted: their files are.
     widgets: Mutex<Vec<sot_protocol::Widget>>,
+    /// The threads this row's previews may wait for its folder on (files' contract, previews).
+    pub(crate) preview_calls: crate::files::preview::calls::Calls,
     files_mode: OnceLock<Arc<FilesMode>>,
     concept: OnceLock<Arc<ConceptStore>>,
     kernel: OnceLock<Kernel>,

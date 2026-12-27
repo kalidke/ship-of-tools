@@ -156,7 +156,8 @@ to route it. A shell, PowerShell or Julia twin of a Rust rule is owned by the ru
 | turn auditor (`claude -p`) | process | messaging | `comm/work_state/comm-turn-auditor.sh` |
 | sotd tokio runtime and accept loop | thread | server | `rust/backend/src/main.rs` `main`, `runtime` (built after the serving prologue); `rust/backend/src/server/listen.rs` `run_local` |
 | per-connection task and writer | thread | server | `rust/backend/src/server/conn.rs` `handle_connection`, `serve_control`; `rust/protocol/src/reply.rs` `write_frame_to`, `write_frame_within`; `rust/backend/src/server/reply.rs` `write_reply` |
-| off-loop jobs: the `POOLED` permits (4 per connection) and the jobs without one | thread, lock | server | `rust/backend/src/server/reply.rs` `spawn_job`, `OFFLOOP_CONCURRENCY`; `rust/backend/src/server/dispatch.rs` `place`, `INLINE`, `POOLED` |
+| off-loop jobs: the permits for costly work (4 per connection: a `POOLED` op's, and a preview's for its kernel call and its decode) and the jobs without one | thread, lock | server | `rust/backend/src/server/reply.rs` `spawn_job`, `OFFLOOP_CONCURRENCY`; `rust/backend/src/server/dispatch.rs` `place`, `INLINE`, `POOLED`, `Shared::costly` |
+| the threads a session's previews wait for its folder on (2 a session) | thread, lock | files | `rust/backend/src/files/preview/calls.rs` `Calls` |
 | lease ticker (1 s) | thread | lifecycle | `rust/backend/src/lifecycle/lease.rs` `ticker`, `tick` |
 | shutdown backstop thread | thread | lifecycle | `rust/backend/src/lifecycle/shutdown.rs` `run`, `shutdown_bound` |
 | hub link task | thread | messaging | `rust/backend/src/comm/mail/hub_link.rs` `spawn_link` |

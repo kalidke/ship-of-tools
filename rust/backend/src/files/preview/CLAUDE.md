@@ -1,5 +1,17 @@
 Part of files: see ../CLAUDE.md.
 
+A preview's calls that touch the session's folder (the lookup, with the watch of the folder it stands in, the bytes-level
+read, the scale sidecar, the PDF check of `page_png`) and a crop run on blocking threads through `Calls::answer`
+(`calls.rs`, one `Calls` a row), since the folder may be on a network drive that has stopped answering. The lookup and the
+sidecar are waited for 10 s and a read or a crop 60 s (the longest read is 512 MiB); past that the request is refused `no_answer`, in
+words. The call goes on: it keeps its thread until the system answers, and a row has two such threads, so a folder that
+never answers holds two of the daemon's threads however often it is asked, as the Widgets drawer asks every 10 s, and a
+call with no thread by its bound never runs. `build_preview_payload` holds one of the asking connection's permits (server's guarantee 10) for the kernel's
+call and for a decode, each waited for 10 s (`busy` past it), and none while it waits for the folder, so no number of such sessions holds up another's preview. Limits: while two calls are out, on a results folder
+behind a link for example, every preview of the row is refused, one of a local file too; a crop holds a permit while it waits; `preview.set_scale`'s own checks and its write are not on
+such a thread. Tests: `calls_tests.rs` and, through a connection, server's
+`a_folder_that_does_not_answer_holds_two_threads_and_no_other_sessions_preview`.
+
 A plugin's output past `PREVIEW_BYTE_CAP` (2 MiB) is cut at it when its mime is text, and goes to the bytes-level reader
 when it is any other mime (token JSON grows with its file). The exception is a picture (an `image/` mime) from a
 bounded-output plugin (`is_bounded_output_plugin`: PDF, video, HDF5): its size is the plugin's (a PDF page rasterized for
