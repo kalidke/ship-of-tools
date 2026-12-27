@@ -5591,8 +5591,10 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     - Product 5 lines in, 4 out, the page's contract 4 in, 1 out, its checks 22 in, 1 out.
     - Seen in the built window under a virtual display on Linux, with a stand-in session: the new page 0.2 to 3.0 s after the asking, with no key; a reply typed through the reload; 80 single clicks into the page through two reloads, `d` and
       Enter after each, with nothing sent or dismissed; and the button's words in the session.
-    - That run found that the same question asked again empties a half-typed reply and the tick on a card with something irreversible, by a rule older than this change (QUEUE-REPLY-LOST-AS-AN-IRREVERSIBLE-QUESTION-IS-ASKED-AGAIN, open), and
-      that a double click in the page leaves the keys there (QUEUE-DOUBLE-CLICK-LEAVES-THE-KEYS-IN-THE-PAGE, open).
+    - That run found that the same question asked again empties a half-typed reply and the tick on a card with something irreversible, by a rule older than this change (QUEUE-REPLY-LOST-AS-AN-IRREVERSIBLE-QUESTION-IS-ASKED-AGAIN), and
+      that a double click in the page leaves the keys there (QUEUE-DOUBLE-CLICK-LEAVES-THE-KEYS-IN-THE-PAGE).
+    - A second delivery the same day mends both, Closed: the words stay and the tick clears, but the words go where another question that cannot be undone takes the card's place; and any number of clicks in the page leaves the keys on the card.
+      Product 11 lines in, 3 out, the contract 11 in, 4 out, checks 25 in, 2 out. Seen in the built window again, with 90 quick clicks at one place beside the 80 single ones; the page's check in a browser has 611, run in six parts.
     - Checks, none failing: the page's cases, 387, and its check in a browser, 587, run in four parts; the daemon's tests of the pages, 137; the skill's suite, 71 rows, and with bash 3.2; the root Julia tests; the defects check.
     - Not run: Windows, macOS, a real agent.
 - A State fixture failed on an NVIDIA graphics library, on the branch `line08/page-asked-again`, 2026-12-27 (tests only).
