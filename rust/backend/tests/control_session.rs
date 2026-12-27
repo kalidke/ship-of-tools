@@ -114,7 +114,7 @@ async fn control_session_replies_are_pinned() {
     let reply = strict(&mut conn, next(), op::PTY_OPEN, json!({"cols": 80, "rows": 24, "target": "nosuch"})).await;
     assert_eq!(reply.payload, json!({"error": "no workspace owns session \"nosuch\"", "code": "no_workspace"}));
 
-    // 5. The three pooled ops, on an unknown row and on the default row; then concept.read, a job without a permit.
+    // 5. The two pooled ops, on an unknown row and on the default row; then concept.read and preview.get, jobs without a permit.
     let list = strict(&mut conn, next(), op::WORKSPACE_LIST, json!({})).await.payload;
     let default_id = list["workspaces"]
         .as_array()
@@ -125,7 +125,6 @@ async fn control_session_replies_are_pinned() {
         .expect("the default row")
         .to_string();
     let ops = [
-        (op::PREVIEW_GET, "preview.get payload: missing field `node_id`"),
         (op::IMAGE_CROP, "image.crop payload: missing field `node_id`"),
         (op::KERNEL_REQUEST, "kernel.request payload: missing field `kernel_op`"),
     ];
@@ -146,18 +145,20 @@ async fn control_session_replies_are_pinned() {
         );
     }
 
-    let reply = strict(&mut conn, next(), op::CONCEPT_READ, json!({"workspace_id": "ws-nosuch", "target": "t"})).await;
-    assert_eq!(
-        reply.payload,
-        json!({"error": "unknown workspace: Some(\"ws-nosuch\")", "code": "unknown_workspace"}),
-        "concept.read"
-    );
-    let reply = strict(&mut conn, next(), op::CONCEPT_READ, json!({"workspace_id": default_id})).await;
-    assert_eq!(
-        reply.payload,
-        json!({"error": "concept.read payload: missing field `target`", "code": "handler_error"}),
-        "concept.read on the default row"
-    );
+    for (name, field) in [(op::CONCEPT_READ, "target"), (op::PREVIEW_GET, "node_id")] {
+        let reply = strict(&mut conn, next(), name, json!({"workspace_id": "ws-nosuch", field: "t"})).await;
+        assert_eq!(
+            reply.payload,
+            json!({"error": "unknown workspace: Some(\"ws-nosuch\")", "code": "unknown_workspace"}),
+            "{name}"
+        );
+        let reply = strict(&mut conn, next(), name, json!({"workspace_id": default_id})).await;
+        assert_eq!(
+            reply.payload,
+            json!({"error": format!("{name} payload: missing field `{field}`"), "code": "handler_error"}),
+            "{name} on the default row"
+        );
+    }
 
     // 6. workspace.activate on an unknown row.
     let reply = strict(&mut conn, next(), op::WORKSPACE_ACTIVATE, json!({"workspace_id": "ws-nosuch"})).await;
