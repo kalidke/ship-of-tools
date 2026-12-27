@@ -1742,22 +1742,22 @@ async fn a_page_reply_left_typed_is_never_entered_or_retried_by_the_wake() {
 
 /// A stand-in `claude` that draws its box at the foot of the terminal by row numbers, again at each new size, and draws
 /// typed text 0.3 s after it came. `<d>`: the folder where `got` says that text came and `received` holds each sent line.
+/// The terminal bounds its read (0.1 s): bash's `read -t` can drop a byte it took, and its `read -N` makes a CR a newline
+/// only while it runs, so an Enter between two reads was text.
 const FOOT_BOX_CLAUDE: &str = r#"#!/bin/bash
-stty raw -echo
+stty raw -echo min 0 time 1
 rule=''; for i in {1..60}; do rule="$rule─"; done
 text=''; size=''
 draw() { size=$(stty size); h=${size% *}; printf '\033[2J\033[%d;1H%s\033[%d;1H❯\302\240%s\033[%d;1H%s\033[%d;1H footer\033[%d;%dH' $((h-3)) "$rule" $((h-2)) "$text" $((h-1)) "$rule" "$h" $((h-2)) $((3+${#text})); }
 draw
 while :; do
-    if IFS= read -r -N1 -t 0.05 c; then
-        # bash's own read turns the terminal's CR into a newline.
-        if [ "$c" = $'\n' ]; then printf '%s\n' "$text" >> '<d>/received'; text=''
-        else
-            while IFS= read -r -N1 -t 0.05 more; do c="$c$more"; done
-            : > '<d>/got'; sleep 0.3; text="$text$c"
-        fi
-        draw
-    elif [ "$(stty size)" != "$size" ]; then draw; fi
+    c=$(dd bs=4096 count=1 2>/dev/null)
+    case "$c" in
+        $'\r') printf '%s\n' "$text" >> '<d>/received'; text='' ;;
+        ?*) : > '<d>/got'; sleep 0.3; text="$text$c" ;;
+        *) [ "$(stty size)" != "$size" ] || continue ;;
+    esac
+    draw
 done
 "#;
 
@@ -1773,6 +1773,8 @@ async fn an_answer_is_sent_when_a_window_sizes_the_terminal_right_after_it_is_ty
     std::fs::create_dir_all(&dir).unwrap();
     sot_platform::test_exec::write_executable(&row.stub_dir.join("claude"), FOOT_BOX_CLAUDE.replace("<d>", &dir.to_string_lossy()));
     row.ws = add_row(&mut row, "foot-row", "footh", "foot-root", "claude").await;
+    // The wake's boot look at this row too: while it looks, an answer is refused as another typing.
+    row.done.reached_async(1).await;
     wait_for_screen(&mut row, "footer").await;
     let state = row.env.state_root.join("sot").join("workspaces").join(&row.ws);
     let socket = socket_path_in(row.env._runtime_tmp.path(), &sot_platform::host::state_dir::state_dir_hash(&state)).unwrap();

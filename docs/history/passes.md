@@ -5566,3 +5566,8 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     - Checks, none failing: the skill's suite, 46 rows, with jq 1.6, 1.7 and 1.8 and with bash 3.2; the touched suites of `agents/tests` and `comm/tests`; the root Julia tests; the bash 3.2 scan; the lint of the daemon's Windows tests;
       the defects check. Eighteen rules of the check and three ways an install could touch a person's skill were broken one at a time, and a test noticed each.
     - Not run: Windows, where the hosted run of the installed skills' commands now has this one's too; macOS; the build of the manual; a real agent that is told to make a page.
+- A stand-in agent of a test lost keys, on the branch `line08/answer-test`, 2026-12-26 (tests and records only).
+    - `an_answer_is_sent_when_a_window_sizes_the_terminal_right_after_it_is_typed` failed once in the gate, at load 56 on 64 cores, with no reply in 30 s, and 3 to 6 in 100 on starved cores.
+    - Three causes, each in the test: bash 5.2.21's `read -t` can take a byte and fail, and the stand-in dropped it (seen in a trace; 5.3 does not); an Enter between two reads stays CR and was taken for text; and the test did not wait for the wake's boot look at its second row,
+      during which an answer is refused as another typing. The terminal now bounds the read, and the test waits for that look.
+    - Side by side on starved cores: 11 of 240 failed before, 0 of 240 after; with the stand-in under bash 5.2.21, 8 of 200 before and 0 of 240 after. The test takes 10.5 s where it took 8.7.

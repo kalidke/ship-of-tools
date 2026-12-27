@@ -479,6 +479,11 @@ owned by `docs/CLAUDE.md`.
   reaper).
 - **STOP-HOOK-READS-A-QUESTION-LINE-IN-A-FENCE** [note] From a review reading `comm-status-idle.sh` on 2026-12-03, older than the card words: the closing-marker scan takes the last line in the whole turn that opens with `SITREP-QUESTION:`, `SITREP:` or `SITREP-WAITING:`, wherever it stands, so a well-formed question line inside a fenced example in a reply, with ordinary prose after the fence, stamps the row blocked. Not seen in use.
 - **UNMEASURED-PERSON-TURN-READ-AS-SHORT** [note] From a review reading `comm-status-idle.sh` on 2026-12-03: a turn a person started reads as under the effort line, so it gets no effort nudge and, since the card words, no `?` reminder and no auditor question check, when the hook cannot measure it: no transcript path, a tail shorter than the 3000-line limit with no prompt record, a tail with no Claude records, a Codex rollout whose start is outside a full tail, or a duration it cannot read with under eight tool calls. A full tail with no prompt record is measured as lower bounds, so the effort nudge can still fire on the tool count. It fails toward silence. Not seen in use.
+- **PAGE-REPLY-WAITS-FOR-THE-REGISTRY-SYNC** [note] An answer to a session's standing question is typed into the session first,
+  and the asker is told `sent` only after the registry without that question is on the disk (`rows/ops/page_reply.rs`,
+  `attempt`; `comm/registry/registry.rs`). That one sync has no bound: with it delayed 35 s by a stand-in there was no reply in
+  30 s, though the session had the answer. The page stops waiting after 15 s and reads the outcome from `states`. Every other wait
+  on the way has a bound, about 41 s together; on a computer starved of processor time an answer took 2.3 s. Not seen in use.
 
 ## capsule
 
