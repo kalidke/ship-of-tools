@@ -38,7 +38,8 @@ It is the template's `id="code"`, after "What it does", in this order:
    - immutable types, unless a field must change in place;
    - allocations and speed on a hot path, measured where speed is a claim;
    - optional dependencies as package extensions;
-   - breaking or not, read off the diff.
+   - breaking or not, read off the diff, for each option the page offers: every argument type the change narrows, every
+     return value and field that changes, the callers you know of and how you looked for them.
 6. **The design not taken.** The alternative in two or three lines of Julia, and why this one is better.
 
 A point with no evidence is a claim: test it or leave it out.
@@ -58,10 +59,12 @@ A point with no evidence is a claim: test it or leave it out.
 
 ## Evidence
 
-A test in the package is the best evidence. A run made for the page counts when its short output is on the page, in a block
-of its own, with the Julia version and the computer it ran on. A claim that no test of the package guards is named as a gap
-in its row, and the missing test goes to the package. A caller that gets the change only through another package's next
-version is shown in "Where it sits" with that version, and the page says when the change reaches it.
+A test in the package is the best evidence. A run made for the page counts when its short output is on the page, in a
+block of its own, with the Julia version and the computer it ran on. A claim about what a caller sees is run as the caller
+runs it: a deprecation warning, for one, is silent unless Julia is started with `--depwarn=yes`. A claim that no test of
+the package guards is named as a gap in its row, and the missing test goes to the package. A caller that gets the change
+only through another package's next version is shown in "Where it sits" with that version, and the page says when the
+change reaches it.
 
 ## A change that only fixes
 

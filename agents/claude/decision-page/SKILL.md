@@ -39,7 +39,8 @@ never seen this project understands it on first reading.
 
 - **Terms of the field stay**, and need no definition.
 - **The project's words go**: the names it gave its branches, scripts, tests, stages, settings, data sets, runs and parts.
-  Say what the thing is or does, or define it in the same sentence the first time.
+  Say what the thing is or does, or define it in the same sentence the first time. Ship of Tools' own words go too: the
+  Queue, a card, a pane, a session and its name.
 - **No code outside the code section**: no types, functions, settings, files, branches or commit numbers in the lede, the
   box, the cards or the options, unless the person has to type them.
 - **Say what changes for the work or the result**, not how it is built. What the decision does not turn on comes out.
@@ -57,8 +58,10 @@ never seen this project understands it on first reading.
 1. **Header.** The kind, the project, the date; a title of two to four words; two or three plain sentences: what this is
    and why it comes up now.
 2. **The answer box first**, "What I need from you": the question, the recommendation in green with its reason in one line,
-   what cannot be undone, then each option word for word as on the line, with what changes for the person and what it costs.
+   what cannot be undone, then each option word for word as on the line, with what changes for the person and what it costs,
+   in whose time and money.
    Below them, for a package, breaking or not and why, and what still comes to the person separately (a merge, a tag).
+   What the box says of breaking, a version or the history holds for every option it names.
 3. **What it is.** One figure of what the thing does, for someone who does not know it, and two or three short lines.
    Explain the subject before its problems.
 4. **The code**, only for a change inside a Julia package: read `julia-change.md` beside this file.
@@ -70,12 +73,13 @@ never seen this project understands it on first reading.
 7. **After your answer.** Three or four steps, the last one what comes back to the person.
 8. **What the merge puts on the record**, for a merge into a repository others can read: the exact text it adds to the
    public history (below).
-9. **Foot.** Where the facts came from, who asks, and who read the page.
+9. **Foot.** Where the facts came from, who asks (what the agent does, not its name), and whether the page was read blind.
 
 Say each thing once, and leave out a section the decision does not need.
 
 - **Every number comes from a file or a run**, with its unit and what it was measured on. A chart that carries numbers is
-  drawn to scale by a small program from that file, never by eye. What you only expect, or do not know, is said as such.
+  drawn to scale by a small program from that file, never by eye, with both axes named. What you only expect, or do not
+  know, is said as such.
 - **For a choice of method, say of each option whether it follows from a stated model or was tuned until it worked**, with
   the model's mathematics.
 
@@ -136,7 +140,7 @@ paths with forward slashes:
 
 **A reader who has never seen the work** finds the words you cannot see. Where you can start a helper agent, have one read
 the page by the brief in `reader.md`: always for an answer that cannot be undone and for a change inside a package, else
-where you doubt the words. Say in the foot `Read blind <date>.`, or `Not read blind:` and why.
+where you doubt the words. Say in the foot `Read blind <date>.`, or `Not read blind: nobody new to the work has read it.`
 
 End the turn with the line from the page, word for word, and below it the same in a few sentences. Open the page nowhere:
 the line puts it into the Queue. If your person asks to see it by itself, or has no Queue (a Mac, a Wayland desktop),

@@ -147,7 +147,7 @@ SITREP-QUESTION: REPLACE? Irreversible: REPLACE. Options: (a) REPLACE; (b) REPLA
 
 <!-- THE ANSWER BOX. data-handle is your session's name. One .option per answer, its letter and its words those of the
      question line; data-recommended marks the one you recommend. #irreversible only where the line has an Irreversible:
-     part. The last line: for a package, whether the change is breaking and why; and what still comes to the person later. -->
+     part. The last line: for a package, on which answers the change is breaking and why; and what still comes to the person later. -->
 <section class="answer" id="answer" data-handle="REPLACE">
 <h2>What I need from you</h2>
 <p class="ask">REPLACE with the question?</p>
@@ -157,7 +157,7 @@ SITREP-QUESTION: REPLACE? Irreversible: REPLACE. Options: (a) REPLACE; (b) REPLA
 <p>REPLACE with what changes for the reader, and what it costs.</p></div>
 <div class="option"><h3 data-answer="b">REPLACE</h3>
 <p>REPLACE with what changes for the reader, and what it costs.</p></div>
-<p id="how">Answer "a" or "b" on this question's card in the Queue, or in the session's pane.</p>
+<p id="how">Answer "a" or "b" beside this page, or type the letter where the agent asked.</p>
 <p class="mute">REPLACE</p>
 </section>
 
@@ -218,8 +218,8 @@ SITREP-QUESTION: REPLACE? Irreversible: REPLACE. Options: (a) REPLACE; (b) REPLA
 <p class="note">REPLACE with what happens on (b).</p>
 </section>
 
-<!-- PUBLIC HISTORY. Only for a merge into a repository others can read: the exact text it adds, never retyped. It takes the
-     place of PUBLIC-HISTORY below (SKILL.md has the command). Delete the section otherwise. -->
+<!-- PUBLIC HISTORY. Only for a merge into a repository others can read: the exact text it adds, never retyped, on each answer
+     that merges. It takes the place of PUBLIC-HISTORY below (SKILL.md has the command). Delete the section otherwise. -->
 <section class="block" id="public-history"><h2>What the merge puts on the record</h2>
 <p class="subline">Quoted exactly, and it stays in the project's public history: REPLACE.</p>
 <pre class="quoted">
@@ -227,7 +227,7 @@ PUBLIC-HISTORY
 </pre>
 </section>
 
-<p class="foot">Facts from REPLACE. Asked by REPLACE. REPLACE with Read blind, or Not read blind and why.</p>
+<p class="foot">Facts from REPLACE. Asked by the agent that REPLACE. REPLACE with Read blind and the date, or Not read blind: nobody new to the work has read it.</p>
 </main>
 <script>
 // Keep this. In the Queue the question's card has the answer buttons and this box has none. A page your person had opened by
@@ -251,23 +251,23 @@ PUBLIC-HISTORY
     let receipt = null, sent = false;
     busy = true; draw(); how.textContent = 'Sending...';
     try {
-      if (!asks(await states())) { end("This question was answered or changed. The session's pane has the current one."); return; }
+      if (!asks(await states())) { end("This question was answered or changed. The current one is where the agent asked."); return; }
       sent = true;
       const answer = await post({ verb: 'reply', handle, text: '(' + option.dataset.answer + ') ' + words(option), request_id: id });
       receipt = answer.receipt || { outcome: 'refused', detail: answer.error };
       while (receipt && receipt.outcome === 'held') {
-        how.textContent = 'Held: it goes in when the session is free.';
+        how.textContent = 'Held: it goes in when the agent is free.';
         await wait(3000);
         receipt = (await states()).replies.find((r) => r.request_id === id);
       }
     } catch (_) { receipt = sent ? null : { outcome: 'refused', detail: 'Ship of Tools did not answer' }; }
-    if (receipt && receipt.outcome === 'sent') end('Sent to the session. You can close this page.');
-    else if (receipt && receipt.outcome === 'refused') { busy = false; draw(); how.textContent = 'Not sent: ' + (receipt.detail || 'refused') + '. Go to the session and answer there, or press again.'; }
-    else end("Not sure it arrived: look at the session's pane.");
+    if (receipt && receipt.outcome === 'sent') end('Sent to the agent. You can close this page.');
+    else if (receipt && receipt.outcome === 'refused') { busy = false; draw(); how.textContent = 'Not sent: ' + (receipt.detail || 'refused') + '. Answer where the agent asked, or press again.'; }
+    else end('Not sure it arrived: look where the agent asked.');
   };
   states().then((now) => {
     if (!now.ok || !now.reply_scope || now.reply_scope.scope === 'none') return;
-    if (!asks(now)) { end("This question was answered or changed. The session's pane has the current one."); return; }
+    if (!asks(now)) { end("This question was answered or changed. The current one is where the agent asked."); return; }
     if (undone) {
       const label = document.createElement('label');
       tick = Object.assign(document.createElement('input'), { type: 'checkbox', onchange: draw });
@@ -277,7 +277,7 @@ PUBLIC-HISTORY
       const button = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Answer (' + option.dataset.answer + ')', onclick: () => send(option) });
       buttons.push(button); option.parentElement.append(button);
     }
-    draw(); how.textContent = "A press is your answer and goes to the session. To say it in your own words, answer in the session's pane.";
+    draw(); how.textContent = 'A press is your answer and goes to the agent. To say it in your own words, type them where it asked.';
   }).catch(() => {});
 })();
 // Keep this where the page shows code. It colors the text of each pre.jl as Julia; in pre.jl.diff a line starts with "+ ",

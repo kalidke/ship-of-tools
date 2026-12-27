@@ -5634,8 +5634,12 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       they were drawings, since a drawing 640 units wide with text of 16 is 9 pixels high in a 400 pixel window; a figure's text is at least 1/30 of its width for the same reason; and one page asks one question, as its card does.
     - The check names three things more (a figure with no `viewBox` or title, markup inside a code block, text under 12 pixels), says when no reader is named where one is needed, lists words that look like code, and its picture holds
       a page of 24,000 pixels, where a page with a code section was cut at 12,000. Ten of the suite's 82 rows fail on the check as it was.
-    - Two pages were made with the skill for made-up decisions: a deletion with three answers side by side, and a merge that changes a type and its methods in a small package written for it, whose 24 tests pass and whose changed lines
+    - Two pages were made with the skill for made-up decisions: a deletion with three answers side by side, and a merge that changes a type and its methods in a small package written for it, whose 25 tests pass and whose changed lines
       the page is proved to show. They found two faults that are mended: the template's rule for figures squeezed a drawing that a script sizes, and a diff that began inside a docstring was colored as text.
     - Seen in the built window under a virtual display on Linux with stand-in sessions: both pages beside their cards, wide and narrow, with their fonts; a page opened by itself, ticked and answered.
     - The instructions are 10 KB where they were 6.6, the Julia file 5, the reader's brief 3, the template 22 where it was 8.
-    - Not run: Windows, macOS, a real agent, and the reader's brief, since the session that made the pages starts no helper.
+    - Two readers who had never seen the work then read one page each. Both could decide, and both named words of Ship of Tools they could not place (the Queue, a card, a pane, a session's name), which the template and its answer box no
+      longer use. The merge's page said of all answers what held for one (the version, the messages of the history), and claimed what its code did not do: a deprecation warning nobody sees unless Julia is started with
+      `--depwarn=yes`, and one breaking thing where there are five. So the skill says that the box holds for every option it names, whose time an answer costs, and that both axes of a chart are named; and `julia-change.md` says that a
+      claim about what a caller sees is run as the caller runs it, and that every argument type the change narrows is named. The page's one caller is now a program, run on every version the page names.
+    - Not run: Windows, macOS, a real agent, and a new reader after these mends.
