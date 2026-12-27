@@ -5610,3 +5610,17 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     - Seen in the built window under a virtual display on Linux with real keys: the Widgets, Julia and Terminal drawers at both heights under three presses and Escape, a run that went on printing, a shell that prints each new size and printed
       none, `Go to` between two sessions with drawers of their own, a drawer's key, Help and the Projects key over the Queue, a smaller window and the daemon stopped and started meanwhile.
     - Not run: Windows, where it was reported, and macOS. The step to the next session with the Queue open is seen in the fixture alone, since the page keeps that key.
+- The Widgets' key shows the shown session's widgets, then every session's over the whole window, on the branch `line08/widgets-one-and-all`, 2026-12-27, not on `main` (asked by the maintainer that day, after a first use of the drawer).
+    - One layout of tiles serves both views, where a list of rows by session had been the drawer. The wall is what full height means for this drawer and is laid out as a maximized pane is, so it has no state of its own. The list's own
+      layout, its marks for a session's line and its one-row form for a narrow drawer are gone.
+    - The drawer is the window's and no more a session's: it goes along at a switch and shows the entered session's widgets, over that session's own drawer, which is back when the widgets close.
+    - Product 544 lines in, 247 out, comments included; tests 416 in, 151 out; the contracts 33 in, 13 out.
+    - Seen in the built window under a virtual display on Linux with real key presses, with twelve stand-in sessions on two daemons and jobs that write: both views at 1920 by 1080 and at 3840 by 2160 with text at twice the size; the four
+      arrows, the scroll, Enter, Escape, the third press and a switch from each view; over a live page, the Terminal drawer, the Projects page and Help, each back as it was, the page not loaded again; and windows 820 and 480 pixels wide
+      and 420 high. No terminal changed its size at any step.
+    - The cost with two jobs writing every 2 s: the window's own threads take 0.5 % of a core with the wall, 0.4 % with the drawer and closed. This display paints in software, which took 6.4 % with the wall, 3 to 4.5 % with the drawer and 3 %
+      closed; the daemon 0.4 %.
+    - A daemon starts its sessions about 3 s apart, so on a wall opened in its first half minute the later sessions' tiles come in one by one, and the mark stays on the widget it began at.
+    - Checks, none failing: the window's unit tests; the State fixtures, 249, with the software renderer; the lints; twenty-one rules undone one at a time, each noticed by a test.
+    - The Queue opened over the wall has its own place and gives the wall back. The Widgets' key over the Queue closes the Queue, as every drawer's does, so it does not come back from under the wall.
+    - Not run: Windows, macOS, a graphics card, a real agent.

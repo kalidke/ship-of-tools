@@ -263,7 +263,7 @@ impl ApplicationHandler for FixturesDriver {
             ("help_over_the_queue_gives_the_keys_back_to_the_pane_beneath_it", State::help_over_the_queue_gives_the_keys_back_to_the_pane_beneath_it),
             ("the_help_box_over_the_page_stays_a_box", State::the_help_box_over_the_page_stays_a_box),
             ("where_the_queue_cannot_show_its_key_says_why", State::where_the_queue_cannot_show_its_key_says_why),
-            ("the_widgets_drawer_lists_every_session_and_enter_goes_to_one", State::the_widgets_drawer_lists_every_session_and_enter_goes_to_one),
+            ("the_widgets_key_shows_the_sessions_then_every_sessions", State::the_widgets_key_shows_the_sessions_then_every_sessions),
             ("the_quit_chord_asks_from_a_programs_pane", State::the_quit_chord_asks_from_a_programs_pane),
         ] {
             if self.outcome.as_ref().is_some_and(|r| r.is_ok()) {

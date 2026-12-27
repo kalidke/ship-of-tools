@@ -63,21 +63,28 @@ each process a file of its own.
 
 ## The Widgets drawer
 
-`Ctrl+w` (`Cmd+w` on macOS) opens the Widgets drawer, which lists every session that has a widget, on every computer the
-window is connected to, in the order of the session strip. Pressed again it fills the height of the window, and a third
-time it closes. A change shows within about 3 seconds of the job's write.
+`Ctrl+w` (`Cmd+w` on macOS) opens the Widgets drawer with the widgets of the session the window shows, side by side. When you
+go to another session the drawer shows that one's. Pressed again, `Ctrl+w` shows the widgets of every session, on every
+computer the window is connected to, over the whole window; the strip of sessions stays below them. A third press closes
+them, and the keys are back in the pane that had them. A change shows within about 3 seconds of the job's write.
 
-Under a session's name, and its computer's name where that is not the hub, stand its widgets: a text with its unit, a bar
-with `3 of 10`, a line with its last number, or a picture. One that is done has a check mark, one that failed is red and
-says so, and one not written for 15 minutes is dim and says how long ago it was. In a narrow window the bars, lines and
-pictures give way to the words.
+Each widget has a tile with its label: a text with its unit, a bar with `3 of 10`, a line with its last number, or a picture.
+One that is done has a check mark, and one that failed is red and says so.
+
+Over the whole window a tile also has its session's name, its computer's name where that is not the hub, and how long ago it
+was written. The tiles are in up to four parts: those that failed, those that run, those that are done, and last, dim, those that
+were not written for 15 minutes and say neither. In a part they are in the order of the session strip, so a tile stays in its
+place while its job runs. The title counts them.
 
 | Key | What it does |
 |-----|--------------|
-| `Down` / `Up` | mark the next or the previous widget |
-| `Enter` | go to the marked widget's session, with the keys in its agent pane; for a picture, with the file open in the preview and the keys there |
+| the arrows | mark the widget to the right, to the left, below or above |
+| `Enter` | go to the marked widget's session, with the keys in its agent pane; for a picture, with the file open in the preview and the keys there. The view of every session is closed for it |
 | `PageDown` / `PageUp`, the mouse wheel | scroll |
-| `Escape` | give the keys to the navigation pane |
+| `Escape` | in the drawer, give the keys to the navigation pane; in the view of every session, close it |
+
+The agents and shells go on under the view of every session as they were. Going to another session or pane closes it; [the Queue](modes.md#the-queue) and Help
+opened over it give it back when they close.
 
 A picture is asked for only while it is in view in the drawer. One that is missing, cannot be decoded or does not come
 within 10 seconds says so in its place and is tried again 10 seconds later; a file caught in the middle of a write leaves the picture that was there.

@@ -257,9 +257,11 @@ Normal text entry and terminal-application controls retain their own input handl
 | `drawer.terminal` | `Primary+t` | Show the frontend-local terminal, again for full height, again to hide it. |
 | `drawer.monitor` | `Primary+m` | Show host resource charts, again for full height, again to hide them. |
 | `drawer.chat` | `Primary+k` | Show the project chat, again for full height, again to hide it. |
-| `drawer.widgets` | `Primary+w` | Show how every session's jobs are going, from the widgets of the sessions' folders, again for full height, again to hide it. |
-| `widgets.next` | `ArrowDown` | Mark the next widget in the Widgets drawer. |
-| `widgets.prev` | `ArrowUp` | Mark the previous widget in the Widgets drawer. |
+| `drawer.widgets` | `Primary+w` | Show how the shown session's jobs are going, from the widgets of its folder, again for every session's over the whole window, again to close them. |
+| `widgets.next` | `ArrowRight` | Mark the next widget in the Widgets drawer. |
+| `widgets.down` | `ArrowDown` | Mark the widget below in the Widgets drawer. |
+| `widgets.up` | `ArrowUp` | Mark the widget above in the Widgets drawer. |
+| `widgets.prev` | `ArrowLeft` | Mark the previous widget in the Widgets drawer. |
 | `widgets.open` | `Enter` | Show the session of the marked widget, and of a picture its file in the preview. |
 | `view.scroll_line_up` | `Alt+ArrowUp` | Scroll without moving the input cursor. |
 | `view.scroll_line_down` | `Alt+ArrowDown` | Scroll without moving the input cursor. |

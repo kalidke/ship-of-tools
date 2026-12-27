@@ -302,6 +302,7 @@ impl State {
         }
 
         extras.extend(self.chat.areas());
+        extras.extend(self.widgets.areas());
         self.canvas.prepare_text(&self.gpu, &lines, &extras)?;
         Ok((scalebar_draw, media_paint_targets))
     }

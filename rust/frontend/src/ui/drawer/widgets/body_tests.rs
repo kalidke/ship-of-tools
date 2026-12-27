@@ -1,4 +1,4 @@
-//! Tests of the drawer's list: what it says of each widget, where its figures stand, the mark and the scroll.
+//! Tests of the drawer's tiles: where they stand, what each says, the parts of the wall, the mark and the scroll.
 
 use super::*;
 
@@ -12,8 +12,8 @@ fn value(name: &str) -> Widget {
     widget(name, WidgetForm::Value { text: "fitting".into(), unit: Some("nm".into()) })
 }
 
-fn progress(value: f64, of: f64) -> Widget {
-    widget("epoch", WidgetForm::Progress { value, of })
+fn bar(name: &str, value: f64, of: f64) -> Widget {
+    widget(name, WidgetForm::Progress { value, of })
 }
 
 fn series(points: &[f64]) -> Widget {
@@ -24,13 +24,28 @@ fn image() -> Widget {
     widget("fit", WidgetForm::Image { file: "out/fit.png".into() })
 }
 
+fn ended(state: WidgetState, widget: Widget) -> Widget {
+    Widget { state: Some(state), ..widget }
+}
+
+fn aged(secs: u64, widget: Widget) -> Widget {
+    Widget { at: NOW - secs, ..widget }
+}
+
 fn group(name: &str, computer: Option<&str>, widgets: Vec<Widget>) -> Group {
     Group { key: ("hub".into(), name.into()), name: name.into(), computer: computer.map(str::to_owned), widgets }
 }
 
-fn body(groups: Vec<Group>) -> Body {
+/// The drawer of one session.
+fn drawer(widgets: Vec<Widget>) -> Body {
     let mut body = Body::default();
-    body.refresh(groups);
+    body.refresh(vec![group("alpha", None, widgets)], false, "alpha".into(), NOW);
+    body
+}
+
+fn wall(groups: Vec<Group>) -> Body {
+    let mut body = Body::default();
+    body.refresh(groups, true, "alpha".into(), NOW);
     body
 }
 
@@ -38,155 +53,236 @@ fn text(lines: &[Line<'_>]) -> Vec<String> {
     lines.iter().map(|line| line.spans.iter().map(|span| span.content.as_ref()).collect::<String>().trim_end().to_string()).collect()
 }
 
-fn shown(body: &Body, width: usize, height: usize) -> Vec<String> {
-    text(&body.lines((width, height), NOW, |_| None))
+fn shown(body: &Body, size: Size) -> Vec<String> {
+    text(&body.lines(size, NOW, |_| None))
 }
 
-/// Every session with its computer where that is not the hub, and under it each widget: its label or else its name, and its
-/// words beside the place of its figure.
-#[test]
-fn a_session_is_listed_with_its_widgets_under_it() {
-    let labeled = Widget { label: "stage of it".into(), ..value("stage") };
-    let body = body(vec![group("alpha", None, vec![labeled, progress(3.0, 10.0)]), group("beta", Some("box-b"), vec![series(&[0.91, 0.8]), image()])]);
-    let pad = " ".repeat(42);
-    assert_eq!(shown(&body, 100, 14), [
-        "alpha".to_string(),
-        format!("  stage of it{}fitting nm", " ".repeat(15)),
-        format!("  epoch{}{pad}3 of 10", " ".repeat(21)),
-        "beta  box-b".into(),
-        format!("  loss{}{pad}0.8 nm", " ".repeat(22)),
-        String::new(), String::new(),
-        format!("  fit{}{pad}out/fit.png", " ".repeat(23)),
-        String::new(), String::new(), String::new(), String::new(), String::new(), String::new(),
-    ]);
-    let figures = body.figures((100, 14), NOW);
-    let at = |y, h| CellSpan { x: 28, y, w: 40, h };
-    assert_eq!(figures.iter().map(|(figure, span, _)| (matches!(figure, Figure::Bar(_)), *span)).collect::<Vec<_>>(), [(true, at(2, 1)), (false, at(4, 3)), (false, at(7, 6))]);
-    assert_eq!(figures[0].0, Figure::Bar(0.3));
-    assert!(matches!(&figures[2].0, Figure::Picture { file: "out/fit.png", at: NOW, .. }));
+/// The tiles' own places, without what is drawn in them.
+fn grounds(body: &Body, size: Size) -> Vec<(usize, i64, usize, usize)> {
+    body.figures(size).iter().filter(|(figure, ..)| matches!(figure, Figure::Ground { .. })).map(|(_, at, _)| (at.x, at.y, at.w, at.h)).collect()
 }
 
-/// A done one has a check mark, a failed one is red and says so, and one not written for 15 minutes is dim with how long ago,
-/// its figure too; a failed one that is old stays red.
+/// The shown session's widgets stand side by side, those of a row as high as the highest, with a free row under them: the label and
+/// under it a text or a bar's numbers in larger type, a plot over its last number, a picture alone.
 #[test]
-fn a_widget_says_how_its_job_ended_and_how_old_it_is() {
-    let line = |state, secs| {
-        let body = body(vec![group("alpha", None, vec![Widget { state, at: NOW - secs, ..progress(3.0, 10.0) }])]);
-        let line = body.lines((100, 3), NOW, |_| None).remove(1);
-        let ink = line.spans[3].style.fg.unwrap();
-        (text(&[line])[0].split("of 10").nth(1).unwrap().to_string(), ink, body.figures((100, 3), NOW)[0].2)
-    };
+fn a_sessions_widgets_stand_side_by_side() {
+    let body = drawer(vec![Widget { label: "epoch of it".into(), ..bar("epoch", 3.0, 10.0) }, image(), series(&[0.91, 0.8]), value("stage")]);
+    let size = (92, 15);
+    assert_eq!(grounds(&body, size), [(0, 0, 30, 7), (31, 0, 30, 7), (62, 0, 30, 7), (0, 8, 30, 3)]);
+    let lines = shown(&body, size);
+    assert_eq!(lines[0], format!(" epoch of it{}fit{}loss", " ".repeat(20), " ".repeat(28)));
+    assert_eq!(lines[8], " stage");
+    assert!(lines.iter().enumerate().all(|(row, line)| [0, 8].contains(&row) || line.is_empty()), "the words are drawn larger: {lines:?}");
+    let figures = body.figures(size);
+    let of = |what: fn(&Figure) -> bool| figures.iter().filter(|(figure, ..)| what(figure)).map(|(_, at, _)| (at.x, at.y, at.w, at.h)).collect::<Vec<_>>();
+    assert_eq!(of(|f| *f == Figure::Bar(0.3)), [(1, 3, 28, 1)]);
+    assert_eq!(of(|f| matches!(f, Figure::Picture { file: "out/fit.png", at: NOW, .. })), [(32, 1, 28, 6)]);
+    assert_eq!(of(|f| matches!(f, Figure::Plot([0.91, 0.8]))), [(63, 1, 28, 4)]);
+    let words: Vec<_> = figures.iter().filter_map(|(f, at, _)| if let Figure::Words(w) = f { Some((w.as_str(), at.x, at.y)) } else { None }).collect();
+    assert_eq!(words, [("3 of 10", 1, 1), ("0.8 nm", 63, 5), ("fitting nm", 1, 9)]);
+    assert_eq!(body.title(), "alpha");
+}
+
+/// A few tiles are as wide as they need, no wider than 48 cells, and one row of them with a plot or a picture takes the drawer's
+/// height; words that would not fit larger are in the text's own size, whole.
+#[test]
+fn a_few_tiles_are_larger_and_words_larger_only_where_they_fit() {
+    let of = |widgets, size| grounds(&drawer(widgets), size);
+    assert_eq!(of(vec![image()], (92, 15)), [(0, 0, 48, 15)]);
+    assert_eq!(of(vec![image(), value("v")], (92, 40)), [(0, 0, 45, 16), (46, 0, 45, 16)]);
+    assert_eq!(of(vec![value("v")], (92, 15)), [(0, 0, 48, 3)], "nothing to draw larger");
+    let long = "a text of forty characters, no larger one";
+    let body = drawer(vec![widget("v", WidgetForm::Value { text: long.into(), unit: None })]);
+    assert_eq!((shown(&body, (60, 9))[1].trim(), body.figures((60, 9)).len()), (long, 1));
+}
+
+/// The wall is in parts, what failed first and what has not been written for 15 minutes last, each left out where it is empty; in a
+/// part the tiles are in the sessions' order, and each says whose it is, on which computer, and how long ago it was written.
+#[test]
+fn the_wall_is_in_parts_and_its_title_counts_them() {
     use WidgetState::{Done, Failed};
-    let (runs, dim, failed) = ((0x3B, 0x8E, 0xEA), (0x50, 0x56, 0x5E), (0xF1, 0x4C, 0x4C));
-    assert_eq!(line(None, 15 * 60 - 1), (String::new(), Color::White, runs));
-    assert_eq!(line(None, 15 * 60), ("  15m ago".into(), Color::DarkGray, dim));
-    assert_eq!(line(None, 3 * 3600 + 5), ("  3h ago".into(), Color::DarkGray, dim));
-    assert_eq!(line(Some(Done), 0), ("  ✓ done".into(), Color::White, runs));
-    assert_eq!(line(Some(Done), 3600), ("  ✓ done  1h ago".into(), Color::DarkGray, dim));
-    assert_eq!(line(Some(Failed), 0), ("  failed".into(), Color::LightRed, failed));
-    let (words, ink, _) = line(Some(Failed), 3600);
-    assert_eq!((words.as_str(), ink), ("  failed  1h ago", Color::Red));
+    let body = wall(vec![
+        group("alpha", None, vec![bar("a1", 1.0, 2.0), ended(Done, aged(7200, bar("a2", 2.0, 2.0))), aged(15 * 60, value("a3"))]),
+        group("beta", Some("box-b"), vec![ended(Failed, aged(16 * 60, value("b1"))), aged(15 * 60 - 1, bar("b2", 1.0, 4.0))]),
+    ]);
+    assert_eq!(body.title(), "every session · 1 failed · 2 running · 1 done · 1 quiet");
+    let size = (58, 30);
+    let lines = shown(&body, size);
+    let at = |what: &str| lines.iter().position(|line| line.contains(what)).unwrap_or_else(|| panic!("no {what:?} in {lines:#?}"));
+    assert_eq!((lines[0].as_str(), lines[6].as_str(), lines[13].as_str(), lines[19].as_str()), ("failed", "running", "done", "not written for 15 minutes"));
+    assert_eq!(lines[1], format!(" beta box-b{}16 min ago", " ".repeat(6)));
+    assert_eq!(lines[2], format!(" b1{}failed", " ".repeat(18)));
+    assert_eq!(lines[7], format!(" alpha{}now   beta box-b{}14 min ago", " ".repeat(18), " ".repeat(6)));
+    assert_eq!((lines[9].as_str(), at("✓ done"), at("15 min ago")), (" 1 of 2                       1 of 4", 15, 20));
+    assert!(lines[14].ends_with("2 h ago"));
+    let ground = |failed| CellSpan { x: 0, y: if failed { 1 } else { 7 }, w: 28, h: if failed { 4 } else { 5 } };
+    let figures = body.figures(size);
+    assert_eq!(figures[0], (Figure::Ground { marked: true, failed: true }, ground(true), (0xF1, 0x4C, 0x4C)));
+    assert_eq!(figures[2], (Figure::Ground { marked: false, failed: false }, ground(false), (0x3B, 0x8E, 0xEA)));
+    let one = wall(vec![group("alpha", None, vec![value("v")])]);
+    assert_eq!((one.title().as_str(), shown(&one, size)[0].as_str()), ("every session · 1 running", "running"));
 }
 
-/// With no widget anywhere there is one sentence and the line that sets one.
+/// A tile keeps its place while its job writes, and while others are written; it moves when its job ends.
+#[test]
+fn a_tile_moves_only_when_its_part_changes() {
+    let of = |b1: Widget, b2: Widget| wall(vec![group("alpha", None, vec![aged(3, bar("a1", 3.0, 9.0))]), group("beta", None, vec![b1, b2])]);
+    let place = |body: &Body, name: &str| {
+        let tile = body.tiles.iter().position(|tile| tile.key.1 == name).unwrap();
+        let at = body.placed((90, 30)).0[tile];
+        (at.x, at.top)
+    };
+    let first = of(aged(60, bar("b1", 1.0, 9.0)), aged(600, series(&[1.0])));
+    for (b1, b2) in [(bar("b1", 2.0, 9.0), aged(1, series(&[1.0, 2.0]))), (aged(899, bar("b1", 9.0, 9.0)), series(&[]))] {
+        let later = of(b1, b2);
+        assert!(["a1", "b1", "loss"].iter().all(|name| place(&later, name) == place(&first, name)));
+    }
+    let done = of(ended(WidgetState::Done, bar("b1", 9.0, 9.0)), series(&[1.0]));
+    assert_ne!(place(&done, "b1"), place(&first, "b1"));
+    assert_eq!(place(&done, "a1"), place(&first, "a1"));
+}
+
+/// A failed widget is red and a done one green, however old; one that says neither is dim after 15 minutes, its figure too, and
+/// in the drawer it says how long ago.
+#[test]
+fn a_tile_says_how_its_job_ended_or_how_old_it_is() {
+    use WidgetState::{Done, Failed};
+    let (runs, dim, failed, done) = ((0x3B, 0x8E, 0xEA), (0x50, 0x56, 0x5E), (0xF1, 0x4C, 0x4C), (0x2B, 0xC0, 0x7E));
+    let of = |widget| {
+        let body = drawer(vec![widget]);
+        let said = shown(&body, (40, 6))[0].trim_start().trim_start_matches("epoch").trim_start().to_string();
+        (said, body.figures((40, 6)).iter().find(|(f, ..)| matches!(f, Figure::Bar(_))).unwrap().2)
+    };
+    let epoch = || bar("epoch", 3.0, 10.0);
+    assert_eq!(of(aged(15 * 60 - 1, epoch())), (String::new(), runs));
+    assert_eq!(of(aged(15 * 60, epoch())), ("15 min ago".into(), dim));
+    assert_eq!(of(aged(3 * 3600 + 5, epoch())), ("3 h ago".into(), dim));
+    for secs in [0, 3600] {
+        assert_eq!(of(aged(secs, ended(Done, epoch()))), ("✓ done".into(), done));
+        assert_eq!(of(aged(secs, ended(Failed, epoch()))), ("failed".into(), failed));
+    }
+}
+
+/// With no widget there is one sentence, the session's or every session's, and the line that sets one.
 #[test]
 fn with_no_widget_the_drawer_says_how_one_is_set() {
-    let lines = shown(&body(Vec::new()), 120, 8);
-    assert_eq!(lines.len(), 2);
-    assert!(lines[0].starts_with("No session has a widget") && lines[1].contains("sot-fe widget progress 3 10 --label epoch"), "{lines:?}");
-}
-
-/// A narrow drawer leaves the figures out, with one row for each widget, and keeps the words; every line is within it.
-#[test]
-fn a_narrow_drawer_shows_words_within_its_width() {
-    let long = Widget { label: "é".repeat(60), ..progress(3.0, 10.0) };
-    let body = body(vec![group(&"s".repeat(80), Some("box-b"), vec![long, image()])]);
-    for width in 1..60 {
-        assert!(shown(&body, width, 4).iter().all(|line| line.width() <= width), "{width}");
-        assert!(body.figures((width, 4), NOW).iter().all(|(_, span, _)| span.x + span.w <= width), "{width}");
+    for (body, begins) in [(drawer(Vec::new()), "This session has no widget"), (wall(Vec::new()), "No session has a widget")] {
+        let lines = shown(&body, (120, 8));
+        assert_eq!(lines.len(), 2);
+        assert!(lines[0].starts_with(begins) && lines[1].contains("sot-fe widget progress 3 10 --label epoch"), "{lines:?}");
     }
-    assert!(body.figures((34, 4), NOW).is_empty());
-    let narrow = shown(&body, 34, 4);
-    assert!(narrow[1].ends_with("3 of 10") && narrow[2].ends_with("out/fit.png") && narrow[3].is_empty(), "{narrow:?}");
-    let wide = body.figures((60, 9), NOW);
-    assert_eq!(wide.iter().map(|(_, span, _)| (span.w, span.h)).collect::<Vec<_>>(), [(23, 1), (23, 6)]);
+    assert_eq!(wall(Vec::new()).title(), "every session");
 }
 
-/// A picture that cannot be shown says why beside its file's name.
+/// Whatever the size, a tile and what is in it stay within the width, and nothing panics; where only one tile fits, it has the width.
+#[test]
+fn a_narrow_or_short_drawer_keeps_the_tiles_within_it() {
+    let long = Widget { label: "é".repeat(60), ..bar("epoch", 123456.0, 1234567.0) };
+    let widgets = vec![long, image(), series(&[1.0, 2.0]), ended(WidgetState::Failed, value("v"))];
+    let bodies = [drawer(widgets.clone()), wall(vec![group(&"s".repeat(80), Some("box-b"), widgets.clone()), group("b", None, widgets)])];
+    for mut body in bodies {
+        for width in 0..130 {
+            for height in [0, 1, 2, 3, 7, 40] {
+                let size = (width, height);
+                let lines = shown(&body, size);
+                assert!(lines.len() == height && lines.iter().all(|line| line.width() <= width), "{size:?}: {lines:?}");
+                assert!(body.figures(size).iter().all(|(_, at, _)| at.x + at.w <= width.max(1)), "{size:?}");
+                for step in [Step::Down, Step::Right, Step::Up, Step::Left] { body.step(step, size); }
+                body.scroll(3, size);
+            }
+        }
+        assert!(grounds(&body, (40, 40)).iter().all(|(x, _, w, _)| (*x, *w) == (0, 40)));
+    }
+}
+
+/// A picture that cannot be shown says why in its place.
 #[test]
 fn a_picture_that_cannot_be_shown_says_why() {
-    let body = body(vec![group("alpha", None, vec![image()])]);
-    let lines = text(&body.lines((120, 8), NOW, |key| (key.1 == "fit").then_some("cannot be read")));
-    assert_eq!(lines[1], format!("  fit{}out/fit.png cannot be read", " ".repeat(23)), "in the picture's place");
+    let lines = text(&drawer(vec![image()]).lines((60, 8), NOW, |key| (key.1 == "fit").then_some("cannot be read")));
+    assert_eq!(lines[1], " out/fit.png cannot be read");
 }
 
 /// The bar holds what of the whole is done, whatever the numbers; the words are the numbers.
 #[test]
 fn a_bar_stays_within_its_whole_and_numbers_read_short() {
-    for (value, of, part, words) in [
+    for (value, of, part, said) in [
         (3.0, 10.0, 0.3, "3 of 10"), (12.0, 10.0, 1.0, "12 of 10"), (-1.0, 10.0, 0.0, "-1 of 10"), (1.0, 0.0, 0.0, "1 of 0"),
         (0.1 + 0.2, 1.0, 0.1 + 0.2, "0.3 of 1"), (123456.7, 1e6, 0.1234567, "123457 of 1000000"),
     ] {
-        let body = body(vec![group("alpha", None, vec![progress(value, of)])]);
-        assert_eq!(body.figures((100, 4), NOW)[0].0, Figure::Bar(part));
-        assert!(shown(&body, 100, 4)[1].ends_with(&format!("  {words}")), "{words}: {:?}", shown(&body, 100, 4));
+        let figures = drawer(vec![bar("epoch", value, of)]);
+        let figures = figures.figures((60, 6));
+        assert_eq!((&figures[1].0, &figures[2].0), (&Figure::Bar(part), &Figure::Words(said.into())));
     }
     for (n, text) in [(0.0, "0"), (0.80, "0.8"), (0.000012345, "1.234e-5"), (1.5e12, "1.500e12"), (-2.25, "-2.25"), (999999999.0, "999999999")] {
         assert_eq!(number(n), text);
     }
-    let empty = body(vec![group("alpha", None, vec![series(&[])])]);
-    assert!(shown(&empty, 100, 4)[1].ends_with("no numbers yet"));
+    assert_eq!(words(&series(&[])), "no numbers yet");
 }
 
 fn mark(body: &Body) -> (String, String) {
     body.marked().map(|(key, widget)| (key.1.clone(), widget.name.clone())).expect("a marked widget")
 }
 
-/// The mark goes from widget to widget across sessions and stops at the ends; it stays on its widget when the list changes
-/// around it, and goes to the one in its place when it is gone.
+/// Left and right go through the tiles in their order; up and down to the tile above or below, the last of a shorter row, across
+/// the parts too; at an end the mark stays.
 #[test]
-fn the_mark_goes_from_widget_to_widget_and_stays_on_its_own() {
-    let (alpha, beta) = (|| group("alpha", None, vec![value("a1"), value("a2")]), || group("beta", None, vec![value("b1")]));
-    let at = |session: &str, name: &str| (session.to_string(), name.to_string());
-    let mut body = body(vec![alpha(), beta()]);
-    let mut seen = vec![mark(&body)];
-    for down in [true, true, true, false, false, false] {
-        body.step(down, (80, 10));
-        seen.push(mark(&body));
-    }
-    assert_eq!(seen, [at("alpha", "a1"), at("alpha", "a2"), at("beta", "b1"), at("beta", "b1"), at("alpha", "a2"), at("alpha", "a1"), at("alpha", "a1")]);
-    body.step(true, (80, 10));
-    body.refresh(vec![beta(), alpha()]);
-    assert_eq!(mark(&body), at("alpha", "a2"), "the sessions changed places");
-    body.refresh(vec![beta(), group("alpha", None, vec![value("a1")])]);
-    assert_eq!(mark(&body), at("alpha", "a1"), "its widget is gone and it was the last");
-    body.refresh(Vec::new());
-    assert!(body.marked().is_none());
-    body.step(true, (80, 10));
-    body.refresh(vec![alpha()]);
-    assert_eq!(mark(&body), at("alpha", "a1"));
+fn the_arrows_move_the_mark_over_the_tiles() {
+    // Two across: a failed one, then three running, then a done one.
+    let mut body = wall(vec![group("alpha", None, vec![
+        ended(WidgetState::Failed, value("f")), value("r1"), value("r2"), value("r3"), ended(WidgetState::Done, value("d")),
+    ])]);
+    let size = (58, 40);
+    let mut walk = |steps: &[Step]| steps.iter().map(|step| { body.step(*step, size); mark(&body).1 }).collect::<Vec<_>>();
+    use Step::{Down, Left, Right, Up};
+    assert_eq!(walk(&[Left, Up, Right, Right, Right, Right, Right]), ["f", "f", "r1", "r2", "r3", "d", "d"]);
+    assert_eq!(walk(&[Down, Up, Up, Right, Up, Down]), ["d", "r3", "r1", "r2", "f", "r1"]);
+    assert_eq!(walk(&[Right, Down, Down]), ["r2", "r3", "d"], "the last of a shorter row");
 }
 
-/// The marked widget is whole in view after each step, with its session's line above the first; a scroll stops at the list's ends
-/// and leaves the mark; a figure cut by the scroll keeps its place.
+/// The mark stays on its widget as others come, go and change places, and goes to the one in its place when it is gone. The wall,
+/// and another session's drawer, begin at their first.
 #[test]
-fn the_marked_widget_is_in_view_and_the_scroll_stops_at_the_ends() {
-    let mut body = body((0..4).map(|n| group(&format!("s{n}"), None, vec![image(), value("v")])).collect());
-    let height = 7;
-    for down in [true, true, true, true, true, true, true, true, false, false, false, false, false, false, false] {
-        body.step(down, (80, height));
-        let span = body.mark_span((80, height)).expect("the mark is in view");
-        assert!(span.y >= 0 && span.y + span.h as i64 <= height as i64, "{down}: {span:?}");
+fn the_mark_stays_on_its_widget() {
+    let (alpha, beta) = (|| group("alpha", None, vec![value("a1"), value("a2")]), || group("beta", None, vec![value("b1")]));
+    let at = |session: &str, name: &str| (session.to_string(), name.to_string());
+    let mut body = wall(vec![alpha(), beta()]);
+    assert_eq!(mark(&body), at("alpha", "a1"));
+    body.step(Step::Right, (90, 20));
+    body.refresh(vec![beta(), alpha()], true, "alpha".into(), NOW);
+    assert_eq!(mark(&body), at("alpha", "a2"), "the sessions changed places");
+    let failed = group("alpha", None, vec![value("a1"), ended(WidgetState::Failed, value("a2"))]);
+    body.refresh(vec![beta(), failed], true, "alpha".into(), NOW);
+    assert_eq!((mark(&body), body.at), (at("alpha", "a2"), 0), "its job failed");
+    body.refresh(vec![beta(), group("alpha", None, vec![value("a1")])], true, "alpha".into(), NOW);
+    assert_eq!(mark(&body), at("beta", "b1"), "it is gone");
+    body.refresh(Vec::new(), true, "alpha".into(), NOW);
+    assert!(body.marked().is_none());
+    body.step(Step::Down, (90, 20));
+    body.refresh(vec![alpha()], false, "alpha".into(), NOW);
+    body.step(Step::Right, (90, 20));
+    assert_eq!(mark(&body), at("alpha", "a2"));
+    body.refresh(vec![alpha(), beta()], true, "alpha".into(), NOW);
+    assert_eq!(mark(&body), at("alpha", "a1"), "the wall begins at its first");
+}
+
+/// The marked tile is whole in view after each step, with its part's line above the part's first row; a scroll stops at the ends and
+/// leaves the mark; a tile cut by the scroll keeps its place.
+#[test]
+fn the_marked_tile_is_in_view_and_the_scroll_stops_at_the_ends() {
+    let mut body = wall((0..8).map(|n| group(&format!("s{n}"), None, vec![image()])).collect());
+    // One across: a line, then eight tiles of six rows, each with a free one under it.
+    let size = (30, 9);
+    for step in [Step::Down; 9].into_iter().chain([Step::Up; 9]) {
+        body.step(step, size);
+        let (_, at, _) = body.figures(size).into_iter().find(|(f, ..)| matches!(f, Figure::Ground { marked: true, .. })).expect("the mark is in view");
+        assert!(at.y >= 0 && at.y + at.h as i64 <= size.1 as i64, "{step:?}: {at:?}");
     }
-    assert_eq!(shown(&body, 80, height)[0], "s0", "the first widget's session is named");
-    body.scroll(1000, (80, height));
-    assert_eq!(shown(&body, 80, height)[height - 1].trim_start(), format!("v{}fitting nm", " ".repeat(21)), "{:?}", shown(&body, 80, height));
-    assert!(body.mark_span((80, height)).is_none() && mark(&body).0 == "s0", "the mark stayed");
-    body.scroll(-6, (80, height));
-    let cut: Vec<_> = body.figures((80, height), NOW).iter().map(|(_, span, _)| (span.y, span.h)).collect();
-    assert_eq!(cut, [(-2, 6), (6, 6)], "one begins above the drawer and one ends below it");
-    body.scroll(-1000, (80, height));
-    assert_eq!(shown(&body, 80, height)[0], "s0");
-    body.scroll(5, (80, 1000));
-    assert_eq!(shown(&body, 80, 40)[0], "s0", "a drawer taller than the list does not scroll");
+    assert_eq!(shown(&body, size)[0], "running", "the part's line is above its first tile");
+    body.scroll(1000, size);
+    assert_eq!(grounds(&body, size), [(0, -4, 30, 6), (0, 3, 30, 6)], "the last one ends at the foot, and one begins above it");
+    assert_eq!(mark(&body).0, "s0", "the mark stayed");
+    body.scroll(-1000, size);
+    assert_eq!(shown(&body, size)[0], "running");
+    body.scroll(5, (30, 1000));
+    assert_eq!(shown(&body, (30, 1000))[0], "running", "a wall taller than the tiles does not scroll");
 }

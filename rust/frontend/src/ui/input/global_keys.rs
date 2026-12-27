@@ -356,8 +356,10 @@ pub(in crate::ui) fn drawer_chords(state: &mut State, key: KeyPress<'_>, label: 
 pub(in crate::ui) fn step_drawer(state: &mut State, slot: DrawerContent, label: Option<KeyCell>) {
     let opens = state.layout_help.row_drawer().content != slot;
     let preset = state.settings.resolve_preset(state.monitor_aspect);
-    let effect = if state.overview.queue_open() { state.layout_help.show_drawer(slot) }
-        else { state.layout_help.cycle_drawer(slot, state.focus_prompts.focus(), preset) };
+    let effect = if state.overview.queue_open() {
+        if slot == DrawerContent::Widgets { state.layout_help.widgets_take_keys_from(state.overview.queue_pane().unwrap_or(PaneFocus::NavTree)); }
+        state.layout_help.show_drawer(slot)
+    } else { state.layout_help.cycle_drawer(slot, state.focus_prompts.focus(), preset) };
     effect.apply(state, label);
     if opens && slot == DrawerContent::Terminal { state.terminal_drawer_opened(); }
 }

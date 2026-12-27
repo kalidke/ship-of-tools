@@ -293,7 +293,8 @@ list.
   memory across your Linux hosts, for example while a training run is going.
 - **Watching the jobs.** A job shows how it is going by writing one small file:
   a text, a bar, a line of numbers or a picture. The Widgets drawer (`Ctrl+w`)
-  lists them for every session on every connected computer. See
+  shows them for the session, and pressed again for every session on every
+  connected computer, over the whole window. See
   [Showing how a long job is going](guide/widgets.md).
 - **Smoother scrolling.** A scroll in the preview, the agent pane and the
   Chat, Terminal and REPL drawers arrives over a short time instead of

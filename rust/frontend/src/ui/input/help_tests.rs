@@ -207,6 +207,18 @@ fn the_canvas_key_is_the_previews_and_the_canvas_takes_the_images_and_the_texts_
     // the page and edit keys do not reach the hidden preview
     assert!(!canvas.allows(Action::PageNext) && !canvas.allows(Action::EditFile));
 }
+/// The Widgets' key and Escape are named by what they do next, on the drawer's border and in Help: every session's from the drawer,
+/// closed from the wall.
+#[test]
+fn the_widgets_key_and_escape_say_what_they_do_next() {
+    let words = |wall| {
+        let context = Context { pane: Pane::Widgets, wall, ..Context::default() };
+        let hint = border_hints(&context, &KeyBindings::defaults(), 200);
+        ([Action::ToggleWidgetsDrawer, Action::ReturnNav].map(|a| context.words(a).0), hint.contains("Every session"), hint.contains(" Close"))
+    };
+    assert_eq!(words(false), (["Every session", Action::ReturnNav.spec().label], true, false));
+    assert_eq!(words(true), (["Close", "Close"], false, true));
+}
 #[test]
 fn the_chat_drawer_is_a_tenant_whose_keys_reach_no_repl_handler() {
     use crate::ui::{DrawerContent, PaneFocus};

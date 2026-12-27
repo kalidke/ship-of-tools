@@ -133,9 +133,10 @@ hosts it shows is configured in `hosts.toml`; see
 
 ## The Widgets drawer — `Ctrl+w`
 
-Press `Ctrl+w` for the **Widgets** drawer: how the long jobs of every session
-are going, as texts, bars, lines and pictures. A job sets one by writing a small
-file in its project's folder; see
+Press `Ctrl+w` for the **Widgets** drawer: how the long jobs of the session
+are going, as texts, bars, lines and pictures. Press it again for those of every
+session, over the whole window, and once more to close them. A job sets one by
+writing a small file in its project's folder; see
 [Showing how a long job is going](../guide/widgets.md).
 
 ## The Chat drawer — `Ctrl+k`

@@ -152,6 +152,8 @@ struct NavFrame<'a> {
     overview: Option<bool>,
     /// The bottom drawer is closed, so the preview and the agent pane stand side by side at one height.
     drawer_closed: bool,
+    /// The maximized slot is the drawer's, with every session's widgets.
+    wall: bool,
     /// The overview is the open Queue.
     queue: bool,
     /// The words of a session held for placing.
@@ -200,6 +202,7 @@ fn paint_chrome_nav(
         drawer_open: !nav.drawer_closed,
         drawer_full: nav.full,
         maximize_slot: nav.maximize,
+        wall: nav.wall,
         queue: nav.queue,
         nav_logo_row: false,
         focus: nav.focus.unwrap_or(if nav.repl_focused { PaneFocus::Repl } else { PaneFocus::NavTree }),
@@ -1424,6 +1427,11 @@ fn the_queue_is_drawn_as_with_no_drawer_and_the_panes_beneath_it_keep_their_cell
         assert_eq!((over.preview, over.llm), (plain.preview, plain.llm), "{slot:?} maximized");
         assert!(!rows.iter().any(|r| r.contains("AA12")), "{slot:?} maximized: nothing of the agent pane is drawn");
     }
+    // Over every session's widgets, which have the whole window as a maximized drawer has, its place is a drawer's.
+    let panes = std::cell::RefCell::new(PaneRects::default());
+    let nav = NavFrame { panes: Some(&panes), overview: Some(true), queue: true, maximize: Some(Slot::Repl), wall: true, focus: Some(PaneFocus::Preview), ..NavFrame::default() };
+    let (rows, ..) = paint_chrome_nav((200, 50), "ready", Vec::new(), (String::new(), Vec::new(), 0, DrawerContent::Closed), None, nav);
+    assert_eq!((rows, panes.into_inner().queue), (whole, alone.queue));
 }
 
 /// A session held for placing in Projects mode is the navigation pane's title on its top border, with the keys in the pane and

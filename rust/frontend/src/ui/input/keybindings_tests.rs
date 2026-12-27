@@ -865,8 +865,8 @@ fn primary_w_is_the_widgets_drawers_key_in_every_pane() {
     let editor = Context { pane: Pane::Preview, editing: true, ..Context::default() };
     for c in panes.map(|pane| Context { pane, ..Context::default() }).into_iter().chain([Context::web_chords(), editor]) {
         assert_eq!(press(&b, &c, w(), true), Some("drawer.widgets"), "{c:?}");
-        let mark = [NamedKey::ArrowDown, NamedKey::ArrowUp, NamedKey::Enter].map(|key| press(&b, &c, Key::Named(key), false));
-        let inside = [Some("widgets.next"), Some("widgets.prev"), Some("widgets.open")];
+        let mark = [NamedKey::ArrowRight, NamedKey::ArrowLeft, NamedKey::ArrowDown, NamedKey::ArrowUp, NamedKey::Enter].map(|key| press(&b, &c, Key::Named(key), false));
+        let inside = [Some("widgets.next"), Some("widgets.prev"), Some("widgets.down"), Some("widgets.up"), Some("widgets.open")];
         if c.pane == Pane::Widgets { assert_eq!(mark, inside) } else { assert!(mark.iter().zip(inside).all(|(a, b)| *a != b), "{c:?}: {mark:?}") }
     }
     let mut moved = KeyBindings::defaults();

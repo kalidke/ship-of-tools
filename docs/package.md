@@ -337,7 +337,7 @@ shared verb.
 Also on the branch: widgets, small JSON files in a project's folder (`.sot-widgets/<name>.json`) by which a job of any
 language, on any computer that has the folder, shows how it is going as a text, a bar, a line or an image; `sot-fe widget`
 writes one, the daemon reads the folders of its running sessions while a window is connected, the window's Widgets drawer
-(`Ctrl+w`) shows those of every session on every connected computer, and a page reads them from the sessions' states. `Ctrl+w`
+(`Ctrl+w`) shows those of the shown session, and pressed again those of every session on every connected computer over the whole window, and a page reads them from the sessions' states. `Ctrl+w`
 no longer reaches the program in a pane, where a shell and Claude Code delete a word with it. They were one value a session in the daemon's memory until 2026-12-26. In every mode a
 folder's listing holds about 5,000 entries of ordinary names and says how many it leaves out, and a folder that does not
 answer in 10 s is said not to have answered. The daemon watches the files of the sessions a window shows and of no others,

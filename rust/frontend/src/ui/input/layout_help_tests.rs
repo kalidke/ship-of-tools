@@ -917,3 +917,111 @@ fn help_and_maximize_over_a_full_drawer() {
     assert!(h.action(Action::RestoreLayout));
     assert_eq!((h.layout.maximized(), h.layout.full_shown(&base, h.focus.focus()), h.layout.drawer()), (false, true, DrawerContent::Terminal));
 }
+
+const WIDGETS: DrawerContent = DrawerContent::Widgets;
+
+/// The pane that has the keys back once the widgets close: the one they were taken from, else the tree.
+fn back_to(h: &Harness, base: &LayoutPreset, from: PaneFocus) -> PaneFocus {
+    let (columns, drawer) = h.layout.spatial_slots(base, from);
+    if columns.contains(&from.slot()) || drawer == Some(from.slot()) { from } else { PaneFocus::NavTree }
+}
+
+/// The Widgets' key: the shown session's in the drawer, every session's over the whole window, closed with the keys where they
+/// were. The wall is there on every preset, also one with no full height, and is no pane's maximize: the arrows of the focus have
+/// nowhere to go on it, the maximize key leaves nothing behind, and a leave with a line to show has the panes back.
+#[test]
+fn the_widgets_key_steps_the_drawer_the_whole_window_and_closed() {
+    for (name, base) in presets() { for from in FOCI { for maximized in [false, true] {
+        let mut h = Harness::new(DrawerContent::Closed, from, maximized);
+        let ctx = format!("{name} from {from:?} maximized={maximized}");
+        h.cycle_on(WIDGETS, &base);
+        assert_eq!((h.layout.drawer(), h.layout.wall(), h.focus.focus()), (WIDGETS, false, PaneFocus::Repl), "{ctx}: the drawer");
+        h.cycle_on(WIDGETS, &base);
+        assert_eq!((h.layout.wall(), h.focus.focus()), (true, PaneFocus::Repl), "{ctx}: the wall");
+        assert_eq!(h.layout.maximize_slot(PaneFocus::Repl, false), Some(Slot::Repl), "{ctx}");
+        assert_eq!(h.layout.maximize_slot(PaneFocus::Repl, true), None, "{ctx}: a leave's line");
+        assert_eq!(h.layout.spatial_slots(&base, PaneFocus::Repl), (vec![Slot::Repl], None), "{ctx}");
+        assert!(!h.layout.restore_available(PaneFocus::Repl, LayoutGates::default()), "{ctx}: Escape closes it first");
+        h.action(Action::MaximizePane);
+        h.layout.frame_layout(&base, PaneFocus::Repl);
+        assert!(h.layout.wall(), "{ctx}: a frame keeps it");
+        h.cycle_on(WIDGETS, &base);
+        assert_eq!((h.layout.drawer(), h.focus.focus()), (DrawerContent::Closed, back_to(&h, &base, from)), "{ctx}: closed");
+        assert_eq!(h.layout.maximized(), maximized, "{ctx}");
+        h.cycle_on(WIDGETS, &base);
+        assert!(!h.layout.wall(), "{ctx}: the next opening is the drawer");
+    } } }
+}
+
+/// The wall ends when the focus is on a pane it covers, by whatever path, and never stands at a switch of session: the entered
+/// row has its own drawer, and the keys are where they were before the widgets.
+#[test]
+fn the_wall_ends_as_the_focus_leaves_it_or_the_row() {
+    let base = LayoutPreset::default_laptop();
+    let wall = |from| { let mut h = Harness::new(DrawerContent::Closed, from, false); h.cycle(WIDGETS); h.cycle(WIDGETS); assert!(h.layout.wall()); h };
+    for to in [PaneFocus::NavTree, PaneFocus::Preview, PaneFocus::Llm] {
+        let mut h = wall(PaneFocus::Llm);
+        h.layout.focus_moved(PaneFocus::Repl);
+        assert!(h.layout.wall(), "the keys stay in it");
+        h.layout.focus_moved(to);
+        assert_eq!((h.layout.drawer(), h.layout.wall()), (DrawerContent::Closed, false), "{to:?}");
+        let mut h = wall(PaneFocus::Llm);
+        h.layout.frame_layout(&base, to);
+        assert_eq!(h.layout.drawer(), DrawerContent::Closed, "{to:?}: a focus set aside of the owner");
+    }
+    for from in [PaneFocus::NavTree, PaneFocus::Preview, PaneFocus::Llm] { for row in [RowDrawer::default(), own_height(DrawerContent::Terminal)] {
+        let mut h = wall(from);
+        assert_eq!(h.layout.park_drawer(&base, PaneFocus::Repl), RowDrawer::default(), "the wall is not the left row's");
+        h.enter(row, PaneFocus::Repl);
+        assert_eq!((h.layout.row_drawer(), h.focus.focus()), (row, from), "{from:?} into {row:?}");
+    } }
+}
+
+/// The drawer of the shown session's widgets goes along at a switch, with the keys where they are, under Help too. Each row keeps
+/// its own drawer beneath it, at its height, and has it back when the widgets close.
+#[test]
+fn the_widgets_drawer_goes_along_over_each_rows_own() {
+    let base = LayoutPreset::default_laptop();
+    let full_chat = RowDrawer { content: DrawerContent::Chat, full: true };
+    for help in [false, true] { for keys_in in [true, false] {
+        let ctx = format!("help={help} keys_in={keys_in}");
+        let mut h = Harness::new(DrawerContent::Closed, PaneFocus::NavTree, false);
+        h.cycle(DrawerContent::Chat); h.cycle(DrawerContent::Chat);
+        h.cycle(WIDGETS);
+        assert_eq!((h.layout.drawer(), h.layout.wall()), (WIDGETS, false), "{ctx}: another drawer's full height does not make the wall");
+        if !keys_in { h.focus.set_focus(PaneFocus::Llm); }
+        let keys = h.focus.focus();
+        if help { h.open(); }
+        assert_eq!(h.layout.park_drawer(&base, h.focus.focus()), full_chat, "{ctx}: the row parks its own");
+        h.enter(own_height(DrawerContent::Terminal), h.focus.focus());
+        assert_eq!((h.layout.drawer(), h.layout.wall(), h.focus.focus()), (WIDGETS, false, keys), "{ctx}: they go along");
+        assert_eq!(h.layout.park_drawer(&base, keys), own_height(DrawerContent::Terminal), "{ctx}: the entered row's own");
+        h.enter(full_chat, keys);
+        h.layout.close_widgets(&base);
+        assert_eq!(h.layout.row_drawer(), full_chat, "{ctx}: the first row's drawer is back as it was");
+    } }
+}
+
+/// Help over the wall gives it back, and the wall opened from Help gives the keys to the pane Help took them from. Another
+/// drawer's key over the widgets opens that drawer at its own height.
+#[test]
+fn help_and_the_other_drawers_over_the_widgets() {
+    let base = LayoutPreset::default_laptop();
+    let mut h = Harness::new(DrawerContent::Closed, PaneFocus::Llm, false);
+    h.cycle(WIDGETS); h.cycle(WIDGETS); h.open();
+    assert!(!h.layout.wall() && h.layout.maximize_slot(PaneFocus::Repl, false).is_none(), "Help is a drawer, with the panes there");
+    h.close();
+    assert!(h.layout.wall(), "and gives the wall back");
+    h.cycle(WIDGETS);
+    assert_eq!((h.layout.drawer(), h.focus.focus()), (DrawerContent::Closed, PaneFocus::Llm));
+    h.open(); h.cycle(WIDGETS); h.cycle(WIDGETS); h.cycle(WIDGETS);
+    assert_eq!((h.layout.drawer(), h.focus.focus()), (DrawerContent::Closed, PaneFocus::Llm), "opened from Help");
+    for tenant in TENANTS { for wall in [false, true] {
+        let mut h = Harness::new(DrawerContent::Closed, PaneFocus::Llm, false);
+        h.cycle(WIDGETS); if wall { h.cycle(WIDGETS); }
+        h.cycle(tenant);
+        assert_eq!((h.layout.row_drawer(), h.layout.full_shown(&base, h.focus.focus())), (own_height(tenant), false), "{tenant:?} wall={wall}");
+        h.enter(own_height(DrawerContent::Closed), h.focus.focus());
+        assert_eq!(h.layout.row_drawer(), RowDrawer::default(), "{tenant:?}: nothing of the widgets is left");
+    } }
+}

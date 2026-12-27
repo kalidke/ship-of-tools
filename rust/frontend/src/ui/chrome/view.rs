@@ -61,6 +61,8 @@ pub(super) struct ChromeView<'a> {
     /// The open drawer stands the whole height of the columns it spans (`compute`'s `drawer_full`).
     pub(super) drawer_full: bool,
     pub(super) maximize_slot: Option<Slot>,
+    /// The slot above is the drawer's alone: every session's widgets, over the whole window.
+    pub(super) wall: bool,
     /// The Queue is open, over the panes that the fields above lay out.
     pub(super) queue: bool,
     pub(super) nav_logo_row: bool,
@@ -219,10 +221,11 @@ impl ChromeView<'_> {
         self.paint_pane_terminals(buf, llm_rect, repl_rect, overview.is_some_and(|((_, covers), _)| covers));
     }
 
-    /// The panes with the drawer as it is, and with none, where a maximized pane's place is the preview's.
+    /// The panes with the drawer as it is, and with none, where a maximized pane's place is the preview's. The widgets over the
+    /// whole window are a drawer here and no maximized pane.
     fn geometry(&self, area: ratatui::layout::Rect) -> (LayoutGeom, LayoutGeom) {
-        let ChromeView { layout_preset, drawer_open, drawer_full, maximize_slot, .. } = *self;
-        (compute(area, layout_preset, drawer_open, drawer_full, maximize_slot), compute(area, layout_preset, false, false, maximize_slot.map(|_| Slot::Preview)))
+        let ChromeView { layout_preset, drawer_open, drawer_full, maximize_slot, wall, .. } = *self;
+        (compute(area, layout_preset, drawer_open, drawer_full, maximize_slot), compute(area, layout_preset, false, false, maximize_slot.filter(|_| !wall).map(|_| Slot::Preview)))
     }
 
     fn pane_rects(
@@ -358,7 +361,7 @@ impl ChromeView<'_> {
     /// file and its pin, the Monitor's host, the Chat drawer's channel and state, the session held for placing); without them
     /// it is the pane's own short name, and the title also says what the keys' name would (`nav · mode: Files`, `repl · julia`).
     fn pane_words(&self, slot: PaneFocus) -> (String, Title) {
-        let ChromeView { focus, drawer, mode, preview_name, pinned_preview_node_id, monitor_host_connected, monitor_host_label, chat_title, help_context, placing, .. } = *self;
+        let ChromeView { focus, drawer, mode, preview_name, pinned_preview_node_id, monitor_host_connected, monitor_host_label, chat_title, widgets, help_context, placing, .. } = *self;
         let words = |s: &str| cell_row(s).trim().to_string();
         let plain = |text: String| Title { text, keep: String::new(), how: Cut::End };
         let keys = focus == slot;
@@ -380,7 +383,7 @@ impl ChromeView<'_> {
                 DrawerContent::Terminal => ("terminal", Title::none()),
                 DrawerContent::Monitor => ("monitor", plain(words(&format!("{monitor_host_label}{}", if monitor_host_connected { "" } else { " [not connected]" })))),
                 DrawerContent::Help => ("help", Title::none()),
-                DrawerContent::Widgets => ("widgets", Title::none()),
+                DrawerContent::Widgets => ("widgets", plain(words(&widgets.map(|w| w.title()).unwrap_or_default()))),
                 DrawerContent::Chat => ("chat", plain(words(chat_title.trim_start().strip_prefix("chat · ").unwrap_or(chat_title)))),
                 DrawerContent::Closed | DrawerContent::Repl => ("repl", if keys { Title::none() } else { plain("julia".into()) }),
             },

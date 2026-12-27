@@ -70,6 +70,8 @@ pub struct Context {
     pub queue: bool,
     /// The Projects mode holds a session for placing.
     pub placing: bool,
+    /// The Widgets drawer shows every session's, over the whole window.
+    pub wall: bool,
 }
 /// Who the drawer's keys, paste, wheel and line scroll reach: the one decision every handler matches, with no
 /// wildcard. Only `Repl` reaches the REPL's draft and scrollback; `Chat` reaches the chat's reading keys and its draft;
@@ -271,12 +273,16 @@ impl Context {
         }
     }
     /// What `action` is called here and what it does, for the help box and the Help drawer: the catalog's words, but for the way
-    /// back to the tree, which over the Queue closes it.
+    /// back to the tree, which over the Queue or every session's widgets closes them, and the widgets' own key among them.
     pub fn words(&self, action: Action) -> (&'static str, &'static str) {
         if self.queue && action == Action::ReturnNav {
             return ("Close the Queue", "Close the Queue and give the keys back to the pane that had them.");
         }
-        (action.spec().label, action.spec().detail)
+        match action {
+            Action::ToggleWidgetsDrawer if self.pane == Pane::Widgets && !self.wall => ("Every session", "Show every session's widgets, over the whole window."),
+            Action::ToggleWidgetsDrawer | Action::ReturnNav if self.wall => ("Close", "Close the widgets and give the keys back to the pane that had them."),
+            _ => (action.spec().label, action.spec().detail),
+        }
     }
     pub fn note(&self) -> &'static str {
         match self.confirmation {
@@ -343,7 +349,7 @@ fn border_hints(context: &Context, bindings: &KeyBindings, width: usize) -> Stri
             // While the channel picker is open, Enter picks and the draft's hints would mislead: only Help is named.
             Pane::Chat if context.chat_picking => &[],
             Pane::Chat => &[Action::ChatSend, Action::ChatNewline, Action::ChatPostFile, Action::ChatSetup, Action::ChatCopySelection],
-            Pane::Widgets => &[Action::WidgetsOpen, Action::WidgetsNext],
+            Pane::Widgets => &[Action::ToggleWidgetsDrawer, Action::WidgetsOpen],
             _ => &[],
         }
     };
@@ -353,7 +359,7 @@ fn border_hints(context: &Context, bindings: &KeyBindings, width: usize) -> Stri
         let Some(key) = keys.first() else {
             continue;
         };
-        let hint = format!("{} {}", key, a.spec().label);
+        let hint = format!("{} {}", key, context.words(a).0);
         let candidate = hints.iter().chain(std::iter::once(&hint)).chain(&help).cloned().collect::<Vec<_>>().join(" · ");
         if unicode_width::UnicodeWidthStr::width(candidate.as_str()) <= width {
             hints.push(hint);

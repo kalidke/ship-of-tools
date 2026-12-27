@@ -26,12 +26,14 @@ impl State {
         lines.iter().map(|line| line.spans.iter().map(|span| span.content.as_ref()).collect::<String>().trim_end().to_string()).collect::<Vec<_>>().join("\n")
     }
 
-    /// The key steps the drawer open, full and closed. It lists the sessions of every connected computer, a far one with its
-    /// name, and of a computer that is down none. A list that comes shows in the next frame. Down marks the next; Enter goes to
-    /// its session with the keys in the agent pane, or for an image with its file in the preview and the keys there. A picture
-    /// is asked of its computer once, by its session's folder, and one that does not come says so.
+    /// The key's three steps: the shown session's widgets, every session's over the window with no other pane laid out, closed with
+    /// the keys where they were. The wall lists the sessions of every connected computer, a far one with its name, and of one that is
+    /// down none; a list that comes shows in the next frame. Enter goes to the marked widget's session with the keys in its agent
+    /// pane, or for a picture with its file in the preview and the keys there, and the wall is gone; the drawer follows a switch of
+    /// session. A picture is asked of its computer once, by its session's folder, whichever view shows it, and one that does not
+    /// come says so.
     #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
-    pub(in crate::ui) fn the_widgets_drawer_lists_every_session_and_enter_goes_to_one(&mut self, event_loop: &ActiveEventLoop) -> Result<()> {
+    pub(in crate::ui) fn the_widgets_key_shows_the_sessions_then_every_sessions(&mut self, event_loop: &ActiveEventLoop) -> Result<()> {
         let (mut sent, _) = self.home_fixture(None);
         let (far, mut far_sent) = tokio::sync::mpsc::unbounded_channel();
         self.conns.push((FAR.to_string(), far));
@@ -45,68 +47,93 @@ impl State {
             s.redraw()
         };
         let toggle = |s: &mut State| press(s, Key::Character("w".into()), true);
+        let shown = |s: &State| (s.active_ws_key(), s.focus_prompts.focus());
+        let view = |s: &State| (s.layout_help.drawer(), s.layout_help.wall());
+        let (closed, one, all) = ((DrawerContent::Closed, false), (DrawerContent::Widgets, false), (DrawerContent::Widgets, true));
+        let named = |key: NamedKey| Key::Named(key);
+        // The layout with the agent's column, whatever the display's shape.
+        let preset = std::mem::replace(&mut self.settings.preset, crate::ui::persist::settings::PresetMode::Laptop);
         self.set_focus(PaneFocus::Llm);
-        let mut steps = Vec::new();
-        for _ in 0..3 {
+        self.redraw()?;
+        let agent = self.pane_rects.llm;
+        for (want, says) in [(one, "This session has no widget"), (all, "No session has a widget")] {
             toggle(self)?;
-            let base = self.settings.resolve_preset(self.monitor_aspect);
-            steps.push((self.layout_help.drawer(), self.layout_help.full_shown(&base, self.focus_prompts.focus())));
+            anyhow::ensure!(view(self) == want && self.widgets_text().contains(says), "{:?} said {:?}", view(self), self.widgets_text());
         }
-        anyhow::ensure!(steps == [(DrawerContent::Widgets, false), (DrawerContent::Widgets, true), (DrawerContent::Closed, false)], "the key stepped {steps:?}");
+        let r = self.pane_rects;
+        anyhow::ensure!([r.nav, r.preview, r.llm].iter().all(|r| r.area() == 0) && r.repl.width > agent.width, "the wall left {r:?}");
         toggle(self)?;
-        toggle(self)?;
-        anyhow::ensure!(self.widgets_text().contains("sot-fe widget progress"), "empty, it said {:?}", self.widgets_text());
+        anyhow::ensure!((view(self), shown(self).1, self.pane_rects.llm) == (closed, PaneFocus::Llm, agent), "the third press: {:?} {:?}", view(self), shown(self).1);
 
         let (epoch, fit) = (|value| widget("epoch", WidgetForm::Progress { value, of: 10.0 }), || widget("fit", WidgetForm::Image { file: "out/fit.png".into() }));
         self.on_workspaces(HUB.to_string(), vec![row("project", vec![epoch(3.0)]), row("other", vec![])]);
         self.on_workspaces(FAR.to_string(), vec![row("distant", vec![fit(), widget("stage", WidgetForm::Value { text: "fitting".into(), unit: None })])]);
-        self.redraw()?;
+        toggle(self)?;
+        let large = |s: &State| s.widgets.large.areas().len();
+        anyhow::ensure!(self.widgets.title() == "project" && self.widgets_text().contains("epoch") && !self.widgets_text().contains("fit"), "the drawer: {:?}", self.widgets_text());
+        anyhow::ensure!(large(self) == 1, "{} larger words", large(self));
+        toggle(self)?;
         let text = self.widgets_text();
         let at = |what: &str| text.find(what).ok_or_else(|| anyhow::anyhow!("no {what:?} in {text:?}"));
-        anyhow::ensure!(at("project")? < at("3 of 10")? && at("3 of 10")? < at("distant  <host-far>")? && at("distant")? < at("fitting")? && !text.contains("other"), "listed {text:?}");
+        anyhow::ensure!(at("running")? < at("project")? && at("project")? < at("distant <host-far>")? && at("3 of 10")? > 0 && !text.contains("other"), "listed {text:?}");
+        anyhow::ensure!(self.widgets.title() == "every session · 3 running" && large(self) == 1, "{:?}, {} larger words", self.widgets.title(), large(self));
         self.on_workspaces(HUB.to_string(), vec![row("project", vec![epoch(4.0)]), row("other", vec![])]);
         self.redraw()?;
         anyhow::ensure!(self.widgets_text().contains("4 of 10"), "a new list did not show: {:?}", self.widgets_text());
 
-        let mut asked = Vec::new();
-        while let Ok(req) = far_sent.try_recv() {
-            if let OutgoingReq::FigureGet { url, node_id, workspace_id } = req { asked.push((url, node_id, workspace_id)); }
-        }
+        let mut asks = |of: fn(OutgoingReq) -> Option<(String, String, Option<String>)>| {
+            let mut all = Vec::new();
+            while let Ok(req) = far_sent.try_recv() { all.extend(of(req)); }
+            all
+        };
+        let figure = |req| if let OutgoingReq::FigureGet { url, node_id, workspace_id } = req { Some((url, node_id, workspace_id)) } else { None };
+        let preview = |req| if let OutgoingReq::PreviewGet { node_id, .. } = req { Some((String::new(), node_id, None)) } else { None };
+        let asked = asks(figure);
         let [(url, node, session)] = &asked[..] else { anyhow::bail!("the picture was asked for as {asked:?}") };
         anyhow::ensure!(node == "files:out/fit.png" && session.as_deref() == Some("distant"), "the picture was asked for as {asked:?}");
         self.on_figure_get_failed(url.clone());
         self.redraw()?;
         anyhow::ensure!(self.widgets_text().contains("out/fit.png cannot be read"), "the lost picture said {:?}", self.widgets_text());
 
-        let shown = |s: &State| (s.active_ws_key(), s.focus_prompts.focus());
-        let distant = (FAR.to_string(), "distant".to_string());
-        let named = |key: NamedKey| Key::Named(key);
-        press(self, named(NamedKey::ArrowDown), false)?;
+        // Enter on the picture of another computer's session, from the wall.
+        let (project, distant) = ((HUB.to_string(), "project".to_string()), (FAR.to_string(), "distant".to_string()));
+        press(self, named(NamedKey::ArrowRight), false)?;
         press(self, named(NamedKey::Enter), false)?;
-        anyhow::ensure!(shown(self) == (distant.clone(), PaneFocus::Preview), "Enter on the image went to {:?}", shown(self));
-        let mut opened = Vec::new();
-        while let Ok(req) = far_sent.try_recv() {
-            if let OutgoingReq::PreviewGet { node_id, .. } = req { opened.push(node_id); }
-        }
-        anyhow::ensure!(opened.iter().any(|node| node == "files:out/fit.png"), "the image was not opened: {opened:?}");
+        anyhow::ensure!((shown(self), view(self)) == ((distant.clone(), PaneFocus::Preview), closed), "Enter on the image went to {:?}, {:?}", shown(self), view(self));
+        anyhow::ensure!(self.pane_rects.preview.area() > 0, "the wall was left standing");
+        let opened = asks(preview);
+        anyhow::ensure!(opened.iter().any(|(_, node, _)| node == "files:out/fit.png"), "the image was not opened: {opened:?}");
 
-        // The entered session has its own drawer, closed; the mark is where it was.
-        while self.layout_help.drawer() != DrawerContent::Widgets { toggle(self)?; }
-        press(self, named(NamedKey::ArrowUp), false)?;
+        // The drawer is the entered session's and follows a switch, the keys in it; the wall does not.
+        toggle(self)?;
+        anyhow::ensure!(self.widgets.title() == "distant" && !self.widgets_text().contains("epoch"), "the drawer: {:?}", self.widgets_text());
+        anyhow::ensure!(asks(figure).is_empty(), "the picture was asked for again within its pause");
+        self.switch_to_workspace(HUB.to_string(), Some("project".into()), None, true);
+        self.redraw()?;
+        anyhow::ensure!((shown(self), view(self)) == ((project.clone(), PaneFocus::Repl), one) && self.widgets.title() == "project", "a switch with the drawer: {:?}, {:?}", shown(self), view(self));
+        toggle(self)?;
+        self.switch_to_workspace(FAR.to_string(), Some("distant".into()), None, true);
+        self.redraw()?;
+        anyhow::ensure!((shown(self), view(self)) == ((distant, PaneFocus::Preview), closed), "a switch from the wall: {:?}, {:?}", shown(self), view(self));
+        toggle(self)?;
+        toggle(self)?;
         press(self, named(NamedKey::Enter), false)?;
-        anyhow::ensure!(shown(self) == ((HUB.to_string(), "project".into()), PaneFocus::Llm), "Enter on the bar went to {:?}", shown(self));
-        while self.layout_help.drawer() != DrawerContent::Widgets || self.focus_prompts.focus() != PaneFocus::Repl { toggle(self)?; }
-        press(self, named(NamedKey::Enter), false)?;
-        anyhow::ensure!(shown(self).1 == PaneFocus::Llm, "Enter on the shown session's widget left the keys in {:?}", shown(self).1);
+        anyhow::ensure!((shown(self), view(self)) == ((project, PaneFocus::Llm), closed), "Enter on the bar went to {:?}, {:?}", shown(self), view(self));
 
+        // Escape: the wall is closed and the agent has the keys again; the drawer stays, with the keys in the tree.
+        toggle(self)?;
+        toggle(self)?;
         self.hosts.host_connected.insert(FAR.to_string(), false);
-        self.set_focus(PaneFocus::Repl);
         self.redraw()?;
         anyhow::ensure!(!self.widgets_text().contains("distant"), "a computer that is down is listed: {:?}", self.widgets_text());
         press(self, named(NamedKey::Escape), false)?;
-        anyhow::ensure!(self.focus_prompts.focus() == PaneFocus::NavTree, "Escape left the keys in {:?}", self.focus_prompts.focus());
+        anyhow::ensure!((shown(self).1, view(self)) == (PaneFocus::Llm, closed), "Escape on the wall: {:?}, {:?}", shown(self).1, view(self));
+        toggle(self)?;
+        press(self, named(NamedKey::Escape), false)?;
+        anyhow::ensure!((shown(self).1, view(self)) == (PaneFocus::NavTree, one), "Escape in the drawer: {:?}, {:?}", shown(self).1, view(self));
         while sent.try_recv().is_ok() {}
         // What the next fixture finds: no far computer, and the drawer closed.
+        self.settings.preset = preset;
         self.conns.retain(|(host, _)| host != FAR);
         self.hosts.host_connected.remove(FAR);
         self.on_workspaces(FAR.to_string(), Vec::new());

@@ -1,5 +1,8 @@
-//! What the Widgets drawer shows, in cells: the sessions with widgets in the strip's order, each with its widgets under it, the
-//! mark and the scroll. Pure: the text lines go to the chrome, the figures (a bar, a plot, a picture) to the pixel layout.
+//! What the Widgets drawer shows, in cells: tiles, one for each widget, of the shown session alone or, on the wall, of every session.
+//! One layout places them for the text, the figures, the mark and the scroll. Pure: the text lines go to the chrome, the figures (a
+//! bar, a plot, a picture), the grounds and the larger words to the pixel layout.
+
+use std::collections::BTreeMap;
 
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
@@ -9,18 +12,24 @@ use unicode_width::UnicodeWidthStr;
 use crate::ui::chrome::{cell_row, cut, Cut};
 use crate::ui::WsKey;
 
-/// A widget not written for this long is old: dim, with how long ago.
-const OLD_SECS: u64 = sot_protocol::WIDGET_RUNS_SECS;
-/// The rows of a plot and of a picture.
+/// The narrowest a tile is beside another and the widest it is drawn, in cells; one that has a row of its own is as narrow as the
+/// drawer.
+const NARROWEST: usize = 28;
+const WIDEST: usize = 48;
+/// The fewest rows of a plot and of a picture, in the drawer and on the wall, and the most rows a drawer's one row of tiles is
+/// stretched to for them.
 const PLOT_ROWS: usize = 3;
-const PICTURE_ROWS: usize = 6;
-/// The widest a figure is drawn, in cells; the narrowest, below which every widget is one row of words; and the room a figure
-/// leaves the words.
-const FIGURE_CELLS: usize = 40;
-const LEAST_FIGURE_CELLS: usize = 6;
-const WORDS_CELLS: usize = 16;
-/// What stands where no session has a widget: one sentence, and the line that sets one.
-const NONE: [&str; 2] = ["No session has a widget; a job sets one in its project's folder with a line such as", "  sot-fe widget progress 3 10 --label epoch"];
+const PICTURE_ROWS: [usize; 2] = [6, 4];
+const TALLEST: usize = 16;
+/// The rows larger words stand in, and how much larger they are.
+const BIG_ROWS: usize = 2;
+pub(in crate::ui) const BIG: f32 = 1.5;
+/// What stands where there is no widget: one sentence, and the line that sets one.
+const NONE: [&str; 3] = [
+    "This session has no widget; a job sets one in its project's folder with a line such as",
+    "No session has a widget; a job sets one in its project's folder with a line such as",
+    "  sot-fe widget progress 3 10 --label epoch",
+];
 
 /// A session and the widgets of its folder.
 #[derive(Clone, Debug, PartialEq)]
@@ -37,13 +46,52 @@ pub(in crate::ui) type WidgetKey = (WsKey, String);
 /// The drawer's cells, across and down.
 pub(in crate::ui) type Size = (usize, usize);
 
-/// One thing of the list at its rows: a session's line, or one of its widgets.
-struct Placed<'a> {
-    group: &'a Group,
-    widget: Option<&'a Widget>,
-    top: usize,
-    rows: usize,
+/// The parts of the wall, in their order: what needs a person first, and last what has said nothing for a while.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(in crate::ui) enum Part { Failed, Running, Done, Quiet }
+
+impl Part {
+    fn of(widget: &Widget, now: u64) -> Part {
+        match widget.state {
+            Some(WidgetState::Failed) => Part::Failed,
+            Some(WidgetState::Done) => Part::Done,
+            None if now.saturating_sub(widget.at) < sot_protocol::WIDGET_RUNS_SECS => Part::Running,
+            None => Part::Quiet,
+        }
+    }
+
+    /// The part's line on the wall, and its word in the title's count.
+    fn words(self) -> (&'static str, &'static str) {
+        match self {
+            Part::Failed => ("failed", "failed"),
+            Part::Running => ("running", "running"),
+            Part::Done => ("done", "done"),
+            Part::Quiet => ("not written for 15 minutes", "quiet"),
+        }
+    }
+
+    /// The color of a tile's words and of its figure.
+    fn ink(self) -> (Color, (u8, u8, u8)) {
+        match self {
+            Part::Failed => (Color::LightRed, (0xF1, 0x4C, 0x4C)),
+            Part::Running => (Color::White, (0x3B, 0x8E, 0xEA)),
+            Part::Done => (Color::White, (0x2B, 0xC0, 0x7E)),
+            Part::Quiet => (Color::DarkGray, (0x50, 0x56, 0x5E)),
+        }
+    }
 }
+
+struct Tile {
+    key: WidgetKey,
+    session: String,
+    computer: Option<String>,
+    widget: Widget,
+    part: Part,
+}
+
+/// A tile where it stands: the row of tiles it is in, and its cells, the first row counted from the list's.
+#[derive(Clone, Copy)]
+struct Placed { tile: usize, line: usize, col: usize, x: usize, top: usize, w: usize, h: usize }
 
 /// A rectangle in the drawer's cells; `y` can be above the drawer's first row or past its last, where the scroll cuts it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -56,38 +104,24 @@ pub(in crate::ui) struct CellSpan {
 
 #[derive(Debug, PartialEq)]
 pub(in crate::ui) enum Figure<'a> {
+    /// The tile's ground: whether it has the mark, and whether its job failed.
+    Ground { marked: bool, failed: bool },
     /// How much of the whole is done, from 0 to 1.
     Bar(f64),
     Plot(&'a [f64]),
     /// The picture of an image widget: whose, the file and the time of its widget's write.
     Picture { key: WidgetKey, file: &'a str, at: u64 },
+    /// Words [`BIG`] times as large as the text around them.
+    Words(String),
 }
 
-/// The columns of a drawer `width` cells wide: the label's, the figure's and the words'.
-struct Columns { label: (usize, usize), figure: Option<(usize, usize)>, words: usize }
-
-fn columns(width: usize) -> Columns {
-    let label = (2, (width / 4).clamp(4, 24));
-    let next = label.0 + label.1 + 2;
-    let figure = width.saturating_sub(next + 2 + WORDS_CELLS).min(FIGURE_CELLS);
-    if figure < LEAST_FIGURE_CELLS {
-        return Columns { label, figure: None, words: next };
+/// How long ago a widget was written.
+fn ago(secs: u64) -> String {
+    match secs {
+        0..=59 => "now".into(),
+        60..=3599 => format!("{} min ago", secs / 60),
+        _ => format!("{} h ago", secs / 3600),
     }
-    Columns { label, figure: Some((next, figure)), words: next + figure + 2 }
-}
-
-fn rows_of(widget: &Widget, width: usize) -> usize {
-    match widget.form {
-        WidgetForm::Series { .. } if columns(width).figure.is_some() => PLOT_ROWS,
-        WidgetForm::Image { .. } if columns(width).figure.is_some() => PICTURE_ROWS,
-        _ => 1,
-    }
-}
-
-/// How long ago, for a widget that is old at `now`.
-fn age(widget: &Widget, now: u64) -> Option<String> {
-    let secs = now.saturating_sub(widget.at);
-    (secs >= OLD_SECS).then(|| if secs < 3600 { format!("{}m ago", secs / 60) } else { format!("{}h ago", secs / 3600) })
 }
 
 /// A number as a person reads it: at most six digits that say something, and an exponent only where it needs one.
@@ -108,86 +142,141 @@ fn with_unit(text: String, unit: &Option<String>) -> String {
     }
 }
 
-/// What a widget says in words beside its figure.
+/// What a widget says in words; a picture says nothing.
 fn words(widget: &Widget) -> String {
-    match &widget.form {
+    let words = match &widget.form {
         WidgetForm::Value { text, unit } => with_unit(text.clone(), unit),
         WidgetForm::Progress { value, of } => format!("{} of {}", number(*value), number(*of)),
         WidgetForm::Series { points, unit } => points.last().map_or("no numbers yet".into(), |last| with_unit(number(*last), unit)),
-        WidgetForm::Image { file } => file.clone(),
-    }
+        WidgetForm::Image { .. } => String::new(),
+    };
+    cell_row(&words).into_owned()
 }
 
-/// The color of a widget's words and of its figure: red where its job failed, and dim, in either case, where it is old.
-pub(in crate::ui) fn color(widget: &Widget, now: u64) -> (Color, (u8, u8, u8)) {
-    match (widget.state == Some(WidgetState::Failed), age(widget, now).is_some()) {
-        (true, false) => (Color::LightRed, (0xF1, 0x4C, 0x4C)),
-        (true, true) => (Color::Red, (0x7A, 0x2C, 0x2C)),
-        (false, false) => (Color::White, (0x3B, 0x8E, 0xEA)),
-        (false, true) => (Color::DarkGray, (0x50, 0x56, 0x5E)),
-    }
-}
-
-/// The list, the marked widget and the first row shown.
+/// The tiles, the marked one and the first row shown.
 #[derive(Default)]
 pub(in crate::ui) struct Body {
-    groups: Vec<Group>,
-    /// The marked widget, and its place in the list for when it is gone.
+    tiles: Vec<Tile>,
+    /// Every session's, over the whole window; else the shown session's alone, whose name is `of`.
+    wall: bool,
+    of: String,
+    /// The marked widget, and its place among the tiles for when it is gone.
     mark: Option<WidgetKey>,
     at: usize,
     top: usize,
 }
 
+/// Where the mark goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::ui) enum Step { Left, Right, Up, Down }
+
 impl Body {
-    /// The list as this frame has it. The mark stays on its widget; where that is gone, on the one now in its place.
-    pub(in crate::ui) fn refresh(&mut self, groups: Vec<Group>) {
-        self.groups = groups;
-        let keys = self.keys();
-        self.at = self.mark.as_ref().and_then(|mark| keys.iter().position(|key| key == mark)).unwrap_or(self.at).min(keys.len().saturating_sub(1));
-        self.mark = keys.into_iter().nth(self.at);
+    /// The tiles as this frame has them, at the Unix second `now`: by part, and in a part in the order of `groups` and their
+    /// widgets, so a tile moves only when its part changes. The mark stays on its widget; where that is gone, on the one now in its
+    /// place. Another session's, or the wall for a session's, begins at its first.
+    pub(in crate::ui) fn refresh(&mut self, groups: Vec<Group>, wall: bool, of: String, now: u64) {
+        if (self.wall, &self.of) != (wall, &of) {
+            (self.wall, self.of, self.mark, self.at, self.top) = (wall, of, None, 0, 0);
+        }
+        self.tiles = groups.into_iter().flat_map(|Group { key, name, computer, widgets }| {
+            widgets.into_iter().map(move |widget| Tile {
+                key: (key.clone(), widget.name.clone()), session: name.clone(), computer: computer.clone(), part: Part::of(&widget, now), widget,
+            })
+        }).collect();
+        self.tiles.sort_by_key(|tile| tile.part);
+        self.at = self.tiles.iter().position(|tile| Some(&tile.key) == self.mark.as_ref()).unwrap_or(self.at);
+        self.mark_at(self.at);
     }
 
-    fn keys(&self) -> Vec<WidgetKey> {
-        self.groups.iter().flat_map(|group| group.widgets.iter().map(|widget| (group.key.clone(), widget.name.clone()))).collect()
+    fn mark_at(&mut self, at: usize) {
+        self.at = at.min(self.tiles.len().saturating_sub(1));
+        self.mark = self.tiles.get(self.at).map(|tile| tile.key.clone());
     }
 
     pub(in crate::ui) fn marked(&self) -> Option<(&WsKey, &Widget)> {
-        let (key, name) = self.mark.as_ref()?;
-        let group = self.groups.iter().find(|group| group.key == *key)?;
-        group.widgets.iter().find(|widget| widget.name == *name).map(|widget| (key, widget))
+        self.tiles.get(self.at).map(|tile| (&tile.key.0, &tile.widget))
     }
 
-    pub(in crate::ui) fn has(&self, key: &WidgetKey) -> bool {
-        self.groups.iter().any(|group| group.key == key.0 && group.widgets.iter().any(|widget| widget.name == key.1))
+    /// What the drawer's border says after its name: whose widgets, and on the wall how many are in each part that has any.
+    pub(in crate::ui) fn title(&self) -> String {
+        if !self.wall {
+            return self.of.clone();
+        }
+        let count = |part| self.tiles.iter().filter(|tile| tile.part == part).count();
+        let counts = [Part::Failed, Part::Running, Part::Done, Part::Quiet].into_iter().map(|part| (count(part), part.words().1)).filter(|(n, _)| *n > 0);
+        std::iter::once("every session".to_string()).chain(counts.map(|(n, word)| format!("{n} {word}"))).collect::<Vec<_>>().join(" · ")
     }
 
-    fn placed(&self, width: usize) -> Vec<Placed<'_>> {
-        let mut top = 0;
-        let mut out = Vec::new();
-        for group in &self.groups {
-            for widget in std::iter::once(None).chain(group.widgets.iter().map(Some)) {
-                let rows = widget.map_or(1, |widget| rows_of(widget, width));
-                out.push(Placed { group, widget, top, rows });
-                top += rows;
+    /// The rows above a tile's content: its session's name on the wall, and its label.
+    fn head(&self) -> usize {
+        1 + usize::from(self.wall)
+    }
+
+    /// The rows of a widget's words: larger ones in the drawer, and on the wall those of a text, which is all it has.
+    fn word_rows(&self, widget: &Widget) -> usize {
+        match widget.form {
+            WidgetForm::Image { .. } => 0,
+            WidgetForm::Value { .. } => BIG_ROWS,
+            _ if self.wall => 1,
+            _ => BIG_ROWS,
+        }
+    }
+
+    /// The fewest rows a tile takes: a row is kept free under the bar of a job that runs for the time left, so a tile does not
+    /// grow as that comes.
+    fn rows_of(&self, widget: &Widget) -> usize {
+        self.head() + self.word_rows(widget) + match widget.form {
+            WidgetForm::Value { .. } => 0,
+            WidgetForm::Progress { .. } => 1 + usize::from(widget.state.is_none()),
+            WidgetForm::Series { .. } => PLOT_ROWS,
+            WidgetForm::Image { .. } => PICTURE_ROWS[usize::from(self.wall)],
+        }
+    }
+
+    /// Every tile's place, and on the wall each part's line. The tiles of a row are as high as the highest needs, and there is one
+    /// free row under each row of them.
+    fn placed(&self, (width, height): Size) -> (Vec<Placed>, Vec<(usize, Part)>) {
+        let most = ((width + 1) / (NARROWEST + 1)).max(1);
+        let across = if self.wall { most } else { most.min(self.tiles.len()).max(1) };
+        let w = ((width + 1) / across).saturating_sub(1).min(WIDEST);
+        let (mut placed, mut parts, mut top, mut line, mut tile) = (Vec::new(), Vec::new(), 0, 0, 0);
+        let chunks: Vec<&[Tile]> = if self.wall { self.tiles.chunk_by(|a, b| a.part == b.part).collect() } else { vec![&self.tiles] };
+        for chunk in chunks {
+            if self.wall {
+                parts.push((top, chunk[0].part));
+                top += 1;
+            }
+            for row in chunk.chunks(across) {
+                let least = row.iter().map(|tile| self.rows_of(&tile.widget)).max().unwrap_or(0);
+                let figures = row.iter().any(|tile| matches!(tile.widget.form, WidgetForm::Series { .. } | WidgetForm::Image { .. }));
+                let h = if !self.wall && figures && self.tiles.len() <= across { least.max(height.min(TALLEST)) } else { least };
+                for col in 0..row.len() {
+                    placed.push(Placed { tile, line, col, x: col * (w + 1), top, w, h });
+                    tile += 1;
+                }
+                (top, line) = (top + h + 1, line + 1);
             }
         }
-        out
+        (placed, parts)
     }
 
-    fn is_marked(&self, placed: &Placed<'_>) -> bool {
-        self.mark.as_ref().is_some_and(|(key, name)| placed.group.key == *key && placed.widget.is_some_and(|widget| widget.name == *name))
-    }
-
-    /// Moves the mark one widget down or up and shows it whole, with its session's line above the first.
-    pub(in crate::ui) fn step(&mut self, down: bool, (width, height): Size) {
-        let keys = self.keys();
-        self.at = if down { (self.at + 1).min(keys.len().saturating_sub(1)) } else { self.at.saturating_sub(1) };
-        self.mark = keys.into_iter().nth(self.at);
-        let placed = self.placed(width);
-        let Some(i) = placed.iter().position(|p| self.is_marked(p)) else { return };
-        let first = if placed[i - 1].widget.is_none() { placed[i - 1].top } else { placed[i].top };
-        let end = placed[i].top + placed[i].rows;
-        self.top = self.first_row((width, height)).min(first).max(end.saturating_sub(height)).min(placed[i].top);
+    /// Moves the mark: left and right through the tiles in their order, up and down to the tile above or below it. It is shown
+    /// whole, with its part's line above it.
+    pub(in crate::ui) fn step(&mut self, step: Step, size: Size) {
+        let (placed, parts) = self.placed(size);
+        let Some(from) = placed.get(self.at).copied() else { return };
+        let to = match step {
+            Step::Left => self.at.saturating_sub(1),
+            Step::Right => self.at + 1,
+            Step::Up | Step::Down => {
+                let line = if step == Step::Down { from.line + 1 } else { from.line.wrapping_sub(1) };
+                placed.iter().rev().find(|p| p.line == line && p.col <= from.col).map_or(self.at, |p| p.tile)
+            }
+        };
+        self.mark_at(to);
+        let at = placed[self.at];
+        let first = if parts.iter().any(|(top, _)| top + 1 == at.top) { at.top - 1 } else { at.top };
+        self.top = self.first_row(size).min(first).max((at.top + at.h).saturating_sub(size.1)).min(at.top);
     }
 
     /// Scrolls by `rows`, up where negative; the mark stays where it is.
@@ -196,117 +285,141 @@ impl Body {
         self.top = self.first_row(size);
     }
 
-    /// The first row shown: never past the list's end.
-    fn first_row(&self, (width, height): Size) -> usize {
-        let rows = self.placed(width).last().map_or(0, |last| last.top + last.rows);
-        self.top.min(rows.saturating_sub(height))
+    /// The first row shown: never past the last tile's end.
+    fn first_row(&self, size: Size) -> usize {
+        let rows = self.placed(size).0.last().map_or(0, |last| last.top + last.h);
+        self.top.min(rows.saturating_sub(size.1))
     }
 
-    /// The drawer's text at the Unix second `now`, which wraps where nothing is listed. `refused` is what stands in the place of a
-    /// picture that cannot be shown.
-    pub(in crate::ui) fn lines(&self, (width, height): Size, now: u64, refused: impl Fn(&WidgetKey) -> Option<&'static str>) -> Vec<Line<'static>> {
-        if self.groups.is_empty() {
-            return NONE.map(Line::from).to_vec();
+    /// The text at the Unix second `now`, which wraps where there is no widget. `refused` is what stands in the place of a picture
+    /// that cannot be shown.
+    pub(in crate::ui) fn lines(&self, size: Size, now: u64, refused: impl Fn(&WidgetKey) -> Option<&'static str>) -> Vec<Line<'static>> {
+        if self.tiles.is_empty() {
+            return vec![Line::from(NONE[usize::from(self.wall)]), Line::from(NONE[2])];
         }
-        let (first, cols) = (self.first_row((width, height)), columns(width));
-        let mut lines = vec![Line::default(); height];
-        for placed in self.placed(width) {
-            let Some(line) = placed.top.checked_sub(first).and_then(|row| lines.get_mut(row)) else { continue };
-            let spans = match placed.widget {
-                None => session_line(placed.group),
-                Some(widget) => {
-                    let refused = matches!(widget.form, WidgetForm::Image { .. }).then(|| refused(&(placed.group.key.clone(), widget.name.clone())));
-                    widget_line(widget, &cols, now, self.is_marked(&placed), refused.flatten())
-                }
+        let (placed, parts) = self.placed(size);
+        let mut rows = Rows { first: self.first_row(size), rows: vec![BTreeMap::new(); size.1] };
+        for (top, part) in parts {
+            rows.put(top, 0, size.0, part.words().0, Style::default().fg(Color::Gray));
+        }
+        for at in &placed {
+            self.tile_text(&mut rows, at, now, &refused);
+        }
+        rows.lines()
+    }
+
+    fn tile_text(&self, rows: &mut Rows, at: &Placed, now: u64, refused: impl Fn(&WidgetKey) -> Option<&'static str>) {
+        let Tile { key, session, computer, widget, part } = &self.tiles[at.tile];
+        let (x, w, ink) = (at.x + 1, at.w.saturating_sub(2), part.ink().0);
+        let plain = |color| Style::default().fg(color);
+        let muted = if *part == Part::Quiet { Color::DarkGray } else { Color::Gray };
+        let age = ago(now.saturating_sub(widget.at));
+        let mut row = at.top;
+        if self.wall {
+            let room = rows.put_right(row, x, w, &age, plain(Color::DarkGray));
+            let name = if *part == Part::Quiet { Color::DarkGray } else { Color::LightCyan };
+            let used = rows.put(row, x, room, session, plain(name).add_modifier(Modifier::BOLD));
+            if let Some(computer) = computer {
+                rows.put(row, x + used + 1, room.saturating_sub(used + 1), computer, plain(muted));
+            }
+            row += 1;
+        }
+        let (said, said_ink) = match part {
+            Part::Failed => ("failed", Color::LightRed),
+            Part::Done => ("✓ done", Color::LightGreen),
+            Part::Quiet if !self.wall => (age.as_str(), Color::DarkGray),
+            _ => ("", Color::DarkGray),
+        };
+        let room = rows.put_right(row, x, w, said, plain(said_ink));
+        rows.put(row, x, room, if widget.label.is_empty() { &widget.name } else { &widget.label }, plain(muted));
+        row += 1;
+        if let WidgetForm::Image { file } = &widget.form {
+            if let Some(why) = refused(key) {
+                rows.put(row, x, w, &format!("{file} {why}"), plain(ink));
+            }
+        } else if !self.large(widget, w) {
+            rows.put(self.words_row(at, widget), x, w, &words(widget), plain(ink));
+        }
+    }
+
+    /// The words of `widget` are drawn larger in `w` cells: where they are given the rows for it and fit whole.
+    fn large(&self, widget: &Widget, w: usize) -> bool {
+        self.word_rows(widget) == BIG_ROWS && (words(widget).width() as f32 * BIG).ceil() as usize <= w
+    }
+
+    /// The first row of a tile's words: under its label, and of a series at the tile's foot.
+    fn words_row(&self, at: &Placed, widget: &Widget) -> usize {
+        match widget.form {
+            WidgetForm::Series { .. } => at.top + at.h - self.word_rows(widget),
+            _ => at.top + self.head(),
+        }
+    }
+
+    /// The tiles in view as figures: each one's ground, and over it its bar, its plot or its picture, and its larger words, each
+    /// with its place and color.
+    pub(in crate::ui) fn figures(&self, size: Size) -> Vec<(Figure<'_>, CellSpan, (u8, u8, u8))> {
+        let first = self.first_row(size);
+        let mut out = Vec::new();
+        for at in self.placed(size).0.into_iter().filter(|p| p.top + p.h > first && p.top < first + size.1) {
+            let Tile { key, widget, part, .. } = &self.tiles[at.tile];
+            let ((ink, paint), w, y) = (part.ink(), at.w.saturating_sub(2), |row: usize| row as i64 - first as i64);
+            out.push((Figure::Ground { marked: at.tile == self.at, failed: *part == Part::Failed }, CellSpan { x: at.x, y: y(at.top), w: at.w, h: at.h }, paint));
+            let (head, said) = (self.head(), self.word_rows(widget));
+            let (figure, row, h) = match &widget.form {
+                WidgetForm::Value { .. } => (None, 0, 0),
+                WidgetForm::Progress { value, of } => (Some(Figure::Bar(if *of > 0.0 { (value / of).clamp(0.0, 1.0) } else { 0.0 })), head + said, 1),
+                WidgetForm::Series { points, .. } => (Some(Figure::Plot(points)), head, at.h - head - said),
+                WidgetForm::Image { file } => (Some(Figure::Picture { key: key.clone(), file, at: widget.at }), head, at.h - head),
             };
-            *line = fit(spans, width);
+            out.extend(figure.map(|figure| (figure, CellSpan { x: at.x + 1, y: y(at.top + row), w, h }, paint)));
+            if self.large(widget, w) {
+                out.push((Figure::Words(words(widget)), CellSpan { x: at.x + 1, y: y(self.words_row(&at, widget)), w, h: BIG_ROWS }, rgb(ink)));
+            }
         }
-        lines
-    }
-
-    /// The figures of the widgets in view, each with its place and color.
-    pub(in crate::ui) fn figures(&self, size: Size, now: u64) -> Vec<(Figure<'_>, CellSpan, (u8, u8, u8))> {
-        let Some((x, w)) = columns(size.0).figure else { return Vec::new() };
-        self.in_view(size)
-            .filter_map(|(placed, y)| {
-                let widget = placed.widget?;
-                let figure = match &widget.form {
-                    WidgetForm::Value { .. } => return None,
-                    WidgetForm::Progress { value, of } => Figure::Bar(if *of > 0.0 { (value / of).clamp(0.0, 1.0) } else { 0.0 }),
-                    WidgetForm::Series { points, .. } => Figure::Plot(points),
-                    WidgetForm::Image { file } => Figure::Picture { key: (placed.group.key.clone(), widget.name.clone()), file, at: widget.at },
-                };
-                Some((figure, CellSpan { x, y, w, h: placed.rows }, color(widget, now).1))
-            })
-            .collect()
-    }
-
-    /// The rows of the marked widget, where any is in view.
-    pub(in crate::ui) fn mark_span(&self, size: Size) -> Option<CellSpan> {
-        self.in_view(size).find(|(placed, _)| self.is_marked(placed)).map(|(placed, y)| CellSpan { x: 0, y, w: size.0, h: placed.rows })
-    }
-
-    fn in_view(&self, (width, height): Size) -> impl Iterator<Item = (Placed<'_>, i64)> {
-        let first = self.first_row((width, height));
-        self.placed(width).into_iter().filter(move |p| p.top + p.rows > first && p.top < first + height).map(move |p| {
-            let y = p.top as i64 - first as i64;
-            (p, y)
-        })
+        out
     }
 }
 
-fn session_line(group: &Group) -> Vec<Span<'static>> {
-    let mut spans = vec![Span::styled(cell_row(&group.name).into_owned(), Style::default().fg(Color::LightCyan).add_modifier(Modifier::BOLD))];
-    if let Some(computer) = &group.computer {
-        spans.push(Span::styled(format!("  {}", cell_row(computer)), Style::default().fg(Color::Gray)));
-    }
-    spans
+/// The color larger words are drawn in for `ink`, as the chrome draws it.
+fn rgb(ink: Color) -> (u8, u8, u8) {
+    crate::ui::render::cells::ratatui_color_to_rgb(Some(ink)).unwrap_or((220, 220, 220))
 }
 
-fn widget_line(widget: &Widget, cols: &Columns, now: u64, marked: bool, refused: Option<&str>) -> Vec<Span<'static>> {
-    let (ink, _) = color(widget, now);
-    let old = age(widget, now);
-    let label = if widget.label.is_empty() { &widget.name } else { &widget.label };
-    let label = cut(&cell_row(label), cols.label.1, Cut::End);
-    let label_ink = if marked { Color::LightYellow } else if ink == Color::White { Color::Gray } else { ink };
-    let words = refused.map_or_else(|| words(widget), |why| format!("{} {why}", words(widget)));
-    // The words of a figure stand after it, and in its place where there is none.
-    let at = match (&widget.form, cols.figure) {
-        (_, None) => cols.words,
-        (WidgetForm::Value { .. }, Some((x, _))) => x,
-        (_, Some((x, _))) if refused.is_some() => x,
-        _ => cols.words,
-    };
-    let start = cols.label.0 + label.width();
-    let mut spans = vec![
-        Span::raw(" ".repeat(cols.label.0)),
-        Span::styled(label, Style::default().fg(label_ink)),
-        Span::raw(" ".repeat(at.saturating_sub(start).max(1))),
-        Span::styled(cell_row(&words).into_owned(), Style::default().fg(ink)),
-    ];
-    match widget.state {
-        Some(WidgetState::Done) => spans.push(Span::styled("  ✓ done", Style::default().fg(if old.is_some() { ink } else { Color::LightGreen }))),
-        Some(WidgetState::Failed) => spans.push(Span::styled("  failed", Style::default().fg(ink))),
-        None => {}
-    }
-    if let Some(old) = old {
-        spans.push(Span::styled(format!("  {old}"), Style::default().fg(ink)));
-    }
-    spans
-}
+/// The rows of the drawer's text in view, each its pieces by the cell they begin at.
+struct Rows { first: usize, rows: Vec<BTreeMap<usize, Span<'static>>> }
 
-/// `spans` within `width` cells, the last one that does not fit cut with a mark.
-fn fit(spans: Vec<Span<'static>>, width: usize) -> Line<'static> {
-    let mut room = width;
-    let mut out = Vec::new();
-    for span in spans {
-        if room == 0 { break }
-        let text = cut(&span.content, room, Cut::End);
-        let whole = text.width() == span.content.width();
-        room = if whole { room - text.width() } else { 0 };
-        out.push(Span::styled(text, span.style));
+impl Rows {
+    /// Writes `text` at the list's row `row` from cell `x`, cut with a mark where it is wider than `w`; the cells it takes.
+    fn put(&mut self, row: usize, x: usize, w: usize, text: &str, style: Style) -> usize {
+        let text = cut(&cell_row(text), w, Cut::End);
+        let used = text.width();
+        if let Some(cells) = row.checked_sub(self.first).and_then(|row| self.rows.get_mut(row)).filter(|_| used > 0) {
+            cells.insert(x, Span::styled(text, style));
+        }
+        used
     }
-    Line::from(out)
+
+    /// Writes `text` at the right end of the `w` cells from `x`, where it leaves what stands at their left a few; the cells left.
+    fn put_right(&mut self, row: usize, x: usize, w: usize, text: &str, style: Style) -> usize {
+        let used = text.width();
+        if used == 0 || used + 9 > w {
+            return w;
+        }
+        self.put(row, x + w - used, used, text, style);
+        w - used - 1
+    }
+
+    fn lines(self) -> Vec<Line<'static>> {
+        self.rows.into_iter().map(|pieces| {
+            let (mut at, mut spans) = (0, Vec::new());
+            for (x, span) in pieces {
+                spans.push(Span::raw(" ".repeat(x.saturating_sub(at))));
+                at = x.max(at) + span.content.width();
+                spans.push(span);
+            }
+            Line::from(spans)
+        }).collect()
+    }
 }
 
 #[cfg(test)]

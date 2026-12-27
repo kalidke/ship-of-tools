@@ -161,6 +161,8 @@ impl State {
             let _ = self.overview.queue_close();
         }
         self.focus_prompts.set_focus(to);
+        let keys = self.focus_beneath();
+        self.layout_help.focus_moved(keys);
     }
 
     /// Whether the last frame drew no preview pane (a full-height drawer, or maximize, covers it). Before a frame has

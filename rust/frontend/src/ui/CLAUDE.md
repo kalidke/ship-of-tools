@@ -1240,30 +1240,38 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   is not retried every frame), and another tenant drops it. The subscription's lifecycle (toggle, `--start-monitor`,
   resubscribe on a hub connection) is State's in `drawer/monitor_drive.rs`; the native fixture there sets up a fresh
   pane through its constructor and reads the raster through `quad()`.
-- The Widgets drawer (`drawer/widgets/`): how every session's jobs are going, from the `widgets` of the installed lists (rows'
-  contract, Widgets; wire guarantee 20). It asks no daemon for them: the list a changed widget brings is the drawer's one
-  source, so a write shows after the daemon's next look and one list. `WidgetsPane` owns the
-  list as the last frame had it, the mark, the scroll and the pictures; nothing of it is kept per session.
-  - `Body` (`body.rs`, pure): the sessions with widgets of the connected computers, in the strip's order (`RowPresentation::keys`), each with
-    its computer's name where that is not the hub. One function places every row for the text, the figures, the mark and
-    the scroll, by the drawer's width. A drawer too narrow for a figure of 6 cells beside 16 of words shows one row of words for each widget. The mark is a session and a
-    widget's name: it stays on its widget however the list changes, and goes to the one in its place when that is gone.
-  - Bars and lines are the pass's solid rectangles (`figures.rs`, pure), painted under the text with the mark's ground and
+- The Widgets drawer (`drawer/widgets/`): how the shown session's jobs are going, and on its key's second press every session's over
+  the whole window (the wall), from the `widgets` of the installed lists (rows' contract, Widgets; wire guarantee 20). It asks no
+  daemon for them: the list a changed widget brings is its one source, so a write shows after the daemon's next look and one list.
+  `WidgetsPane` owns the tiles as the last frame had them, the mark, the scroll and the pictures; nothing of it is kept per session.
+  The wall is `LayoutHelp`'s (`wall`, below).
+  - `Body` (`body.rs`, pure): one tile for each widget, of the shown session alone or of every session of the connected computers. One
+    function places the tiles for the text, the figures, the mark and the scroll, in both views: as many across as fit at 28 cells,
+    48 at the widest, those of a row as high as the highest needs. On the wall a tile has its session's name, its computer's where that
+    is not the hub, and how long ago it was written, and the tiles are in parts, an empty one left out: failed, running, done, and
+    those that say neither and were not written for `WIDGET_RUNS_SECS`, dim. In a part they are in the strip's order
+    (`RowPresentation::keys`), then by name, so a tile moves only when its part changes, or a widget before it comes or goes. The title says whose they are, and of the
+    wall how many are in each part.
+  - The mark is a session and a widget's name: it stays on its widget however the list changes, and goes to the one in its place when
+    that is gone. It begins at the first when the drawer turns to another session or to the wall. The marked tile's edge is wider and blue.
+  - A widget's words are 1.5 times as large where its tile has them whole (`large_words.rs`, buffers of the frame's text pass, each
+    text shaped once): in the drawer, and on the wall those of a text, which has nothing else.
+  - Bars and lines are the pass's solid rectangles (`figures.rs`, pure), painted under the text with the tiles' grounds and
     cut to the drawer. A line has a rectangle for each step across, from the lowest to the highest it comes to there, so a
     peak between two steps shows.
   - Pictures (`pictures.rs`): the file of an image widget in view is asked of its computer by `figure.get`, under a url of its own
     (`WidgetsPane::asked`) that no markdown address can be, once for each write of its widget and one at a time, so nothing is asked while the drawer is closed.
-    The drawer shows its small copy alone, which one function makes (`SmallCopies::make`, `small_copy.rs`): pixels, at most 512 a side,
+    One is held while its widget is in its computer's list, whichever view shows it, so a step from one to the other asks for none again. The drawer shows its small copy alone, which one function makes (`SmallCopies::make`, `small_copy.rs`): pixels, at most 512 a side,
     with nothing of the file's path. The bounded child (`svg_child`) makes it, through a `SvgDraws` of the drawer's own with a generation for
     each picture, so a new preview ends none of them and none ends the preview's. The last picture shows until the next is
     there; one that cannot be read or shown says so and is asked for again after 10 s in view. An ask that has had no answer for
     10 s ends as one that cannot be read and its late answer is dropped, and a computer that goes
     takes its ask with it. The next asked is one not tried yet, else the one refused the longest ago, so the pictures of a folder that does not answer hold up another for 10 s at most. Past 32 held, those out of view go.
   - Enter is a person's switch (`switch_to_workspace`), then the agent pane has the keys; for an image, the file is opened as an agent's
-    in-place preview is (`drive_same_ws_open`), what covers the preview ends and the preview has the keys. A session that
+    in-place preview is (`drive_same_ws_open`), what covers the preview ends and the preview has the keys. The wall is closed first. A session that
     cannot be shown is refused in words and nothing moves.
   Tests: `body_tests.rs`, `figures_tests.rs`, `pictures_tests.rs` and `small_copy_tests.rs` (a stand-in for the child), and the State fixture
-  `the_widgets_drawer_lists_every_session_and_enter_goes_to_one`. Limits: a computer whose connection is down is left out, so
+  `the_widgets_key_shows_the_sessions_then_every_sessions`. Limits: a computer whose connection is down is left out, so
   the mark moves off its widgets and does not come back by itself; ages are by this computer's clock against the file server's; a
   picture whose widget was not written again is not read again, though its file was; and a picture's whole file is fetched at each write of its widget while it is in view.
 - `StripMotion` privately owns the session strip's motion: the scroll snaps to the active session on the first
@@ -1933,6 +1941,18 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   `entering_a_row_shows_its_drawer_and_moves_only_drawer_focus_off_a_closed_one` and
   `a_switch_while_help_shows_closes_help_and_keeps_the_layout_it_hid` and
   `a_switch_while_help_shows_returns_the_focus_help_took_and_never_moves_it_into_the_entered_drawer`.
+- The Widgets are the window's, as Help is, and not a row's: they cover the shown row's drawer (`covered`), which a row parks, and which
+  is back at its height when they close (`close_widgets`), with the keys in the pane that had them (`widgets_from`), or in the tree where
+  the layout has that pane no more. The drawer goes along at a switch of row. Full height of this tenant is the wall (`wall`), on every
+  preset: `maximize_slot` gives it the whole area as it does a maximized pane, so nothing beneath is laid out, no terminal is resized
+  and a web view is hidden. It stands only while it has the keys: a focus on any pane it covers ends it (`focus_moved`, from
+  `State::set_focus` and each frame), and so does a switch of row. Help over it gives it back. The maximize key does nothing on it. Another
+  drawer's key opens that drawer at its own height, and another's full height never makes the wall. Pinned by
+  `the_widgets_key_steps_the_drawer_the_whole_window_and_closed`, `the_wall_ends_as_the_focus_leaves_it_or_the_row`,
+  `the_widgets_drawer_goes_along_over_each_rows_own` and `help_and_the_other_drawers_over_the_widgets`. The Queue opened over the wall has
+  the place it has over any drawer, and the wall is there as it was when the Queue closes; the Widgets' key over the Queue ends it, as any
+  drawer's does, and the pane that had the keys before the Queue has them once the widgets close. Pinned by the Queue's two fixtures of the
+  drawers beneath it.
 - A drawer's own key cycles it (`LayoutHelp::cycle_drawer`, called by `drawer_chords` alone): closed opens it at the
   preset's height, an open one goes to full height, a full one closes; another tenant's key swaps and keeps the height. Over the open
   Queue, which has the drawer out of sight, a key shows its drawer and steps no further (`LayoutHelp::show_drawer`).

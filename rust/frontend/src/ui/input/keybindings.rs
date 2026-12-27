@@ -124,9 +124,11 @@ actions! {
     ToggleTerminalDrawer, "drawer.terminal", ["Primary+t"], "Terminal drawer", "Show the frontend-local terminal, again for full height, again to hide it.", "Drawers", Global;
     ToggleMonitorDrawer, "drawer.monitor", ["Primary+m"], "Monitor drawer", "Show host resource charts, again for full height, again to hide them.", "Drawers", Global;
     ToggleChatDrawer, "drawer.chat", ["Primary+k"], "Chat drawer", "Show the project chat, again for full height, again to hide it.", "Drawers", Global;
-    ToggleWidgetsDrawer, "drawer.widgets", ["Primary+w"], "Widgets drawer", "Show how every session's jobs are going, from the widgets of the sessions' folders, again for full height, again to hide it.", "Drawers", Global;
-    WidgetsNext, "widgets.next", ["ArrowDown"], "Next widget", "Mark the next widget in the Widgets drawer.", "Widgets", Widgets;
-    WidgetsPrev, "widgets.prev", ["ArrowUp"], "Previous widget", "Mark the previous widget in the Widgets drawer.", "Widgets", Widgets;
+    ToggleWidgetsDrawer, "drawer.widgets", ["Primary+w"], "Widgets drawer", "Show how the shown session's jobs are going, from the widgets of its folder, again for every session's over the whole window, again to close them.", "Drawers", Global;
+    WidgetsNext, "widgets.next", ["ArrowRight"], "Next widget", "Mark the next widget in the Widgets drawer.", "Widgets", Widgets;
+    WidgetsDown, "widgets.down", ["ArrowDown"], "Widget below", "Mark the widget below in the Widgets drawer.", "Widgets", Widgets;
+    WidgetsUp, "widgets.up", ["ArrowUp"], "Widget above", "Mark the widget above in the Widgets drawer.", "Widgets", Widgets;
+    WidgetsPrev, "widgets.prev", ["ArrowLeft"], "Previous widget", "Mark the previous widget in the Widgets drawer.", "Widgets", Widgets;
     WidgetsOpen, "widgets.open", ["Enter"], "Go to the session", "Show the session of the marked widget, and of a picture its file in the preview.", "Widgets", Widgets;
     ScrollLineUp, "view.scroll_line_up", ["Alt+ArrowUp"], "Scroll up one line", "Scroll without moving the input cursor.", "Scroll", Scroll;
     ScrollLineDown, "view.scroll_line_down", ["Alt+ArrowDown"], "Scroll down one line", "Scroll without moving the input cursor.", "Scroll", Scroll;
@@ -280,7 +282,7 @@ impl Action {
         matches!(self,
             ScrollLineUp | ScrollLineDown | ScrollPageUp | ScrollPageDown | TableLeft | TableRight | NavDown | NavUp
             | PreviewPngZoomIn | PreviewPngZoomOut | PreviewPngPanLeft | PreviewPngPanRight | PreviewPngPanUp | PreviewPngPanDown
-            | PageNext | PagePrev | ReplInterrupt | PreviewUp | PreviewDown | PreviewHalfUp | PreviewHalfDown | ChatMarkOlder | ChatMarkNewer | ChatNewline | WidgetsNext | WidgetsPrev
+            | PageNext | PagePrev | ReplInterrupt | PreviewUp | PreviewDown | PreviewHalfUp | PreviewHalfDown | ChatMarkOlder | ChatMarkNewer | ChatNewline | WidgetsDown | WidgetsUp | WidgetsNext | WidgetsPrev
             | HelpUp | HelpDown | HelpPageUp | HelpPageDown | ReplHistoryPrev | ReplHistoryNext | ReplNewline
             | EditUndo | EditRedo | EditCut | EditPaste | EditNewline | EditBackspace | EditDelete | EditLeft | EditRight
             | EditUp | EditDown | EditHome | EditEnd | EditPageUp | EditPageDown | EditStart | EditFinish)
