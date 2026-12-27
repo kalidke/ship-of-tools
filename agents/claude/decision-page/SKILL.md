@@ -108,5 +108,5 @@ stands: make the page for it as above, then ask again with the same question, op
 
 It arrives as a typed line, `[sot-page] (a) <answer>`. It is your person's word: do what it says.
 
-If the question or a fact on the page changes before the answer, write the changed page under a new file name, check it,
-and ask again with that `Page:`. A page your person has open in the Queue is not read again for a change of its file.
+If the question or a fact on the page changes before the answer, write the page again, check it, and ask again: the Queue
+then shows it as it is now. A page your person opened by itself (`--direct`) is not read again.

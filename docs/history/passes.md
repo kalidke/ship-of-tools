@@ -5585,3 +5585,13 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     - Seen in the built window under a virtual display on Linux, with a stand-in session: the card of an irreversible question refuses a press before its tick and takes the one after it; a picture in a folder below the page shows in
       the Queue and in the page opened by itself. A page with a real plot library of 4.6 MB inside was checked and drawn in 3 s.
     - Not run: Windows, where the installed skill's command has a stand-in for the daemon that answers the new command; macOS; a real agent.
+- A decision page left open in the Queue is loaded again when its question is asked again, on the branch `line08/page-asked-again`, 2026-12-27, not on `main` (QUEUE-SHOWS-A-REWRITTEN-PAGE-AS-IT-WAS, Closed).
+    - The page's source came from its own repository and went in as it came: the time of the asking is part of what tells one page from another, and the button that asks for a page names `/decision-page`. The skill tells a session to write
+      the same file again, check it and ask again, where it had asked for a new file name.
+    - Product 5 lines in, 4 out, the page's contract 4 in, 1 out, its checks 22 in, 1 out.
+    - Seen in the built window under a virtual display on Linux, with a stand-in session: the new page 0.2 to 3.0 s after the asking, with no key; a reply typed through the reload; 80 single clicks into the page through two reloads, `d` and
+      Enter after each, with nothing sent or dismissed; and the button's words in the session.
+    - That run found that the same question asked again empties a half-typed reply and the tick on a card with something irreversible, by a rule older than this change (QUEUE-REPLY-LOST-AS-AN-IRREVERSIBLE-QUESTION-IS-ASKED-AGAIN, open), and
+      that a double click in the page leaves the keys there (QUEUE-DOUBLE-CLICK-LEAVES-THE-KEYS-IN-THE-PAGE, open).
+    - Checks, none failing: the page's cases, 387, and its check in a browser, 587, run in four parts; the daemon's tests of the pages, 137; the skill's suite, 71 rows, and with bash 3.2; the root Julia tests; the defects check.
+    - Not run: Windows, macOS, a real agent.
