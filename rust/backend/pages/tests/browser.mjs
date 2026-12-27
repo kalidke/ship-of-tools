@@ -8,19 +8,22 @@
 //                                                        answers a POST to the page's own address, and P.posted keeps each request
 //                                                        pages: (path) => a web page's text or null, for pages outside the
 //                                                        folder, served in the sandbox Ship of Tools serves a framed page in
+//                                                        first: a script run in each page before any of its own
 //   await P.evaluate(expression)   P.click(selector)   P.over(selector)   P.mouse(event)   P.type(text)   P.key(name, { shift, ctrl, alt, meta, repeat, held })   held: repeats before the release   P.shot(file)
 //   P.requests   P.opened   P.log   P.close()
 // Needs node 22 and chrome-headless-shell (the one under ~/.cache/puppeteer, or CHROME).
 import http from 'node:http'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { spawn } from 'node:child_process';
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' };
 const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
-// A browser never outlives the script that opened it: one that throws, exits or is signaled before close() is stopped too.
-const live = new Set();
-const stopAll = () => { for (const p of live) { try { p.kill('SIGKILL'); } catch (_) {} } live.clear(); };
+// A browser never outlives the script that opened it: one that throws, exits or is signaled before close() is stopped too. It is
+// stopped with the processes it started (a group of their own, but on Windows), which would go on writing to its profile for a moment.
+const live = new Map(), GROUP = process.platform !== 'win32';
+const stop = (p) => { try { if (GROUP) process.kill(-p.pid, 'SIGKILL'); else p.kill('SIGKILL'); } catch (_) {} live.delete(p); };
+const stopAll = () => { for (const [p, profile] of live) { stop(p); try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); } catch (_) {} } };
 process.once('exit', stopAll);
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(signal, () => { stopAll(); process.exit(1); });
 
-export async function open({ dir, file = 'index.html', sandbox = false, size = [1400, 1000], channel = null, pages = () => null }) {
+export async function open({ dir, file = 'index.html', sandbox = false, size = [1400, 1000], channel = null, pages = () => null, first = '' }) {
   const served = [], missing = [], posted = [], page = '/' + file.split('?')[0];
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://x'), f = path.join(dir, decodeURIComponent(url.pathname));
@@ -42,10 +45,10 @@ export async function open({ dir, file = 'index.html', sandbox = false, size = [
   const chrome = process.env.CHROME || shells.sort().at(-1);
   if (!chrome) throw new Error('Set CHROME to a Chrome executable.');
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'projects-page-'));
-  const proc = spawn(chrome, ['--headless', '--no-first-run', `--user-data-dir=${profile}`, '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1', `--window-size=${size[0]},${size[1]}`, 'about:blank'], { stdio: 'ignore' });
-  live.add(proc);
+  const proc = spawn(chrome, ['--headless', '--no-first-run', `--user-data-dir=${profile}`, '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1', `--window-size=${size[0]},${size[1]}`, 'about:blank'], { stdio: 'ignore', detached: GROUP });
+  live.set(proc, profile);
   let port = null;
-  for (let i = 0; i < 300 && !port; i++) { await pause(100); try { port = fs.readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0]; } catch (_) {} }
+  for (let i = 0; i < 3000 && !port; i++) { await pause(10); try { port = fs.readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0]; } catch (_) {} }
   if (!port) throw new Error('Chrome did not start');
   const version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
   const ws = new WebSocket(version.webSocketDebuggerUrl);
@@ -62,12 +65,14 @@ export async function open({ dir, file = 'index.html', sandbox = false, size = [
     if (m.method === 'Runtime.consoleAPICalled') log.push(m.params.type + ': ' + m.params.args.map((a) => a.value ?? a.description ?? '').join(' '));
     if (m.method === 'Runtime.exceptionThrown') log.push('exception: ' + (m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text));
   });
-  const raw = (method, params = {}, sid = session) => new Promise((ok, no) => { const id = ++seq; pending.set(id, { ok, no }); ws.send(JSON.stringify({ id, method, params, ...(sid ? { sessionId: sid } : {}) })); });
+  let gone = false; ws.addEventListener('close', () => { gone = true; for (const p of pending.values()) p.no(new Error('the browser is gone')); pending.clear(); });
+  const raw = (method, params = {}, sid = session) => new Promise((ok, no) => { if (gone) { no(new Error('the browser is gone')); return; } const id = ++seq; pending.set(id, { ok, no }); ws.send(JSON.stringify({ id, method, params, ...(sid ? { sessionId: sid } : {}) })); });
   await raw('Target.setDiscoverTargets', { discover: true }, '');
   const { targetId } = await raw('Target.createTarget', { url: 'about:blank' }, '');
   session = (await raw('Target.attachToTarget', { targetId, flatten: true }, '')).sessionId;
   for (const d of ['Runtime', 'Network', 'Page', 'DOMStorage']) await raw(d + '.enable');
   await raw('Emulation.setDeviceMetricsOverride', { width: size[0], height: size[1], deviceScaleFactor: 1, mobile: false });
+  if (first) await raw('Page.addScriptToEvaluateOnNewDocument', { source: first });
   const origin = `http://127.0.0.1:${server.address().port}`;
   await raw('Page.navigate', { url: `${origin}/${file}` });
   const evaluate = async (expression) => {
@@ -75,7 +80,7 @@ export async function open({ dir, file = 'index.html', sandbox = false, size = [
     if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
     return r.result.value;
   };
-  for (let i = 0; i < 100; i++) { await pause(100); try { if (await evaluate('document.readyState') === 'complete') break; } catch (_) {} }
+  for (let i = 0; i < 1000; i++) { try { if (await evaluate(`location.href !== 'about:blank' && document.readyState === 'complete'`)) break; } catch (_) {} await pause(10); }
   // a click where a person would click: the middle of the element, scrolled into view; over moves the mouse there and presses nothing
   const over = (selector) => click(selector, ['mouseMoved']);
   async function click(selector, steps = ['mousePressed', 'mouseReleased']) {
@@ -103,6 +108,10 @@ export async function open({ dir, file = 'index.html', sandbox = false, size = [
     const r = await raw('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: { x: 0, y: 0, width: size[0], height: Math.min(h, 6000), scale: 1 } });
     fs.writeFileSync(file, Buffer.from(r.data, 'base64'));
   }
-  async function close() { try { ws.close(); } catch (_) {} proc.kill('SIGKILL'); live.delete(proc); server.close(); await pause(100); fs.rmSync(profile, { recursive: true, force: true }); }
+  async function close() {
+    const ended = proc.exitCode !== null || proc.signalCode !== null ? null : new Promise((ok) => proc.once('exit', ok));
+    try { ws.close(); } catch (_) {} stop(proc); server.close(); await ended;
+    for (let i = 0; i < 100; i++) { try { fs.rmSync(profile, { recursive: true, force: true }); return; } catch (_) { await pause(20); } }
+  }
   return { origin, evaluate, click, over, mouse, type, key, cookies, shot, close, requests, opened, storage, served, missing, posted, log, pause };
 }

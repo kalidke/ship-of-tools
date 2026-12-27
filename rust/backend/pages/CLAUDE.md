@@ -217,7 +217,10 @@ port, or the view is made anew, both are lost, and nothing is said.
   is written, and `tests/VIEW.md` what the view answers.
 - `node tests/page-check.mjs` opens the folder in headless Chrome over an invented hub (`tests/page-hub.cjs`) and checks the
   cards, the acts, the Queue's drawer, the fragment and every request. It is run by hand: it needs node 22 and
-  `chrome-headless-shell`, which `tests/browser.mjs` looks for under `~/.cache/puppeteer`, or at `CHROME`.
+  `chrome-headless-shell`, which `tests/browser.mjs` looks for under `~/.cache/puppeteer`, or at `CHROME`. Its parts run side by
+  side, as many as the computer has room for (`--jobs 4` sets the number), each in a process of its own with its own browser. After
+  a change of one thing run the parts of that, by a code or by their words: `--only K14`, `--only 'clicks in the page'`. `--list` names
+  the parts, and `--times` says how long each took. `tests/side-by-side.mjs` does this for any check that names its parts.
 
 A change of a rule comes with its case in `tests/cases/`. A change of what the page draws or asks is run through
 `page-check.mjs`. The worked cases run in the local gate, which runs no test that needs a display, so a landing that changes the

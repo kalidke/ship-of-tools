@@ -5652,3 +5652,6 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     - Every session and subagent loads the page, and nearly all of it was a dated account of what landed when. The account is now `docs/history/state-to-2026-12-27.md`, unchanged, and State says what is published, what `main` and `line/0.8` have past
       that, what is half built and the release rules stated nowhere else. The page went from 158,782 bytes to 27,610.
     - The rule that keeps it short is in the page and in `docs/CLAUDE.md`: an account goes here as a landing's record, and State changes only when one of its lines stops being true.
+- The Projects page's browser check runs its parts side by side, on the branch `line08/page-check-fast`, 2026-12-27.
+    - One part after another it took almost 24 minutes on a loaded computer, so it was run once at a change's end or not at all. Its 255 parts now run in processes of their own, each with its own browser (`tests/side-by-side.mjs`), and one part can be
+      run alone by its code. The 611 checks are the same; a part that dies or says nothing counts as a failure. The page itself is unchanged.
