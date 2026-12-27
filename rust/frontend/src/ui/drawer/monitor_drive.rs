@@ -72,24 +72,26 @@ impl State {
         // The chat drawer's records are placed in the drawer's pixels and shaped, or dropped while it is not shown.
         // The compose rows the chrome drew sit at its foot.
         let foot = self.chat.foot();
-        let chat_body = (self.layout_help.drawer() == DrawerContent::Chat)
+        let drawer = self.drawer_drawn();
+        let chat_body = (drawer == DrawerContent::Chat)
             .then(|| cells_to_px(ratatui::layout::Rect { height: repl_cells.height.saturating_sub(foot), ..repl_cells }));
         let mut backs = match chat_body {
             Some(body) => {
                 self.chat.mark_new(&self.post_counts);
                 let (chat, scale, inside) = (&mut self.chat, (self.canvas.cell_h() / BASE_CELL_H), cells_to_px(repl_cells));
-                self.canvas.shape(|fonts| chat.layout(fonts, body, scale, inside))
+                let backs = self.canvas.shape(|fonts| chat.layout(fonts, body, scale, inside));
+                // A person's scroll still arriving needs the next frame.
+                if self.chat.moving() {
+                    self.pacer.mark_dirty();
+                }
+                backs
             }
             None => {
-                self.chat.hide();
+                if self.layout_help.drawer() == DrawerContent::Chat { self.chat.cover() } else { self.chat.hide() }
                 Vec::new()
             }
         };
         self.tell_seen();
-        // A person's scroll still arriving needs the next frame.
-        if self.chat.moving() {
-            self.pacer.mark_dirty();
-        }
         // Ctrl+M monitor drawer (ADR 0020): the chart shares the drawer rect.
         // Regenerate the SVG → wgpu quad whenever the readings changed
         // (the pane's dirty mark) or the chart on screen was drawn for another size,
@@ -104,7 +106,7 @@ impl State {
         // effective text size (cell_h is BASE_CELL_H * scale), so the
         // SVG's logical-px labels aren't tiny on a hi-DPI window.
         let mon_scale = (self.canvas.cell_h() / BASE_CELL_H) as f64;
-        let shown = self.layout_help.drawer() == DrawerContent::Monitor;
+        let shown = drawer == DrawerContent::Monitor;
         if let Some(draw) = self.monitor.plan(cells_to_px(repl_cells), shown, mon_scale) {
             let quad = quad_from_own_svg(
                 self.gpu.device(),
@@ -117,7 +119,7 @@ impl State {
             .ok();
             self.monitor.install(draw, quad);
         }
-        if self.layout_help.drawer() == DrawerContent::Widgets {
+        if drawer == DrawerContent::Widgets {
             backs.extend(self.layout_widgets(cells_to_px(repl_cells), (repl_cells.width as usize, repl_cells.height as usize)));
         }
         backs

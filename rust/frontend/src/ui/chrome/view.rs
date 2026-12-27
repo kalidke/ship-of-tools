@@ -6,6 +6,8 @@ use crate::ui::drawer::repl::presentation::ReplDrawerLayout;
 use super::nav_body::{tree_row_style, NavBody};
 use crate::ui::drawer::chat::Tone;
 use super::border_row::{self, Cut, Title};
+use super::layout::{compute, LayoutGeom};
+use crate::ui::persist::settings::Slot;
 
 // Snapshot per-row chrome strings up-front so the ratatui closure
 // doesn't need to borrow `self.tree` (the closure captures `frame`
@@ -58,7 +60,9 @@ pub(super) struct ChromeView<'a> {
     pub(super) drawer_open: bool,
     /// The open drawer stands the whole height of the columns it spans (`compute`'s `drawer_full`).
     pub(super) drawer_full: bool,
-    pub(super) maximize_slot: Option<crate::ui::persist::settings::Slot>,
+    pub(super) maximize_slot: Option<Slot>,
+    /// The Queue is open, over the panes that the fields above lay out.
+    pub(super) queue: bool,
     pub(super) nav_logo_row: bool,
     pub(super) focus: PaneFocus,
     /// The Projects mode's overview is wanted: it is drawn as one pane over the preview's and the agent pane's, and the flag
@@ -124,7 +128,6 @@ pub(super) struct ChromeView<'a> {
     pub(super) new_repl_scroll: u16,
     pub(super) repl_scrollback_cells: ratatui::layout::Rect,
     pub(super) repl_window: (usize, usize),
-    pub(super) pty_size_observed: (u16, u16),
     pub(super) term_size_observed: (u16, u16),
     /// The text drawn on each tree row in view, by its place in the tree, and the prompt's pinned lines, joined: in Projects
     /// mode, where a place opens only once its whole address was drawn (`State::note_drawn_places`).
@@ -141,7 +144,12 @@ impl ChromeView<'_> {
     ) {
         let ChromeView { focus, .. } = *self;
         let area = frame.area();
-        let (geom, nav_frame_rect, nav_rect, preview_rect, llm_rect, repl_rect) = self.pane_rects(area);
+        // The open Queue is drawn in the panes as they are with no drawer. Beneath it the preview and the agent pane keep the
+        // cells they have with the drawer, so neither is scrolled or resized by it.
+        let (laid, bare) = self.geometry(area);
+        let kept = [Slot::Preview, Slot::Llm].map(|slot| laid.rect_for(slot));
+        let queue = crate::ui::overview::queue_rect(bare.rect_for(Slot::Preview), bare.rect_for(Slot::Llm));
+        let (geom, nav_frame_rect, nav_rect, preview_rect, llm_rect, repl_rect) = self.pane_rects(if self.queue { bare } else { laid });
 
         // Style palette: borders are uniform gray; focus is
         // signalled only through title colour (cyan when the
@@ -157,7 +165,7 @@ impl ChromeView<'_> {
         // Body widgets. No Block / borders
         // — we paint the frame ourselves below so the math is
         // exact and there are no double walls.
-        self.export_pane_rects(nav_frame_rect, preview_rect, llm_rect, repl_rect);
+        self.export_pane_rects(nav_frame_rect, kept, repl_rect, queue);
 
         let repl_focus = focus == PaneFocus::Repl;
         let (repl_split, scroll_para, input_para) = self.repl_drawer_body(repl_rect, repl_focus);
@@ -169,7 +177,7 @@ impl ChromeView<'_> {
         // vlines/hlines drive the inner borders + corner
         // junctions; outer perimeter is always drawn. Each
         // border cell is written exactly once. The overview is one pane: no divider between the two panes it covers.
-        let overview = self.overview.map(|keys| (crate::ui::overview::overview_rect(preview_rect, llm_rect), keys));
+        let overview = self.overview.map(|keys| (if self.queue { queue } else { crate::ui::overview::overview_rect(preview_rect, llm_rect) }, keys));
         let divider = overview.filter(|((_, covers), _)| *covers).and_then(|_| [preview_rect, llm_rect].iter().map(|r| r.x + r.width).min());
         let vlines: Vec<u16> = geom.vlines.iter().copied().filter(|x| Some(*x) != divider).collect();
         let buf = frame.buffer_mut();
@@ -211,11 +219,17 @@ impl ChromeView<'_> {
         self.paint_pane_terminals(buf, llm_rect, repl_rect, overview.is_some_and(|((_, covers), _)| covers));
     }
 
+    /// The panes with the drawer as it is, and with none, where a maximized pane's place is the preview's.
+    fn geometry(&self, area: ratatui::layout::Rect) -> (LayoutGeom, LayoutGeom) {
+        let ChromeView { layout_preset, drawer_open, drawer_full, maximize_slot, .. } = *self;
+        (compute(area, layout_preset, drawer_open, drawer_full, maximize_slot), compute(area, layout_preset, false, false, maximize_slot.map(|_| Slot::Preview)))
+    }
+
     fn pane_rects(
         &self,
-        area: ratatui::layout::Rect,
-    ) -> (crate::ui::chrome::layout::LayoutGeom, ratatui::layout::Rect, ratatui::layout::Rect, ratatui::layout::Rect, ratatui::layout::Rect, ratatui::layout::Rect) {
-        let ChromeView { layout_preset, drawer_open, drawer_full, maximize_slot, nav_logo_row, .. } = *self;
+        geom: LayoutGeom,
+    ) -> (LayoutGeom, ratatui::layout::Rect, ratatui::layout::Rect, ratatui::layout::Rect, ratatui::layout::Rect, ratatui::layout::Rect) {
+        let nav_logo_row = self.nav_logo_row;
         // Inner divisions positioned by the user-configurable
         // settings (defaults 50/50, see settings.toml). Range
         // clamped to [10, 90] at parse time so the math here
@@ -237,7 +251,6 @@ impl ChromeView<'_> {
         // `cols >= 2 && rows >= 2` similarly keeps the BL
         // backend safe). Toggle: Ctrl+z. A leave's line restores the
         // panes (`maximize_slot`).
-        let geom = crate::ui::chrome::layout::compute(area, &layout_preset, drawer_open, drawer_full, maximize_slot);
         // Names preserved so the rest of the closure reads
         // unchanged: nav = old TL (left column), preview = old
         // TR (middle column), llm = old BL (rightmost column
@@ -245,7 +258,7 @@ impl ChromeView<'_> {
         // `nav_frame_rect` is the pane as laid out (title and focus border
         // hang off it); `nav_rect` is what the tree body may use -- one
         // row shorter when the wordmark owns the first row.
-        let nav_frame_rect = geom.rect_for(crate::ui::persist::settings::Slot::Nav);
+        let nav_frame_rect = geom.rect_for(Slot::Nav);
         let nav_rect = if nav_logo_row && nav_frame_rect.height > 1 {
             ratatui::layout::Rect {
                 y: nav_frame_rect.y + 1,
@@ -255,39 +268,27 @@ impl ChromeView<'_> {
         } else {
             nav_frame_rect
         };
-        let preview_rect = geom.rect_for(crate::ui::persist::settings::Slot::Preview);
-        let llm_rect = geom.rect_for(crate::ui::persist::settings::Slot::Llm);
-        let repl_rect = geom.rect_for(crate::ui::persist::settings::Slot::Repl);
+        let preview_rect = geom.rect_for(Slot::Preview);
+        let llm_rect = geom.rect_for(Slot::Llm);
+        let repl_rect = geom.rect_for(Slot::Repl);
         (geom, nav_frame_rect, nav_rect, preview_rect, llm_rect, repl_rect)
     }
 
     fn export_pane_rects(
         &mut self,
         nav_frame_rect: ratatui::layout::Rect,
-        preview_rect: ratatui::layout::Rect,
-        llm_rect: ratatui::layout::Rect,
+        [preview, llm]: [ratatui::layout::Rect; 2],
         repl_rect: ratatui::layout::Rect,
+        queue: (ratatui::layout::Rect, bool),
     ) {
-        let preview_cells;
-        let repl_cells;
-        let new_pane_rects;
         // The preview slot still needs its content cell rect
         // exported for the wgpu preview-layer surface.
-        preview_cells = preview_rect;
+        self.preview_cells = preview;
         // Drawer cell rect, exported for the Ctrl+M monitor chart quad.
-        repl_cells = repl_rect;
+        self.repl_cells = repl_rect;
         // Cache the four pane content rects for between-frame
         // hit-testing (mouse wheel → which pane scrolls).
-        new_pane_rects = PaneRects {
-            nav: nav_frame_rect,
-            preview: preview_rect,
-            llm: llm_rect,
-            repl: repl_rect,
-            preview_px: (0, 0),
-        };
-        self.preview_cells = preview_cells;
-        self.repl_cells = repl_cells;
-        self.new_pane_rects = new_pane_rects;
+        self.new_pane_rects = PaneRects { nav: nav_frame_rect, preview, llm, repl: repl_rect, queue, preview_px: (0, 0) };
     }
 
     fn repl_drawer_body(
@@ -525,7 +526,6 @@ impl ChromeView<'_> {
         llm_covered: bool,
     ) {
         let ChromeView { pty_screen, pane_overlay, drawer, term_screen, mut term_size_observed, .. } = *self;
-        let pty_size_observed;
         // LLM pane: paint the vt100 terminal grid into the
         // BL content rect. Walk every cell of the emulator
         // screen at (row, col), look up its glyph + colour,
@@ -560,7 +560,6 @@ impl ChromeView<'_> {
                 );
             }
         }
-        pty_size_observed = (llm_rect.width, llm_rect.height);
         // G3: local terminal drawer — paint its vt100 grid into the
         // drawer rect (same renderer as the LLM pane). Record the
         // rect so the PTY can be resized to match after the closure.
@@ -575,7 +574,6 @@ impl ChromeView<'_> {
         // pixel-positioned overlay after this ratatui pass via
         // `session_strip_lines`. It supersedes the old single
         // centered marker that used to paint here.)
-        self.pty_size_observed = pty_size_observed;
         self.term_size_observed = term_size_observed;
     }
 }

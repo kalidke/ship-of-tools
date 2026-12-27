@@ -6,7 +6,7 @@ use crate::ui::input::keypress::{KeyCell, KeyPress};
 
 #[derive(Default, Debug, PartialEq, Eq)]
 pub(in crate::ui) struct LayoutEffect {
-    pub(super) focus: Option<PaneFocus>,
+    pub(in crate::ui) focus: Option<PaneFocus>,
     pub(super) monitor_sync: bool,
     pub(super) redraw: bool,
 }
@@ -77,7 +77,7 @@ pub(in crate::ui) fn confirm_quit_key(state: &mut State, event_loop: &ActiveEven
 pub(in crate::ui) fn help_key(state: &mut State, key: KeyPress<'_>, context: help::Context) -> ControlFlow<()> {
     let KeyPress { event, action, ctrl, super_, alt, shift } = key;
     let effect = state.layout_help.help_key(layout_help::HelpKey {
-        from: state.help_from(), logical_key: &event.logical_key, action, repeat: event.repeat, modifiers: Modifiers { ctrl, super_, alt, shift },
+        from: state.focus_beneath(), logical_key: &event.logical_key, action, repeat: event.repeat, modifiers: Modifiers { ctrl, super_, alt, shift },
     }, context, state.focus_prompts.focus(), &state.bindings, std::time::Instant::now);
     layout_help::finish_help_key(effect, state)
 }
@@ -350,12 +350,14 @@ pub(in crate::ui) fn drawer_chords(state: &mut State, key: KeyPress<'_>, label: 
     Continue(())
 }
 
-/// A press of a drawer's own key. The Terminal's, where it brings up a drawer that the shown row did not have open (under
+/// A press of a drawer's own key. Over the open Queue, which has the drawer out of sight, it shows that drawer, one that was
+/// open as it was, and steps no further. The Terminal's, where it brings up a drawer that the shown row did not have open (under
 /// Help it did), is the one opening that starts a new shell in place of an ended one.
 pub(in crate::ui) fn step_drawer(state: &mut State, slot: DrawerContent, label: Option<KeyCell>) {
     let opens = state.layout_help.row_drawer().content != slot;
     let preset = state.settings.resolve_preset(state.monitor_aspect);
-    let effect = state.layout_help.cycle_drawer(slot, state.focus_prompts.focus(), preset);
+    let effect = if state.overview.queue_open() { state.layout_help.show_drawer(slot) }
+        else { state.layout_help.cycle_drawer(slot, state.focus_prompts.focus(), preset) };
     effect.apply(state, label);
     if opens && slot == DrawerContent::Terminal { state.terminal_drawer_opened(); }
 }

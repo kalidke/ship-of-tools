@@ -1198,13 +1198,22 @@ impl ChatDrawer {
         self.pictures.is_newest(number)
     }
 
-    /// The chat is not shown: no record is prepared.
+    /// The chat is not shown: no record is prepared, and a screen, a thread or a name being asked for ends.
     pub(in crate::ui) fn hide(&mut self) {
-        self.pictures.place(None, [], Instant::now());
         self.close_modal();
         self.close_thread();
         self.cancel_name();
+        self.cover();
+    }
+
+    /// The drawer is the chat's and out of sight, under the Queue: no record is prepared and none counts as seen, and what the
+    /// person left in it stands as it was.
+    pub(in crate::ui) fn cover(&mut self) {
+        self.pictures.place(None, [], Instant::now());
         self.owner.shown(false);
+        if let Some(t) = self.thread.as_mut() {
+            t.look_away();
+        }
         self.view.hide();
     }
 

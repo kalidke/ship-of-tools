@@ -368,6 +368,77 @@ impl State {
         self.witness_with(Self::figures_run)
     }
 
+    /// Beneath the open Queue the Chat drawer is out of sight and stays as it was: nothing of it is drawn or can be pressed, a
+    /// post its channel gets is not told as seen, and with the Queue closed its draft, its place, its mark, its selection and its
+    /// open thread are as they were.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn the_chat_drawer_beneath_the_queue_stays_as_it_was(&mut self) -> Result<()> {
+        let saved = (std::mem::replace(&mut self.overview_page, crate::ui::preview::web_drive::PaneView::recording().0), std::mem::take(&mut self.overview));
+        let _ = self.overview.told(crate::ui::overview::Page::Granted("http://127.0.0.1:1/projects".into()));
+        let result = self.witness_with(Self::beneath_the_queue_run);
+        (self.overview_page, self.overview) = saved;
+        result
+    }
+
+    fn beneath_the_queue_run(&mut self, host: &HostKey, events: &Sender<(HostKey, IncomingEvt)>, sent: &mut Requests) -> Result<()> {
+        let mut daemon = Daemon { host: host.clone(), top: 40, seen: Seen::default(), unconfigured: false, figures: false };
+        let (mut frames, newest) = (Vec::new(), ts(40));
+        self.settings.smooth_scroll_ms = 0;
+        self.witness_show(host, events)?;
+        self.witness_pump(events, sent, &mut daemon)?;
+        self.witness_frame(&mut frames, &newest, "first frame")?;
+        self.witness_pump(events, sent, &mut daemon)?;
+        self.edit_chat_draft(Edit::Text("half a reply"));
+        let as_it_stands = |s: &State| {
+            let c = &s.chat;
+            format!("the draft {:?}, the place {:?} at {:?}, marked {:?}, copied {:?}, a thread of {}", c.draft(), c.owner_anchor(), c.placed_tops(), c.marked(), c.copy_text(), c.thread_len())
+        };
+        for thread in [false, true] {
+            if thread {
+                self.with_chat(|c, _| c.open_thread());
+                self.witness_pump(events, sent, &mut daemon)?;
+            } else {
+                for _ in 0..6 {
+                    self.witness_key(Key::Named(NamedKey::ArrowUp), (false, false), Some(Action::ChatMarkOlder))?;
+                    self.witness_frame(&mut frames, &newest, "marked an older one")?;
+                }
+            }
+            self.witness_frame(&mut frames, &newest, "marked")?;
+            self.witness_pump(events, sent, &mut daemon)?;
+            // seven letters of a record whose text is in the body, on the first line that has any (a header is not selectable)
+            let body = self.chat.records_body().ok_or_else(|| anyhow::anyhow!("no body"))?;
+            let records = (1..=40).rev().flat_map(|i| [ts(i), reply_ts(i, 1)]).flat_map(|at| [(at.clone(), 0), (at, 1)]);
+            let mut from = (0.0, 0.0);
+            for (at, line) in records {
+                let (Some(start), Some(end)) = (self.chat.point_at(&at, line, 2), self.chat.point_at(&at, line, 9)) else { continue };
+                if start.1 <= body.y + 1.0 || start.1 >= body.y + body.h - 1.0 { continue; }
+                self.chat.press(self.chat.hit(start));
+                self.chat.extend_drag(end);
+                self.chat.release();
+                from = start;
+                if self.chat.copy_text().is_some_and(|t| t.len() == 7) { break; }
+            }
+            self.witness_frame(&mut frames, &newest, "selected")?;
+            let (stood, told) = (as_it_stands(self), daemon.seen.told.len());
+            anyhow::ensure!(self.chat.copy_text().is_some_and(|t| t.len() == 7) && (thread || self.chat.marked().is_some() && self.chat.owner_anchor().is_some()) && self.chat.thread_len() == if thread { 4 } else { 0 }, "setup, thread {thread}: {stood}");
+
+            self.queue_key();
+            self.redraw()?;
+            anyhow::ensure!(self.overview.queue_open() && self.overview_shown(), "the Queue did not show: {:?}", self.status.text());
+            for _ in 0..3 {
+                self.witness_pump(events, sent, &mut daemon)?;
+                self.redraw()?;
+                anyhow::ensure!(self.chat.placed_text().is_empty() && self.chat.areas().is_empty() && self.chat.tiles().is_empty(), "thread {thread}: the chat is drawn beneath the Queue");
+                anyhow::ensure!(self.chat.hit(from).is_none(), "thread {thread}: a press where the drawer was is the chat's");
+            }
+            anyhow::ensure!(self.chat.at_newest().is_none() && daemon.seen.told.len() == told, "thread {thread}: the hub was told of a post out of sight: {:?}", daemon.seen.told);
+            anyhow::ensure!(self.close_queue(), "thread {thread}: the Queue was not open");
+            self.redraw()?;
+            anyhow::ensure!(as_it_stands(self) == stood && self.focus_prompts.focus() == PaneFocus::Repl, "thread {thread}: the drawer is back with {}, not {stood}", as_it_stands(self));
+        }
+        Ok(())
+    }
+
     fn figures_run(&mut self, host: &HostKey, events: &Sender<(HostKey, IncomingEvt)>, sent: &mut Requests) -> Result<()> {
         let mut daemon = Daemon { host: host.clone(), top: 6, seen: Seen::default(), unconfigured: false, figures: true };
         let mut frames = Vec::new();

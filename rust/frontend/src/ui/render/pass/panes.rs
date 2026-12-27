@@ -38,7 +38,7 @@ impl State {
         // Ctrl+M monitor chart: paint the rasterised SVG quad over the
         // drawer rect (ADR 0020), reusing the same resvg→wgpu-quad path as
         // the math SVG above.
-        if self.layout_help.drawer() == DrawerContent::Monitor {
+        if self.drawer_drawn() == DrawerContent::Monitor {
             if let Some(q) = self.monitor.quad() {
                 q.render(
                     self.gpu.queue(),
@@ -55,7 +55,7 @@ impl State {
     pub(in crate::ui) fn paint_repl_figures(&self, rpass: &mut wgpu::RenderPass<'_>) -> Result<()> {
         let mut painter = ReplQuadPainter { queue: self.gpu.queue(), pipeline: self.brushes.pipeline(), pass: rpass };
         self.repl_presentation.paint(
-            self.layout_help.drawer() == DrawerContent::Repl, self.canvas.cell_w(), self.canvas.cell_h(),
+            self.drawer_drawn() == DrawerContent::Repl, self.canvas.cell_w(), self.canvas.cell_h(),
             (self.gpu.config().width, self.gpu.config().height), &mut painter,
         )
     }

@@ -4,7 +4,6 @@
 //! and returns what to do; it draws nothing and touches no view. No `impl State` lives here (`overview_drive.rs`).
 
 use crate::ui::nav::{is_of_project, TreeRow};
-use crate::ui::input::layout_help::RowDrawer;
 use crate::ui::PaneFocus;
 use ratatui::layout::Rect;
 
@@ -58,9 +57,8 @@ pub(in crate::ui) struct Overview {
 struct Queue {
     /// The one session whose questions it shows, by its workspace id, or another computer's by its handle; `None` for every session's.
     session: Option<String>,
-    /// What closing puts back: the pane that had the keys, and the drawer, whose full height ends as the keys leave it.
+    /// The pane that had the keys, which closing gives them back to. What is beneath is laid out meanwhile as if it still had them.
     pane: PaneFocus,
-    drawer: RowDrawer,
 }
 
 impl Overview {
@@ -127,9 +125,9 @@ impl Overview {
 
     /// The Queue's key: closed, it opens on `session`'s questions, or on every session's where none is shown; open on one
     /// session's, it goes on to every session's; and open on those it stays, for the caller to close: false.
-    pub(in crate::ui) fn queue_step(&mut self, session: Option<String>, pane: PaneFocus, drawer: RowDrawer) -> bool {
+    pub(in crate::ui) fn queue_step(&mut self, session: Option<String>, pane: PaneFocus) -> bool {
         match &mut self.queue {
-            None => self.queue = Some(Queue { session, pane, drawer }),
+            None => self.queue = Some(Queue { session, pane }),
             Some(queue) => return queue.session.take().is_some(),
         }
         true
@@ -145,9 +143,16 @@ impl Overview {
         self.queue.as_ref().map(|queue| queue.pane)
     }
 
-    /// The Queue is closed: what to put back, where it was open.
-    pub(in crate::ui) fn queue_close(&mut self) -> Option<(PaneFocus, RowDrawer)> {
-        self.queue.take().map(|queue| (queue.pane, queue.drawer))
+    /// The keys moved beneath the open Queue, with a switch of session: `pane` is the one that gets them back.
+    pub(in crate::ui) fn queue_gives_back_to(&mut self, pane: PaneFocus) {
+        if let Some(queue) = &mut self.queue {
+            queue.pane = pane;
+        }
+    }
+
+    /// The Queue is closed: the pane to give the keys back to, where it was open.
+    pub(in crate::ui) fn queue_close(&mut self) -> Option<PaneFocus> {
+        self.queue.take().map(|queue| queue.pane)
     }
 
     /// The open Queue's fragment: `queue`, or `queue=<session>` for one session's.
@@ -268,6 +273,13 @@ pub(in crate::ui) fn overview_rect(preview: Rect, llm: Rect) -> (Rect, bool) {
     }
     let x = preview.x.min(llm.x);
     (Rect { x, width: preview.width + llm.width + 1, ..preview }, true)
+}
+
+/// The rectangle the Queue fills, of the two panes as they are with no drawer, and whether no agent pane is drawn beside it: it
+/// covers that pane, or the layout has it nowhere (another pane is maximized).
+pub(in crate::ui) fn queue_rect(preview: Rect, llm: Rect) -> (Rect, bool) {
+    let (rect, covers_agent) = overview_rect(preview, llm);
+    (rect, covers_agent || llm.width == 0)
 }
 
 #[cfg(test)]

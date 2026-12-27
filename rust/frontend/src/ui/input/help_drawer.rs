@@ -72,14 +72,20 @@ impl State {
     }
 
     pub(in crate::ui) fn open_help_drawer(&mut self, context: help::Context) {
-        let effect = self.layout_help.open_help(context, self.help_from());
+        let effect = self.layout_help.open_help(context, self.focus_beneath());
         effect.apply(self, None);
     }
 
-    /// The pane a Help opened now gives the keys back to: the one that has them, and over the Queue, which ends as Help takes
-    /// the keys, the one the Queue would give them back to.
-    pub(in crate::ui) fn help_from(&self) -> PaneFocus {
+    /// The pane that has the keys, and under the open Queue the one it gives them back to: what is beneath the Queue is laid out
+    /// and parked as if that pane had them, and a Help opened over it, which ends it, gives them back there.
+    pub(in crate::ui) fn focus_beneath(&self) -> PaneFocus {
         self.overview.queue_pane().unwrap_or(self.focus_prompts.focus())
+    }
+
+    /// The drawer the frame draws: none under the open Queue, which has the place it has with no drawer. The drawer itself stays
+    /// open (`LayoutHelp::drawer`), its tenant and its height as they were.
+    pub(in crate::ui) fn drawer_drawn(&self) -> DrawerContent {
+        if self.overview.queue_open() { DrawerContent::Closed } else { self.layout_help.drawer() }
     }
 }
 

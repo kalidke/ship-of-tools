@@ -255,6 +255,8 @@ impl ApplicationHandler for FixturesDriver {
             ("an_ended_chat_is_deleted_only_after_the_question_and_only_there", State::an_ended_chat_is_deleted_only_after_the_question_and_only_there),
             ("a_projects_chat_is_ended_opened_again_and_deleted_from_its_row", State::a_projects_chat_is_ended_opened_again_and_deleted_from_its_row),
             ("the_queues_key_shows_one_sessions_questions_then_every_sessions_then_closes", State::the_queues_key_shows_one_sessions_questions_then_every_sessions_then_closes),
+            ("the_queue_has_its_whole_place_over_any_drawer", State::the_queue_has_its_whole_place_over_any_drawer),
+            ("the_drawer_beneath_the_queue_is_back_as_it_was", State::the_drawer_beneath_the_queue_is_back_as_it_was),
             ("the_queue_over_the_overview_gives_it_back_its_row", State::the_queue_over_the_overview_gives_it_back_its_row),
             ("what_closes_the_queue_and_what_leaves_it_open", State::what_closes_the_queue_and_what_leaves_it_open),
             ("words_typed_over_the_queue_reach_no_agent", State::words_typed_over_the_queue_reach_no_agent),
@@ -407,7 +409,7 @@ fn a_close_request_cuts_in_first(
 }
 
 fn run_state_fixtures(state: &mut State) -> Result<()> {
-    let fixtures: [(&str, fn(&mut State) -> Result<()>); 133] = [
+    let fixtures: [(&str, fn(&mut State) -> Result<()>); 134] = [
         // First: the window's start-up picture is still the preview's.
         (
             "primary_u_over_the_start_picture_says_the_preview_shows_no_file",
@@ -492,6 +494,7 @@ fn run_state_fixtures(state: &mut State) -> Result<()> {
             "a_chats_pictures_show_and_one_opens_in_the_preview",
             State::a_chats_pictures_show_and_one_opens_in_the_preview,
         ),
+        ("the_chat_drawer_beneath_the_queue_stays_as_it_was", State::the_chat_drawer_beneath_the_queue_stays_as_it_was),
         (
             "a_count_is_drawn_apart_from_the_name_and_not_for_the_channel_a_drawer_reads",
             State::a_count_is_drawn_apart_from_the_name_and_not_for_the_channel_a_drawer_reads,

@@ -106,7 +106,7 @@ impl State {
                 help::Pane::Agent => self.pane_rects.llm,
                 _ => self.pane_rects.repl,
             };
-            Some(layout_help::PeekInputs { context, from: self.help_from(),
+            Some(layout_help::PeekInputs { context, from: self.focus_beneath(),
                 width: rect.width, height: rect.height, now })
         } else { None };
         let prepared = self.layout_help.prepare_peek(dialog.is_some(), inputs, &self.bindings);

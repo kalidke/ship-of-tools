@@ -434,7 +434,8 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   `RowDrawer` (closed, or the tenant shown, never Help, and whether it stands at full height, never true for a closed
   one): `snapshot_current_workspace_ui` parks `LayoutHelp::park_drawer` (the height that is shown: it settles first, as
   the drawer's key does, so a flag the focus has made stale is not parked), a return applies it through
-  `LayoutHelp::enter_row_drawer`, and a first visit is closed. Every way of changing the shown row reaches that one
+  `LayoutHelp::enter_row_drawer`, and a first visit is closed. Beneath the open Queue both act on the pane that gets the keys back, and
+  the Queue stays open. Every way of changing the shown row reaches that one
   save and restore, because `SelectedRow::select` is visible to the session module alone and `State::retarget_workspace` is
   its one caller (the capture harness's startup seed builds a new `SelectedRow`; tests point the window at a row with
   `select_for_test`): the cycle keys, the nav pane's Enter (no pointer press reaches the nav tree, so a click is no way of changing the row), `sot-fe goto` and the
@@ -1210,7 +1211,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   scrolled back stays at its line, by the emulator's own rule, as the agent pane's does). The one thing the drawer writes on the status line of
   a shell it started is that the shell has ended, a word (`State::shell_ended`) that says to close and reopen the
   drawer, with its own key: `pump` asks for it once while the drawer shows, again after a key or a paste aimed at
-  the ended shell, and again when a frame shows the drawer after one that did not (a return to its session, Help closed).
+  the ended shell, and again when a frame shows the drawer after one that did not (a return to its session, Help or the Queue closed).
   A shell that has printed nothing yet is not wrong and says nothing, and no size, count or flag of the terminal goes to
   the line or the log. An ended shell and its last screen stay until a person's opening: a press of the drawer's own key
   that brings it up where the shown row did not have it open (`global_keys::step_drawer`; the row's drawer under Help
@@ -1933,7 +1934,8 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   `a_switch_while_help_shows_closes_help_and_keeps_the_layout_it_hid` and
   `a_switch_while_help_shows_returns_the_focus_help_took_and_never_moves_it_into_the_entered_drawer`.
 - A drawer's own key cycles it (`LayoutHelp::cycle_drawer`, called by `drawer_chords` alone): closed opens it at the
-  preset's height, an open one goes to full height, a full one closes; another tenant's key swaps and keeps the height.
+  preset's height, an open one goes to full height, a full one closes; another tenant's key swaps and keeps the height. Over the open
+  Queue, which has the drawer out of sight, a key shows its drawer and steps no further (`LayoutHelp::show_drawer`).
   `toggle_drawer` stays one step (open, swap or close) for every other caller (the Chat Connect step, the native
   fixtures), so a toggle closes a full drawer at once. Full height is a third state of `layout::compute`
   (`drawer_full`), not a rewritten preset: the drawer keeps the horizontal extent it has at the normal height and takes
@@ -2867,19 +2869,27 @@ with its test:
   fragment: `#queue=<session>` for the shown session's questions at the first press, a session of the hub by its listed workspace id
   (`RowDirectory::resolve`) and another computer's by its handle, which is all the page knows of it; where there is neither the first press is the
   second's, and says so for a session of another computer. `#queue` for every session's at the second,
-  escaped and with `&keys` as a row's is, and the third press closes it. While it is open (`Overview::queue`, the one record: the session,
-  the pane that had the keys, the drawer) the decider `overview_wanted` says yes in every mode, so everything the overview has holds
-  of it: the rectangle, no terminal sized (a full-height drawer apart, which stands at its own height meanwhile), one view at a time, the page that stays loaded with the words typed in it, the keys that
-  reach the window and act on nothing beneath. Its pane and the help over it are titled `queue`. Its fragment, and the row's after it,
+  escaped and with `&keys` as a row's is, and the third press closes it. While it is open (`Overview::queue`, the one record: the session
+  and the pane that had the keys) the decider `overview_wanted` says yes in every mode, so everything the overview has holds
+  of it: no terminal sized, one view at a time, the page that stays loaded with the words typed in it, the keys that
+  reach the window and act on nothing beneath. Its rectangle is its own: the one it has with no drawer, whatever drawer is open at whatever
+  height, or the whole window over a maximized pane (`PaneRects::queue`, `overview::queue_rect`, from a layout of the same frame with no
+  drawer, which also draws the tree and the borders). One rule for what is beneath: no drawer is drawn (`State::drawer_drawn`), and the
+  layout beneath goes on as if the keys were still in the pane that gets them back (`State::focus_beneath`, which the frame's layout and a
+  row's parking read), so the drawer's tenant and height are never touched, the preview and the agent pane keep their cells, and nothing is
+  put back at the close. The Terminal's shell and a REPL run go on; the Chat drawer is covered and not hidden (`ChatDrawer::cover`): its
+  screen, thread, draft, place, mark and selection stand, and no post counts as seen. Its pane and the help over it are titled `queue`. Its fragment, and the row's after it,
   wait for no cursor to settle, so the page never shows the one under the other's name (`Overview::queue_told`). Each press gives the page the keys, also
   after a press on the window took them (`PaneView::keys_again`). It has the keys while it is open: `State::set_focus` to any other pane ends it, with
-  the keys where they went (a drawer's key, a press in the chat); a press on the tree moves no focus and leaves it open, and a letter typed
+  the keys where they went (a drawer's key, a press on an agent pane that stands beside it); a press on the tree moves no focus and leaves it open, and a letter typed
   then does nothing, in the tree, in the Queue or in the agent pane, until its key or a click gives the page the keys: the first letter gives
   them to no page, since there the next could answer a question; Ctrl with an arrow that its page's title does not name moves nothing. Help's box over it says that Escape closes
   the Queue (`help::Context::words`; no layer beneath is offered to Escape meanwhile, `Context::restore`), and Escape at the box leaves the Queue with the keys. Help's drawer
-  takes the keys, so it ends the Queue, and it closes with the keys in the pane that had them before the Queue (`State::help_from`); a drawer
-  that stood at full height is then at its own. `close_queue` puts back the pane that had the keys, where the layout still has it
-  (`pane_laid_out`), and the drawer's full height, and what the overview was in Projects mode (`Overview::looked` records nothing meanwhile).
+  takes the keys, so it ends the Queue, also where it was open beneath it, and it closes with the keys in the pane that had them before the
+  Queue and the drawer as it was. `close_queue` gives the keys back to the pane that had them, where the layout still has it
+  (`pane_laid_out`), and what the overview was in Projects mode stands (`Overview::looked` records nothing meanwhile). A switch of session beneath
+  it, by another program or by the person's own step, brings the entered session's drawer there and leaves the Queue open; the focus it moves is
+  the one the Queue gives back (`Overview::queue_gives_back_to`).
   It is called by the third press, by Escape before that undoes any layer (a session held for placing is let go first), by a go-to before it shows its session, which
   counts as a person's there as from the home page, by `projects.toggle` before it moves the mode, and where the page can no
   longer show. A page's `select` moves no cursor under it. Where the page cannot show, the key opens nothing and the status line says
@@ -2888,9 +2898,13 @@ with its test:
   computer's session has in it at most the text of its question, declared by a window connected to both (pages' contract, `states`); and a hub whose page is older than the `queue` fragment
   shows that page whole, as with no fragment. Tests (State fixtures, `nav/queue_native_fixture_tests.rs`):
   `the_queues_key_shows_one_sessions_questions_then_every_sessions_then_closes` (from eleven places, in Files and in Projects mode),
+  `the_queue_has_its_whole_place_over_any_drawer` (each drawer at both heights, the keys in it and in the agent pane, in three modes),
+  `the_drawer_beneath_the_queue_is_back_as_it_was` (each way it ends, and the switches), `the_chat_drawer_beneath_the_queue_stays_as_it_was`
+  (`drawer/chat/native_fixture_tests.rs`), the last part of `the_terminal_drawer_says_only_that_its_shell_has_ended`,
   `the_queue_over_the_overview_gives_it_back_its_row`, `what_closes_the_queue_and_what_leaves_it_open`, `words_typed_over_the_queue_reach_no_agent`,
   `help_over_the_queue_gives_the_keys_back_to_the_pane_beneath_it`,
-  `where_the_queue_cannot_show_its_key_says_why`, and the unit test `the_queue_steps_from_one_session_to_every_session_to_closed`.
+  `where_the_queue_cannot_show_its_key_says_why`, and the unit tests `the_queue_steps_from_one_session_to_every_session_to_closed`
+  and `the_queue_is_drawn_as_with_no_drawer_and_the_panes_beneath_it_keep_their_cells` (`chrome/view_tests.rs`).
 - Places: a project's repositories and folders, opened as files beside its chat. The owner is `nav/places.rs` (`Places`, a private
   field of `ProjectsView`, no `impl State`): what the hub said of each open, the listings of what is open, and every word and row
   made of them; `nav/places_tree.rs` is the glue. A place opens only by a key a person presses on its row, only once a frame has
@@ -3535,7 +3549,7 @@ methods are `pub(super)`, so no other ui code can drop the requests they return.
     thread (`ChatOwner::new_from`, `Thread::new_from`), before the same frame's `chat.seen` clears the count, and kept: it stays through
     the count's clearing and moves for no later post. That nothing was new is kept only while the newest is before the person, so a
     post that comes while they look gets no line. It is forgotten while the channel is not `at_newest` (scrolled up, under a thread or a
-    modal screen, a body with no height, a watch not whole, as over a lost link; `ChatOwner::shown`), and in a thread alike and at each
+    modal screen, beneath the open Queue, a body with no height, a watch not whole, as over a lost link; `ChatOwner::shown`), and in a thread alike and at each
     walk from its first page (`Thread::look_away`), so a post that comes then gets the line. It ends with the `Watch` (another row, the
     drawer hidden) or the `Thread` (`thread_tests::the_channels_new_line_stays_for_the_visit_and_goes_with_it`,
     `a_threads_new_line_stays_until_it_closes_and_its_words_follow_the_count`,

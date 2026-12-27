@@ -23,7 +23,7 @@ has no full height (it would cover the agent pane), and there the key goes from 
 drawer closes, and the next open is at the preset's height again. A layout whose column just left of the agent is
 under 2 cells wide (a very narrow window, or a column set to about 1 percent) has no full height either: the second
 press changes nothing, and the third closes the drawer. Another drawer's key swaps that drawer in and keeps
-the height. Help is always at the preset's height, over a full drawer too, and the full drawer is there when Help
+the height. While [the Queue](modes.md#the-queue) is open no drawer shows; it is back as it was when the Queue closes. Help is always at the preset's height, over a full drawer too, and the full drawer is there when Help
 closes. A full drawer is drawn only while the keys are in the drawer or in a pane it leaves visible: moving to a pane it
 hides (Escape gives the navigation tree the keys) shows the drawer at the preset's height, and the next press of its
 key makes it full again. A full drawer, and a maximized one, cover the navigation pane, so the status line, which lives there, is shown on the

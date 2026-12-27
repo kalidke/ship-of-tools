@@ -61,8 +61,10 @@ impl State {
         let help_context = self.help_context();
         let placing = self.placing_words();
         let cursor_row = self.projects_cursor_row();
+        // What is beneath the open Queue is laid out as with the keys in the pane that gets them back.
+        let (queue, beneath) = (self.overview.queue_open(), self.focus_beneath());
         let maximize_slot =
-            self.layout_help.maximize_slot(focus, self.leaving.as_ref().and_then(|l| l.line()).is_some());
+            self.layout_help.maximize_slot(beneath, self.leaving.as_ref().and_then(|l| l.line()).is_some());
         // State-nav selected-session contrast lever, snapshotted for the draw
         // closure (it mustn't borrow `self`).
         let contrast_dim = self.contrast_dim;
@@ -88,7 +90,7 @@ impl State {
         self.refresh_widgets();
         // Re-read after a possible spawn-failure close above; this is the
         // value the renderer branches on.
-        let drawer = self.layout_help.drawer();
+        let drawer = self.drawer_drawn();
         let (pane_screen, pane_overlay, pane_facts) = self.session_pane_view();
         let blank_pty_screen;
         let pty_screen = match self.agent_pane.painted_screen(pane_screen) {
@@ -105,14 +107,8 @@ impl State {
             None
         };
         let overview = self.overview_frame();
-        // Neither the agent's screen nor its selection is drawn under the overview.
-        let llm_selection = self.agent_pane.selection().filter(|_| overview.is_none() || !self.overview_cells().1);
-        // Captured by the closure and written when the LLM pane's
-        // content rect is final; read after the closure to decide
-        // whether to fire `pty.open` / `pty.resize`.
-        let mut pty_size_observed: (u16, u16) = (0, 0);
-        // Same idea for the local terminal drawer: capture the final
-        // drawer rect in the closure, resize the PTY to match after.
+        // For the local terminal drawer: the final drawer rect, captured
+        // in the closure to resize the PTY to after it.
         let mut term_size_observed: (u16, u16) = (0, 0);
         let concept_status = self.concept_status_line();
         let selected_stale = self.selected_row_stale();
@@ -142,9 +138,9 @@ impl State {
         self.nav_spill.observe(spill_cursor_now, self.settings.nav_spill_ms);
         let nav_spill_active = self.nav_spill.active();
         let base_preset = self.settings.resolve_preset(self.monitor_aspect);
-        let (layout_preset, drawer_full) = self.layout_help.frame_layout(base_preset, focus);
+        let (layout_preset, drawer_full) = self.layout_help.frame_layout(base_preset, beneath);
         // `drawer` was bound above (after the terminal lazy-spawn/close).
-        let drawer_open = drawer.is_open();
+        let drawer_open = self.layout_help.drawer().is_open();
         let (preview_name, monitor_host_label, monitor_host_connected) = self.pane_title_inputs();
         // Borrowed LAST, after every `&mut self` pump above: the draw closure
         // captures these two references, so taking them any earlier spans
@@ -156,7 +152,7 @@ impl State {
         let help_state = self.layout_help.help();
         let help_bindings = &self.bindings;
         let mut view = ChromeView {
-            layout_preset: &layout_preset, drawer_open, drawer_full, maximize_slot, nav_logo_row, focus, overview, mode, placing: &placing, cursor_row: &cursor_row,
+            layout_preset: &layout_preset, drawer_open, drawer_full, maximize_slot, queue, nav_logo_row, focus, overview, mode, placing: &placing, cursor_row: &cursor_row,
             nav_prompt_line: &nav_prompt_line, lease_notice, nav_line: &nav_line, owed_line: &owed_line,
             status: &status, status_held: self.status.is_held(std::time::Instant::now()), tree_empty, contrast_dim, concept_status: &concept_status,
             last_key: &last_key, nav_spill_active, preview_name: &preview_name,
@@ -167,7 +163,7 @@ impl State {
             battery: &battery, version_stamp: &version_stamp, version_skew, update_mark: update_mark.as_ref(), new_posts: self.post_counts.total(self.chat.at_newest()), pty_screen,
             pane_overlay: &pane_overlay, term_screen, owed_drawn, leaving_drawn, nav_scroll, preview_cells,
             repl_cells, new_pane_rects, new_repl_scroll, repl_scrollback_cells, repl_window,
-            pty_size_observed, term_size_observed, nav_drawn: Vec::new(), prompt_drawn: String::new(),
+            term_size_observed, nav_drawn: Vec::new(), prompt_drawn: String::new(),
         };
         self.canvas
             .draw_chrome(|frame| {
@@ -178,7 +174,7 @@ impl State {
         let (nav_drawn, prompt_drawn);
         ChromeView {
             owed_drawn, leaving_drawn, nav_scroll, preview_cells, repl_cells, new_pane_rects, new_repl_scroll,
-            repl_scrollback_cells, repl_window, pty_size_observed, term_size_observed, chat_foot, chat_body_end, nav_drawn, prompt_drawn, ..
+            repl_scrollback_cells, repl_window, term_size_observed, chat_foot, chat_body_end, nav_drawn, prompt_drawn, ..
         } = view;
         self.note_drawn_places(&nav_drawn, &prompt_drawn);
         // Persist the scroll the draw closure landed on so the next
@@ -192,13 +188,17 @@ impl State {
             (new_pane_rects.preview.height as f32 * self.canvas.cell_h()) as u32,
         );
         self.pane_rects = PaneRects { preview_px, ..new_pane_rects };
-        self.chat.set_foot(chat_foot);
-        self.chat.set_body_end(chat_body_end.0, chat_body_end.1);
+        if drawer == DrawerContent::Chat {
+            self.chat.set_foot(chat_foot);
+            self.chat.set_body_end(chat_body_end.0, chat_body_end.1);
+        }
         self.nav_spill.publish(nav_spill_segs_out);
 
         // An agent pane under the overview is not drawn, so its terminal keeps the size it was last drawn at; one never drawn
-        // takes the pane's.
+        // takes the pane's. Neither its screen nor its selection is drawn there.
+        let pty_size_observed = (self.pane_rects.llm.width, self.pane_rects.llm.height);
         let covered = overview.is_some() && self.overview_cells().1;
+        let llm_selection = self.agent_pane.selection().filter(|_| !covered);
         if !covered || self.agent_pane.size().is_none() {
             self.agent_pane.sync_size(pty_size_observed);
         }

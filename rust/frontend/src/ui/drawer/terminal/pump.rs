@@ -58,8 +58,11 @@ impl State {
                 }
             }
             // The one thing the drawer says of its shell. A shell that has printed nothing yet is not wrong, so an empty
-            // screen says nothing.
-            if self.term_drawer.pump() {
+            // screen says nothing. Under the open Queue the shell goes on, and what it says waits for the drawer.
+            let ended = self.term_drawer.pump();
+            if self.drawer_drawn() != DrawerContent::Terminal {
+                self.term_drawer.hidden();
+            } else if ended {
                 self.status.set(self.shell_ended());
             }
         } else {

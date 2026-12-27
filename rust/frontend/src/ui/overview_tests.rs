@@ -205,18 +205,19 @@ fn the_page_decodes_its_keys_as_one_component_of_the_address() {
 /// before the Queue is what a focus on the preview finds after it.
 #[test]
 fn the_queue_steps_from_one_session_to_every_session_to_closed() {
-    use crate::ui::DrawerContent;
-    let (pane, full) = (PaneFocus::Repl, RowDrawer { content: DrawerContent::Chat, full: true });
+    let pane = PaneFocus::Repl;
     let mut o = Overview::default();
     o.looked(false);
     assert!(!o.queue_open() && o.queue_fragment(true).is_none() && o.queue_close().is_none());
-    assert!(o.queue_step(Some("a/b&c".into()), pane, full));
+    assert!(o.queue_step(Some("a/b&c".into()), pane));
     assert_eq!(o.queue_fragment(true).as_deref(), Some("queue=a%2Fb%26c&keys"));
     o.looked(true);
-    assert!(o.queue_step(Some("other".into()), PaneFocus::Preview, RowDrawer::default()));
+    assert!(o.queue_step(Some("other".into()), PaneFocus::Preview));
     assert_eq!(o.queue_fragment(false).as_deref(), Some("queue"));
-    assert!(!o.queue_step(Some("other".into()), PaneFocus::Preview, RowDrawer::default()), "the third press closes");
-    assert_eq!(o.queue_close(), Some((pane, full)));
+    assert!(!o.queue_step(Some("other".into()), PaneFocus::Preview), "the third press closes");
+    assert_eq!(o.queue_close(), Some(pane));
     assert!(!o.queue_open() && !o.is_up(PaneFocus::Preview, true), "the Queue is no overview for the preview's focus to find");
-    assert!(o.queue_step(None, pane, full) && o.queue_fragment(false).as_deref() == Some("queue") && !o.queue_step(None, pane, full));
+    assert!(o.queue_step(None, pane) && o.queue_fragment(false).as_deref() == Some("queue") && !o.queue_step(None, pane));
+    o.queue_gives_back_to(PaneFocus::NavTree);
+    assert_eq!(o.queue_close(), Some(PaneFocus::NavTree), "the pane the keys moved to beneath it");
 }

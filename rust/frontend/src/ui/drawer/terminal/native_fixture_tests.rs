@@ -91,6 +91,24 @@ impl State {
             s.term_frame();
             anyhow::ensure!(s.status.text() == ended, "a key typed into it wrote {:?}", s.status.text());
             Ok(())
+        })?;
+        // Out of sight beneath the Queue the shell goes on, and its end is said once the drawer is back.
+        self.with_term_shell("sh", |s| {
+            s.term_key();
+            s.term_answers("before")?;
+            s.queue_key();
+            s.term_answers("beneath")?;
+            s.term_plain_line();
+            s.term_drawer.type_input(b"exit\r");
+            let (began, give_up) = (Instant::now(), Duration::from_secs(1));
+            while began.elapsed() < give_up {
+                s.term_frame();
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            anyhow::ensure!(s.status.text() == LINE, "beneath the Queue its end wrote {:?}", s.status.text());
+            let _ = s.close_queue();
+            let ended = s.term_words();
+            s.term_frames_until("the shell's end, the drawer back", |s| s.status.text() == ended)
         })
     }
 

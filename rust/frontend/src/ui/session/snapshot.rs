@@ -119,7 +119,7 @@ impl State {
                 concept: self.concept.park(),
                 edit_state: self.editor.park(),
                 ink: self.ink.park(),
-                drawer: self.layout_help.park_drawer(self.settings.resolve_preset(self.monitor_aspect), self.focus_prompts.focus()),
+                drawer: self.layout_help.park_drawer(self.settings.resolve_preset(self.monitor_aspect), self.focus_beneath()),
             },
         );
     }
@@ -196,10 +196,14 @@ impl State {
         true
     }
 
-    /// Show the entered row's drawer, with the focus and Monitor effects a toggle has.
+    /// Show the entered row's drawer, with the focus and Monitor effects a toggle has. Beneath the open Queue, which stays, the
+    /// focus that moves is the one it gives back.
     pub(in crate::ui) fn enter_row_drawer(&mut self, drawer: RowDrawer, person_driven: bool) {
         let base = self.settings.resolve_preset(self.monitor_aspect);
-        let effect = self.layout_help.enter_row_drawer(drawer, self.focus_prompts.focus(), base, person_driven);
+        let mut effect = self.layout_help.enter_row_drawer(drawer, self.focus_beneath(), base, person_driven);
+        if self.overview.queue_open() {
+            if let Some(pane) = effect.focus.take() { self.overview.queue_gives_back_to(pane); }
+        }
         effect.apply(self, None);
     }
 

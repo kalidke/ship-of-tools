@@ -421,8 +421,9 @@ Queue is kept when the daemon was started again (below).
 editor, a drawer or a web page in the preview, in every mode. The first press shows those of the session you are in and says how many
 wait in other sessions, a second press shows those of every session, and a third closes it; held down, the key acts once. With no session shown the first press shows every session's.
 
-It is the Queue of [the overview](#The-overview), by itself, in the place of the preview and the agent pane. The agent's terminal
-is not resized and goes on running under it. The keys go to the Queue, on one question's card at a time:
+It is the Queue of [the overview](#The-overview), by itself, in the place of the preview and the agent pane, from top to bottom. A drawer
+that is open is out of sight while the Queue is. The agent's terminal and the Terminal drawer's shell are not resized and go on running under
+it, and so does a run in the Julia drawer. The keys go to the Queue, on one question's card at a time:
 
 | Key | What it does |
 |-----|--------------|
@@ -434,12 +435,12 @@ is not resized and goes on running under it. The keys go to the Queue, on one qu
 
 These are the default keys; all but `Enter` and `Escape` can be [changed](../ref/keybindings.md#page-keys).
 
-Closing it puts back what was there: the pane that had the keys has them again, a drawer that was at full height is so again, and
-in Projects mode the overview shows the cursor's row. What you typed in a reply and did not send is still there the next time you open it, also after the hub's daemon was started again. An answer
+Closing it puts back what was there: the pane that had the keys has them again, an open drawer is there at the height it had, with what you
+were doing in it, and in Projects mode the overview shows the cursor's row. What you typed in a reply and did not send is still there the next time you open it, also after the hub's daemon was started again. An answer
 sent while the daemon was away says `Checking...` until it is known whether it arrived; 30 seconds after you sent it the card says `Not sure it arrived` if nothing is known, and you look in the
 session's pane. Neither is ever sent again by itself. Where the daemon comes back on another port, as it can on a computer that several people share, both are lost and the card says nothing. Going to a session from its card closes the
-Queue and shows that session. A key that opens a drawer or goes into Projects mode closes it too, and the keys go where that key puts
-them; a click on the window beside it only takes the keys, which the next `Ctrl+q`, or a click on the card, gives back; until then a letter you type
+Queue and shows that session, with the drawer you left it with. A key that opens a drawer or goes into Projects mode closes it too, and the keys go where that key puts
+them: a drawer's key shows that drawer, one that was open at the height it had; a click on the window beside it only takes the keys, which the next `Ctrl+q`, or a click on the card, gives back; until then a letter you type
 does nothing. The Help drawer closes it as well, and `Escape` there gives the keys back to the pane that had them before the Queue.
 
 The keys start on the answer the session recommends, or on the first one where it recommends none; a question whose answer cannot be undone starts

@@ -106,9 +106,9 @@ impl State {
     }
 
     /// The preview's and the agent pane's cells as the last frame laid them out, joined as the overview fills them, and whether
-    /// the agent pane is one of the panes it covers.
+    /// the agent pane is one of the panes it covers. The open Queue's are its own.
     pub(in crate::ui) fn overview_cells(&self) -> (ratatui::layout::Rect, bool) {
-        overview::overview_rect(self.pane_rects.preview, self.pane_rects.llm)
+        if self.overview.queue_open() { self.pane_rects.queue } else { overview::overview_rect(self.pane_rects.preview, self.pane_rects.llm) }
     }
 
     /// The overview has the keys while the focus is on the preview's place, which is the overview's while it is up.
@@ -183,7 +183,7 @@ impl State {
         if opens && elsewhere && session.is_none() {
             self.status.set("queue \u{b7} this session runs on another computer, so every session's questions are shown");
         }
-        if self.overview.queue_step(session, self.focus_prompts.focus(), self.layout_help.row_drawer()) {
+        if self.overview.queue_step(session, self.focus_prompts.focus()) {
             self.overview_page.keys_again();
             self.set_focus(PaneFocus::Preview);
         } else {
@@ -192,12 +192,11 @@ impl State {
         self.window.request_redraw();
     }
 
-    /// The Queue is closed, where it was open: the keys and the drawer's height are as they were, the keys in the tree where the
+    /// The Queue is closed, where it was open: the drawer is back as it was, and the keys where they were, in the tree where the
     /// layout has that pane no more.
     pub(in crate::ui) fn close_queue(&mut self) -> bool {
-        let Some((pane, drawer)) = self.overview.queue_close() else { return false };
+        let Some(pane) = self.overview.queue_close() else { return false };
         self.set_focus(if self.pane_laid_out(pane) { pane } else { PaneFocus::NavTree });
-        self.layout_help.full_again(drawer);
         self.window.request_redraw();
         true
     }

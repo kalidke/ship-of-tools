@@ -72,7 +72,7 @@ impl State {
 
     /// The drawer's list for the frame about to be drawn, while the drawer is shown.
     pub(in crate::ui) fn refresh_widgets(&mut self) {
-        if self.layout_help.drawer() == DrawerContent::Widgets {
+        if self.drawer_drawn() == DrawerContent::Widgets {
             let groups = self.widget_groups();
             self.widgets.body.refresh(groups);
         }
@@ -140,7 +140,7 @@ impl State {
         use crate::ui::render::scissor::{scissor_px, set_scissor};
         let WidgetsPane { pictures, placed, clip, .. } = &self.widgets;
         let surface = (self.gpu.config().width, self.gpu.config().height);
-        if self.layout_help.drawer() != DrawerContent::Widgets || placed.is_empty() || scissor_px(*clip, surface).is_none() {
+        if self.drawer_drawn() != DrawerContent::Widgets || placed.is_empty() || scissor_px(*clip, surface).is_none() {
             return Ok(());
         }
         set_scissor(rpass, *clip, surface);

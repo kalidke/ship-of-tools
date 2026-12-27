@@ -5601,3 +5601,12 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     - `the_help_box_over_the_page_stays_a_box` made the drawing surface smaller than its X window, which that library refuses at the next frame, and the fixtures listed after it did not run. It sizes the canvas alone now, as the fixtures of
       the chat, the editor and the formulas do, after the first frame of its mode, which gives the grid the window's size.
     - Its four rooms have the cells they had before, and it fails with the rule it holds taken out. All 242 fixtures pass with the NVIDIA library, where 237 had before the stop, and with the software renderer. Tests 6 lines in, 2 out.
+- The Queue has its whole place when a drawer is open, on the branch `line08/queue-over-drawer`, 2026-12-27, not on `main` (QUEUE-IN-THE-PREVIEW-ALONE-WHERE-A-DRAWER-IS-OPEN, Closed).
+    - The removal looked for first is in it: the Queue kept the drawer it had opened over, ended its full height at the opening and restored it at the close. Now what is beneath stays laid out as if the keys were still in the pane that
+      gets them back, no drawer is drawn, and the Queue's rectangle comes from a layout of the same frame with no drawer. Nothing is put back, so Help over the Queue and a session left beneath it keep a full height too.
+    - Product 135 lines in, 101 out, comments included; tests 335 in, 29 out. What it adds beside the removal: the drawers' drawing asks whether a drawer is drawn, the Chat drawer can be covered with
+      nothing in it ended, and a drawer's key and Help's know that the drawer is out of sight.
+    - The two new State fixtures of the Queue (five drawers at both heights, the keys in the drawer and in the agent pane, in three modes; and each way the Queue ends), the one of the chat, and parts of two others are red on the product before.
+    - Seen in the built window under a virtual display on Linux with real keys: the Widgets, Julia and Terminal drawers at both heights under three presses and Escape, a run that went on printing, a shell that prints each new size and printed
+      none, `Go to` between two sessions with drawers of their own, a drawer's key, Help and the Projects key over the Queue, a smaller window and the daemon stopped and started meanwhile.
+    - Not run: Windows, where it was reported, and macOS. The step to the next session with the Queue open is seen in the fixture alone, since the page keeps that key.

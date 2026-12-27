@@ -36,19 +36,201 @@ impl State {
         (self.nav.mode(), self.focus_prompts.focus(), self.layout_help.row_drawer(), self.layout_help.maximized(), self.agent_pane.size(), self.overview_shown())
     }
 
+    /// `tenant`'s drawer, open with the keys in it, at its own height or at full height.
+    fn drawer_beneath(&mut self, tenant: DrawerContent, full: bool) {
+        let preset = self.settings.resolve_preset(self.monitor_aspect).clone();
+        let _ = self.layout_help.enter_row_drawer(RowDrawer::default(), PaneFocus::NavTree, &preset, false);
+        for _ in 0..if full { 2 } else { 1 } {
+            let _ = self.layout_help.cycle_drawer(tenant, PaneFocus::Repl, &preset);
+        }
+        self.set_focus(PaneFocus::Repl);
+    }
+
+    /// `queue_beneath`, the cells of the panes as the last frame laid them out and the size of the Terminal drawer's shell.
+    fn stands(&self) -> String {
+        let (rects, shell) = (self.pane_rects, self.term_drawer.screen().map(|s| s.size()));
+        format!("{:?}, the panes {:?}, the shell {shell:?}", self.queue_beneath(), [rects.nav, rects.preview, rects.llm, rects.repl])
+    }
+
+    /// With any drawer open, at its own height or at full height, and the keys in it or in the agent pane, in Files, Sessions
+    /// and Projects mode: the open Queue has the place it has with no drawer, the drawer is out of sight, and no terminal is sized
+    /// nor the preview's or the agent pane's cells changed. Closed, all of it is as it was.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn the_queue_has_its_whole_place_over_any_drawer(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        for mode in [Mode::Files, Mode::Sessions, Mode::Projects] {
+            self.overview_wide(|s, _w, made| {
+                s.enter_mode(mode);
+                if mode == Mode::Projects {
+                    s.projects_follow_shown_session();
+                }
+                // the page's rectangle in the window, given as it is shown again
+                let bounds = || made.borrow()[0].probe.calls().into_iter().rev().find(|c| matches!(c, Call::SetBounds(_)));
+                s.set_focus(PaneFocus::Llm);
+                s.redraw()?;
+                s.press_queue(event_loop, false)?;
+                let whole = s.overview_cells();
+                let (w, h) = (s.canvas.cell_w(), s.canvas.cell_h());
+                let px = ScreenRect { x: s.canvas.origin_x() + f32::from(whole.0.x) * w, y: s.canvas.origin_y() + f32::from(whole.0.y) * h, w: f32::from(whole.0.width) * w, h: f32::from(whole.0.height) * h };
+                let view = crate::ui::preview::web_drive::pane_rect(px).map(Call::SetBounds);
+                ensure!(whole.1 && whole.0.height == s.pane_rects.llm.height, "{mode:?} mode, no drawer: the Queue has {whole:?}");
+                let _ = s.close_queue();
+                for tenant in [DrawerContent::Repl, DrawerContent::Terminal, DrawerContent::Monitor, DrawerContent::Chat, DrawerContent::Widgets] {
+                    for (full, keys) in [(false, PaneFocus::Repl), (false, PaneFocus::Llm), (true, PaneFocus::Repl), (true, PaneFocus::Llm)] {
+                        let what = format!("{mode:?} mode, {tenant:?}, full {full}, the keys in {keys:?}");
+                        s.drawer_beneath(tenant, full);
+                        s.set_focus(keys);
+                        s.redraw()?;
+                        s.redraw()?;
+                        let (stood, beneath, panes) = (s.stands(), s.queue_beneath(), s.pane_rects);
+                        ensure!(beneath.2 == RowDrawer { content: tenant, full } && panes.repl.height > 0, "{what}: setup gave {stood}");
+                        let shell = s.term_drawer.screen().map(|t| t.size());
+                        for press in ["the first press", "the second press"] {
+                            s.press_queue(event_loop, false)?;
+                            ensure!(s.overview_shown() && s.overview_cells() == whole && bounds() == view, "{what}, {press}: the Queue has {:?} and its page {:?}, not {whole:?} and {view:?}", s.overview_cells(), bounds());
+                            ensure!(s.pane_rects.repl.height == 0, "{what}, {press}: a drawer is drawn");
+                            ensure!((s.agent_pane.size(), s.term_drawer.screen().map(|t| t.size())) == (beneath.4, shell), "{what}, {press}: a terminal was sized");
+                            ensure!((s.pane_rects.preview, s.pane_rects.llm) == (panes.preview, panes.llm), "{what}, {press}: the panes beneath are {:?} and {:?}", s.pane_rects.preview, s.pane_rects.llm);
+                        }
+                        s.press_queue(event_loop, false)?;
+                        ensure!(!s.overview.queue_open() && s.stands() == stood, "{what}: closing left {}, not {stood}", s.stands());
+                    }
+                }
+                let _ = s.layout_help.enter_row_drawer(RowDrawer::default(), PaneFocus::NavTree, &s.settings.resolve_preset(s.monitor_aspect).clone(), false);
+                s.set_focus(PaneFocus::NavTree);
+                s.redraw()
+            })?;
+        }
+        Ok(())
+    }
+
+    /// Whatever ends the Queue, the drawer beneath it is as it was: its own key shows it, at the height it stood at and no step
+    /// further, another drawer's key keeps that height, Help opened over it gives it back, and so do the end of its page and a
+    /// window made smaller meanwhile. Each session keeps its own: left by a go-to from the Queue, or by a switch beneath it, a
+    /// drawer comes back as it was; and a switch to a session with a drawer at full height leaves the Queue open and whole.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn the_drawer_beneath_the_queue_is_back_as_it_was(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        type Drawer = (DrawerContent, bool, PaneFocus);
+        self.overview_wide(|s, w, made| {
+            let primary = Modifiers { ctrl: !cfg!(target_os = "macos"), super_: cfg!(target_os = "macos"), ..Modifiers::default() };
+            let press = |s: &mut State, key: Key, m: Modifiers| -> anyhow::Result<()> {
+                send_key(s, event_loop, key, m, false);
+                s.redraw()
+            };
+            let shows = |s: &State| -> Drawer {
+                let full = s.layout_help.full_shown(s.settings.resolve_preset(s.monitor_aspect), s.focus_prompts.focus());
+                (s.layout_help.drawer(), full, s.focus_prompts.focus())
+            };
+            let expect = |s: &State, what: &str, open: bool, drawer: Drawer| -> anyhow::Result<()> {
+                ensure!((s.overview.queue_open(), shows(s)) == (open, drawer), "{what}: the Queue open {}, the drawer {:?}, not {drawer:?}", s.overview.queue_open(), shows(s));
+                Ok(())
+            };
+            s.enter_mode(Mode::Files);
+            for full in [false, true] {
+                for (tenant, key, what) in [(DrawerContent::Chat, "k", "its own key"), (DrawerContent::Repl, "j", "another drawer's key")] {
+                    s.drawer_beneath(DrawerContent::Chat, full);
+                    s.redraw()?;
+                    s.press_queue(event_loop, false)?;
+                    press(s, Key::Character(key.into()), primary)?;
+                    expect(s, &format!("{what}, full {full}"), false, (tenant, full, PaneFocus::Repl))?;
+                }
+                s.drawer_beneath(DrawerContent::Chat, full);
+                s.redraw()?;
+                s.press_queue(event_loop, false)?;
+                press(s, Key::Named(NamedKey::F1), Modifiers::default())?;
+                expect(s, "Help's drawer", false, (DrawerContent::Help, false, PaneFocus::Repl))?;
+                press(s, Key::Named(NamedKey::Escape), Modifiers::default())?;
+                expect(s, "Help closed", false, (DrawerContent::Chat, full, PaneFocus::Repl))?;
+                // Help's own drawer is out of sight too: its key shows it, about the Queue
+                press(s, Key::Named(NamedKey::F1), Modifiers::default())?;
+                s.press_queue(event_loop, false)?;
+                press(s, Key::Named(NamedKey::F1), Modifiers::default())?;
+                expect(s, "Help over a Queue over Help", false, (DrawerContent::Help, false, PaneFocus::Repl))?;
+                ensure!(s.layout_help.help().context().title() == "Queue", "Help is about {}", s.layout_help.help().context().title());
+                press(s, Key::Named(NamedKey::Escape), Modifiers::default())?;
+                expect(s, "that Help closed", false, (DrawerContent::Chat, full, PaneFocus::Repl))?;
+
+                // its page's end, and a window with fewer cells meanwhile
+                s.press_queue(event_loop, false)?;
+                let last = made.borrow().len() - 1;
+                made.borrow()[last].events.push(sot_webview::Event::Gone("the engine ended".into()));
+                s.redraw()?;
+                expect(s, "its page's end", false, (DrawerContent::Chat, full, PaneFocus::Repl))?;
+                s.press_queue(event_loop, false)?;
+                let (size, before) = (s.window.inner_size(), s.overview_cells());
+                s.canvas.resize(s.gpu.queue(), size.width * 4 / 5, size.height * 3 / 5);
+                let smaller = s.redraw().and_then(|()| {
+                    let now = s.overview_cells();
+                    ensure!(now.1 && now.0.width < before.0.width && now.0.height < before.0.height && s.pane_rects.repl.height == 0, "a smaller window: the Queue has {now:?}, and had {before:?}");
+                    let _ = s.close_queue();
+                    s.redraw()?;
+                    expect(s, "closed in a smaller window", false, (DrawerContent::Chat, full, PaneFocus::Repl))?;
+                    ensure!(s.agent_pane.size() == Some((s.pane_rects.llm.width, s.pane_rects.llm.height)), "the agent's terminal has {:?} in {:?}", s.agent_pane.size(), s.pane_rects.llm);
+                    Ok(())
+                });
+                s.canvas.resize(s.gpu.queue(), size.width, size.height);
+                smaller?;
+                // the hub's daemon started again
+                s.press_queue(event_loop, false)?;
+                s.overview_told(w, A, ProjectsPageReply::Granted("http://127.0.0.1:4/other".to_string()))?;
+                s.redraw()?;
+                ensure!(s.overview.queue_open() && s.overview_cells() == before, "a new address: the Queue open {}, at {:?}", s.overview.queue_open(), s.overview_cells());
+                s.overview_told(w, A, ProjectsPageReply::Granted(super::overview_fixture_tests::OVERVIEW.to_string()))?;
+                let _ = s.close_queue();
+                s.redraw()?;
+                expect(s, "after a new address", false, (DrawerContent::Chat, full, PaneFocus::Repl))?;
+
+                // a go-to from the Queue, to a session with a drawer of its own, and back by another
+                let go = |s: &mut State, slug: &str| {
+                    s.dispatch_fe_command(Some(&A.to_string()), FeCommand::Workspace { slug: Some(slug.into()) });
+                    s.redraw()
+                };
+                go(s, "bravo")?;
+                s.drawer_beneath(DrawerContent::Monitor, !full);
+                s.redraw()?;
+                for (slug, drawer) in [("alpha", (DrawerContent::Chat, full, PaneFocus::Repl)), ("bravo", (DrawerContent::Monitor, !full, PaneFocus::Repl)), ("alpha", (DrawerContent::Chat, full, PaneFocus::Repl))] {
+                    s.press_queue(event_loop, false)?;
+                    go(s, slug)?;
+                    expect(s, &format!("a go-to {slug}"), false, drawer)?;
+                }
+                // switches beneath the open Queue: another program's, and the person's own from a pane the drawer covers
+                s.press_queue(event_loop, false)?;
+                s.switch_to_workspace(A.to_string(), Some("bravo".into()), None, false);
+                s.redraw()?;
+                ensure!(s.overview.queue_open() && s.overview_cells() == before, "a switch beneath it: the Queue open {}, at {:?}", s.overview.queue_open(), s.overview_cells());
+                let _ = s.close_queue();
+                s.redraw()?;
+                expect(s, "after a switch beneath it", false, (DrawerContent::Monitor, !full, PaneFocus::Repl))?;
+                s.press_queue(event_loop, false)?;
+                s.switch_to_workspace(A.to_string(), Some("alpha".into()), None, false);
+                let _ = s.close_queue();
+                s.redraw()?;
+                expect(s, "the session left beneath it", false, (DrawerContent::Chat, full, PaneFocus::Repl))?;
+                s.switch_to_workspace(A.to_string(), Some("bravo".into()), None, false);
+                s.set_focus(PaneFocus::NavTree);
+                s.redraw()?;
+                s.press_queue(event_loop, false)?;
+                s.switch_to_workspace(A.to_string(), Some("alpha".into()), None, true);
+                s.redraw()?;
+                ensure!(s.overview.queue_open() && s.overview_page.keys() && s.overview_cells() == before, "the person's switch beneath it: the Queue open {}, with the keys {}", s.overview.queue_open(), s.overview_page.keys());
+                let _ = s.close_queue();
+                s.redraw()?;
+                expect(s, "after it", false, (DrawerContent::Chat, full, if full { PaneFocus::Repl } else { PaneFocus::NavTree }))?;
+            }
+            for slug in ["bravo", "alpha"] {
+                s.switch_to_workspace(A.to_string(), Some(slug.into()), None, false);
+                let _ = s.layout_help.enter_row_drawer(RowDrawer::default(), PaneFocus::NavTree, &s.settings.resolve_preset(s.monitor_aspect).clone(), false);
+            }
+            s.set_focus(PaneFocus::NavTree);
+            s.redraw()
+        })
+    }
+
     /// From every pane, in Files mode and in Projects mode: the first press shows the page with the keys and the shown session's
     /// questions, on the address the view is built on, so the page loads once; the second every session's, the third closes it, with the mode, the keys' pane, the drawer and its height, and
     /// the agent's terminal as they were; a held key acts once, and no program is handed the key.
     #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
     pub(in crate::ui) fn the_queues_key_shows_one_sessions_questions_then_every_sessions_then_closes(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
         type Place = (&'static str, fn(&mut State));
-        fn drawer(s: &mut State, tenant: DrawerContent, full: bool) {
-            let preset = s.settings.resolve_preset(s.monitor_aspect).clone();
-            for _ in 0..if full { 2 } else { 1 } {
-                let _ = s.layout_help.cycle_drawer(tenant, PaneFocus::Repl, &preset);
-            }
-            s.set_focus(PaneFocus::Repl);
-        }
         let places: [Place; 11] = [
             ("the tree", |s| s.set_focus(PaneFocus::NavTree)),
             ("the agent pane", |s| s.set_focus(PaneFocus::Llm)),
@@ -61,11 +243,11 @@ impl State {
                 s.overview_edit("one\ntwo");
                 s.set_focus(PaneFocus::Preview);
             }),
-            ("the Julia drawer", |s| drawer(s, DrawerContent::Repl, false)),
-            ("the Julia drawer at full height", |s| drawer(s, DrawerContent::Repl, true)),
-            ("the Monitor drawer", |s| drawer(s, DrawerContent::Monitor, false)),
-            ("the Chat drawer at full height", |s| drawer(s, DrawerContent::Chat, true)),
-            ("the Terminal drawer", |s| drawer(s, DrawerContent::Terminal, false)),
+            ("the Julia drawer", |s| s.drawer_beneath(DrawerContent::Repl, false)),
+            ("the Julia drawer at full height", |s| s.drawer_beneath(DrawerContent::Repl, true)),
+            ("the Monitor drawer", |s| s.drawer_beneath(DrawerContent::Monitor, false)),
+            ("the Chat drawer at full height", |s| s.drawer_beneath(DrawerContent::Chat, true)),
+            ("the Terminal drawer", |s| s.drawer_beneath(DrawerContent::Terminal, false)),
             ("the Help drawer", |s| {
                 s.set_focus(PaneFocus::NavTree);
                 s.open_help_drawer(help::Context::default());
@@ -308,17 +490,15 @@ impl State {
     #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
     pub(in crate::ui) fn help_over_the_queue_gives_the_keys_back_to_the_pane_beneath_it(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
         type Place = (&'static str, fn(&mut State));
-        let places: [Place; 4] = [
+        let places: [Place; 5] = [
             ("the tree", |s| s.set_focus(PaneFocus::NavTree)),
             ("the agent pane, maximized", |s| {
                 s.set_focus(PaneFocus::Llm);
                 let _ = s.layout_help.layout_action(Some(Action::MaximizePane), &help::Context::default(), PaneFocus::Llm, Default::default());
             }),
             ("the preview", |s| s.set_focus(PaneFocus::Preview)),
-            ("the Chat drawer", |s| {
-                let _ = s.layout_help.show_drawer(DrawerContent::Chat);
-                s.set_focus(PaneFocus::Repl);
-            }),
+            ("the Chat drawer", |s| s.drawer_beneath(DrawerContent::Chat, false)),
+            ("the Chat drawer at full height", |s| s.drawer_beneath(DrawerContent::Chat, true)),
         ];
         self.overview_wide(|s, _w, _made| {
             s.enter_mode(Mode::Files);
@@ -360,13 +540,14 @@ impl State {
         })
     }
 
-    /// The help box over the overview and over the Queue stays a box where a drawer leaves its list too few rows, as in a window of 1920 by
-    /// 1080 at a text size of 1.5, and of 2: the drawer and the Queue stay as they were. Its key pressed again opens the Help drawer.
+    /// The help box over the overview and over the Queue stays a box where its list has too few rows: over the overview above an open
+    /// drawer, as in a window of 1920 by 1080 at a text size of 1.5, and of 2, and over the Queue, which has the drawer's rows too, at
+    /// a text size of 3. The drawer and the Queue stay as they were. Its key pressed again opens the Help drawer.
     #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
     pub(in crate::ui) fn the_help_box_over_the_page_stays_a_box(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
         self.overview_wide(|s, _w, _made| {
             let size = s.window.inner_size();
-            let looks = [("the overview", 1.5, false), ("the Queue", 1.5, true), ("the overview, its text larger", 2.0, false), ("the Queue, its text larger", 2.0, true)];
+            let looks = [("the overview", 1.5, false), ("the Queue", 1.5, true), ("the overview, its text larger", 2.0, false), ("the Queue, its text larger", 3.0, true)];
             let looked = looks.into_iter().try_for_each(|(what, scale, queue)| {
                 // as many cells as that window has at that text size
                 let px = |side: f64| (side * f64::from(s.canvas.text_scale_mult()) / scale).round() as u32;

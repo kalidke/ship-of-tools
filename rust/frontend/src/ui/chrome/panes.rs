@@ -144,6 +144,9 @@ pub(in crate::ui) struct PaneRects {
     /// closed. Consumers using `.repl.height` already handle zero
     /// safely (clamp to 1 / no-op).
     pub(in crate::ui) repl: ratatui::layout::Rect,
+    /// The Queue's place, open or not: the one it has with no drawer (`overview::queue_rect`). While it is open no drawer is
+    /// drawn, and `preview` and `llm` stay what they are with the drawer.
+    pub(in crate::ui) queue: (ratatui::layout::Rect, bool),
     /// The preview pane's size in physical pixels at the layout that produced these cells (the cells times that
     /// frame's cell size), so a size read between a text-scale change and the next layout is the pane's own, not the
     /// old cell count at the new cell size. Zero before the first layout.
@@ -165,7 +168,7 @@ impl State {
     pub(in crate::ui) fn preview_covered(&self) -> bool {
         let drawn = |r: ratatui::layout::Rect| r.width > 0 && r.height > 0;
         let p = self.pane_rects;
-        !drawn(p.preview) && [p.nav, p.llm, p.repl].into_iter().any(drawn)
+        !drawn(p.preview) && [p.nav, p.llm, p.repl, p.queue.0].into_iter().any(drawn)
     }
 
     /// Something is about to be shown in the preview because a person asked: a full-height drawer that covers it
