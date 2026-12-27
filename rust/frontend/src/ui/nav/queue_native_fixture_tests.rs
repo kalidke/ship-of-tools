@@ -370,8 +370,12 @@ impl State {
             let looked = looks.into_iter().try_for_each(|(what, scale, queue)| {
                 // as many cells as that window has at that text size
                 let px = |side: f64| (side * f64::from(s.canvas.text_scale_mult()) / scale).round() as u32;
-                s.resize(winit::dpi::PhysicalSize::new(px(1920.0), px(1080.0)));
+                let (width, height) = (px(1920.0), px(1080.0));
                 s.enter_mode(if queue { Mode::Files } else { Mode::Projects });
+                // the canvas alone, since the X window cannot change inside one callback; after a frame, since the first one in a
+                // mode gives the grid the window's size
+                s.redraw()?;
+                s.canvas.resize(s.gpu.queue(), width, height);
                 s.nav.select(0);
                 let _ = s.layout_help.show_drawer(DrawerContent::Repl);
                 for focus in [PaneFocus::NavTree, PaneFocus::Preview] {
@@ -397,7 +401,7 @@ impl State {
                 send_key(s, event_loop, Key::Named(NamedKey::Escape), Modifiers::default(), false);
                 s.redraw()
             });
-            s.resize(size);
+            s.canvas.resize(s.gpu.queue(), size.width, size.height);
             looked
         })
     }

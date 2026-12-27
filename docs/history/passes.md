@@ -5595,3 +5595,7 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       that a double click in the page leaves the keys there (QUEUE-DOUBLE-CLICK-LEAVES-THE-KEYS-IN-THE-PAGE, open).
     - Checks, none failing: the page's cases, 387, and its check in a browser, 587, run in four parts; the daemon's tests of the pages, 137; the skill's suite, 71 rows, and with bash 3.2; the root Julia tests; the defects check.
     - Not run: Windows, macOS, a real agent.
+- A State fixture failed on an NVIDIA graphics library, on the branch `line08/page-asked-again`, 2026-12-27 (tests only).
+    - `the_help_box_over_the_page_stays_a_box` made the drawing surface smaller than its X window, which that library refuses at the next frame, and the fixtures listed after it did not run. It sizes the canvas alone now, as the fixtures of
+      the chat, the editor and the formulas do, after the first frame of its mode, which gives the grid the window's size.
+    - Its four rooms have the cells they had before, and it fails with the rule it holds taken out. All 242 fixtures pass with the NVIDIA library, where 237 had before the stop, and with the software renderer. Tests 6 lines in, 2 out.
