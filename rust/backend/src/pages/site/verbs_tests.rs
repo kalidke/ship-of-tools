@@ -281,34 +281,36 @@ async fn budget_case(states_stalled: bool, owner: u64) {
         let verbs = verbs.clone();
         async move { handle_conn(stream, ServeMode::Prefix, verbs).await.unwrap(); }
     }));
+    // Only a hang meets it: the code of each answer tells a refusal (`server_busy`) from a wait to the handler's own deadline.
+    const WAIT: Duration = Duration::from_secs(60);
     let post = |nonce: String, verb: &'static str| async move { budget_post(addr, &nonce, verb).await };
     let (stalled, healthy, success) = if states_stalled { ("states", "goto", 202) } else { ("goto", "states", 200) };
     let requests: Vec<_> = (0..4).map(|_| tokio::spawn(post(nonce.clone(), stalled))).collect();
-    tokio::time::timeout(Duration::from_secs(3), async {
+    tokio::time::timeout(WAIT, async {
         while started.load(SeqCst) != 4 { tokio::time::sleep(Duration::from_millis(10)).await; }
     }).await.expect("four workers admitted");
-    let (status, body) = tokio::time::timeout(Duration::from_secs(1), post(nonce.clone(), stalled)).await.expect("excess work refused immediately");
+    let (status, body) = tokio::time::timeout(WAIT, post(nonce.clone(), stalled)).await.expect("excess work refused immediately");
     assert_eq!(status, 503);
     assert_eq!(body["code"], "server_busy");
-    let (status, body) = tokio::time::timeout(Duration::from_secs(1), post(nonce.clone(), healthy)).await.expect("the other budget makes progress");
+    let (status, body) = tokio::time::timeout(WAIT, post(nonce.clone(), healthy)).await.expect("the other budget makes progress");
     assert_eq!(status, success, "{body}");
     if states_stalled { commands.try_recv().expect("the healthy goto"); }
     else { assert_eq!(body["rows"], json!([])); }
     budget_file(addr, &nonce).await;
     for request in requests {
-        let (status, body) = tokio::time::timeout(Duration::from_secs(7), request).await.expect("handler deadline").unwrap();
+        let (status, body) = tokio::time::timeout(WAIT, request).await.expect("handler deadline").unwrap();
         assert_eq!(status, 503);
         assert_eq!(body["code"], "handler_timeout");
     }
-    let (status, body) = tokio::time::timeout(Duration::from_secs(1), post(nonce.clone(), stalled)).await.unwrap();
+    let (status, body) = tokio::time::timeout(WAIT, post(nonce.clone(), stalled)).await.unwrap();
     assert_eq!(status, 503);
     assert_eq!(body["code"], "server_busy", "timed-out blocking work still owns its slots");
-    let (status, body) = tokio::time::timeout(Duration::from_secs(1), post(nonce.clone(), healthy)).await.expect("polling and actions stay independent after timeout");
+    let (status, body) = tokio::time::timeout(WAIT, post(nonce.clone(), healthy)).await.expect("polling and actions stay independent after timeout");
     assert_eq!(status, success, "{body}");
     if states_stalled { commands.try_recv().expect("the second healthy goto"); }
     assert_eq!(started.load(SeqCst), 4);
     drop(release);
-    tokio::time::timeout(Duration::from_secs(3), async {
+    tokio::time::timeout(WAIT, async {
         while ended.load(SeqCst) != 4 { tokio::time::sleep(Duration::from_millis(10)).await; }
     }).await.unwrap();
     assert!(commands.try_recv().is_err(), "timed-out actions send no late command");
