@@ -530,12 +530,14 @@ const createList = ({ around = [], openPage, onCurrent = () => {}, blocked: bloc
     if (card.page) card.making = false;
     const acknowledgement = JSON.stringify([card.statusAt, parsed.question, card.irreversible, card.paneOnly]);
     const asks = JSON.stringify([row.question || row.summary, row.options, row.recommend, card.irreversible, card.paneOnly]), questionKey = row.status_at + asks;
-    card.changed = row.state === 'blocked' && card.asks !== undefined && card.asks !== asks; card.asks = asks;   // another question, and not the same one stamped again
+    const other = card.asks !== undefined && card.asks !== asks;   // another question, and not the same one asked again
+    card.changed = row.state === 'blocked' && other; card.asks = asks;
     if (card.questionKey !== questionKey) { clearNotice(card, false); card.feedback.textContent = card.result.textContent = ''; card.questionKey = questionKey; card.stood = false; }
-    // A new question on a gated card clears the tick and any reply typed for the old question.
+    // The tick clears each time the question is asked, since its page may say something else now. Words typed stay with their question: under
+    // another one that cannot be undone they go, since a reply is sent without the tick.
     if (card.acknowledgement !== acknowledgement) {
       card.check.checked = false;
-      if (card.caution) card.input.value = '';
+      if (card.caution && other) card.input.value = '';
       card.acknowledgement = acknowledgement;
     }
     card.ack.hidden = !card.caution;

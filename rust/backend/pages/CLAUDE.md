@@ -162,10 +162,17 @@ that second has gone by.
 
 A session may ask something new while the person is answering it. When the question on the current card changes while the keys are
 on that card, the same second starts, words typed and the caret in them stay, and the card says "The question changed; read it
-again." until the person does something on the card other than open its decision page. The same question asked again, with a later
-`status_at`, is no change to the card. A decision page shown is loaded again each time its question is asked, the same one or a new
-one, since the session may have written its file again: `open` is sent once more, and the page starts at its top. The keys stay
-where they were; where the page itself had them, they go to the card, and the second starts.
+again." until the person does something on the card other than open its decision page. Where the new question cannot be undone the
+words typed go, since a reply is sent without the tick on "I understand".
+
+The same question may be asked again, with a later `status_at`. On the card only the tick on "I understand" clears then, as at every
+asking; words typed, the caret and the keys stay, and nothing waits. A decision page shown is loaded again each time its question is
+asked, the same one or a new one, since the session may have written its file again: `open` is sent once more, and the page starts at
+its top. The keys stay where they were; where the page itself had them, they go to the card, and the second starts.
+
+After any number of clicks in a decision page shown, and after a drag that selects words in it, the keys go back to where they were on
+the card, and the second starts. What is selected in the page stays selected, and a button of the page does its work; a field of the
+page cannot be typed in.
 
 ## Its two rights
 

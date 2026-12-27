@@ -179,6 +179,12 @@ async function mount(o) {
     if (!PAGE.card || !f || f.tagName !== 'IFRAME' || !pane.contains(f)) return;
     giveKeys();
   }, 0));
+  // In WebKitGTK the second press of a double click on the page's words says nothing of the window, and the page does not get the keys: the control
+  // that had them only loses them, to nothing. It is told from one disabled as its answer is sent, and from the window taking the keys away.
+  document.addEventListener('focusout', (e) => {
+    const t = e.target, f = PAGE.card && pane.querySelector('iframe');
+    if (f && f.matches(':hover')) setTimeout(() => { if (PAGE.card && document.activeElement === document.body && t.isConnected && !t.disabled && (!o.keys || o.keys())) giveKeys(); }, 0);
+  });
   const Q = { rows: null, state: {}, missed: 0, gone: false };
   // Inside a project the Queue holds that project's questions alone: those of the sessions of the project in front and of
   // its subprojects, a session being tied to a project by the repository's name. On the home page it holds everything. The Queue
