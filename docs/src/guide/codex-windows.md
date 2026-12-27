@@ -55,9 +55,9 @@ clearing a selection before the next prompt keeps the old one out of it.
 
 ## Row skills
 
-A Windows row adds `julia-repl`, `project-log`, `show-result`, `sitrep`, `sot-shared` and
-`sot-status` to the four global Codex skills. Plain Codex with its default settings
-leaves out these six. Ask the row to preview a figure, open a page or tell you which
+A Windows row adds `decision-page`, `julia-repl`, `project-log`, `show-result`, `sitrep`,
+`sot-shared` and `sot-status` to the four global Codex skills. Plain Codex with its default settings
+leaves out these seven. Ask the row to preview a figure, open a page or tell you which
 file is in view. For a clipboard copy, ask for the text as the whole reply and type
 `/copy`. Direct copying needs a Unix terminal device.
 

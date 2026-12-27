@@ -76,8 +76,8 @@ propagate — verified).
 
 ## Row skills on Windows
 
-The cache plugin carries its hooks and the six skills named by `WINDOWS_ROW_SKILLS` in
-`src/codex.jl`. That list is a subset of the seven entries in `agents/codex/shared-skills.txt`.
+The cache plugin carries its hooks and the seven skills named by `WINDOWS_ROW_SKILLS` in
+`src/codex.jl`. That list is a subset of the eight entries in `agents/codex/shared-skills.txt`.
 Only the row supplies the enable flag. A default plain launch gets none of those skills.
 The installer copies each directory from `agents/claude`, including its resources. Add
 a skill to `WINDOWS_ROW_SKILLS` only when its entire command list works. Windows PowerShell
@@ -86,6 +86,7 @@ for standard input and `--text-file` for the final argument.
 
 | Skill | Command inventory and Windows route |
 |---|---|
+| `decision-page` | `Copy-Item` copies the template. Git Bash runs the skill's `check.sh` by absolute path with the page's as its one argument. The script asks the installed `comm-context.sh` for the session's name, reads the page with `jq`, `sed` and `tr`, and draws it with Chrome or Edge where one answers (`cygpath` spells the paths for it). Not run on Windows yet. |
 | `julia-repl` | `sot-fe repl eval --stdin` replaces inline `--code`. The same dispatcher runs `run` with timeout, label from a file or `--fresh`, `status` with and without an id, `interrupt` with and without `--force`, and `show-result` for a figure. Standalone `julia -e` and `julia --project` use a script file. Open a separate row for a second persistent kernel. |
 | `project-log` | Git Bash runs the setup (`git rev-parse` or `pwd`), `titleize` and `slugify`, then `init`, `add-experiment`, `add-journal` or `update-assets`. The blocks use shell tests, `printf`, `echo`, `tr`, `awk`, `sed`, `grep`, `date`, `basename`, `dirname`, `mkdir`, `cp`, `mktemp`, `mv`, `rm`, `find`, `sort` and `cat`. Keep the two line-matched resources at LF. |
 | `sitrep` | No shell commands. The session writes the closing marker in its reply. |

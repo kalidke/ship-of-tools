@@ -3,6 +3,7 @@
 // as opaque caller data in the hello and label, without registering an invalid row.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const {execFileSync} = require('node:child_process');
 const read = file => fs.readFileSync(file, 'utf8').replaceAll('\r\n', '\n');
@@ -38,10 +39,10 @@ if (process.argv[2] === 'prepare') {
     .replace('"<campaign>"', '"demo"').replace('"<page-slug>"', '"one-test"')
     .replace('"<title>"', '"$(cat title)"');
   write('record.sh', 'set -eo pipefail\nexport PATH="/usr/bin:$PATH"\n' + log);
-  const names = result ? ['show-result'] : ['julia-repl','project-log','sitrep','sot-shared','sot-status'];
+  const names = result ? ['show-result'] : ['decision-page','julia-repl','project-log','sitrep','sot-shared','sot-status'];
   const calls = names
     .flatMap(name => blocks(name, 'powershell')).join('\n').split('\n').filter(Boolean);
-  assert.equal(calls.length, result ? 9 : 22);
+  assert.equal(calls.length, result ? 9 : 23);
   if (result) {
     write('page É.html', '<p>test</p>');
     write('address', address);
@@ -49,6 +50,19 @@ if (process.argv[2] === 'prepare') {
     calls.push(calls[0].replace('$file', '$relativePage'));
   }
   for (const line of calls) assert.ok(line.startsWith('& $env:SOT_GIT_BASH '), line);
+  if (!result) {
+    // A question line's Page: holds no space, so this one page lies in a project folder of its own.
+    const folder = native(fs.mkdtempSync(path.join(os.tmpdir(), 'sot-page-')));
+    const line = `SITREP-QUESTION: Go on? Options: (a) yes; (b) no. Recommend (a). Page: ${folder}/page.html`;
+    write(path.join(folder, 'page.html'), read(path.join(skills, 'decision-page/template.html'))
+      .replace(/^SITREP-QUESTION: .*/m, () => line).replace(/^<p id="irreversible".*\n/m, '')
+      .replace('data-handle="REPLACE"', 'data-handle="session"')
+      .replace('data-recommended>REPLACE', 'data-recommended>yes').replace('data-answer="b">REPLACE', 'data-answer="b">no')
+      .replaceAll('REPLACE', 'words'));
+    write('page folder', folder);
+    const at = calls.findIndex(call => call.includes('$check $page'));
+    calls[at] = '$row = $env:SOT_WORKSPACE_ROOT; $env:SOT_WORKSPACE_ROOT = $pageFolder; ' + calls[at] + '; $env:SOT_WORKSPACE_ROOT = $row';
+  }
   write('calls.ps1', '\ufeff' + String.raw`
 $env:SOTD_BIN = (Join-Path $PWD 'answers').Replace('\','/')
 $env:NAME = 'session É'
@@ -61,6 +75,9 @@ $sets = Join-Path $PWD 'sets'
 $figure = 'figure É.txt'
 $fresh = Join-Path $PWD 'fresh.sh'
 $script = Join-Path $PWD 'record.sh'
+$check = (Join-Path $env:CODEX_HOME 'plugins/cache/sot-local/sot-row/0.1.0/skills/decision-page/check.sh').Replace('\','/')
+$pageFolder = if (Test-Path 'page folder') { Get-Content -Raw 'page folder' }
+$page = "$pageFolder/page.html"
 ` + (result ? String.raw`
 $file = $figure
 $relativePage = 'page É.html'

@@ -16,6 +16,9 @@
 agents/claude/project-log/resources/assets/site.js text eol=lf
 agents/claude/project-log/resources/journal/index.html text eol=lf
 
+# Git Bash runs this script from the installed skill, and a CR breaks its first line.
+agents/claude/decision-page/check.sh text eol=lf
+
 # The installer's list of comm folders that install flat into the bin. A CRLF
 # checkout would still parse (the reader strips CR), but the file stays LF.
 comm/bin-folders.txt text eol=lf

@@ -5549,3 +5549,20 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     - Seen in the built window under a virtual display on Linux, with a stand-in that makes every file call under one session's folder wait: for 110 s the list came in 0.2 s, words typed into another session of the same daemon showed, a file opened there, and the
       dead folder's pictures came once it answered; five widgets whose names share their first 40 characters, each marked in turn, with two pictures; and 12 jobs in one folder, whose 8 stood through six lists.
     - Not run: a real network drive that stops answering, Windows, macOS.
+- A decision-page skill of the product's own, on the branch `line08/decision-page`, 2026-12-26, not on `main`, after the maintainer asked that day whether the skill that makes a decision page should not come with
+    Ship of Tools: the shipped rules sent every session to `/decision-page`, and no install brought one.
+    - The skill (`agents/claude/decision-page/`) is a text of 6 KB, a template and a check, for Claude Code by the layer and for Codex by the row plugin. The page carries its question line in itself, so the check compares the
+      answers with the line the turn will close with, and a session writes the line once.
+    - A person's own skill of that name goes on winning. Measured before the skill was written, in scratch homes, with a stand-in for the API: Claude Code runs theirs and lists ours under a prefix; Codex lists both under two names. A
+      setting that hides ours where the person has one works and was left out, as was another name for ours, which would have sent the maintainer's sessions to ours.
+    - The Queue frames a page in a sandbox where it may call nothing, so the answer is given on the card. The box has buttons of its own only where the page was opened by itself with the right to answer, which is the way
+      for a person whose window shows no Queue.
+    - The check reads the page with `jq` and draws it with a browser that is already there. The web view helper of the product was the other way and needs a display, which most of the computers sessions run on lack.
+    - Product 448 lines in, comments included: the check 209, the template 129, the text 110. Tests 196 in, and the example of the Windows suite.
+    - Seen in the built window under a virtual display on Linux, with a scratch daemon and a stand-in session that fills the template and runs the check: a question with no page, the button that asks for one, the request typed into the
+      session, the page beside its card, scrolled, the tick, a click on an answer, and the answer in the session; a web link on the page, which does nothing there; and the page opened by itself in a browser with the
+      right to answer, with none, and after its answer.
+    - That run found that the Queue goes on showing a page as it was when the session writes the same file again for the same question (QUEUE-SHOWS-A-REWRITTEN-PAGE-AS-IT-WAS, open). The skill says to use a new file name.
+    - Checks, none failing: the skill's suite, 46 rows, with jq 1.6, 1.7 and 1.8 and with bash 3.2; the touched suites of `agents/tests` and `comm/tests`; the root Julia tests; the bash 3.2 scan; the lint of the daemon's Windows tests;
+      the defects check. Eighteen rules of the check and three ways an install could touch a person's skill were broken one at a time, and a test noticed each.
+    - Not run: Windows, where the hosted run of the installed skills' commands now has this one's too; macOS; the build of the manual; a real agent that is told to make a page.

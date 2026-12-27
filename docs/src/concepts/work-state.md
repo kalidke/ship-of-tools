@@ -66,6 +66,12 @@ the session's screen every five seconds, on every system, whether a turn runs or
 not: a background agent's permission prompt after the session's turn has ended
 reads red too, and so does a menu you open (`/model`, `/resume`) until it closes.
 
+A question carries a decision page unless a sentence or two explain it whole: one HTML page with what each answer changes for you, what it
+costs and what cannot be undone, which [the Queue](../guide/modes.md#the-queue) shows beside the question's answers. The agent makes it with the skill
+`decision-page` that comes with Ship of Tools, and checks it before it asks. If you have a skill of your own at that name, in your Claude Code
+or Codex skills folder or in the project, your sessions use yours for `/decision-page`, and no install changes it. Ours is then listed beside it as
+`claude-layer:decision-page` in Claude Code, and in Codex always as `sot-row:decision-page`. If an agent takes ours in place of yours, tell it to use yours.
+
 When you interrupt a Codex turn whose prompt recorded its conversation and turn ids, the row releases its
 working colour and any permission dialog. A declared wait, question or unread result shows again. A late
 tool return or Stop leaves the current turn alone when its turn id proves it began earlier. A root prompt missing either id clears the previous owner.

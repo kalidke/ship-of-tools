@@ -425,7 +425,7 @@ if ($LASTEXITCODE) { throw 'despawn failed' }
 
 #[tokio::test]
 #[ignore = "the manual discovery job supplies the locked Codex prompt renderer"]
-async fn the_row_overrides_alone_expose_the_six_skills_to_the_codex_prompt_renderer() {
+async fn the_row_overrides_alone_expose_the_row_skills_to_the_codex_prompt_renderer() {
     let _serial = SERIAL.lock().await;
     let env = mail_daemon("cxrender");
     install_hooks(&env);
@@ -453,7 +453,7 @@ async fn the_row_overrides_alone_expose_the_six_skills_to_the_codex_prompt_rende
             .map(|tail| tail.split(':').next().unwrap()).collect::<Vec<_>>();
         found.sort_unstable();
         let expected: &[&str] = if row {
-            &["julia-repl", "project-log", "show-result", "sitrep", "sot-shared", "sot-status"]
+            &["decision-page", "julia-repl", "project-log", "show-result", "sitrep", "sot-shared", "sot-status"]
         } else { &[] };
         assert_eq!(found, expected, "row={row}: {result}");
     }
@@ -465,7 +465,7 @@ async fn installed_skill_commands_through_windows_powershell_and_git_bash() {
     let _serial = SERIAL.lock().await;
     let result = skill_commands("cxskills", "shared").await;
     for marker in ["collected", "fresh-run accepted", "eval interrupted", "broadcast to 1",
-                   "applied 1 of 1", "test-build", "fresh Julia", "https://example.invalid/sample",
+                   "applied 1 of 1", "decision page: OK", "test-build", "fresh Julia", "https://example.invalid/sample",
                    "verified skill commands"] {
         assert!(result.contains(marker), "missing {marker} in {result}");
     }

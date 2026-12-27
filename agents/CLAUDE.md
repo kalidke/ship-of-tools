@@ -206,7 +206,18 @@ of each.
    The source names and output shape come from the installed Codex 0.171.0 schemas. Live delivery awaits the check
    in `CODEX-ROOT-THREAD-HOOKS`. The binding command runs independently at the same event.
    The installer replaces the product's whole folder in the versioned Codex cache on both systems.
-   On Windows the same plugin carries six of those skills (`WINDOWS_ROW_SKILLS` in `src/codex.jl`).
+   **A person's own skill at a name of ours is the one that runs.** The rules send a session to `/decision-page`, and a
+   person may have a skill of that name. In Claude Code (2.1.358, measured with a scratch home and a stand-in API) theirs
+   runs, typed or called by the model, from the personal folder, an account's link to it or the project; ours is listed
+   beside it as `claude-layer:decision-page`. In Codex (0.177.3, `codex debug prompt-input`) theirs is listed as
+   `decision-page` and ours, with or without theirs, as `sot-row:decision-page`; which one a model takes there is not
+   measured. So both are listed, by decision (2026-12-26), and the first sentence of our skill's description says that
+   theirs is used. If a session is ever seen taking ours, one setting in the recipe's `--settings` hides ours in Claude
+   Code only where the person has one: `"skillOverrides":{"claude-layer:decision-page":"off"}` (measured too; it left the
+   person's own overrides standing). The installer writes ours to the layer and the row plugin alone, and never looks at
+   theirs: the name is in no list of an earlier installer (guarantee 8), so not even an exact copy is removed. Limit: a
+   Claude Code before 2.1.309 has no prefixed names, and what it does with the two is not known.
+   On Windows the same plugin carries seven of those skills (`WINDOWS_ROW_SKILLS` in `src/codex.jl`).
    A new skill enters that list only when every command works from PowerShell through the row's
    absolute Git Bash. Keep both forms together in the original source. Pass free text by file.
    The [command inventory](../comm/adapters/codex/hooks.README.md#row-skills-on-windows) records each
@@ -606,7 +617,20 @@ of each.
   `a_words_selection_is_the_kernels_own_words_or_refused`, `the_rendering_names_the_page_and_stays_under_the_context_cap`.
 - The layer: `<comm home>/claude-layer/` (written by the installer from `agents/claude/` and `comm/adapters/claude/`,
   read by the recipe) and the table of hooks in `layer.rs`.
-- The non-messaging Claude skills (the four onboarding ones global, the rest the layer's; `julia-repl`, `project-log`, `reauth`, `show-result`, `sitrep`, `sot-chat-pair`, `sot-chat-post`, `sot-gh-auth`, `sot-shared`,
+- The skill `decision-page` (`claude/decision-page/`, and the row plugin's list): the one HTML page a person decides from
+  alone. `template.html` holds the question line the turn closes with, the answer box and its script; `check.sh PAGE` names
+  what would break the page and exits 1, or prints `decision page: OK`: a mark of the template left in, no answer box or one
+  of another session (the name `comm-context.sh` gives), an answer, its words or the recommendation that differ from the
+  line's (read as rows' `question.rs` reads it, a second reading of that grammar), what cannot be undone said on one of the
+  two alone, a `Page:` that is not this file, anything loaded from the internet, by a path from the site's top, through a
+  link, from outside the project or not there. Where a Chrome, Chromium or Edge is on the computer it draws the page 400 and
+  1100 pixels wide, names what spills or cannot be read, and leaves a picture beside the page; where none answers it says so
+  and stands on the rest. It uses bash 3.2, `jq` 1.6 and nothing else. In the Queue the answer is given on the card, since
+  the framed page may call no verb (pages' contract); the box's own buttons appear only where the page was opened with the
+  right to answer (`sot-fe docs ... --direct`) and the session still asks the same. Tests: `tests/test-decision-page.sh` (each
+  mistake, one at a time; the browser's answer by a stand-in and by the computer's own Chrome where there is one),
+  `test/protect_tests.jl` ("a person's own decision-page skill stays as it was"). Not run: Windows, macOS.
+- The non-messaging Claude skills (the four onboarding ones global, the rest the layer's; `decision-page`, `julia-repl`, `project-log`, `reauth`, `show-result`, `sitrep`, `sot-chat-pair`, `sot-chat-post`, `sot-gh-auth`, `sot-shared`,
   `sot-install`, `sot-setup`, `sot-status`, `sot-statusline-setup`, `worktree`) and the Claude launcher `ccb` live in
   `claude/`. The shared install stage takes its three PATH wrappers from `claude/bin/`. The Codex launcher `ccx` lives in `codex/`.
 - The row CLIs `spawn/`, the /worktree scripts `worktree/`, the frontend CLI and nav broadcast `sot-fe/`,

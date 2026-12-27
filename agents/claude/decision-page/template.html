@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>REPLACE with the subject, two to four words</title>
+<style>
+:root { color-scheme: light; --paper: #fbfcfd; --ink: #17212b; --soft: #55616e; --line: #d5dbe2; --panel: #f1f4f7; --blue: #2457a6; --green: #2a7348; --red: #b03427; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow-wrap: anywhere; }
+main { max-width: 860px; margin: 0 auto; padding: 24px 16px 56px; }
+h1 { margin: 4px 0 10px; font-size: 28px; line-height: 1.2; }
+h2 { margin: 36px 0 8px; font-size: 20px; line-height: 1.3; }
+p { margin: 0 0 12px; }
+.about, figcaption, .from { color: var(--soft); font-size: 15px; }
+#answer { margin: 22px 0; padding: 4px 18px 14px; border: 1px solid var(--line); border-left: 4px solid var(--blue); background: var(--panel); }
+#answer h2 { margin-top: 14px; }
+.option { padding: 12px 0; border-top: 1px solid var(--line); }
+.option h3 { margin: 0 0 4px; font-size: 18px; }
+.option h3::before { content: "(" attr(data-answer) ") "; color: var(--blue); }
+.option h3[data-recommended]::after { content: "  recommended"; color: var(--green); font-size: 15px; }
+.option p { margin: 0 0 6px; }
+#irreversible { margin: 6px 0 14px; padding: 10px 12px; border: 1px solid var(--red); background: var(--paper); }
+#how { margin: 10px 0 0; color: var(--soft); font-size: 15px; }
+#answer button { margin: 4px 0; padding: 8px 14px; border: 1px solid var(--blue); border-radius: 6px; background: var(--paper); color: var(--ink); font: inherit; cursor: pointer; }
+#answer button:disabled { opacity: .55; cursor: default; }
+#answer label { display: block; margin: 0 0 14px; }
+figure { margin: 20px 0; }
+figure svg { display: block; width: 100%; max-width: 640px; height: auto; font-family: inherit; }
+.wide { overflow-x: auto; }
+table { border-collapse: collapse; font-size: 16px; }
+th, td { padding: 6px 12px 6px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+</style>
+</head>
+<body>
+<!-- The line your turn will close with, word for word. The check and the answer box below read it here. -->
+<script type="text/plain" id="question-line">
+SITREP-QUESTION: REPLACE? Options: (a) REPLACE; (b) REPLACE. Recommend (a). Page: REPLACE
+</script>
+<main>
+<p class="about">REPLACE with the project, as an outsider would name it, and the date</p>
+<h1>REPLACE with the question, as you would ask it aloud?</h1>
+<p>REPLACE with why it comes up now, in two or three sentences.</p>
+
+<!-- One .option per answer, its letter and its words those of the line. data-recommended marks the one you recommend.
+     data-handle is your session's name. -->
+<section id="answer" data-handle="REPLACE">
+<h2>REPLACE with the answer you recommend, and the reason in one sentence</h2>
+<!-- Only where the line has an Irreversible: part. Delete it otherwise. -->
+<p id="irreversible"><b>Cannot be undone:</b> REPLACE</p>
+<div class="option"><h3 data-answer="a" data-recommended>REPLACE</h3>
+<p>REPLACE with what changes for the reader, and what it costs.</p></div>
+<div class="option"><h3 data-answer="b">REPLACE</h3>
+<p>REPLACE with what changes for the reader, and what it costs.</p></div>
+<p id="how">Answer on this question's card in the Queue, or in the session's pane.</p>
+</section>
+
+<!-- A picture, where one says it faster than words. Delete it otherwise. Draw a figure 400 units wide with text of 13
+     units or more, so it can be read in a narrow window; one that needs more room goes in a div of class wide. -->
+<figure>
+<svg viewBox="0 0 400 110" role="img"><title>REPLACE with what the picture shows</title>
+<g font-size="14" fill="#17212b">
+<text x="0" y="28">REPLACE</text><rect x="110" y="12" width="230" height="24" fill="#2457a6"/><text x="348" y="29">0 s</text>
+<text x="0" y="76">REPLACE</text><rect x="110" y="60" width="115" height="24" fill="#9aa5b1"/><text x="233" y="77">0 s</text>
+</g></svg>
+<figcaption>REPLACE with what was measured, on what, and when.</figcaption>
+</figure>
+
+<h2>What is known</h2>
+<p>REPLACE with the facts the answer turns on, each number with its unit and where it comes from.</p>
+
+<h2>Background</h2>
+<p>REPLACE with what a reader who has never seen this work must know to decide, and nothing else.</p>
+
+<p class="from">REPLACE with where the facts come from.</p>
+</main>
+<script>
+// Keep this. In the Queue the question's card has the answer buttons and this box has none. A page your person had opened by
+// itself, with the right to answer (sot-fe docs ... --direct), gets a button for each answer here.
+(() => {
+  const box = document.getElementById('answer'), how = document.getElementById('how'), undone = document.getElementById('irreversible');
+  const options = [...box.querySelectorAll('[data-answer]')], buttons = [], words = (e) => e.textContent.replace(/\s+/g, ' ').trim();
+  const handle = box.dataset.handle, wait = (ms) => new Promise((done) => setTimeout(done, ms));
+  let tick = null, busy = false;
+  const post = async (body) => (await fetch(location.pathname + location.search,
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
+  const states = () => post({ verb: 'states' });
+  // Does the session still ask what this page asks?
+  const asks = ({ rows }) => rows.some((row) => row.handle === handle && row.state === 'blocked' && row.options.length === options.length &&
+    options.every((e) => row.options.some((o) => o.key.toLowerCase() === e.dataset.answer && o.text.replace(/\s+/g, ' ') === words(e))));
+  const draw = () => buttons.forEach((b) => { b.disabled = busy || !!tick && !tick.checked; });
+  const end = (text) => { how.textContent = text; buttons.forEach((b) => b.remove()); if (tick) tick.parentElement.remove(); };
+  const send = async (option) => {
+    const id = 'page-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+    let receipt = null, sent = false;
+    busy = true; draw(); how.textContent = 'Sending...';
+    try {
+      if (!asks(await states())) { end("This question was answered or changed. The session's pane has the current one."); return; }
+      sent = true;
+      const answer = await post({ verb: 'reply', handle, text: '(' + option.dataset.answer + ') ' + words(option), request_id: id });
+      receipt = answer.receipt || { outcome: 'refused', detail: answer.error };
+      while (receipt && receipt.outcome === 'held') {
+        how.textContent = 'Held: it goes in when the session is free.';
+        await wait(3000);
+        receipt = (await states()).replies.find((r) => r.request_id === id);
+      }
+    } catch (_) { receipt = sent ? null : { outcome: 'refused', detail: 'Ship of Tools did not answer' }; }
+    if (receipt && receipt.outcome === 'sent') end('Sent to the session. You can close this page.');
+    else if (receipt && receipt.outcome === 'refused') { busy = false; draw(); how.textContent = 'Not sent: ' + (receipt.detail || 'refused') + '. Go to the session and answer there, or press again.'; }
+    else end("Not sure it arrived: look at the session's pane.");
+  };
+  states().then((now) => {
+    if (!now.ok || !now.reply_scope || now.reply_scope.scope === 'none') return;
+    if (!asks(now)) { end("This question was answered or changed. The session's pane has the current one."); return; }
+    if (undone) {
+      const label = document.createElement('label');
+      tick = Object.assign(document.createElement('input'), { type: 'checkbox', onchange: draw });
+      label.append(tick, ' I understand that this cannot be undone.'); undone.after(label);
+    }
+    for (const option of options) {
+      const button = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Answer (' + option.dataset.answer + ')', onclick: () => send(option) });
+      buttons.push(button); option.parentElement.append(button);
+    }
+    draw(); how.textContent = "A press is your answer and goes to the session. To say it in your own words, answer in the session's pane.";
+  }).catch(() => {});
+})();
+</script>
+</body>
+</html>

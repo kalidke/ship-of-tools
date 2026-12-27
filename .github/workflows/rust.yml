@@ -360,7 +360,7 @@ jobs:
           CODEX_TEST_RENDERER: ${{ github.workspace }}/.github/codex-renderer/node_modules/@openai/codex/bin/codex.js
         run: |
           cargo test -p sot-backend --test codex_windows --locked -- --ignored --exact \
-            the_row_overrides_alone_expose_the_six_skills_to_the_codex_prompt_renderer | tee "$RUNNER_TEMP/discovery.log"
+            the_row_overrides_alone_expose_the_row_skills_to_the_codex_prompt_renderer | tee "$RUNNER_TEMP/discovery.log"
           grep -E '^test result: ok\. 1 passed; 0 failed; 0 ignored;' "$RUNNER_TEMP/discovery.log"
 
   # The PowerShell scripts' suites, each in a scratch profile of its own (scripts/tests/scratch-guard.ps1); the launcher's

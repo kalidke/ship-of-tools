@@ -805,7 +805,7 @@ owned by `docs/CLAUDE.md`.
 
 - **CODEX-ROW-SKILL-DISCOVERY** [note] The Windows `codex_windows` suite runs the installed
   PowerShell examples with recorded daemon replies. A manual dispatch of `rust.yml` with
-  `codex_discovery=true` checks that the locked CLI's offline renderer lists six skills with
+  `codex_discovery=true` checks that the locked CLI's offline renderer lists the seven row skills with
   the row overrides and none in plain launches before and after. On Linux `test-sot-fe-shown.sh`
   checks that native jq line endings preserve the session id. After release, compare a resumed
   row running with `--no-daemon` against plain Codex on both systems. In a live Windows row
@@ -1126,6 +1126,11 @@ owned by `docs/CLAUDE.md`.
   pixels, and the card of the sessions of no project, which stands there, is covered whole until the Queue is closed. The line of
   cards and a project's own screen make room for the Queue; the Sandbox page does not
   (`rust/backend/pages/projects/queue.js`, `page.js`). For a later delivery of the page's source.
+- **QUEUE-SHOWS-A-REWRITTEN-PAGE-AS-IT-WAS** [session] Seen on 2026-12-26 by a session operating the built window of the 0.8 line under
+  a virtual display on Linux: a decision page left open in the Queue still showed its first form after its session had written the
+  file again and asked the same question again. The Queue loads a page again when its path or the words of the question change
+  (`pageKey` in `rust/backend/pages/projects/queue.js`), and the time of the asking is not in that key. The `decision-page` skill
+  tells a session to write a changed page under a new file name.
 
 ## fe-net
 

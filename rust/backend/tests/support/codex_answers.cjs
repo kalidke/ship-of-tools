@@ -1,7 +1,9 @@
 // Only the daemon is a stand-in. Keep both frames, including the caller's handle, for the test.
 const fs = require('node:fs');
 const args = process.argv.slice(2);
-if (args[0] !== 'stdio-bridge') {
+if (args.join(' ') === 'comm context') {
+  console.log('NAME=session'); // whose decision page the check reads
+} else if (args[0] !== 'stdio-bridge') {
   fs.appendFileSync('status-calls', args.join(' ') + '\n');
   if (!['status', 'status --json', 'topology status'].includes(args.join(' '))) process.exit(2);
   console.log('{"hosts":[]}');

@@ -1,6 +1,6 @@
 # The same inventory and resource checks run on Unix and on the native Windows installer.
 function check_windows_skills(root)
-    names = ["julia-repl", "project-log", "show-result", "sitrep", "sot-shared", "sot-status"]
+    names = ["decision-page", "julia-repl", "project-log", "show-result", "sitrep", "sot-shared", "sot-status"]
     @test ShipTools.WINDOWS_ROW_SKILLS == names
     @test issubset(names, readlines(ShipTools.CODEX_ROW_SKILL_LIST))
     @test read(joinpath(root, ".codex-plugin", "plugin.json"), String) == ShipTools.ROW_PLUGIN_MANIFEST

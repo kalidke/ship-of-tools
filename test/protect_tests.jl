@@ -102,3 +102,35 @@ end
         end
     end
 end
+
+# The decision-page skill has the name that a person's own skill may have: the rules send a session to /decision-page,
+# and Claude Code and Codex run the person's there. So ours goes to the layer and to the row plugin, and never to a
+# skills folder of the person's, nor does an install look at theirs: not even an exact copy of ours is taken away.
+@testset "protect: a person's own decision-page skill stays as it was, for Claude Code and for Codex" begin
+    ours = only(filter(isdir, [joinpath(s, "decision-page") for s in ShipTools.CLAUDE_SKILL_SRCS]))
+    mktempdir() do home
+        in_home(home) do
+            own = [joinpath(home, ".claude", "skills", "decision-page"), joinpath(ShipTools.codex_home(), "skills", "decision-page")]
+            for dir in own
+                mkpath(joinpath(dir, "parts"))
+                write(joinpath(dir, "SKILL.md"), "MY OWN decision-page")
+                write(joinpath(dir, "parts", "template.html"), "MY OWN template")
+            end
+            copied = joinpath(mkpath(joinpath(home, ".claude-auth", "a", "skills")), "decision-page")
+            cp(ours, copied)
+            kept = [own; copied]
+            before = plugin_tree.(kept)
+            for _ in 1:2   # a first install, and an update
+                logger = Test.TestLogger(min_level = Base.CoreLogging.Warn)
+                Base.CoreLogging.with_logger(logger) do
+                    ShipTools.update_comm(clis = [:claude, :codex])
+                end
+                @test plugin_tree.(kept) == before
+                @test !any(r -> occursin("decision-page", string(r.message, r.kwargs)), logger.logs)
+                row = joinpath(ShipTools.codex_home(), "plugins", "cache", "sot-local", "sot-row", ShipTools.ROW_PLUGIN_VERSION, "skills")
+                @test plugin_tree(joinpath(ShipTools.claude_layer_skills(), "decision-page")) == plugin_tree(ours)
+                @test plugin_tree(joinpath(row, "decision-page")) == plugin_tree(ours)
+            end
+        end
+    end
+end

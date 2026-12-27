@@ -333,7 +333,7 @@ function _row_rename(src, target)
 end
 
 # A new Unix skill needs a Windows command check before it joins this list.
-const WINDOWS_ROW_SKILLS = ["julia-repl", "project-log", "show-result", "sitrep", "sot-shared", "sot-status"]
+const WINDOWS_ROW_SKILLS = ["decision-page", "julia-repl", "project-log", "show-result", "sitrep", "sot-shared", "sot-status"]
 
 function _install_row_plugin(home, skillsrc = AGENT_SKILL_SRC; windows = Sys.iswindows())
     _publish_row_tree(joinpath(home, "plugins", "cache", "sot-local", "sot-row"); windows) do stage
