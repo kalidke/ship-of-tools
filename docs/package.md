@@ -56,7 +56,7 @@ and tests whole; Order of passes says how a load is counted.
 | total | | 1,959 | 2,087 | 305 | 404 | |
 
 The shared row is `wc -c / 4` of the crate's product files (`lib.rs`, `key.rs`, `pin.rs`, `text.rs`, `sign.rs`, `messages.rs`, `invitation.rs`, `store.rs`, `link.rs`, `address.rs`, `projects.rs`, `examples/done_test_client.rs`, which the script counts as product though it is a test tool) and the daemon's half (`shared_service.rs`, `shared_cli.rs`, `shared_suggest.rs`, `shared_place.rs`), and of the test files (`tests.rs`, `protocol_tests.rs`, `store_tests.rs`, `link_tests.rs`, `invite_tests.rs`, `address_tests.rs`, `projects_tests.rs`, the seven fixtures, the specification's examples among them, and the daemon's `shared_service_tests.rs`, `shared_cli_tests.rs`, `shared_suggest_tests.rs` and `shared_place_tests.rs`), measured that way at c15e429ae (rounded to the nearest thousand tokens), since `scripts/four-numbers.jl` does not know the crate yet (twice and cross are not measured, and the total is as before). The wire and chat rows are measured by the script at this change (the fake Slack's server code counts as product); the pages and projects-page rows are measured by the script at ba2ca4f86, the last of the five commits that added the page (at c15e429ae the page's files were 10 thousand tokens larger and its tests 38, by `wc -c / 4`, and the rows were not measured again); the other rows and the total are as measured at a25f3c39f. Outside the table: the vt100 fork (47 + 39, vendored, never loaded in a pass) and the shared test support (26).
-The design records (51 ADRs and their index) and the old folder pages live in `docs/history/` and load nowhere.
+The design records (52 ADRs and their index) and the old folder pages live in `docs/history/` and load nowhere.
 
 ## Contracts
 
@@ -101,8 +101,8 @@ over this page. The table above says what each guarantees to the rest.
   folder's fence, the birth claim, the endpoint), rows' durable parent (through `HostBirth`). Does not: serve pages.
   Its child primitives (a child's folder, its display, its stderr tail) and the Julia resolver are the crate
   `sot-sidecar-child` (`rust/sidecar-child/`), which calls nothing of the daemon's. The crate `sot-repl-host`
-  (`rust/repl-host/`) holds the REPL child's recipe and the REPL host (`sotd repl-host`), its relay and its lane; no
-  daemon starts a host yet.
+  (`rust/repl-host/`) holds the REPL child's recipe and the REPL host (`sotd repl-host`), its relay and its lane; the
+  daemon has one started for each session's REPL.
 - **pages:** `rust/backend/src/pages/CLAUDE.md`. Rests on: topology, sidecars (Pluto's grant), containment. Owns: the
   grant tables (memory only). Does not: render documents itself.
 - **projects-page:** `rust/backend/pages/CLAUDE.md`, the page the overview shows: a plain web page with no build step and
