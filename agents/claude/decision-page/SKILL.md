@@ -19,10 +19,12 @@ Write the line your turn will close with first, and nothing else until it is rig
 SITREP-QUESTION: <question> Irreversible: <what happens>. Options: (a) <answer>; (b) <answer>. Recommend (a). Page: <absolute path of the page>
 ```
 
-- Each option is a whole answer in a few words, since a click types exactly those words into your session.
-- `Irreversible:` only for what cannot be undone. The person ticks "I understand" to what you write there.
+- It is one line. Each option is a whole answer in a few words, since a click types exactly those words into your session.
+- `Irreversible:` only for what cannot be undone, and always before `Options:`. The person ticks "I understand" to what
+  you write there.
 - The page lies in your session's project folder, in `dev/output/pages/` unless the project has a place for such pages.
-  Its path has no space in it.
+- `Page:` takes no path with a space in it. If your project's own path has one, make a link to the project's folder at a
+  path without (`ln -s`), and name the page through the link.
 
 ## 2. The page
 
@@ -38,7 +40,7 @@ From top to bottom it holds:
 
 1. **The question**, and why it comes up now.
 2. **The answer box**: the answer you recommend and why, in one sentence; then each option, word for word as on the
-   line, with what changes for the person under it and what it costs them (time, money, work redone, a risk taken).
+   line (a `<` or `&` is written plainly on the line, and as `&lt;` or `&amp;` in the box), with what changes for the person under it and what it costs them (time, money, work redone, a risk taken).
    What cannot be undone is said here.
 3. **A picture**, where one says it faster than words: a comparison, a before and after, how parts connect. One is
    enough. Draw it to scale from the data.
@@ -63,9 +65,9 @@ code, file names or commit numbers, unless the person has to type them.
 
 - The question's card has the answer buttons. The page is shown beside the card and cannot answer from there, so its box
   says what each answer means, with the same letters and words.
-- Everything it loads lies in the project folder and is named relative to the page (`plot.png`, `assets/plot.js`):
-  nothing from the internet, no path that starts with `/`, no link to a file elsewhere. A web address opens nothing from
-  there, so say what it says instead.
+- Everything it loads lies beside the page or in a folder below it, and is named from there (`plot.png`,
+  `assets/plot.js`): nothing from the internet, no path that starts with `/` or holds `..`, no link to a file elsewhere.
+  It holds pictures, no frame and no PDF. A web address opens nothing from there, so say what it says instead.
 - The page itself scrolls, not a part of it, and can be read 400 pixels wide.
 - Keep the template's `question-line`, `id="answer"` with your session's name in `data-handle`, and the script at the
   end. `~/.sot-comm/bin/comm-context.sh` prints the name as `NAME`.
@@ -73,12 +75,12 @@ code, file names or commit numbers, unless the person has to type them.
 ## 4. Check, look, ask
 
 ```bash
-bash "$SKILL/check.sh" dev/output/pages/<name>.html
+bash '<the folder of this SKILL.md>/check.sh' dev/output/pages/<name>.html
 ```
 
-It names each mistake that would break the page. Where the computer has a browser it also draws the page narrow and
-wide, finds what spills, and leaves a picture of both beside the page: look at it before you go on. With no browser it
-says that it looked at the rest only.
+It names each mistake that would break the page, and says what it could not look at. Where the computer has a browser it
+also draws the page narrow and wide, with no internet, finds what spills, and leaves a picture of both beside the page:
+look at it before you go on. What a script of the page does is seen there and nowhere else.
 
 In a Windows row, copy the template with `Copy-Item`, and run the check from PowerShell with `$check` and `$page` as
 absolute paths with forward slashes:

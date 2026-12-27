@@ -5571,3 +5571,17 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     - Three causes, each in the test: bash 5.2.21's `read -t` can take a byte and fail, and the stand-in dropped it (seen in a trace; 5.3 does not); an Enter between two reads stays CR and was taken for text; and the test did not wait for the wake's boot look at its second row,
       during which an answer is refused as another typing. The terminal now bounds the read, and the test waits for that look.
     - Side by side on starved cores: 11 of 240 failed before, 0 of 240 after; with the stand-in under bash 5.2.21, 8 of 200 before and 0 of 240 after. The test takes 10.5 s where it took 8.7.
+- Fixes to the decision-page skill after a review that ran it, on the branch `line08/decision-page`, 2026-12-26. The review found three faults that held it and more to fix with them.
+    - The check read the question line by a second copy of the daemon's grammar, and passed a line whose card would have asked for no tick before an irreversible answer. The copy is gone: `sotd work-state question` prints what the
+      daemon makes of a line, and the check compares the page with that. Where no program can read the line the check ends without a verdict, so it asks for a Ship of Tools that has the command.
+    - A page that hides its own rest behind an open title, style, comment or script passed, with the words that no browser was there. The parts left open are named from the text, and a browser that draws an empty page and not this one
+      shows the page to be at fault; a script that fails is named too.
+    - What a page loads lies beside it or below it. A picture elsewhere in the project showed in the Queue and not where the page is opened by itself, since the daemon serves an entry with the right to answer no file above its folder.
+    - A script's text is read no more, since a plot with its library inside was refused for the addresses in the library. What a script asks of the internet is seen in the picture, which is drawn with none.
+    - A real plot library inside a figure showed a fault of the template that no review had seen: its rule for a figure's drawing also squeezed the drawing the library had sized. The rule reaches a figure's own drawing alone.
+    - Also: a frame, an embedded object and a PDF are refused; a `<` in an answer, a linked folder, a line broken over several; a picture is never written through a link nor over a person's file; what was not looked at is said in the verdict.
+    - Product 170 lines in, 141 out, comments included, 30 of those in being the daemon's; the check has 205 lines where it had 209, and 600 bytes more. Tests 119 in, 35 out.
+    - Each fixed fault has a row that failed on the check as it was, and thirty rules were broken one at a time, each noticed. The suite's 71 rows pass with bash 3.2 and with jq 1.6, 1.7 and 1.8.
+    - Seen in the built window under a virtual display on Linux, with a stand-in session: the card of an irreversible question refuses a press before its tick and takes the one after it; a picture in a folder below the page shows in
+      the Queue and in the page opened by itself. A page with a real plot library of 4.6 MB inside was checked and drawn in 3 s.
+    - Not run: Windows, where the installed skill's command has a stand-in for the daemon that answers the new command; macOS; a real agent.

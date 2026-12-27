@@ -3,6 +3,9 @@ const fs = require('node:fs');
 const args = process.argv.slice(2);
 if (args.join(' ') === 'comm context') {
   console.log('NAME=session'); // whose decision page the check reads
+} else if (args.join(' ') === 'work-state question') {
+  const page = fs.readFileSync('page folder', 'utf8') + '/page.html'; // the line codex_skills.cjs wrote on that page
+  console.log(JSON.stringify({question:'Go on?', irreversible:'', options:[{key:'a', text:'yes'}, {key:'b', text:'no'}], recommend:'a', page}));
 } else if (args[0] !== 'stdio-bridge') {
   fs.appendFileSync('status-calls', args.join(' ') + '\n');
   if (!['status', 'status --json', 'topology status'].includes(args.join(' '))) process.exit(2);

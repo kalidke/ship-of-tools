@@ -26,7 +26,8 @@ p { margin: 0 0 12px; }
 #answer button:disabled { opacity: .55; cursor: default; }
 #answer label { display: block; margin: 0 0 14px; }
 figure { margin: 20px 0; }
-figure svg { display: block; width: 100%; max-width: 640px; height: auto; font-family: inherit; }
+figure > svg { display: block; width: 100%; max-width: 640px; height: auto; font-family: inherit; }
+figure > img { display: block; max-width: 100%; height: auto; }
 .wide { overflow-x: auto; }
 table { border-collapse: collapse; font-size: 16px; }
 th, td { padding: 6px 12px 6px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
@@ -55,8 +56,9 @@ SITREP-QUESTION: REPLACE? Options: (a) REPLACE; (b) REPLACE. Recommend (a). Page
 <p id="how">Answer on this question's card in the Queue, or in the session's pane.</p>
 </section>
 
-<!-- A picture, where one says it faster than words. Delete it otherwise. Draw a figure 400 units wide with text of 13
-     units or more, so it can be read in a narrow window; one that needs more room goes in a div of class wide. -->
+<!-- A picture, where one says it faster than words. Delete it otherwise. A drawing is 400 units wide with text of 13
+     units or more, so it can be read in a narrow window; one that needs more room goes in a div of class wide. A picture
+     file lies beside the page or in a folder below it: <img alt="" src="plot.png"> in place of the svg. -->
 <figure>
 <svg viewBox="0 0 400 110" role="img"><title>REPLACE with what the picture shows</title>
 <g font-size="14" fill="#17212b">

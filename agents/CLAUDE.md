@@ -621,11 +621,16 @@ of each.
   alone. `template.html` holds the question line the turn closes with, the answer box and its script; `check.sh PAGE` names
   what would break the page and exits 1, or prints `decision page: OK`: a mark of the template left in, no answer box or one
   of another session (the name `comm-context.sh` gives), an answer, its words or the recommendation that differ from the
-  line's (read as rows' `question.rs` reads it, a second reading of that grammar), what cannot be undone said on one of the
-  two alone, a `Page:` that is not this file, anything loaded from the internet, by a path from the site's top, through a
-  link, from outside the project or not there. Where a Chrome, Chromium or Edge is on the computer it draws the page 400 and
-  1100 pixels wide, names what spills or cannot be read, and leaves a picture beside the page; where none answers it says so
-  and stands on the rest. It uses bash 3.2, `jq` 1.6 and nothing else. In the Queue the answer is given on the card, since
+  line's, a line that is not one line behind its mark, what cannot be undone said on one of the two alone or where the card
+  would ask for no tick, a `Page:` that is not this file, a frame, an embedded object or a PDF, a comment, script, style or
+  title left open, and anything loaded that is no file beside the page or below it, reached through no link (the entry of a
+  scoped grant serves no other, pages' contract). The parts of the line are the daemon's own reading, asked of the installed
+  program (`sotd work-state question`, rows' contract); where none can read it the check exits 2 and calls nothing OK. Text
+  and attributes are read, a script's text never. Where a Chrome, Chromium or Edge is on the computer it draws the page 400
+  and 1100 pixels wide with no network, names what spills, a script that fails and a page that a browser able to draw an empty
+  one cannot finish, and leaves a picture beside the page, never through a link nor over a file it did not make. What it could
+  not look at (no browser, no session, no project folder, no room for a file) it says, and the verdict says it too. It uses
+  bash 3.2 and `jq` 1.6. In the Queue the answer is given on the card, since
   the framed page may call no verb (pages' contract); the box's own buttons appear only where the page was opened with the
   right to answer (`sot-fe docs ... --direct`) and the session still asks the same. Tests: `tests/test-decision-page.sh` (each
   mistake, one at a time; the browser's answer by a stand-in and by the computer's own Chrome where there is one),
