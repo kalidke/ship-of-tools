@@ -10,8 +10,8 @@ rebindable; see [Keybindings](../ref/keybindings.md).
 <DemoShot path="layout-labelled.png" caption="The default layout with the Julia drawer open." />
 ```
 
-`Ctrl+j`, `Ctrl+t`, `Ctrl+m`, `Ctrl+k` and `F1` swap the REPL, Terminal,
-Monitor, Chat and Help into the drawer. Column order, widths and the drawer height come from the
+`Ctrl+j`, `Ctrl+t`, `Ctrl+m`, `Ctrl+k`, `Ctrl+w` and `F1` swap the REPL, Terminal,
+Monitor, Chat, Widgets and Help into the drawer. Column order, widths and the drawer height come from the
 [layout preset](../ref/config.md#layout); the portrait preset drops the agent
 column.
 
@@ -54,7 +54,7 @@ walkthrough, see [Your first session](../start/tour.md).
 
 ## The bottom drawer
 
-The bottom drawer is shared by the REPL, the Terminal, the Monitor, Chat and Help, each with
+The bottom drawer is shared by the REPL, the Terminal, the Monitor, Chat, the Widgets and Help, each with
 its own global toggle. Pressing a second toggle swaps the content in place rather
 than stacking:
 
@@ -65,10 +65,11 @@ than stacking:
 | [Monitor](#The-Monitor-Drawer) | `Ctrl+m` | CPU / GPU / RAM history across your configured hosts |
 | [Help](#Help-drawer) | `F1`, or `Ctrl+?` twice | the focused pane's actions and their bindings, searchable |
 | [Chat](chat.md) | `Ctrl+k` | the held messages of the selected row's Slack channel, newest at the bottom; no key typed there reaches the REPL |
+| [Widgets](widgets.md#The-Widgets-drawer) | `Ctrl+w` | how the jobs of every session are going: texts, bars, lines and pictures that the jobs write |
 
 Each session keeps its own drawer: whether it is open, which content it shows and whether it stands at full height come back as you left them when you switch back to the session. A session left at full height comes back at full height. If the keys were on a pane that full height covers (the navigation pane or the preview in the default layouts) and you stepped to the session yourself (the next and previous session keys, or Enter on it in the Sessions list) with no pane maximized, the keys go to the drawer; otherwise they stay where they are, and a drawer that arrives while the keys are on a covered pane shows at its own height, a session shown by a request other than your own step forgets its full height, and so does one you step to with a pane maximized. In a layout that has no full height the drawer comes back open. A session you have not visited yet starts with the drawer closed; the session the window opened on keeps the drawer the window opened with. The Terminal is one shell for the window, so two sessions that show it show the same shell. The drawer's configured height, maximize and the wide preview belong to the window, not to a session, and a switch closes the Help drawer. The sessions' drawers are not kept across a window restart.
 
-Drawer toggles are **global** — they fire even when another pane holds focus. The drawer keys take their chords from the panes: while one is held, `Ctrl+k` (like `Ctrl+j`, `Ctrl+t` and `Ctrl+m`) opens its drawer and does not reach the agent pane, the REPL or the Terminal. `Ctrl+h`, the home page key, is taken from them the same way: a terminal reads it as a second Backspace, and the Backspace key still deletes. So is `Ctrl+p`, the key into [Projects mode](@ref projects-mode) and out of it: a shell reads it as the previous line, which the Up arrow gives too. So are `Ctrl+q`, the key of [the Queue](modes.md#the-queue), and `Ctrl+Shift+q`, which closes the window ([Keybindings](../ref/keybindings.md) says what a shell loses with them). A window chord acts once when pressed: holding it down does not repeat it and sends nothing to the program in the pane (the arrow, page and edit keys that move or scroll still repeat).
+Drawer toggles are **global** — they fire even when another pane holds focus. The drawer keys take their chords from the panes: while one is held, `Ctrl+k` (like `Ctrl+j`, `Ctrl+t`, `Ctrl+m` and `Ctrl+w`) opens its drawer and does not reach the agent pane, the REPL or the Terminal. A shell and Claude Code delete the word before the cursor with `Ctrl+w`, which the window now takes; [Keybindings](../ref/keybindings.md#Configuration) says how to give the key back. `Ctrl+h`, the home page key, is taken from them the same way: a terminal reads it as a second Backspace, and the Backspace key still deletes. So is `Ctrl+p`, the key into [Projects mode](@ref projects-mode) and out of it: a shell reads it as the previous line, which the Up arrow gives too. So are `Ctrl+q`, the key of [the Queue](modes.md#the-queue), and `Ctrl+Shift+q`, which closes the window ([Keybindings](../ref/keybindings.md) says what a shell loses with them). A window chord acts once when pressed: holding it down does not repeat it and sends nothing to the program in the pane (the arrow, page and edit keys that move or scroll still repeat).
 
 ## Help drawer
 

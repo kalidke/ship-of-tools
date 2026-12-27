@@ -47,7 +47,7 @@ impl State {
             if self.overview_wanted() { Default::default() } else { held };
         let (caption_draw, image_rect, png_rect) = self.layout_figure(preview_rect, show_png);
         let md_rect = self.layout_markdown(preview_rect, cell_w, cell_h);
-        // The chat's rectangles come back from its layout, so they are this frame's.
+        // The drawer's rectangles come back from its layout, so they are this frame's.
         cell_backs.extend(self.layout_drawer_px(cells_to_px, repl_scrollback_cells, repl_window, repl_cells));
         let cell_backs = self.brushes.prepare_backs(&cell_backs, &self.gpu)?;
         self.rebuild_fatal_if_shown(show_fatal);
@@ -103,6 +103,7 @@ impl State {
             self.paint_monitor_chart(&mut rpass)?;
             self.paint_repl_figures(&mut rpass)?;
             self.paint_chat_thumbs(&mut rpass)?;
+            self.paint_widget_pictures(&mut rpass)?;
             self.paint_code_panels(&mut rpass, show_md, preview_rect, md_rect, preview_scroll_px)?;
             self.paint_text_selections(&mut rpass, llm_selection, show_md, show_png, edit_bands, edit_bar)?;
             self.paint_media_blocks(&mut rpass, preview_rect, media_paint_targets)?;
@@ -151,6 +152,7 @@ impl State {
         self.sync_pane_web();
         self.sync_overview();
         self.settle_svg_draws();
+        self.settle_widget_pictures();
         self.reconcile_selection_share();
         self.report_shown(std::time::Instant::now());
         // Prune finished status-change flashes; while any is still fading,

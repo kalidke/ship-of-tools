@@ -338,6 +338,8 @@ pub(in crate::ui) fn drawer_chords(state: &mut State, key: KeyPress<'_>, label: 
         Some(DrawerContent::Monitor)
     } else if action == Some(Action::ToggleChatDrawer) {
         Some(DrawerContent::Chat)
+    } else if action == Some(Action::ToggleWidgetsDrawer) {
+        Some(DrawerContent::Widgets)
     } else {
         None
     };

@@ -58,7 +58,7 @@ nothing while the rule holds; and a web page that keeps the keys through the end
 
 Limits of the burst: slower typing than four keys in a second keeps today's behavior (at 400 ms a key,
 `star wars` ran the `s` and typed the rest into the agent pane); keys are timed when the window processes them, so a stalled
-UI thread can clump slow keys into a burst; a workspace picker or the Monitor drawer open before the burst stays open; the
+UI thread can clump slow keys into a burst; a workspace picker, the Monitor or the Widgets drawer open before the burst stays open; the
 burst ends the wide preview; only how the nav pane stood is put back, and what a bare key did elsewhere stays (a pin, hidden
 files, a preview's zoom, page, drawing, canvas or table position), which is all a bare key can do: every action that
 leaves the window's view (a run, a download, an upload, a browser page, a copy, a capture, an execute, ending a session, placing a
@@ -222,12 +222,12 @@ alone. Every handler that carries the label takes the
 
 The drawer's tenant decides who its input reaches. `help::Pane::of_drawer` is the one exhaustive map from `DrawerContent`
 to the pane the help context and the dispatch scopes see, and `help::DrawerInput::of` is the one exhaustive decision
-(`Repl`, `Terminal`, `Chat`, `Inert`) that `drawer_pane_key`, the wheel and the line-scroll chords (`line_scroll_target`) match;
-the first two match it with no wildcard, and `line_scroll_target` keeps two wildcard arms for the focus (Preview, and the rest, which sends a Repl focus on a Terminal or Inert tenant to nowhere). Only `Repl` (the REPL tenant, and a closed drawer that kept focus) reaches the REPL's draft, paste,
-scrollback and history. `Chat` takes its reading keys (PageUp, PageDown, End, Alt+Up and Alt+Down, the wheel), `ReturnNav`, ArrowLeft over an empty draft in a thread (`chat.thread_close`), `chat.setup` (`Primary+Shift+k`, taken in `chat_key`), which opens the channel picker, whose keys (`picker_key`, over the drawer's one prompt machine, `prompt_key`) it takes first while it is open, and typing, Backspace, Shift+Enter and paste into its draft; an `Inert` tenant (Monitor, Help) takes nothing but `ReturnNav`, which
+(`Repl`, `Terminal`, `Chat`, `Widgets`, `Inert`) that `drawer_pane_key`, the wheel and the line-scroll chords (`line_scroll_target`) match;
+the first two match it with no wildcard, and `line_scroll_target` keeps two wildcard arms for the focus (Preview, and the rest, which sends a Repl focus on a Terminal, Widgets or Inert tenant to nowhere). Only `Repl` (the REPL tenant, and a closed drawer that kept focus) reaches the REPL's draft, paste,
+scrollback and history. `Chat` takes its reading keys (PageUp, PageDown, End, Alt+Up and Alt+Down, the wheel), `ReturnNav`, ArrowLeft over an empty draft in a thread (`chat.thread_close`), `chat.setup` (`Primary+Shift+k`, taken in `chat_key`), which opens the channel picker, whose keys (`picker_key`, over the drawer's one prompt machine, `prompt_key`) it takes first while it is open, and typing, Backspace, Shift+Enter and paste into its draft; `Widgets` takes its mark (`widgets.next`, `widgets.prev`), Enter (`widgets.open`), PageUp, PageDown and the wheel, and `ReturnNav`; an `Inert` tenant (Monitor, Help) takes nothing but `ReturnNav`, which
 Monitor does not resolve (Escape does nothing there), and Help's own keys (search, list
 scroll, Escape closing it) are handled before this router. Chat is a tenant (`drawer.chat`, `Primary+k`) that shows the held
 records. Pinned by `help_tests::the_chat_drawer_is_a_tenant_whose_keys_reach_no_repl_handler`, which covers both maps
-and `line_scroll_target` over all six drawer states; the handlers' matches are exhaustive over `DrawerInput`, but no
+and `line_scroll_target` over every drawer state; the handlers' matches are exhaustive over `DrawerInput`, but no
 test drives the handlers' arms or their call sites: an `Inert` arm that lost its `return`, or a call site handed a
 constant, would pass the suite (docs/defects.md: B5A-ARMS-UNDRIVEN).

@@ -9,7 +9,7 @@ fn the_actions_that_repeat_are_exactly_these() {
     let mut now: Vec<&str> = ACTIONS.iter().filter(|s| s.action.repeats()).map(|s| s.name).collect();
     now.sort_unstable();
     let mut expected = vec![
-        "view.scroll_line_up", "view.scroll_line_down", "view.page_up", "view.page_down", "preview.table_left", "preview.table_right",
+        "view.scroll_line_up", "widgets.next", "widgets.prev", "view.scroll_line_down", "view.page_up", "view.page_down", "preview.table_left", "preview.table_right",
         "nav.down", "nav.up", "preview.png.zoom_in", "preview.png.zoom_out", "preview.png.pan_left", "preview.png.pan_right",
         "preview.png.pan_up", "preview.png.pan_down", "preview.page_next", "preview.page_prev", "repl.interrupt", "preview.up",
         "preview.down", "preview.half_up", "preview.half_down", "chat.mark_older", "chat.mark_newer", "chat.newline", "help.up",

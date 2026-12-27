@@ -8,7 +8,7 @@ use crate::ui::input::{help, keypress::{copy_chord_in_a_drawer, KeyCell, KeyPres
 pub(in crate::ui) fn drawer_pane_key(state: &mut State, key: KeyPress<'_>, label: KeyCell) -> ControlFlow<()> {
     let KeyPress { event, action, .. } = key;
     // One decision for the whole drawer (`DrawerInput::of`): the Chat tenant takes its reading keys, `ReturnNav`, and
-    // typing and paste into its draft; Monitor and Help take nothing but `ReturnNav` (they resolve none), so no key of
+    // typing and paste into its draft; the Widgets tenant its mark, scroll and Enter; Monitor and Help take nothing but `ReturnNav` (they resolve none), so no key of
     // theirs can reach the REPL's draft or scrollback or the chat's. The Terminal's keys go to its pty, paste and the
     // copy chords first.
     match help::DrawerInput::of(state.layout_help.drawer()) {
@@ -42,6 +42,7 @@ pub(in crate::ui) fn drawer_pane_key(state: &mut State, key: KeyPress<'_>, label
             }
             return Continue(());
         }
+        help::DrawerInput::Widgets => return drawer::widgets::widgets_key(state, key),
         help::DrawerInput::Inert => {
             if action == Some(Action::ReturnNav) && !event.repeat {
                 state.set_focus(PaneFocus::NavTree);

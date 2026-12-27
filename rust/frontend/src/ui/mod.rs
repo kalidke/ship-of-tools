@@ -361,6 +361,8 @@ struct State {
     // ui/drawer: the monitor drawer.
     /// Ctrl+M server-monitor drawer (ADR 0020): its chart, raster, rect, subscription and hub.
     monitor: crate::ui::drawer::monitor::MonitorPane,
+    /// The Widgets drawer: its list, its mark and its pictures.
+    widgets: crate::ui::drawer::widgets::WidgetsPane,
     /// Primary monitor aspect ratio captured at startup (width /
     /// height). Used to resolve `settings.preset = "auto"` to a named
     /// preset. Locked for the session — resizing the window doesn't

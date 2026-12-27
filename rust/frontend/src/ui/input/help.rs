@@ -20,6 +20,7 @@ pub enum Pane {
     Terminal,
     Monitor,
     Chat,
+    Widgets,
     Agent,
     Help,
 }
@@ -72,9 +73,9 @@ pub struct Context {
 }
 /// Who the drawer's keys, paste, wheel and line scroll reach: the one decision every handler matches, with no
 /// wildcard. Only `Repl` reaches the REPL's draft and scrollback; `Chat` reaches the chat's reading keys and its draft;
-/// an `Inert` tenant (Monitor, Help) takes nothing but Escape.
+/// `Widgets` its mark, its scroll and Escape; an `Inert` tenant (Monitor, Help) takes nothing but Escape.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DrawerInput { Repl, Terminal, Chat, Inert }
+pub enum DrawerInput { Repl, Terminal, Chat, Widgets, Inert }
 impl DrawerInput {
     pub fn of(drawer: crate::ui::DrawerContent) -> Self {
         use crate::ui::DrawerContent as D;
@@ -82,6 +83,7 @@ impl DrawerInput {
             D::Closed | D::Repl => Self::Repl,
             D::Terminal => Self::Terminal,
             D::Chat => Self::Chat,
+            D::Widgets => Self::Widgets,
             D::Monitor | D::Help => Self::Inert,
         }
     }
@@ -95,6 +97,7 @@ impl Pane {
             D::Monitor => Pane::Monitor,
             D::Help => Pane::Help,
             D::Chat => Pane::Chat,
+            D::Widgets => Pane::Widgets,
         }
     }
 }
@@ -174,13 +177,14 @@ impl Context {
             Image => preview && self.image && !self.canvas,
             Drawing => preview && self.drawing,
             Preview => preview,
-            Reading => preview || repl || self.pane == Pane::Chat,
+            Reading => preview || repl || matches!(self.pane, Pane::Chat | Pane::Widgets),
             Chat => self.pane == Pane::Chat,
+            Widgets => self.pane == Pane::Widgets,
             PreviewFile => preview && self.editable && !self.canvas,
             PageScroll => {
                 (text && !self.pages)
                     || repl
-                    || self.pane == Pane::Chat
+                    || matches!(self.pane, Pane::Chat | Pane::Widgets)
                     || matches!(self.pane, Pane::Agent | Pane::Terminal) && !self.alternate_screen
             }
             Edit => self.editing,
@@ -254,6 +258,7 @@ impl Context {
             Pane::Terminal => "Terminal",
             Pane::Monitor => "Monitor",
             Pane::Chat => "Chat",
+            Pane::Widgets => "Widgets",
             Pane::Agent => "Agent",
             Pane::Help => "Help",
         };
@@ -285,6 +290,7 @@ impl Context {
         match self.pane {
             Pane::Agent | Pane::Terminal => "These are SoT controls. The application inside the terminal owns its other shortcuts.",
             Pane::Monitor => "Monitor displays host resource charts. Use drawer or focus shortcuts to return to work.",
+            Pane::Widgets => "Each widget is a small file a job writes in its session's folder. A dim one has not been written for 15 minutes.",
             _ if self.editing => "Type to edit. Arrow keys move the cursor; Shift extends the selection. Save before closing to keep changes.",
             _ if self.prompt => "Type your value, confirm, or cancel. Navigation shortcuts are inactive while entering text.",
             _ => "Actions and shortcuts below use the current pane context and loaded keybindings.",
@@ -337,6 +343,7 @@ fn border_hints(context: &Context, bindings: &KeyBindings, width: usize) -> Stri
             // While the channel picker is open, Enter picks and the draft's hints would mislead: only Help is named.
             Pane::Chat if context.chat_picking => &[],
             Pane::Chat => &[Action::ChatSend, Action::ChatNewline, Action::ChatPostFile, Action::ChatSetup, Action::ChatCopySelection],
+            Pane::Widgets => &[Action::WidgetsOpen, Action::WidgetsNext],
             _ => &[],
         }
     };

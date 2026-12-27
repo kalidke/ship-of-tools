@@ -48,7 +48,7 @@ impl State {
         let PreviewContent {
             highlight_service, preview_md, md_rect_px, concept_rect_px,
         } = content;
-        let draws_wake = wake.clone();
+        let (draws_wake, widgets_wake) = (wake.clone(), wake.clone());
         let home_view = crate::ui::home_drive::ViewHolder::of_window(&window, &wake);
         let pane_page = crate::ui::preview::web_drive::PaneView::of_window(&window, &wake);
         let overview_page = crate::ui::preview::web_drive::PaneView::of_window(&window, &wake);
@@ -67,6 +67,7 @@ impl State {
             preview_notice: Default::default(),
             shaped: ShapedPreview::new(preview_md, highlight_service, md_rect_px),
             monitor: crate::ui::drawer::monitor::MonitorPane::new(monitor_hub),
+            widgets: crate::ui::drawer::widgets::WidgetsPane::new(move || widgets_wake.wake()),
             repl_presentation: ReplPresentation::default(),
             evt_rx,
             status: StatusLine::new("offline · no transport"),

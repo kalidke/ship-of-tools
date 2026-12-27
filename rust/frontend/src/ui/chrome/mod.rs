@@ -18,6 +18,7 @@ mod theme;
 mod update_mark;
 mod view;
 
+pub(in crate::ui) use border_row::{cut, Cut};
 pub(in crate::ui) use panes::*;
 pub(in crate::ui) use spill::*;
 pub(in crate::ui) use status::*;

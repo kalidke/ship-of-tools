@@ -477,7 +477,7 @@ Mode switches share the keymap with pane focus and layout. The relevant chords:
 | `Ctrl+Alt+ArrowLeft` / `Ctrl+Alt+ArrowRight` | go to the first / last session of the shown session's computer |
 | `Ctrl+ArrowLeft/Right/Up/Down` | move pane focus (4-way, spatial) |
 | `Alt+=` | maximize the focused pane; `Escape` restores |
-| `Ctrl+j` / `Ctrl+t` / `Ctrl+m` | show the REPL / Terminal / Monitor drawer, again for full height, again to hide it |
+| `Ctrl+j` / `Ctrl+t` / `Ctrl+m` / `Ctrl+w` | show the REPL / Terminal / Monitor / [Widgets](widgets.md#The-Widgets-drawer) drawer, again for full height, again to hide it |
 | `Ctrl+q` | show [the Queue](#the-queue): this session's questions, then every session's, then closed |
 | `Ctrl+?` | show pane actions briefly; press again for the Help drawer |
 | `F1` | open or close the Help drawer |

@@ -10,6 +10,9 @@ use crate::ui::*;
 
 impl State {
     pub(crate) fn on_figure_loaded(&mut self, url: String, mime: String, bytes: Vec<u8>) {
+        if crate::ui::drawer::widgets::WidgetsPane::asked(&url) {
+            return self.on_widget_picture(&url, Some((&mime, bytes)));
+        }
         // Decode the bytes into a Quad sized to the
         // bitmap's natural pixel dimensions, then drop it
         // into figure_cache keyed by the original markdown
@@ -161,6 +164,9 @@ impl State {
     }
 
     pub(crate) fn on_figure_get_failed(&mut self, url: String) {
+        if crate::ui::drawer::widgets::WidgetsPane::asked(&url) {
+            return self.on_widget_picture(&url, None);
+        }
         // `figure.get` answered with an `{error, code}`
         // envelope or failed to parse — the bytes never
         // arrived at all (field report: this used to

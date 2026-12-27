@@ -249,6 +249,7 @@ fn route_wheel_rows(state: &mut State, rows_above: i32) {
             help::DrawerInput::Chat => {
                 let _ = drawer::chat::chat_apply(state, drawer::chat::chat_wheel(rows_above));
             }
+            help::DrawerInput::Widgets => state.scroll_widgets(-i64::from(rows_above)),
             // Monitor and Help scroll nothing the wheel can reach, and never the REPL.
             help::DrawerInput::Inert => {}
         },

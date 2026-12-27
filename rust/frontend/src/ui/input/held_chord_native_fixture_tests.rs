@@ -91,6 +91,7 @@ impl State {
             Context { pane: Pane::Preview, file, editing: true, ..Default::default() },
             Context { pane: Pane::Repl, ..Default::default() },
             Context { pane: Pane::Chat, ..Default::default() },
+            Context { pane: Pane::Widgets, ..Default::default() },
             Context { pane: Pane::Help, ..Default::default() },
         ];
         let mut unreached = Vec::new();

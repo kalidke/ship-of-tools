@@ -175,7 +175,7 @@ limits: the draw order, the scissor and the texture upload are in the render pas
 with their requests in flight, and the pending reflow; `control::ControlChannel` owns the fe-commands queue and the
 last `fe-state.json` signature; `control::ReplyBar` owns the one reply a page offered, held for its person's word, whether
 it is in view and its wait before Enter; `drawer::terminal::drawer::TerminalDrawer` owns the Terminal drawer's shell, its last
-pty size and its starting folder; `drawer::monitor::MonitorPane` owns the Monitor drawer; `chrome::StripMotion` owns the session strip's eased scroll and the brand wheels'
+pty size and its starting folder; `drawer::monitor::MonitorPane` owns the Monitor drawer; `drawer::widgets::WidgetsPane` owns the Widgets drawer; `chrome::StripMotion` owns the session strip's eased scroll and the brand wheels'
 spin; `chrome::NavSpill` owns the nav spill's deadline, collected segments and trigger cursor; `chrome::StatusLine`
 owns the status text, the hold every word keeps on it and the note a disconnect line carries; `preview::notice::PreviewNotice` owns the preview's boxed message, its text and the instant it was shown (no `impl State`); `chrome::BatteryGauge` owns the cached battery label; `chrome::UpdateMark` owns what this computer's own daemon last said of its update, for the mark after the version stamp;
 `input::pointer::Pointer` owns the pointer's last position and the wheel's sub-row residue; `proxy_arms::ProxyArms`
@@ -201,7 +201,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   pass: `render/`, `render/pass/`.
 - Chrome, key bindings, help and paste: `chrome/` (panes, status line, nav spill, strip), `input/`.
 - The navigation trees: `nav/`. The session view and its switch: `session/`. The agent pane: `agent_pane/`.
-- The REPL, Terminal and Monitor drawers: `drawer/`. The project chat's owner: `drawer/chat/`, with its pictures (`drawer/chat/pictures.rs`). The preview pane, images, markdown and the editor: `preview/`.
+- The REPL, Terminal, Monitor and Widgets drawers: `drawer/`. The project chat's owner: `drawer/chat/`, with its pictures (`drawer/chat/pictures.rs`). The preview pane, images, markdown and the editor: `preview/`.
 - What each connected daemon was last told the window shows (`fe.shown`): `preview::shown::ShownReport` (`preview/shown.rs`, no
   `impl State`) holds the hosts that are up, per host the signature it was told, and the window's view signature with the
   instant it last changed, and per host the instant of the first change it was not told of. A host is told only when
@@ -245,7 +245,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
 - The window's declaration of its daemon's sessions (`fe.sessions`, `declared_sessions_from`) is made from that daemon's
   list entries alone: the four registry facts, and the entry's `project` and `widgets` (wire guarantee 20) copied as they
   came, with the newest widget that is no image beside them, none from an older daemon. The project is the one the session's daemon keeps on its row, set by a person's
-  `workspace.create` or `workspace.place` (rows' contract), and the window reads it itself to list the session in Projects mode; the widgets it only passes on. A widget
+  `workspace.create` or `workspace.place` (rows' contract), and the window reads it itself to list the session in Projects mode; the widgets it also draws (the Widgets drawer). A widget
   of a session's folder (rows' contract, Widgets) reaches the hub's `states` from another computer through this
   declaration alone, so only while this window is connected to both computers, and only for the computer this window
   runs on (the declaration is made from the list of the daemon of the window's own computer and sent to every other
@@ -253,8 +253,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   folders every 2 s and publishes `workspace.changed` when a widget changed, at most once in 3 s, the window lists the computer again
   on that event (`control/replies.rs`, `on_event`) and sends the declaration when it differs from the last
   (`replies.rs`, `on_workspaces`), so a widget written on that computer is on the hub within about 3 s plus two round
-  trips, and a series that grows each second changes the hub's copy once in 3 s. No view of the window reads a
-  widget, so the list that follows one is the list every work-state change brings. Test
+  trips, and a series that grows each second changes the hub's copy once in 3 s. Test
   `workspace_list::tests::a_declaration_carries_the_list_entrys_project_and_widgets`.
 - `RowDirectory::prepare_replace` reports canonical identities retired by one host's authoritative listing without
   changing the installed rows; same-slug canonical replacement retires the old identity, while unchanged rows and
@@ -1240,6 +1239,30 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   is not retried every frame), and another tenant drops it. The subscription's lifecycle (toggle, `--start-monitor`,
   resubscribe on a hub connection) is State's in `drawer/monitor_drive.rs`; the native fixture there sets up a fresh
   pane through its constructor and reads the raster through `quad()`.
+- The Widgets drawer (`drawer/widgets/`): how every session's jobs are going, from the `widgets` of the installed lists (rows'
+  contract, Widgets; wire guarantee 20). It asks no daemon for them: the list a changed widget brings is the drawer's one
+  source, so a write shows after the daemon's next look and one list. `WidgetsPane` owns the
+  list as the last frame had it, the mark, the scroll and the pictures; nothing of it is kept per session.
+  - `Body` (`body.rs`, pure): the sessions with widgets of the connected computers, in the strip's order (`RowPresentation::keys`), each with
+    its computer's name where that is not the hub. One function places every row for the text, the figures, the mark and
+    the scroll, by the drawer's width. A drawer too narrow for a figure of 6 cells beside 16 of words shows one row of words for each widget. The mark is a session and a
+    widget's name: it stays on its widget however the list changes, and goes to the one in its place when that is gone.
+  - Bars and lines are the pass's solid rectangles (`figures.rs`, pure), painted under the text with the mark's ground and
+    cut to the drawer. A line has a rectangle for each step across, from the lowest to the highest it comes to there, so a
+    peak between two steps shows.
+  - Pictures (`pictures.rs`): the file of an image widget in view is asked of its computer by `figure.get`, under a url of its own
+    (`WidgetsPane::asked`) that no markdown address can be, once for each write of its widget and one at a time, so nothing is asked while the drawer is closed. Its
+    bytes are decoded in the bounded child (`svg_child`) through a `SvgDraws` of the drawer's own, with a generation for
+    each picture, so a new preview ends none of them and none ends the preview's. The last picture shows until the next is
+    there; one that cannot be read or shown says so and is asked for again after 10 s in view. A computer that goes
+    takes its ask with it, so it holds up no other's picture. Past 32 held, those out of view go.
+  - Enter is a person's switch (`switch_to_workspace`), then the agent pane has the keys; for an image, the file is opened as an agent's
+    in-place preview is (`drive_same_ws_open`), what covers the preview ends and the preview has the keys. A session that
+    cannot be shown is refused in words and nothing moves.
+  Tests: `body_tests.rs`, `figures_tests.rs`, `pictures_tests.rs` (a stand-in for the child), and the State fixture
+  `the_widgets_drawer_lists_every_session_and_enter_goes_to_one`. Limits: a computer whose connection is down is left out, so
+  the mark moves off its widgets and does not come back by itself; ages are by this computer's clock against the file server's; a
+  picture whose widget was not written again is not read again, though its file was; and a picture's whole file is fetched at each write of its widget while it is in view.
 - `StripMotion` privately owns the session strip's motion: the scroll snaps to the active session on the first
   paint and then eases toward it, and a workspace cycle flicks the wheels (clamped), which spin down; both step on
   one frame clock and report whether they still move, so the frame loop stays alive only until they settle.
@@ -1893,7 +1916,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   They drive production continuations. Native window-close retains its scenarios and hosted gate requirement.
 - `LayoutHelp` privately owns the shown drawer, maximize/wide flags, Help browsing, the first return origin and startup
   requests, including private nested storage. It returns owned effects, never takes State and lends only immutable
-  observations. The drawer has four tenants (Repl, Terminal, Monitor, Chat) besides Help; Chat shows the held records (`drawer/chat/`) and
+  observations. The drawer has five tenants (Repl, Terminal, Monitor, Chat, Widgets) besides Help; Chat shows the held records (`drawer/chat/`) and
   its keys reach no REPL handler (`input/CLAUDE.md`). Ordinary toggles and a row switch abandon the origin and request Monitor sync, after focus and before binding
   feedback/redraw. Automatic REPL opening keeps setting/base-preset gates; demo opening ignores them; Terminal
   failure closes only selection. These paths preserve other layout/Help state and keep held subscriptions. A row switch
@@ -2264,8 +2287,8 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   (`renewed`) and an emptied source (`Default`) each take a fresh one; a repaint of the same source, a reflow or a
   text-scale change, keeps it. Tests, in source.rs: `a_new_source_is_a_new_generation_and_the_same_source_is_not`,
   `a_restored_or_emptied_source_never_reuses_a_generation`.
-- The drawing worker (preview/image/svg_draws.rs): `SvgDraws`, owned by `State`, is the one owner of the window's SVG
-  draws; the markdown figures, the SVG file preview and the math snippets are its submitters, so no SVG whose bytes the
+- The drawing worker (preview/image/svg_draws.rs): `SvgDraws`, owned by `State`, is the one owner of the preview's SVG
+  draws; the markdown figures, the SVG file preview and the math snippets are its submitters, and the Widgets drawer has a second one for its pictures, so no SVG whose bytes the
   window received is drawn in its own process. One worker thread, started at the first submit, draws one batch at a
   time: a job from `submit` is a batch of one, and the jobs from `submit_batch` (math) join every other waiting one of
   their kind in one draw, so one child (a child's start costs about 74 ms on Windows). A batch is queued whole or

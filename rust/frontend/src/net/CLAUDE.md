@@ -169,7 +169,8 @@ through the channel types below.
   hello, then the preamble's tree.root and preview.get) arrives within the same 30 s, or the attempt ends with a
   disconnect that names the step (`read_connect_reply` in transport/hello.rs).
 - No frame is half-read across a `select!`: reads go through one held future (`read_owned`).
-- Every `figure.get` ends in exactly one result (`send_figure_get` records its `PendingKind` before it writes).
+- Every `figure.get` ends in exactly one result (`send_figure_get` records its `PendingKind` before it writes), which the
+  Widgets drawer's pictures rest on too: its asks are told from a markdown figure's by their url.
 - A `page.reply` answer is about the handle the confirmed reply was sent for, never whatever the window shows by the
   time it lands: `send_page_reply` records `PendingKind::PageReply { handle }` before it writes, and `IncomingEvt::PageReplied`
   carries that handle with the daemon's `outcome` and `detail` (an error reply is outcome `error` with its words; an

@@ -164,7 +164,8 @@ the first line.
 ## Show how a long job is going
 
 A job that runs for minutes can show how it is going in a widget: a text, a bar, a line of numbers or a picture. Your
-person sees it on their Projects page, not at once, so it is not a way to tell them something now. A widget is a
+person sees it in the window's Widgets drawer (`Ctrl+w`), within about 3 seconds while the drawer is open; nothing calls
+them to it, so it is not a way to tell them something now. A widget is a
 small JSON file in your project's folder, `.sot-widgets/<name>.json`, and a job of any language, on any computer that
 has the folder, sets it by writing the file again and again:
 

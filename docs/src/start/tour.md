@@ -23,7 +23,7 @@ have selected. The right column is the **agent pane**; its title bar reads
 `llm`. The focused pane's title bar instead shows the pane's name and its main
 keys, so with focus the agent pane's title reads `Agent` followed by its keys.
 The drawer shows the Julia REPL, a terminal, the host monitor, the project
-chat or Help.
+chat, the widgets of your jobs or Help.
 Below the drawer, the row of names along the bottom edge is the session
 strip, one entry per session (Projects mode, `Ctrl+p`, hides it, since its tree
 lists the sessions); the window's own bottom border reads
@@ -130,6 +130,13 @@ your Linux hosts, read from `/proc` and `nvidia-smi` with no extra privileges
 (the sampler is a Linux script; a macOS host has no `/proc` to read). Which
 hosts it shows is configured in `hosts.toml`; see
 [The Monitor drawer](../guide/interface.md#The-Monitor-Drawer).
+
+## The Widgets drawer — `Ctrl+w`
+
+Press `Ctrl+w` for the **Widgets** drawer: how the long jobs of every session
+are going, as texts, bars, lines and pictures. A job sets one by writing a small
+file in its project's folder; see
+[Showing how a long job is going](../guide/widgets.md).
 
 ## The Chat drawer — `Ctrl+k`
 

@@ -223,6 +223,7 @@ fn paint_chrome_nav(
         chat_compose,
         chat_foot: 0,
         chat_body_end: (0, 0),
+        widgets: None,
         monitor_host_connected: true,
         monitor_host_label: &host,
         repl_input: &repl_input,

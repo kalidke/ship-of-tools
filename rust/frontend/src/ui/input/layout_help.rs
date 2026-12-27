@@ -219,7 +219,7 @@ impl LayoutHelp {
     pub(in crate::ui) fn peek(&self) -> Option<&Peek> { self.help.peek.as_ref() }
 
     pub(in crate::ui) fn toggle_drawer(&mut self, tenant: DrawerContent, focus: PaneFocus) -> LayoutEffect {
-        assert!(matches!(tenant, DrawerContent::Repl | DrawerContent::Terminal | DrawerContent::Monitor | DrawerContent::Chat));
+        assert!(matches!(tenant, DrawerContent::Repl | DrawerContent::Terminal | DrawerContent::Monitor | DrawerContent::Chat | DrawerContent::Widgets));
         self.help_origin = None;
         self.set_drawer(self.drawer.toggle(tenant));
         LayoutEffect { focus: if self.drawer.is_open() { Some(PaneFocus::Repl) }
@@ -229,7 +229,7 @@ impl LayoutHelp {
     /// Show `tenant`'s drawer: closed opens it, another tenant's is swapped for it with the height kept, and `tenant`'s own is
     /// left as it is, at the height it has. Focus goes into the drawer.
     pub(in crate::ui) fn show_drawer(&mut self, tenant: DrawerContent) -> LayoutEffect {
-        assert!(matches!(tenant, DrawerContent::Repl | DrawerContent::Terminal | DrawerContent::Monitor | DrawerContent::Chat));
+        assert!(matches!(tenant, DrawerContent::Repl | DrawerContent::Terminal | DrawerContent::Monitor | DrawerContent::Chat | DrawerContent::Widgets));
         self.help_origin = None;
         if self.drawer != tenant { self.set_drawer(tenant); }
         LayoutEffect { focus: Some(PaneFocus::Repl), monitor_sync: true, redraw: true }

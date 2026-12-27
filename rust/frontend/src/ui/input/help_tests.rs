@@ -217,6 +217,7 @@ fn the_chat_drawer_is_a_tenant_whose_keys_reach_no_repl_handler() {
         (Closed, Pane::Repl, DrawerInput::Repl), (Repl, Pane::Repl, DrawerInput::Repl),
         (Terminal, Pane::Terminal, DrawerInput::Terminal), (Monitor, Pane::Monitor, DrawerInput::Inert),
         (Help, Pane::Help, DrawerInput::Inert), (Chat, Pane::Chat, DrawerInput::Chat),
+        (Widgets, Pane::Widgets, DrawerInput::Widgets),
     ] {
         assert_eq!(Pane::of_drawer(drawer), pane, "{drawer:?}");
         assert_eq!(DrawerInput::of(drawer), input, "{drawer:?}");

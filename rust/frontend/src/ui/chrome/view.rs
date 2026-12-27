@@ -93,6 +93,8 @@ pub(super) struct ChromeView<'a> {
     pub(super) chat_foot: u16,
     /// How far the drawn chat body scrolls, and the rows it had (`ChatDrawer::set_body_end`).
     pub(super) chat_body_end: (u16, u16),
+    /// The Widgets drawer, while it is shown.
+    pub(super) widgets: Option<&'a crate::ui::drawer::widgets::WidgetsPane>,
     pub(super) monitor_host_connected: bool,
     pub(super) monitor_host_label: &'a HostKey,
     pub(super) repl_input: &'a String,
@@ -320,7 +322,11 @@ impl ChromeView<'_> {
         input_para: Paragraph<'static>,
         repl_split: ReplDrawerLayout,
     ) {
-        let ChromeView { drawer, chat_body, chat_compose, help_state, help_bindings, .. } = *self;
+        let ChromeView { drawer, chat_body, chat_compose, widgets, help_state, help_bindings, .. } = *self;
+        if let Some(widgets) = widgets {
+            let lines = widgets.lines((repl_rect.width as usize, repl_rect.height as usize));
+            frame.render_widget(Paragraph::new(lines).wrap(ratatui::widgets::Wrap { trim: false }), repl_rect);
+        }
         if let Some(body) = chat_body.filter(|_| drawer == DrawerContent::Chat) {
             let (width, height) = (repl_rect.width as usize, repl_rect.height as usize);
             self.chat_body_end = (body.scroll_end(width, height), repl_rect.height);
@@ -373,6 +379,7 @@ impl ChromeView<'_> {
                 DrawerContent::Terminal => ("terminal", Title::none()),
                 DrawerContent::Monitor => ("monitor", plain(words(&format!("{monitor_host_label}{}", if monitor_host_connected { "" } else { " [not connected]" })))),
                 DrawerContent::Help => ("help", Title::none()),
+                DrawerContent::Widgets => ("widgets", Title::none()),
                 DrawerContent::Chat => ("chat", plain(words(chat_title.trim_start().strip_prefix("chat · ").unwrap_or(chat_title)))),
                 DrawerContent::Closed | DrawerContent::Repl => ("repl", if keys { Title::none() } else { plain("julia".into()) }),
             },

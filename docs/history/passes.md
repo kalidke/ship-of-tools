@@ -5513,3 +5513,19 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       checkout does not have; the daemon's tests of the page channel, the roster and the control session, 59; the window's unit tests, 1,871; the command's suite, 14, also with bash 3.2; the lints; the Windows and
       macOS cross-checks; the defects check. Ten rules of the reader were broken at once and their ten tests failed.
     - Not run: Windows, macOS, a folder whose drive really stops answering (its test holds the read).
+- The Widgets drawer, on the same branch and day: `Ctrl+w` shows the widgets of every session on every connected computer.
+    - The drawer asks no daemon for its list. A changed widget already brings the window a new list of sessions, so a write shows after the daemon's next look and one list, and a closed drawer costs what the lists cost.
+    - Bars and lines are the solid rectangles the pass paints under the text, made from the numbers at each frame. An SVG drawn in the window's process, as the Monitor's chart is, was the other way and would have been a drawing for each widget and change.
+    - Running it found three faults that no test had. A folder made by another computer on the shared drive was not seen for 21 s, since the system keeps a folder's absence until the folder above is opened: a look that finds none now
+      opens it, and the widget shows within 2 s. The pictures started the Julia kernel of every session that has one, since `preview.get` asked the kernel for any file: the daemon now reads a picture without asking, for every preview. And each write of a
+      widget was an event of the file watch to every window that shows the session: the watch leaves `.sot-widgets` out.
+    - Enter on a picture first went through the way an agent's result is shown, and the status line said an agent had opened it. It switches and then opens the file in place, which is less code.
+    - Product 802 lines in, 20 out, comments included; tests 545 in, 2 out, in three commits.
+    - Seen in the built window under a virtual display on Linux, with two scratch daemons as two computers, stand-in agents and real key presses, wheel steps and jobs: the four forms; done, failed and old; the drawer empty, open, full, in a narrow window and in one too narrow for
+      figures; the mark, the scroll, Enter on a picture, a bar and a text, in the shown session, another and one of the second computer; the key from the agent pane, from the projects page and over the Queue; a picture that is missing, then there, and one that is none; the
+      daemon stopped and started again; a sentence typed in the drawer; and with a keys file that gives the drawer `F9`, `Ctrl+w` deleting a word in a shell.
+    - Measured there: 18 writes each showed after 0.1 to 2.0 s, and 18 from another computer over the shared drive after 0.1 to 1.9 s, the first of a new folder among them. With two jobs writing every 1 and 2 s the window took 3.3 to 4.2 % of a processor core with the
+      drawer closed, 4.5 % open and 4.9 % full, against 2.1 % with no widget, all drawing in software, and the daemon 0.1 to 0.2 %.
+    - Checks, none failing but as said: the window's unit tests, 1,888, and its State fixtures; the daemon's unit tests, 2,119 of 2,123, the four that need the MathJax packages failing; its tests of the page channel, the roster, the control session and the status, 60; the lints, the web view
+      helper's too; the Windows and macOS cross-checks; the defects check. Eleven rules were broken at once: ten tests failed, and the one that did not was made to.
+    - Not run: Windows, macOS, a second real computer's daemon (the second one ran beside the first), a real agent.

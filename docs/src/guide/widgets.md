@@ -60,6 +60,28 @@ script runs in, so a script that runs elsewhere, a subfolder of the project too,
 A job may write as often as it likes. For an image, save the picture first and write the widget's file after it: the
 picture is read again when that file is written.
 
+## The Widgets drawer
+
+`Ctrl+w` (`Cmd+w` on macOS) opens the Widgets drawer, which lists every session that has a widget, on every computer the
+window is connected to, in the order of the session strip. Pressed again it fills the height of the window, and a third
+time it closes. A change shows within about 3 seconds of the job's write.
+
+Under a session's name, and its computer's name where that is not the hub, stand its widgets: a text with its unit, a bar
+with `3 of 10`, a line with its last number, or a picture. One that is done has a check mark, one that failed is red and
+says so, and one not written for 15 minutes is dim and says how long ago it was. In a narrow window the bars, lines and
+pictures give way to the words.
+
+| Key | What it does |
+|-----|--------------|
+| `Down` / `Up` | mark the next or the previous widget |
+| `Enter` | go to the marked widget's session, with the keys in its agent pane; for a picture, with the file open in the preview and the keys there |
+| `PageDown` / `PageUp`, the mouse wheel | scroll |
+| `Escape` | give the keys to the navigation pane |
+
+A picture is asked for only while it is in view in the drawer. One that is missing or cannot be decoded says so in its
+place and is tried again every 10 seconds; a file caught in the middle of a write leaves the picture that was there.
+The sessions of a computer the window has lost the connection to are left out until it is back.
+
 ## What is shown, and for how long
 
 Ship of Tools looks at the folders of the sessions that run every 2 seconds, and every 3 while something changes, as long
@@ -77,8 +99,8 @@ as a window is connected.
   with a dot is none.
 - Where many sessions show long series at once, each series shows fewer of its last numbers.
 
-The window draws no widget yet; the [Projects page](modes.md#projects-mode) shows the newest of a session's texts, bars and
-lines, and a [page of your own](previews.md#A-session's-widgets-on-a-page) can read them all.
+Two more places show them: the [Projects page](modes.md#projects-mode) has the newest of a session's texts, bars and lines, and a
+[page of your own](previews.md#A-session's-widgets-on-a-page) can read them all.
 
 ## The command
 

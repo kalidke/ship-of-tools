@@ -220,7 +220,7 @@ fn a_letter_past_ascii_is_a_letter() {
 #[test]
 fn preview_reference_rows_match_catalog() {
     let manual = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/src/ref/keybindings.md"));
-    for name in ["agent.copy", "agent.copy_line", "preview.copy_selection", "preview.capture", "preview.capture_copy", "preview.draw", "preview.ink_undo", "preview.ink_clear", "drawer.chat", "chat.latest", "chat.mark_older", "chat.mark_newer", "chat.thread_open", "chat.thread_close", "chat.open_image", "chat.copy_selection", "chat.setup", "chat.send", "chat.newline", "workspace.first", "workspace.last", "chat.next_posts", "home.toggle", "mode.projects", "projects.toggle", "queue.toggle", "quit", "projects.place", "projects.chat", "projects.chat_new", "projects.chat_claude", "projects.chat_codex", "session.destroy", "files.confirm_delete",
+    for name in ["agent.copy", "agent.copy_line", "preview.copy_selection", "preview.capture", "preview.capture_copy", "preview.draw", "preview.ink_undo", "preview.ink_clear", "drawer.chat", "drawer.widgets", "widgets.next", "widgets.prev", "widgets.open", "chat.latest", "chat.mark_older", "chat.mark_newer", "chat.thread_open", "chat.thread_close", "chat.open_image", "chat.copy_selection", "chat.setup", "chat.send", "chat.newline", "workspace.first", "workspace.last", "chat.next_posts", "home.toggle", "mode.projects", "projects.toggle", "queue.toggle", "quit", "projects.place", "projects.chat", "projects.chat_new", "projects.chat_claude", "projects.chat_codex", "session.destroy", "files.confirm_delete",
         "overview.queue", "overview.tasks", "overview.new_task", "overview.keys", "overview.task_done", "queue.next", "queue.previous", "queue.page.open", "queue.dismiss",
         "queue.page.close", "queue.page.line_down", "queue.page.line_up", "queue.page.page_down", "queue.page.page_up"] {
         let spec = ACTIONS.iter().find(|s| s.name == name).expect("preview action");
@@ -849,6 +849,30 @@ fn ctrl_q_is_the_queues_key_in_every_pane() {
     ] {
         assert_eq!(resolves(&c), None, "{c:?}");
     }
+}
+
+/// The Widgets drawer's key acts in every pane, a program's, a page's and the editor among them; its mark and Enter in its
+/// drawer alone. A person who gives the drawer another chord gives the program its key back.
+#[test]
+fn primary_w_is_the_widgets_drawers_key_in_every_pane() {
+    use crate::ui::input::help::{Context, Pane};
+    let press = |b: &KeyBindings, c: &Context, key: Key, primary: bool| {
+        let mac = cfg!(target_os = "macos");
+        c.resolve(b, &key, None, Modifiers { ctrl: primary && !mac, super_: primary && mac, ..Modifiers::default() }).map(|a| a.spec().name)
+    };
+    let (b, w) = (KeyBindings::defaults(), || Key::Character("w".into()));
+    let panes = [Pane::Nav, Pane::Preview, Pane::Repl, Pane::Monitor, Pane::Chat, Pane::Widgets, Pane::Help, Pane::Agent, Pane::Terminal];
+    let editor = Context { pane: Pane::Preview, editing: true, ..Context::default() };
+    for c in panes.map(|pane| Context { pane, ..Context::default() }).into_iter().chain([Context::web_chords(), editor]) {
+        assert_eq!(press(&b, &c, w(), true), Some("drawer.widgets"), "{c:?}");
+        let mark = [NamedKey::ArrowDown, NamedKey::ArrowUp, NamedKey::Enter].map(|key| press(&b, &c, Key::Named(key), false));
+        let inside = [Some("widgets.next"), Some("widgets.prev"), Some("widgets.open")];
+        if c.pane == Pane::Widgets { assert_eq!(mark, inside) } else { assert!(mark.iter().zip(inside).all(|(a, b)| *a != b), "{c:?}: {mark:?}") }
+    }
+    let mut moved = KeyBindings::defaults();
+    moved.merge_text("[keys]\ndrawer.widgets = \"F9\"\n");
+    let agent = Context { pane: Pane::Agent, ..Context::default() };
+    assert_eq!((press(&moved, &agent, w(), true), press(&moved, &agent, Key::Named(NamedKey::F9), false)), (None, Some("drawer.widgets")));
 }
 
 /// A person's keys file goes on working: the quit bound to Ctrl+Q, as the old default and the example file had it, closes the window with it

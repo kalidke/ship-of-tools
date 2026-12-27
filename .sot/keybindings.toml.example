@@ -54,10 +54,11 @@ mode.hosts = "h"
 # Files mode: show/hide hidden dotfiles (nav focus only). Toggling collapses
 # the tree to its root; deeper dirs pick up the change on next expand.
 files.toggle_hidden = "."
-# Drawer toggles (global): REPL / Terminal / Monitor panes.
+# Drawer toggles (global): REPL / Terminal / Monitor / Widgets panes.
 drawer.repl = "Primary+j"
 drawer.terminal = "Primary+t"
 drawer.monitor = "Primary+m"
+drawer.widgets = "Primary+w"
 # Spatial pane focus (global, 4-way). Keep disjoint from plain arrows
 # (per-pane nav) and Shift+Arrow (workspace cycle).
 focus.pane_left = "Primary+ArrowLeft"

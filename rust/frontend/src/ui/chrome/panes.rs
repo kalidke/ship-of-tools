@@ -98,6 +98,7 @@ pub(in crate::ui) enum DrawerContent {
     Monitor,
     Help,
     Chat,
+    Widgets,
 }
 
 impl DrawerContent {

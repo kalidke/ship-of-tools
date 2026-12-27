@@ -9,9 +9,9 @@ Help and keyboard dispatch use the same action catalog and context checks.
 - **Escape** dismisses the temporary overlay. Any ordinary command dismisses it and still performs its normal action.
 - If the action list cannot fit legibly inside the pane, Help opens in the drawer directly. Over the overview and the Queue it stays where it is, and its last line says how many actions it leaves out.
 
-Help is a view of the existing drawer, alongside Julia, Terminal, Monitor and
-Chat. Switching to Help leaves Julia running. Escape returns to the previous
-drawer and focus; choosing Julia, Terminal, Monitor or Chat switches to that view.
+Help is a view of the existing drawer, alongside Julia, Terminal, Monitor,
+Chat and Widgets. Switching to Help leaves Julia running. Escape returns to the previous
+drawer and focus; choosing Julia, Terminal, Monitor, Chat or Widgets switches to that view.
 Help remembers which pane you asked about while you browse or search it.
 
 In the Help drawer, type to search action names, descriptions or shortcuts;
@@ -21,7 +21,7 @@ instead of being advertised as working. Embedded terminal applications own
 their own shortcuts, except the window's own keys, which the agent pane and the Terminal drawer lose to the window:
 `F1`, `F5`, `F11`, `Alt+=`, `Alt++`, `Shift+ArrowLeft` and `Shift+ArrowRight`, `Ctrl+Alt+ArrowLeft` and
 `Ctrl+Alt+ArrowRight`, and the chords spelled `Primary` (Ctrl on Windows and Linux, Cmd on a Mac) for the help, the text
-size, the focus moves, the drawers (`Ctrl+j`, `Ctrl+t`, `Ctrl+m`, `Ctrl+k`), Projects mode (`Ctrl+p`, which a shell and most
+size, the focus moves, the drawers (`Ctrl+j`, `Ctrl+t`, `Ctrl+m`, `Ctrl+k`, `Ctrl+w`), Projects mode (`Ctrl+p`, which a shell and most
 other programs read as the previous line; the Up arrow does the same in most of them), the screenshot, the session order and the next
 session with new posts. On a Mac those Ctrl forms still reach the program. Three keys are Ctrl on all three systems, so the
 program loses them on a Mac too: `Ctrl+h`, the home page (a terminal reads it as a second Backspace; the Backspace key still
@@ -45,7 +45,7 @@ browser; print it or save it as PDF there.
 When the preview shows a web page (an `.html` file), the page has the keys while the preview pane is focused, and a click
 into it gives it the keyboard too (measured on Linux; on Windows the code is written and no test has seen it work yet). The
 window's own keys still act from inside the page: the Help keys, F5 and F11, the text size keys, the focus moves between
-panes, `Alt+=` and `Alt++` for the layout, the screenshot, the session order, the home page key, the Queue, the key into Projects mode, the four drawers, the
+panes, `Alt+=` and `Alt++` for the layout, the screenshot, the session order, the home page key, the Queue, the key into Projects mode, the five drawers, the
 quit key and Escape. Each does what it does when typed in the preview pane, and a key that moves the focus (a drawer, a focus move)
 takes the keyboard from the page. Every other key is the page's, `Primary+e` too, so an `.html` file shown in the preview cannot be edited from the window while its page shows. A key you rebind to one of these actions moves with it,
 unless it is one a page view cannot name (Enter, Tab, Space, Home and the like): that one is not passed on.
@@ -107,6 +107,15 @@ previous binding. The active Help drawer and pane borders reflect that resolved
 result. When two actions share a chord in the same context, catalog order defines
 dispatch precedence; Help identifies a shadowed binding.
 
+A chord of the window never reaches the program in a pane, so a program loses the one it uses itself. `Ctrl+w`, which opens the
+Widgets drawer on Windows and Linux, is one: a shell and Claude Code delete the word before the cursor with it. To give it back,
+give the drawer another chord, and `Ctrl+w` goes to the program again:
+
+```toml
+[keys]
+drawer.widgets = "F9"
+```
+
 ### [The keys of the Projects page and its Queue](@id page-keys)
 
 [The overview](../guide/modes.md#The-overview) and [the Queue](../guide/modes.md#the-queue) are one page, and its keys are actions as the
@@ -140,7 +149,7 @@ prompts, Help's search), a binding with no `Ctrl`, `Alt` or `Super` never
 fires: the character is typed. Bind such actions with a modifier if they must
 work there; Help shows them as unavailable in those panes.
 
-Typing in a pane that takes no text (the navigation pane, the preview pane outside the editor, the Monitor drawer) is
+Typing in a pane that takes no text (the navigation pane, the preview pane outside the editor, the Monitor and Widgets drawers) is
 almost always meant for the session's agent. When four keys that each type text, with no `Ctrl`, `Alt` or `Super`
 (`Shift` and Space count), are pressed in such a pane within one second from the first to the fourth, are not all the same
 character, and at least one of them is bound to nothing there, the window puts the navigation pane back to the mode it was
@@ -248,6 +257,10 @@ Normal text entry and terminal-application controls retain their own input handl
 | `drawer.terminal` | `Primary+t` | Show the frontend-local terminal, again for full height, again to hide it. |
 | `drawer.monitor` | `Primary+m` | Show host resource charts, again for full height, again to hide them. |
 | `drawer.chat` | `Primary+k` | Show the project chat, again for full height, again to hide it. |
+| `drawer.widgets` | `Primary+w` | Show how every session's jobs are going, from the widgets of the sessions' folders, again for full height, again to hide it. |
+| `widgets.next` | `ArrowDown` | Mark the next widget in the Widgets drawer. |
+| `widgets.prev` | `ArrowUp` | Mark the previous widget in the Widgets drawer. |
+| `widgets.open` | `Enter` | Show the session of the marked widget, and of a picture its file in the preview. |
 | `view.scroll_line_up` | `Alt+ArrowUp` | Scroll without moving the input cursor. |
 | `view.scroll_line_down` | `Alt+ArrowDown` | Scroll without moving the input cursor. |
 | `preview.table_left` | `h` / `ArrowLeft` | Move horizontally through a wide text table. |

@@ -61,7 +61,7 @@ impl State {
         self.window.request_redraw();
     }
 
-    /// Lays the drawer's tenants out in pixels; returns the chat's rectangles for this frame (none unless it is shown).
+    /// Lays the drawer's tenants out in pixels; returns the rectangles of the chat or of the widgets for this frame (none unless one is shown).
     pub(in crate::ui) fn layout_drawer_px(
         &mut self,
         cells_to_px: impl Fn(ratatui::layout::Rect) -> ScreenRect,
@@ -74,7 +74,7 @@ impl State {
         let foot = self.chat.foot();
         let chat_body = (self.layout_help.drawer() == DrawerContent::Chat)
             .then(|| cells_to_px(ratatui::layout::Rect { height: repl_cells.height.saturating_sub(foot), ..repl_cells }));
-        let chat_backs = match chat_body {
+        let mut backs = match chat_body {
             Some(body) => {
                 self.chat.mark_new(&self.post_counts);
                 let (chat, scale, inside) = (&mut self.chat, (self.canvas.cell_h() / BASE_CELL_H), cells_to_px(repl_cells));
@@ -117,7 +117,10 @@ impl State {
             .ok();
             self.monitor.install(draw, quad);
         }
-        chat_backs
+        if self.layout_help.drawer() == DrawerContent::Widgets {
+            backs.extend(self.layout_widgets(cells_to_px(repl_cells), (repl_cells.width as usize, repl_cells.height as usize)));
+        }
+        backs
     }
 }
 
