@@ -559,16 +559,17 @@ impl State {
         })
     }
 
-    /// The overview's view passes the chords the preview's page passes, each run as if typed in the preview pane, and no other
-    /// key: `Tab` is no chord, and the arrows with Shift alone are the page's.
+    /// The overview's view passes the chords the preview's page passes but the session keys, which its page does itself, each run
+    /// as if typed in the preview pane, and no other key: `Tab` is no chord, and the arrows with Shift alone are the page's.
     #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
     pub(in crate::ui) fn the_overview_passes_the_preview_pages_chords_and_tab_stays_the_pages(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
         self.overview_wired(|s, _w, made| {
             s.redraw()?;
             let context = crate::ui::input::help::Context::web_chords();
-            let preview_page = s.bindings.view_chords_where(|a| context.allows(a));
+            let session_key = |a: Action| a.spec().scope == crate::ui::input::keybindings::Scope::Workspace;
+            let without = s.bindings.view_chords_where(|a| context.allows(a) && !session_key(a));
             let given = made.borrow()[0].chords.clone();
-            ensure!(given == preview_page && !given.is_empty(), "the overview was built with {} chords, the preview's page with {}", given.len(), preview_page.len());
+            ensure!(given == without && !given.is_empty(), "the overview was built with {} chords, the preview's page has {} without the session keys", given.len(), without.len());
             ensure!(made.borrow()[0].by_title == s.bindings.page_by_title(), "the overview's page may keep {:?} by its title", made.borrow()[0].by_title);
             ensure!(
                 !given.iter().any(|c| c.shift && !c.ctrl && !c.alt && !c.super_ && matches!(c.key, sot_webview::ChordKey::Arrow(_))),
