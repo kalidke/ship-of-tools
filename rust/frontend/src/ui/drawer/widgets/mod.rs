@@ -9,6 +9,7 @@ mod large_words;
 mod native_fixture_tests;
 mod pictures;
 mod small_copy;
+mod time_left;
 
 use std::ops::ControlFlow::{self, Break, Continue};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
@@ -20,6 +21,7 @@ use body::{Body, CellSpan, Figure, Group, Size, Step, WidgetKey};
 use large_words::LargeWords;
 use pictures::Pictures;
 use sot_protocol::WidgetForm;
+use time_left::TimesLeft;
 
 /// A tile's ground and its edge: the marked one's is wider, and a failed one's is the red of its words.
 const GROUND: (u8, u8, u8) = (0x0D, 0x12, 0x20);
@@ -32,6 +34,7 @@ pub(in crate::ui) struct WidgetsPane {
     body: Body,
     pictures: Pictures<Quad>,
     large: LargeWords,
+    times: TimesLeft,
     /// The pictures of the last layout, each with its rectangle, and the drawer that clips them.
     placed: Vec<(WidgetKey, ScreenRect)>,
     clip: ScreenRect,
@@ -40,12 +43,19 @@ pub(in crate::ui) struct WidgetsPane {
 impl WidgetsPane {
     pub(in crate::ui) fn new(wake: impl Fn() + Send + Sync + 'static) -> Self {
         let none = ScreenRect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 };
-        Self { body: Body::default(), pictures: Pictures::new(wake, small_copy::child()), large: LargeWords::default(), placed: Vec::new(), clip: none }
+        Self { body: Body::default(), pictures: Pictures::new(wake, small_copy::child()), large: LargeWords::default(), times: TimesLeft::default(), placed: Vec::new(), clip: none }
     }
 
     /// The drawer's text in `size`.
     pub(in crate::ui) fn lines(&self, size: Size) -> Vec<RtLine<'static>> {
-        self.body.lines(size, unix_now(), |key| self.pictures.refused(key))
+        let now = unix_now();
+        self.body.lines(size, now, |key| self.pictures.refused(key), |key| self.times.words(key, now))
+    }
+
+    /// A computer's new list: how its bars moved, whether or not the drawer shows them.
+    pub(in crate::ui) fn see(&mut self, host: &str, rows: &[crate::net::transport::WorkspaceInfo]) {
+        let of = |row: &crate::net::transport::WorkspaceInfo| (host.to_string(), row.slug.clone());
+        self.times.see(host, rows.iter().flat_map(|row| row.widgets.iter().map(move |widget| ((of(row), widget.name.clone()), widget))));
     }
 
     /// What the drawer's border says after its name (`Body::title`).
@@ -106,7 +116,7 @@ impl State {
         let px = |span: CellSpan| ScreenRect {
             x: rect.x + span.x as f32 * cell_w, y: rect.y + span.y as f32 * cell_h, w: span.w as f32 * cell_w, h: span.h as f32 * cell_h,
         };
-        let WidgetsPane { body, pictures, large, placed, clip } = &mut self.widgets;
+        let WidgetsPane { body, pictures, large, placed, clip, .. } = &mut self.widgets;
         (*clip, *placed) = (rect, Vec::new());
         let (mut quads, mut view, mut words) = (Vec::new(), Vec::new(), Vec::new());
         for (figure, span, color) in body.figures(size) {

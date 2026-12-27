@@ -1256,6 +1256,13 @@ The remaining concepts below still reach shared fields through `impl State` bloc
     that is gone. It begins at the first when the drawer turns to another session or to the wall. The marked tile's edge is wider and blue.
   - A widget's words are 1.5 times as large where its tile has them whole (`large_words.rs`, buffers of the frame's text pass, each
     text shaped once): in the drawer, and on the wall those of a text, which has nothing else.
+  - The time a running bar has left (`time_left.rs`, pure) is worked out from its moves in the lists as they came, whether or not the
+    drawer shows (`WidgetsPane::see`, from `on_workspaces`): a move is a value above the last one, at the time its file was written. The value a
+    bar is first seen at is no move, since it may have stood there for long. The pace is that of the last ten minutes, or of the last five
+    moves where those take longer, and the time since the last move is taken off. There is none before two moves 60 s apart, where the bar
+    stands still for three times its longest wait in them (60 s at least), and once its time is over; a bar that goes back or has another
+    whole starts anew, and one that ended or is listed no more is forgotten. It is in memory alone, and its row is kept free under the bar
+    of every job that has not ended. Tests: `time_left_tests.rs`. Limit: it takes the pace to stay as it is.
   - Bars and lines are the pass's solid rectangles (`figures.rs`, pure), painted under the text with the tiles' grounds and
     cut to the drawer. A line has a rectangle for each step across, from the lowest to the highest it comes to there, so a
     peak between two steps shows.

@@ -5624,3 +5624,5 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     - Checks, none failing: the window's unit tests; the State fixtures, 249, with the software renderer; the lints; twenty-one rules undone one at a time, each noticed by a test.
     - The Queue opened over the wall has its own place and gives the wall back. The Widgets' key over the Queue closes the Queue, as every drawer's does, so it does not come back from under the wall.
     - Not run: Windows, macOS, a graphics card, a real agent.
+    - The time a running bar has left, a change of its own: worked out in the window from the moves of the bar that its lists showed, with nothing new in a widget's file or on the wire. Product 101 lines in, 7 out; tests 122 in, 2 out.
+      Seen in the built window: none in the first seconds; after 100 s 8 min for a job with 62 steps of 8 s to go and 70 min for one with 70.1 min to go; and none 80 s after both jobs were stopped. Twelve rules undone one at a time, each noticed.

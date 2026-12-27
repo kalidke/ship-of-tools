@@ -71,6 +71,11 @@ them, and the keys are back in the pane that had them. A change shows within abo
 Each widget has a tile with its label: a text with its unit, a bar with `3 of 10`, a line with its last number, or a picture.
 One that is done has a check mark, and one that failed is red and says so.
 
+Under the bar of a job that runs stands about how long it has left, such as `about 40 min left`. The window works it out from
+the last moves of the bar that it saw, so it comes after two moves that are at least a minute apart, and starts anew when you
+open the window again. It says none when the bar goes back, when it stands still for three times its longest recent wait, and when the time is
+over and the bar is not full. A job whose steps get slower takes longer than it says.
+
 Over the whole window a tile also has its session's name, its computer's name where that is not the hub, and how long ago it
 was written. The tiles are in up to four parts: those that failed, those that run, those that are done, and last, dim, those that
 were not written for 15 minutes and say neither. In a part they are in the order of the session strip, so a tile stays in its

@@ -292,8 +292,8 @@ impl Body {
     }
 
     /// The text at the Unix second `now`, which wraps where there is no widget. `refused` is what stands in the place of a picture
-    /// that cannot be shown.
-    pub(in crate::ui) fn lines(&self, size: Size, now: u64, refused: impl Fn(&WidgetKey) -> Option<&'static str>) -> Vec<Line<'static>> {
+    /// that cannot be shown, and `left` the time a bar has left.
+    pub(in crate::ui) fn lines(&self, size: Size, now: u64, refused: impl Fn(&WidgetKey) -> Option<&'static str>, left: impl Fn(&WidgetKey) -> Option<String>) -> Vec<Line<'static>> {
         if self.tiles.is_empty() {
             return vec![Line::from(NONE[usize::from(self.wall)]), Line::from(NONE[2])];
         }
@@ -303,12 +303,12 @@ impl Body {
             rows.put(top, 0, size.0, part.words().0, Style::default().fg(Color::Gray));
         }
         for at in &placed {
-            self.tile_text(&mut rows, at, now, &refused);
+            self.tile_text(&mut rows, at, now, &refused, &left);
         }
         rows.lines()
     }
 
-    fn tile_text(&self, rows: &mut Rows, at: &Placed, now: u64, refused: impl Fn(&WidgetKey) -> Option<&'static str>) {
+    fn tile_text(&self, rows: &mut Rows, at: &Placed, now: u64, refused: impl Fn(&WidgetKey) -> Option<&'static str>, left: impl Fn(&WidgetKey) -> Option<String>) {
         let Tile { key, session, computer, widget, part } = &self.tiles[at.tile];
         let (x, w, ink) = (at.x + 1, at.w.saturating_sub(2), part.ink().0);
         let plain = |color| Style::default().fg(color);
@@ -339,6 +339,9 @@ impl Body {
             }
         } else if !self.large(widget, w) {
             rows.put(self.words_row(at, widget), x, w, &words(widget), plain(ink));
+        }
+        if let (WidgetForm::Progress { .. }, None) = (&widget.form, widget.state) {
+            rows.put(row + self.word_rows(widget) + 1, x, w, &left(key).unwrap_or_default(), plain(muted));
         }
     }
 

@@ -120,6 +120,18 @@ impl State {
         press(self, named(NamedKey::Enter), false)?;
         anyhow::ensure!((shown(self), view(self)) == ((project, PaneFocus::Llm), closed), "Enter on the bar went to {:?}, {:?}", shown(self), view(self));
 
+        // The time left of a bar the lists showed moving twice, more than a minute apart; one that ended says none.
+        for (ago, value) in [(200, 5.0), (130, 6.0), (30, 7.0)] {
+            self.on_workspaces(HUB.to_string(), vec![row("project", vec![Widget { at: unix_now() - ago, ..epoch(value) }]), row("other", vec![])]);
+        }
+        toggle(self)?;
+        anyhow::ensure!(self.widgets_text().contains("about 5 min left"), "a bar that moves said {:?}", self.widgets_text());
+        self.on_workspaces(HUB.to_string(), vec![row("project", vec![Widget { state: Some(sot_protocol::WidgetState::Failed), ..epoch(7.0) }]), row("other", vec![])]);
+        self.redraw()?;
+        anyhow::ensure!(self.widgets_text().contains("failed") && !self.widgets_text().contains("left"), "a bar that failed said {:?}", self.widgets_text());
+        toggle(self)?;
+        toggle(self)?;
+
         // Escape: the wall is closed and the agent has the keys again; the drawer stays, with the keys in the tree.
         toggle(self)?;
         toggle(self)?;

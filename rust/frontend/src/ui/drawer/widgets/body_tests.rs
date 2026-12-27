@@ -54,7 +54,7 @@ fn text(lines: &[Line<'_>]) -> Vec<String> {
 }
 
 fn shown(body: &Body, size: Size) -> Vec<String> {
-    text(&body.lines(size, NOW, |_| None))
+    text(&body.lines(size, NOW, |_| None, |_| None))
 }
 
 /// The tiles' own places, without what is drawn in them.
@@ -195,10 +195,26 @@ fn a_narrow_or_short_drawer_keeps_the_tiles_within_it() {
     }
 }
 
+/// The time left stands under the bar of a job that runs, in a row kept free for it, so the tile does not grow as it comes; a job
+/// that ended has none and no row for it.
+#[test]
+fn the_time_left_stands_under_a_running_bar() {
+    let left = |key: &WidgetKey| Some(format!("about {} min left", key.1.len()));
+    let size = (40, 9);
+    for (body, row) in [(drawer(vec![bar("epoch", 1.0, 2.0)]), 4), (wall(vec![group("alpha", None, vec![bar("epoch", 1.0, 2.0)])]), 5)] {
+        assert_eq!(text(&body.lines(size, NOW, |_| None, left))[row], " about 5 min left");
+        let grounds = grounds(&body, size);
+        assert_eq!((grounds[0].1 + grounds[0].3 as i64) as usize, row + 1, "the last row of its tile");
+        assert_eq!(shown(&body, size)[row], "");
+    }
+    let done = drawer(vec![ended(WidgetState::Done, bar("epoch", 2.0, 2.0))]);
+    assert_eq!((grounds(&done, size)[0].3, text(&done.lines(size, NOW, |_| None, left)).concat().contains("left")), (4, false));
+}
+
 /// A picture that cannot be shown says why in its place.
 #[test]
 fn a_picture_that_cannot_be_shown_says_why() {
-    let lines = text(&drawer(vec![image()]).lines((60, 8), NOW, |key| (key.1 == "fit").then_some("cannot be read")));
+    let lines = text(&drawer(vec![image()]).lines((60, 8), NOW, |key| (key.1 == "fit").then_some("cannot be read"), |_| None));
     assert_eq!(lines[1], " out/fit.png cannot be read");
 }
 
