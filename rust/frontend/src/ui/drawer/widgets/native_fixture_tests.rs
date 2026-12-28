@@ -152,10 +152,11 @@ impl State {
         Ok(())
     }
 
-    /// Where the hub gives its page and a view can be made, that page is the drawer and the wall: made as the drawer opens, told by its
-    /// fragment the shown session or all of them in the strip's order, each by its computer and its row there, whether it has the keys, and
-    /// to come back to its tiles at the key its title names, which then does not leave the drawer; ended as the drawer closes, and told
-    /// nothing while something covers it. One that does not answer is said to, with what to do. The hub is told the widgets of the other computers' sessions once at each
+    /// Where the hub gives its page and a view can be made, that page is the drawer and the wall: made at the drawer's first need, told by
+    /// its fragment the shown session or all of them in the strip's order, each by its computer and its row there, whether it has the keys, and
+    /// to come back to its tiles at the key its title names, which then does not leave the drawer; told to take its frames away as the drawer
+    /// closes, and ended where it does not say in time that it did; and told nothing while something covers it. One that does not answer is
+    /// said to, with what to do. The hub is told the widgets of the other computers' sessions once at each
     /// change and only while the page draws. The window draws nothing itself then, and again where the page's view ends, until the
     /// next press of the drawer's key. The page's go to a widget goes to its session, by the computer's name and the row's id.
     #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
@@ -176,7 +177,9 @@ impl State {
             send_key(s, event_loop, Key::Character("w".into()), primary, false);
             s.redraw()
         };
-        let stage = |text: &str| widget("stage", WidgetForm::Value { text: text.into(), unit: None });
+        // written once, so that a list that comes again a second later is the same one
+        let written = unix_now();
+        let stage = |text: &str| Widget { at: written, ..widget("stage", WidgetForm::Value { text: text.into(), unit: None }) };
         let run = || widget("run", WidgetForm::Page { page: "run.html".into(), size: sot_protocol::WidgetSize::M, made: Some(5) });
         let (own, other) = (|| vec![row("project", vec![run()]), row("other", vec![])], |text: &str| vec![row("distant", vec![stage(text)]), row("bare", vec![])]);
         let id = |host: &str, slug: &str| crate::ui::release_page::escape(&format!("{host}/id-{slug}"));
@@ -249,7 +252,7 @@ impl State {
         ages(self, 6);
         self.redraw()?;
         anyhow::ensure!(words(self).contains("close this with") && made.borrow()[0].probe.calls().contains(&Call::Ask), "a page that does not answer: {:?}", words(self));
-        made.borrow()[0].events.push(sot_webview::Event::Answered);
+        made.borrow()[0].events.push(sot_webview::Event::Answered { framed: true });
         self.drain_widgets_view();
         self.redraw()?;
         anyhow::ensure!(words(self) == normal, "a page that answered again: {:?}", words(self));
@@ -267,26 +270,56 @@ impl State {
         self.go_to_paged_widget(FAR, "id-distant", "stage");
         self.redraw()?;
         anyhow::ensure!((self.active_ws_key(), self.focus_prompts.focus()) == ((FAR.to_string(), "distant".to_string()), PaneFocus::Llm), "the page's go to went to {:?}", self.active_ws_key());
-        self.redraw()?;
-        anyhow::ensure!(made.borrow().len() == 1 && made.borrow()[0].probe.calls().last() == Some(&Call::Ended), "the closed drawer's page got {:?}", made.borrow()[0].probe.calls().last());
+        anyhow::ensure!(last(&made) == at("closed") && made.borrow()[0].probe.calls().last() == Some(&Call::Ask), "the closed drawer's page got {:?}", made.borrow()[0].probe.calls().last());
+        let answer = |s: &mut State, framed: bool| -> Result<bool> {
+            made.borrow().last().expect("a view").events.push(sot_webview::Event::Answered { framed });
+            s.drain_widgets_view();
+            s.redraw()?;
+            Ok(s.widgets_page_due().is_none())
+        };
+        anyhow::ensure!(!answer(self, true)? && answer(self, false)?, "a page that has its frames left, or one that has none did not");
         self.on_workspaces(FAR.to_string(), other("three"));
         self.redraw()?;
         anyhow::ensure!(hub_heard().1.is_empty(), "the hub was told of a change with the drawer closed");
         toggle(self)?;
         let (_, told) = hub_heard();
-        anyhow::ensure!(known(told.clone()) == want("three") && made.borrow().len() == 2 && last(&made) == at(&format!("session={distant}&keys&back=1")), "the drawer again: {told:?}, {}", last(&made));
+        anyhow::ensure!(known(told.clone()) == want("three") && made.borrow().len() == 1 && last(&made) == at(&format!("session={distant}&keys&back=1")), "the drawer again: {told:?}, {}", last(&made));
+        let shut = |s: &mut State| -> Result<()> { while s.layout_help.drawer().is_open() { toggle(s)?; } Ok(()) };
+        let waited = |s: &mut State, ms: u64| s.widgets.answers.left_ago(std::time::Duration::from_millis(ms));
+        // opened again before it has said so: any answer shows that it lives
+        shut(self)?;
+        toggle(self)?;
+        anyhow::ensure!(answer(self, true)?, "a page that answers in the opened drawer is waited for");
+        // one that says nothing is ended after its time, and not before; the next opening makes another
+        shut(self)?;
+        waited(self, 1000);
+        self.redraw()?;
+        anyhow::ensure!(!made.borrow()[0].probe.calls().contains(&Call::Ended), "a page was ended a second after its drawer closed");
+        waited(self, 1600);
+        self.redraw()?;
+        anyhow::ensure!(made.borrow()[0].probe.calls().last() == Some(&Call::Ended) && self.widgets_page_due().is_none(), "a page that did not say it left got {:?}", made.borrow()[0].probe.calls().last());
+        toggle(self)?;
+        self.redraw()?;
+        anyhow::ensure!(made.borrow().len() == 2 && last(&made) == at(&format!("session={distant}&keys&back=1")), "the next opening is at {}", last(&made));
+        // and one that is stuck still when the drawer is open again is ended there, and made anew
+        shut(self)?;
+        toggle(self)?;
+        waited(self, 1600);
+        self.redraw()?;
+        self.redraw()?;
+        anyhow::ensure!(made.borrow().len() == 3 && made.borrow()[1].probe.calls().last() == Some(&Call::Ended), "a stuck page in the opened drawer: {} views", made.borrow().len());
 
         self.hosts.host_connected.insert(FAR.to_string(), false);
         self.redraw()?;
         anyhow::ensure!(hub_heard().1 == [Vec::new()], "a computer that is down is told as it was");
         self.switch_to_workspace(HUB.to_string(), Some("project".into()), None, true);
-        made.borrow()[1].events.push(sot_webview::Event::Gone("the engine ended".into()));
+        made.borrow()[2].events.push(sot_webview::Event::Gone("the engine ended".into()));
         self.drain_widgets_view();
         self.redraw()?;
-        anyhow::ensure!(self.widgets_text().contains("this window cannot show it") && made.borrow().len() == 2, "with the page's view gone the drawer says {:?}", self.widgets_text());
+        anyhow::ensure!(self.widgets_text().contains("this window cannot show it") && made.borrow().len() == 3, "with the page's view gone the drawer says {:?}", self.widgets_text());
         toggle(self)?;
         self.redraw()?;
-        anyhow::ensure!(made.borrow().len() == 3 && self.widgets_text().is_empty(), "the next press of its key made no view: {}", made.borrow().len());
+        anyhow::ensure!(made.borrow().len() == 4 && self.widgets_text().is_empty(), "the next press of its key made no view: {}", made.borrow().len());
         // What the next fixture finds.
         while self.layout_help.drawer().is_open() { toggle(self)?; }
         (self.widgets_page, self.widgets_web) = real;

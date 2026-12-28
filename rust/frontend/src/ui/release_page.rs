@@ -99,7 +99,7 @@ impl ReleasePage {
         Some(Effect::Build(address(base, &self.bindings, now)))
     }
 
-    /// The page is wanted no more, and the window ends the view: true where one stood. The next need makes another.
+    /// The window ends the view: true where one stood. The next need makes another.
     #[must_use]
     pub(in crate::ui) fn ended(&mut self) -> bool {
         self.loaded.take().is_some()

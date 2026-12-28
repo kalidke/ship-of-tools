@@ -733,14 +733,26 @@ addEventListener("message", (e) => {
 });
 })()</script>"#;
 
-/// What a widget's page begins with, before any script of its own, so that none can keep it from its work. A message is heard from the
-/// page around it, or from itself, and from no other widget's page, each of which can reach every other through that page. And the page
-/// around it is told of a double click in it, to show it large, and of each press in it, which it cannot hear itself.
+/// What a widget's page begins with, before any script of its own, so that none can keep it from its work or speak in its name: it tells the
+/// page around it what a person does here through a port that no other script gets.
+///
+/// A message is heard from the page around it, or from itself, and from no other widget's page, each of which can reach every other through
+/// that page. A key is heard while the keys are the page's by a press in it, or by the word of the page around it, which gives it for a
+/// focus that came by Tab or came back: a script's own `focus()` gets it none, though an engine lets it take them from another page. What is
+/// told is a press, a double click, a Tab, that the document is left for another, and the focus where it came by no press, as a number that
+/// the word for it repeats: the word for an earlier one is late, and gives nothing. An engine lets go of the box that was typed in when
+/// another page's gets the keys, so it is given them again with the word.
 const ROOM_SCRIPT: &str = r#"<script>(() => {
-const tell = (what) => parent.postMessage(what, "*");
-addEventListener("message", (e) => { if (e.source !== parent && e.source !== window) e.stopImmediatePropagation(); }, true);
-addEventListener("pointerdown", (e) => { if (e.isTrusted) tell({ press: true }); }, true);
-addEventListener("dblclick", () => tell({ open: true }));
+const { port1: port, port2: theirs } = new MessageChannel(), tell = port.postMessage.bind(port); let mine = false, turn = 0, last = null;
+const on = (names, hear) => { for (const name of names.split(" ")) addEventListener(name, (e) => { if (e.isTrusted) hear(e); }, true); };
+parent.postMessage({ room: true }, "*", [theirs]);
+port.onmessage = (e) => { if (e.data !== turn) return; mine = true; if (document.activeElement === document.body) last?.focus(); last = null; };
+on("message", (e) => { if (e.source !== parent && e.source !== window) e.stopImmediatePropagation(); });
+on("pointerdown", () => { mine = true; last = null; tell("press"); });
+on("focusout", (e) => { last = e.target; setTimeout(() => { if (mine) last = null; }); });
+on("focus blur", (e) => { if (e.target === window) { if (e.type === "blur") { mine = false; turn++; } else if (!mine) tell(turn); } });
+on("keydown keypress keyup beforeinput", (e) => { if (!mine) { e.preventDefault(); e.stopImmediatePropagation(); } else if (e.key === "Tab") tell("tab"); });
+on("pagehide", () => tell("left")); addEventListener("dblclick", (e) => { if (e.isTrusted) tell("open"); });
 })()</script>"#;
 
 /// The script a framed document is served with and the byte of the file it stands at: none for what is no HTML, nor for a page saved in

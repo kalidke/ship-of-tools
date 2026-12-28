@@ -24,7 +24,7 @@ use wry::dpi::{PhysicalPosition, PhysicalSize};
 use wry::{NewWindowResponse, Rect, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows};
 
 use crate::chord::from_virtual_key;
-use crate::rules::{browser_args, data_folder, keep_fragment, left_by_title, Loads, BLANK};
+use crate::rules::{browser_args, data_folder, keep_fragment, left_by_title, Loads, ASKED, BLANK};
 use crate::{failed, Bounds, Event, Events, Origin, Spec, Unavailable, View};
 
 pub(crate) struct WindowsView {
@@ -312,7 +312,7 @@ impl View for WindowsView {
     }
     fn ask(&mut self) {
         let events = self.events.clone();
-        let _ = self.view.evaluate_script_with_callback("0", move |_| events.push(Event::Answered));
+        let _ = self.view.evaluate_script_with_callback(ASKED, move |ran| events.push(Event::Answered { framed: ran != "0" }));
     }
 }
 

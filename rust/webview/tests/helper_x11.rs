@@ -1636,21 +1636,29 @@ fn a_named_chord_is_told_as_named_and_reaches_no_frame() {
     }
 }
 
-/// A page answers the window's ask, and one whose script does not end does not; the window's chord is told from it all the same.
+/// A page answers the window's ask, saying whether it holds a frame, and one whose script does not end does not answer; the window's chord
+/// is told from it all the same.
 #[test]
 fn a_page_whose_script_does_not_end_does_not_answer() {
     let mut rig = page_around_a_frame("Around");
     let answers = |rig: &mut Rig| {
-        let had = rig.helper().events.iter().filter(|e| **e == Event::Answered).count();
+        let had = rig.helper().events.len();
         rig.tell(Tell::Ask);
         rig.helper().drain_for(2.0);
-        rig.helper().events.iter().filter(|e| **e == Event::Answered).count() - had
+        rig.helper().events[had..].iter().filter_map(|e| if let Event::Answered { framed } = e { Some(*framed) } else { None }).collect::<Vec<_>>()
     };
-    assert_eq!(answers(&mut rig), 1);
+    assert_eq!(answers(&mut rig), [true]);
+    let page = rig.page_url("/page");
+    rig.tell(Tell::Navigate(page));
+    std::thread::sleep(Duration::from_millis(1000));
+    assert_eq!(answers(&mut rig), [false]);
+    let url = rig.page_url("/around?t=Around");
+    rig.tell(Tell::Navigate(url));
+    std::thread::sleep(Duration::from_millis(1000));
     let url = rig.page_url("/around?t=Around#loop");
     rig.tell(Tell::Navigate(url));
     std::thread::sleep(Duration::from_millis(500));
-    assert_eq!(answers(&mut rig), 0);
+    assert_eq!(answers(&mut rig), [false; 0]);
     rig.screen.key("Escape", &[]);
     rig.helper().wait_event(|e| *e == Event::Chord(0), 5.0);
 }

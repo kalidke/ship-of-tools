@@ -2,26 +2,27 @@
 // fragment what to show, and never sets it for the page to act on:
 //   #session=<id>   the widgets of one session, by its computer and its row's id there (host/row), as large as fit side by side
 //   #all            every session's, in the parts failed, running, done and quiet; &order=<ids> is the order of the sessions in each
+//   #closed         nothing: the drawer is closed, no frame lives and nothing is asked. The window ends a page that does not get there
 //   &keys           the keys are here, so the mark shows
 //   &back=<n>       another number: come back to the tiles, from a large one and from a page that has the keys. The window takes the key for
 //                   it before any page and tells it so while the title says (keys: back), so a page neither keeps it nor needs to know it
-// It ends the page as the drawer closes, and covers it while something else is drawn there: covered it asks nothing, and its pages stay.
+// Covered by what the window draws over the drawer, it is told nothing and asks nothing, and its pages stay.
 // The hub answers a POST to the page's own address: widgets (its own name and every session's widgets, without the data of a page), widget
 // {row, name} (one of its own whole: { widget, data, url } or { refused }), goto {host, row, name} and reply {handle, text, request_id}.
 //
 // A widget of the form `page` is a page of its session's own making, shown in a frame that is a closed room: the hub serves it with an
 // origin of its own and a policy that lets it load its project's files and nothing else. It is given { widget: data }, { large }, and
-// { sent, answer }: whether what it answered went to the session. It is heard on three things only: { open: true } while it has the keys,
-// { press: true }, that a person pressed in it, which starts a waiting Send anew, and { answer: text }, shown here in words and sent to
-// the session by a press on a button of this page. The hub's own script in it says the first at a double click, and the second.
+// { sent, answer }: whether what it answered went to the session. It is heard on two things only: { open: true } while it has the keys, and
+// { answer: text }, shown here in words and sent to the session by a press on a button of this page. What a person does in it the hub's own
+// script in it says, through a port of its own (ROOM_SCRIPT in rust/backend/src/pages/site/mod.rs).
 (() => {
 'use strict';
 const { el, svg, clamp, left } = Forms, $ = (id) => document.getElementById(id), room = $('room'), field = $('field'), none = $('none'), said = $('said');
-const EVERY = 2000, RUNS = 15 * 60, FRAMES = 12, LOADS = 5000, ASKS = 3, AGAIN = 10000, ANSWER = 400, REST = 700, PAD = 14, GAP = 12, LOWEST = 230;
+const EVERY = 2000, RUNS = 15 * 60, FRAMES = 12, LOADS = 5000, ASKS = 3, AGAIN = 10000, ANSWER = 400, REST = 700, STEP = 150, PAD = 14, GAP = 12, LOWEST = 230;
 const PARTS = [['failed', 'failed'], ['running', 'running'], ['done', 'done'], ['quiet', 'not written for 15 minutes']];
 const HINT = 'Escape: back to the tiles', HINT_PAGE = `${HINT}. A click here: the keys back from the page`;
 const view = { kind: '', id: '', keys: false, order: [], back: '' }, tiles = new Map(), headings = new Map();
-let sessions = null, hub = '', lost = '', mark = '', markAt = 0, large = '', order = [], timer = 0, asking = 0, entered = 0, holder = null;
+let sessions = null, hub = '', lost = '', mark = '', markAt = 0, large = '', order = [], timer = 0, asking = 0, entered = 0, holder = null, tabbed = -1e9;
 
 // ---- The hub ----
 async function post(body, ms) {
@@ -29,7 +30,7 @@ async function post(body, ms) {
   const a = await r.json().catch(() => ({})); return { status: r.status, ok: r.ok && a.ok === true, a };
 }
 async function poll() {
-  clearTimeout(timer); timer = 0; if (document.hidden) return;
+  clearTimeout(timer); timer = 0; if (document.hidden || view.kind === 'closed') return;
   try { const r = await post({ verb: 'widgets' }, 8000); if (r.ok) { sessions = r.a.sessions; hub = r.a.host; lost = ''; } else if (r.status !== 503) lost = r.a.error || 'Ship of Tools does not answer this page.'; }
   catch (_) { lost = 'Ship of Tools does not answer.'; }
   draw(); clearTimeout(timer); timer = setTimeout(poll, EVERY);
@@ -115,6 +116,13 @@ class Tile {
     const frame = this.frame = { el: f, url, come: false, late: setTimeout(() => { this.again = Date.now() + 3 * AGAIN; this.words(`${widget.page} did not load in ${LOADS / 1000} s`); }, LOADS) };
     f.onload = () => { if (this.frame !== frame || frame.come) return; frame.come = true; clearTimeout(frame.late); f.className = 'come'; this.tell({ large: large === this.key }); this.tell({ widget: this.data }); };
     f.src = url; this.view.replaceChildren(this.shown = f);
+  }
+  // What a person does in the page, from the hub's script in it alone: it is first there, and so is its port, until the document is left.
+  hears(port) {
+    const frame = this.frame; if (!port || frame.room) return; frame.room = port;
+    port.onmessage = ({ data: what }) => { if (this.frame !== frame || frame.room !== port) return;
+      if (what === 'press') { this.ask?.rest(); entersPage(this); } else if (what === 'tab') tabbed = performance.now(); else if (what === 'open') { if (inside() === this) setLarge(this.key); } else if (what === 'left') frame.room = null;
+      else if (holder === this || performance.now() - tabbed < STEP) { entersPage(this); port.postMessage(what); } else keysBack(); }; // the focus, by no press
   }
   tell(what) { if (this.frame?.come) this.frame.el.contentWindow.postMessage(what, '*'); }
   unframe() { if (this.frame) { clearTimeout(this.frame.late); this.frame.el.remove(); this.frame = null; this.shown = null; } }
@@ -237,21 +245,24 @@ addEventListener('keydown', (e) => {
   const name = Object.keys(KEYS).find((n) => KEYS[n].includes(spelled(e))); if (!name || e.repeat && ['widgets.open', 'widgets.large'].includes(name)) return; e.preventDefault(); DO[name]();
 });
 addEventListener('message', (e) => { const t = e.source && [...tiles.values()].find((t) => t.frame?.el.contentWindow === e.source), m = e.data; if (!t || !m || typeof m !== 'object') return;
-  if (m.press === true) { t.ask?.rest(); if (inside() === t) entersPage(t); } if (m.open === true && inside() === t) setLarge(t.key); if (typeof m.answer === 'string') t.answer(m.answer.slice(0, 4 * ANSWER)); });
+  if (m.room === true) t.hears(e.ports[0]); if (m.open === true && inside() === t) setLarge(t.key); if (typeof m.answer === 'string') t.answer(m.answer.slice(0, 4 * ANSWER)); });
 // Every press on the wall has each bar's Send wait anew, but the one on a Send that waits no more.
-const pressed = (e) => { if (e.type === 'pointerdown') holder = null; for (const { ask } of tiles.values()) if (ask && !ask.open?.contains(e.target)) ask.rest(); }; addEventListener('pointerdown', pressed, true); addEventListener('keydown', pressed, true);
-// A press in a frame is not heard here, but the keys going to it are, from here; from another frame its page's word of the press is.
-function entersPage(t) { entered = performance.now(); holder = t; setMark(t.key); }
-addEventListener('blur', () => { const t = inside(); if (t) entersPage(t); sayKeys(); });
-// The keys left the page they were in, and neither this page nor a press on it took them: the widget's page gave them up (parent.focus()), in
-// the middle of a sentence maybe, whose rest and its Enter would be the wall's. It has them again. A Tab out of it comes to a button here.
-addEventListener('focus', () => { setTimeout(() => { if (holder?.frame && document.activeElement === document.body) holder.frame.el.focus(); sayKeys(); }); sayKeys(); });
+const pressed = (e) => { if (e.type === 'pointerdown') holder = null; if (e.key === 'Tab') tabbed = performance.now(); for (const { ask } of tiles.values()) if (ask && !ask.open?.contains(e.target)) ask.rest(); }; addEventListener('pointerdown', pressed, true); addEventListener('keydown', pressed, true);
+// The keys are in the page a person pressed in last, or went to by Tab, and nowhere else. A page that gets them by a script of its own, which
+// WebView2 allows one that was pressed in before, hears none, and they go back; so they do from here where the page they are in gave them up by
+// itself (parent.focus()), in the middle of a sentence maybe, whose rest and its Enter would be the wall's.
+// Its window is given them too: an engine may call a frame the active element still while another has the keys, and then its focus() does nothing.
+function give(t) { t.frame.el.focus(); t.frame.el.contentWindow.focus(); }
+function entersPage(t) { entered = performance.now(); holder = t; if (inside() !== t) give(t); setMark(t.key); }
+function keysBack() { if (holder?.frame) give(holder); else out(); }
+addEventListener('blur', () => { const t = inside(); if (t && !t.frame.room) entersPage(t); sayKeys(); });
+addEventListener('focus', () => { setTimeout(() => { if (holder?.frame && (inside() || document.activeElement === document.body)) keysBack(); sayKeys(); }); sayKeys(); });
 room.addEventListener('scroll', () => frames(), { passive: true });
 new ResizeObserver(() => draw()).observe(room);
 
 function told() {
   const [what, ...flags] = location.hash.slice(1).split('&'), [kind, id = ''] = what.split('='), had = `${view.kind} ${view.id}`, keys = view.keys;
-  if (kind !== 'session' && kind !== 'all') return; view.kind = kind; try { view.id = decodeURIComponent(id); } catch (_) { view.id = ''; } view.keys = flags.includes('keys');
+  if (!['session', 'all', 'closed'].includes(kind)) return; view.kind = kind; try { view.id = decodeURIComponent(id); } catch (_) { view.id = ''; } view.keys = flags.includes('keys');
   view.order = (flags.find((f) => f.startsWith('order=')) || '').slice(6).split(',').filter(Boolean).map((id) => { try { return decodeURIComponent(id); } catch (_) { return id; } });
   // the keys come to the tiles, but for a click in a widget's page that brought them: they stay in that page
   if (view.keys && !keys && !(inside() && performance.now() - entered < 2000)) out();

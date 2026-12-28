@@ -384,6 +384,7 @@ impl State {
             self.pane_page.place(None);
             self.overview_page.place(None);
             self.widgets_page.place(None);
+            self.end_unanswered_widgets_page();
             // no frame is drawn while the home base shows, so the overview is told here that it has lost the keys
             self.tell_overview();
         }
@@ -458,7 +459,7 @@ impl State {
                 }
                 sot_webview::Event::TookKeys => self.person_acted(),
                 // asked for of the Widgets page alone
-                sot_webview::Event::Named(_) | sot_webview::Event::Answered => {}
+                sot_webview::Event::Named(_) | sot_webview::Event::Answered { .. } => {}
                 sot_webview::Event::Gone(words) => self.home_event(Event::Gone(words)),
                 sot_webview::Event::Outside(url) => outside.push(url),
             }

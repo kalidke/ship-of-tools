@@ -96,6 +96,10 @@ pub(crate) fn left_by_title(by_title: &ByTitle, title: &str) -> Vec<Chord> {
     names.split(' ').map(chords).collect::<Option<Vec<_>>>().unwrap_or_default().concat()
 }
 
+/// What `View::ask` runs in the page. It throws where the page holds a frame, which an engine tells from a script that ran.
+#[cfg_attr(not(any(windows, feature = "helper")), allow(dead_code))]
+pub(crate) const ASKED: &str = "if (document.querySelector('iframe')) throw 0; 0";
+
 /// A proxy that refuses every connection (nothing listens on port 9 of this computer). A view sets it with the names of
 /// this computer exempt, so a page of this computer loads and nothing leaves the computer.
 pub(crate) const DEAD_PROXY: &str = "http://127.0.0.1:9";

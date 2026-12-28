@@ -42,8 +42,8 @@ pub enum Event {
     Chord(usize),
     /// A chord the view took that the page's title names, where the window has such a chord told so ([`Spec::named_are_told`]).
     Named(usize),
-    /// The page answered [`View::ask`].
-    Answered,
+    /// The page answered [`View::ask`]: whether it holds a frame.
+    Answered { framed: bool },
     /// The view has the keys by a pointer press in it, which the window did not see: the window's record of which pane has the
     /// keys follows. On Linux told for each such press, whether or not the view already had them; on Windows each time the
     /// view gets the focus, the window's own `focus_view` included.
@@ -120,7 +120,8 @@ pub trait View {
     fn focus_view(&mut self);
     /// Gives the window the keyboard.
     fn focus_parent(&mut self);
-    /// Asks the page for a sign of life, which is told as [`Event::Answered`]. One whose script does not end answers nothing.
+    /// Asks the page whether it holds a frame, which is told as [`Event::Answered`]. One whose script does not end, or whose frame's does
+    /// not, answers nothing.
     fn ask(&mut self);
 }
 

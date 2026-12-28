@@ -39,8 +39,8 @@ pub(in crate::ui) struct Said {
     pub(in crate::ui) took_keys: bool,
     /// The addresses outside its own the page asked to leave for, where they are heard.
     pub(in crate::ui) outside: Vec<String>,
-    /// The page answered the window's ask (`PaneView::ask`).
-    pub(in crate::ui) answered: bool,
+    /// The page answered the window's ask (`PaneView::ask`): whether it holds a frame, as it last said.
+    pub(in crate::ui) answered: Option<bool>,
 }
 
 impl PaneView {
@@ -75,7 +75,7 @@ impl PaneView {
         self.holder.navigate(url);
     }
 
-    /// The page is asked for a sign of life; `drain` says when it answered.
+    /// The page is asked whether it holds a frame; `drain` says what it answered, and one that is stuck answers nothing.
     pub(in crate::ui) fn ask(&mut self) {
         self.holder.with_view(|v| v.ask());
     }
@@ -99,7 +99,7 @@ impl PaneView {
             match event {
                 sot_webview::Event::Chord(index) => self.told.push((index, false)),
                 sot_webview::Event::Named(index) => self.told.push((index, true)),
-                sot_webview::Event::Answered => said.answered = true,
+                sot_webview::Event::Answered { framed } => said.answered = Some(framed),
                 sot_webview::Event::Gone(words) => said.ended.push(words),
                 sot_webview::Event::TookKeys => said.took_keys = true,
                 sot_webview::Event::Outside(url) => said.outside.push(url),

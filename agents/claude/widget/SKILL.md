@@ -108,7 +108,8 @@ What the page can count on, and what it owes:
 - It can ask your person: `parent.postMessage({ answer: 'gain 300' }, '*')` shows them those words with a button, and only their press
   sends them to you, as a line that starts with `[sot-page]`. The page then gets `{ sent: true }`, or `{ sent: false }` if they said no
   or it did not arrive, with the words as `answer`. While one answer waits for their press no other takes its place, so ask one thing at a time.
-- `Escape` is never the page's: it gives the keys back to the wall. Give the page another way to close or undo what it opens.
+- It has the keys when your person presses in it, not by its own `focus()`. `Escape` is never the page's: it gives the keys back to the wall. Give
+  the page another way to close or undo what it opens.
 - Its script comes to an end each time it runs. All pages of the wall run together, so one that loops for ever stops every session's.
 
 What makes one good:

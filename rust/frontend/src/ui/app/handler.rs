@@ -411,7 +411,7 @@ fn floating_idle(help: &mut LayoutHelp, notice: &mut crate::ui::preview::notice:
 /// The instants of the parts that owe a frame at a moment of their own: the chat's next watch, the report of what the window
 /// shows, and the end of a page's wait (`PaneWeb::due`), the earliest of them.
 pub(in crate::ui) fn owed_frame_due(state: &State) -> Option<std::time::Instant> {
-    earliest([state.chat.next_ask(), state.shown.next_due(), state.pane_web.due()])
+    earliest([state.chat.next_ask(), state.shown.next_due(), state.pane_web.due(), state.widgets_page_due()])
 }
 
 /// The earliest of the instants a part of the window wants a frame at while it is idle: a floating box's fade,

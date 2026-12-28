@@ -404,8 +404,8 @@ URL (a URL carries a grant).
    `a_held_arrow_stays_with_the_one_that_got_its_press`, `an_arrow_that_ends_its_own_name_is_the_pages_once`; desktop,
    `#[ignore]`d, `windows_view_leaves_the_chords_a_title_names_to_the_page`, which passed on a person's Windows 11 computer on 2026-12-27 with one page, Ctrl and the four arrows. Limits: a title reaches the view a
    moment after the page sets it, so a key pressed in that moment goes by the old one.
-22. **A page that does not answer can be told from one that does.** `ask` has the engine run a script of one number in the page and queues `Answered` when it has run; a page, or a frame that shares its process, whose script does not end answers nothing, and the
-   engine says nothing of it by itself. The window's chords are told from such a page as before, and the view's end ends it: WebKit's web process ends itself within about 10 s of the helper's end (seen by hand). How long to wait for an answer is the window's to say. The
+22. **A page that does not answer can be told from one that does.** `ask` has the engine run one line in the page (`rules::ASKED`) and queues `Answered` when it has run, with whether the page holds a frame, which the line says by failing, so that no engine's value is read; a page, or a frame that shares its process, whose script does not end answers nothing, and the
+   engine says nothing of it by itself. The window's chords are told from such a page as before, and the view's end ends it: WebKit's web process ends itself within 1 to 10 s of the helper's end (seen by hand). How long to wait for an answer is the window's to say. The
    helper asks WebKit and not wry, which keeps scripts back until a first page has loaded. Test with the helper: `a_page_whose_script_does_not_end_does_not_answer`. On Windows compiled and not run.
 
 

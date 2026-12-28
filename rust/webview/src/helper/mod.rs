@@ -24,7 +24,7 @@ use wry::WebViewExtUnix;
 
 use crate::chord::from_gdk_key;
 use crate::wire::{Command, Hello, PROTOCOL};
-use crate::rules::{keep_fragment, left_by_title, BLANK, DEAD_PROXY};
+use crate::rules::{keep_fragment, left_by_title, ASKED, BLANK, DEAD_PROXY};
 use crate::{Bounds, ByTitle, Chord, ChordKey, Event, Origin};
 
 use parking::{same_document, Came, Parking, Settle, Show, Stand, PARKED_Y};
@@ -783,7 +783,7 @@ fn handle(command: Command) {
         Command::FocusParent => with_live(|l| l.focus_from_window(l.parent)),
         Command::Zoom(scale) => with_live(|l| l.zoom(scale)),
         // WebKit's own call and not wry's, which keeps a script back, and its answer for good, until a first page has loaded
-        Command::Ask => with_live(|l| l.view.webview().run_javascript("0", None::<&gtk::gio::Cancellable>, |_| say(&Event::Answered))),
+        Command::Ask => with_live(|l| l.view.webview().run_javascript(ASKED, None::<&gtk::gio::Cancellable>, |ran| say(&Event::Answered { framed: ran.is_err() }))),
     }
 }
 
