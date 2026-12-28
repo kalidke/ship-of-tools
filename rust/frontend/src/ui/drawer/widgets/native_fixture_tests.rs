@@ -152,11 +152,12 @@ impl State {
         Ok(())
     }
 
-    /// Where the hub gives its page and a view can be made, that page is the drawer and the wall: made at the drawer's first need, told by
-    /// its fragment the shown session or all of them in the strip's order, each by its computer and its row there, and whether it has the
-    /// keys, and told to do nothing while the drawer is closed. The hub is told the widgets of the other computers' sessions once at each
+    /// Where the hub gives its page and a view can be made, that page is the drawer and the wall: made as the drawer opens, told by its
+    /// fragment the shown session or all of them in the strip's order, each by its computer and its row there, whether it has the keys, and
+    /// to come back to its tiles at the key its title names, which then does not leave the drawer; ended as the drawer closes, and told
+    /// nothing while something covers it. One that does not answer is said to, with what to do. The hub is told the widgets of the other computers' sessions once at each
     /// change and only while the page draws. The window draws nothing itself then, and again where the page's view ends, until the
-    /// drawer's next opening. The page's go to a widget goes to its session, by the computer's name and the row's id.
+    /// next press of the drawer's key. The page's go to a widget goes to its session, by the computer's name and the row's id.
     #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
     pub(in crate::ui) fn the_widgets_drawer_is_the_hubs_page_where_it_gives_one(&mut self, event_loop: &ActiveEventLoop) -> Result<()> {
         use crate::net::transport::ProjectsPageReply;
@@ -213,15 +214,47 @@ impl State {
         let want = |text: &str| { let mut s = session(text); for w in &mut s.widgets { w.at = 0; } vec![vec![s]] };
         toggle(self)?;
         self.redraw()?;
-        anyhow::ensure!(made.borrow().len() == 1 && last(&made) == at(&format!("session={project}&keys")), "the drawer's page is at {}", last(&made));
-        anyhow::ensure!(made.borrow()[0].by_title == self.bindings.widgets_by_title(), "the page keeps {:?} by its title", made.borrow()[0].by_title);
+        anyhow::ensure!(made.borrow().len() == 1 && last(&made) == at(&format!("session={project}&keys&back=0")), "the drawer's page is at {}", last(&made));
+        anyhow::ensure!(made.borrow()[0].by_title == self.bindings.widgets_by_title() && made.borrow()[0].named_are_told, "the page names {:?} by its title", made.borrow()[0].by_title);
         let calls = made.borrow()[0].probe.calls();
         anyhow::ensure!(calls.contains(&Call::Show) && calls.contains(&Call::FocusView), "the page is not shown with the keys: {calls:?}");
         anyhow::ensure!(self.widgets_text().is_empty() && self.widgets.large.areas().is_empty(), "the window draws the widgets too: {:?}", self.widgets_text());
         let (_, told) = hub_heard();
         anyhow::ensure!(known(told.clone()) == want("one"), "the hub was told {told:?}");
+
+        let back = made.borrow()[0].by_title[0].1[0];
+        let index = made.borrow()[0].chords.iter().position(|chord| *chord == back).expect("the view takes the way back");
+        made.borrow()[0].events.push(sot_webview::Event::Named(index));
+        self.redraw()?;
+        self.run_page_chords(event_loop);
+        self.redraw()?;
+        anyhow::ensure!(last(&made) == at(&format!("session={project}&keys&back=1")) && self.focus_prompts.focus() == PaneFocus::Repl, "the way back told the page {}", last(&made));
+        let heard = made.borrow()[0].probe.calls().len();
+        self.open_help_drawer(crate::ui::input::help::Context::default());
+        self.redraw()?;
+        self.redraw()?;
+        let calls = made.borrow()[0].probe.calls()[heard..].to_vec();
+        anyhow::ensure!(calls.contains(&Call::Hide) && !calls.iter().any(|call| matches!(call, Call::Navigate(_) | Call::Ended | Call::Ask)), "under Help the page was told {calls:?}");
+        send_key(self, event_loop, Key::Named(NamedKey::Escape), Modifiers::default(), false);
+        self.redraw()?;
+        self.redraw()?;
+        anyhow::ensure!(made.borrow().len() == 1 && last(&made) == at(&format!("session={project}&keys&back=1")) && self.widgets_page.shown(), "after Help the page is at {}", last(&made));
+
+        let words = |s: &State| s.widgets.title();
+        let normal = words(self);
+        let ages = |s: &mut State, secs: u64| s.widgets.answers = page::Answers::asked_ago(std::time::Duration::from_secs(secs));
+        ages(self, 4);
+        self.redraw()?;
+        anyhow::ensure!(words(self) == normal, "a page asked 4 s ago is said to hold up the others: {:?}", words(self));
+        ages(self, 6);
+        self.redraw()?;
+        anyhow::ensure!(words(self).contains("close this with") && made.borrow()[0].probe.calls().contains(&Call::Ask), "a page that does not answer: {:?}", words(self));
+        made.borrow()[0].events.push(sot_webview::Event::Answered);
+        self.drain_widgets_view();
+        self.redraw()?;
+        anyhow::ensure!(words(self) == normal, "a page that answered again: {:?}", words(self));
         toggle(self)?;
-        anyhow::ensure!(last(&made) == at(&format!("all&order={project},{distant}&keys")), "the wall's page is at {}", last(&made));
+        anyhow::ensure!(last(&made) == at(&format!("all&order={project},{distant}&keys&back=1")), "the wall's page is at {}", last(&made));
         for (text, heard) in [("one", false), ("two", true), ("two", false)] {
             self.on_workspaces(FAR.to_string(), other(text));
             self.redraw()?;
@@ -234,26 +267,26 @@ impl State {
         self.go_to_paged_widget(FAR, "id-distant", "stage");
         self.redraw()?;
         anyhow::ensure!((self.active_ws_key(), self.focus_prompts.focus()) == ((FAR.to_string(), "distant".to_string()), PaneFocus::Llm), "the page's go to went to {:?}", self.active_ws_key());
-        anyhow::ensure!(last(&made) == at("closed") && made.borrow()[0].probe.calls().contains(&Call::Hide), "the closed drawer's page is at {}", last(&made));
+        self.redraw()?;
+        anyhow::ensure!(made.borrow().len() == 1 && made.borrow()[0].probe.calls().last() == Some(&Call::Ended), "the closed drawer's page got {:?}", made.borrow()[0].probe.calls().last());
         self.on_workspaces(FAR.to_string(), other("three"));
         self.redraw()?;
         anyhow::ensure!(hub_heard().1.is_empty(), "the hub was told of a change with the drawer closed");
         toggle(self)?;
         let (_, told) = hub_heard();
-        anyhow::ensure!(known(told.clone()) == want("three") && last(&made) == at(&format!("session={distant}&keys")), "the drawer again: {told:?}, {}", last(&made));
+        anyhow::ensure!(known(told.clone()) == want("three") && made.borrow().len() == 2 && last(&made) == at(&format!("session={distant}&keys&back=1")), "the drawer again: {told:?}, {}", last(&made));
 
         self.hosts.host_connected.insert(FAR.to_string(), false);
         self.redraw()?;
         anyhow::ensure!(hub_heard().1 == [Vec::new()], "a computer that is down is told as it was");
         self.switch_to_workspace(HUB.to_string(), Some("project".into()), None, true);
-        made.borrow()[0].events.push(sot_webview::Event::Gone("the engine ended".into()));
+        made.borrow()[1].events.push(sot_webview::Event::Gone("the engine ended".into()));
         self.drain_widgets_view();
         self.redraw()?;
-        anyhow::ensure!(self.widgets_text().contains("this window cannot show it") && made.borrow().len() == 1, "with the page's view gone the drawer says {:?}", self.widgets_text());
-        while self.layout_help.drawer().is_open() { toggle(self)?; }
+        anyhow::ensure!(self.widgets_text().contains("this window cannot show it") && made.borrow().len() == 2, "with the page's view gone the drawer says {:?}", self.widgets_text());
         toggle(self)?;
         self.redraw()?;
-        anyhow::ensure!(made.borrow().len() == 2 && self.widgets_text().is_empty(), "the next opening made no view: {}", made.borrow().len());
+        anyhow::ensure!(made.borrow().len() == 3 && self.widgets_text().is_empty(), "the next press of its key made no view: {}", made.borrow().len());
         // What the next fixture finds.
         while self.layout_help.drawer().is_open() { toggle(self)?; }
         (self.widgets_page, self.widgets_web) = real;

@@ -230,6 +230,13 @@ fn page_for(path: &str, lan: Option<&str>) -> String {
             ""
         };
         ("text/html", "", format!("{PAGE_HTML}{select}{busy}"))
+    } else if path.starts_with("/around") {
+        // A page all of which is a frame of `/page`, titled as its query says (`t`); after a press in the frame it says `inside`. One whose
+        // fragment is `loop` begins a script that does not end
+        let around = "<!doctype html><style>html,body,iframe{margin:0;border:0;width:100%;height:100%;display:block}</style><iframe src='/page?inside'></iframe>\
+             <script>document.title=new URLSearchParams(location.search).get('t');\
+             addEventListener('blur',function(){fetch('/rep/inside?v=1')});addEventListener('hashchange',function(){if(location.hash=='#loop')for(;;);})</script>";
+        ("text/html", "", around.to_string())
     } else if path.starts_with("/titled") {
         // PAGE_HTML under the title its query gives (`t`), and then under the one its fragment names, reported as `titled`; with
         // `drop` in its query the page takes the arrows out of its title at the Left it is given, and does not take the key

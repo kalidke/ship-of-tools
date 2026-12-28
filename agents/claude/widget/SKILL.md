@@ -55,7 +55,8 @@ file that names it and holds its data. Write the page once; the job then writes 
 <script>
 const $ = (id) => document.getElementById(id), c = $('c'), g = c.getContext('2d');
 let d = null, lit = 0, frame = 0;                                     // the data as it last came, and how many files are lit
-addEventListener('message', ({ data: m }) => {
+addEventListener('message', ({ data: m, source }) => {
+  if (source !== parent) return;                                      // the wall alone is heard
   if ('large' in m) document.body.className = m.large ? 'large' : '';
   if (m.widget) { if (!d || lit > m.widget.done) lit = m.widget.done; d = m.widget; words(); }
   draw();
@@ -106,7 +107,9 @@ What the page can count on, and what it owes:
 - `size`: the page of an `s` has about 360 by 200 pixels, of an `m` 720 by 200, of an `l` 720 by 450, and none is lower than 200.
 - It can ask your person: `parent.postMessage({ answer: 'gain 300' }, '*')` shows them those words with a button, and only their press
   sends them to you, as a line that starts with `[sot-page]`. The page then gets `{ sent: true }`, or `{ sent: false }` if they said no
-  or it did not arrive.
+  or it did not arrive, with the words as `answer`. While one answer waits for their press no other takes its place, so ask one thing at a time.
+- `Escape` is never the page's: it gives the keys back to the wall. Give the page another way to close or undo what it opens.
+- Its script comes to an end each time it runs. All pages of the wall run together, so one that loops for ever stops every session's.
 
 What makes one good:
 

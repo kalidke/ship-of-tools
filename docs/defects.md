@@ -153,14 +153,11 @@ owned by `docs/CLAUDE.md`.
   check.
 - **LANE-BUILD-DELETE** [note] Delete `DaemonVersion.lane_build` and `sot-fe version`'s build words in the release after
   0.7.0; no protocol-3 reader passes hello any more.
-- **PAGE-REPLY-UNSAFE-CHAR-PARTIAL** [note] `page_reply::unsafe_char` (`rust/protocol/src/page_reply.rs`), which the
-  chat drawer also uses to clean names, does not list the deprecated format characters U+206A to U+206F, the soft
-  hyphen, the tag characters (U+E0001, U+E0020 to U+E007F, which can carry hidden text) or U+180E, while
-  `docs/integration.md`'s page reply row says it refuses "invisible formatting characters". None breaks a line. Found by
-  B5f's reviews, reading code; never seen. Chat's mail body (`sot-chat` `mail::body`, B3b) passes them on to the agent
-  that reads it, so mail can carry text a person reading it does not see; B3b's review's probe built such a body (tag
-  characters, U+00AD and U+180E all present). The fix is wire's: one rule for every reader of the text grammar, its own
-  landing.
+- **PAGE-REPLY-UNSAFE-CHAR-PARTIAL** [session] Closed by the live widgets' landing (2026-12-27). `page_reply::unsafe_char` (`rust/protocol/src/page_reply.rs`), which the
+  chat drawer also uses to clean names, did not list the soft hyphen, the tag characters (U+E0001, U+E0020 to U+E007F, which spell any ASCII text and are drawn as nothing) and others. Found by
+  B5f's reviews, reading code; a review of the live widgets then had an answer whose shown words were harmless typed into an agent's prompt with hidden ones behind them. It lists every character
+  Unicode has readers draw as nothing now, and the empty braille cell, for each reader of the text grammar: a page's answer, the chat's mail and its names. A reply loses the marks that choose an emoji's look in place of being
+  refused for them; in a chat mail they show as `<U+FE0F>`.
 
 ## topology
 

@@ -235,7 +235,7 @@ impl State {
             if let Some(Effect::Build(url)) = self.overview.wanted(&fragment, || bindings.page_bindings()) {
                 let context = crate::ui::input::help::Context::overview_chords();
                 let chords = self.bindings.view_chords_where(|a| context.allows(a));
-                self.overview_page.set_chords(chords, self.bindings.page_by_title());
+                self.overview_page.set_chords(chords, self.bindings.page_by_title(), false);
                 if let Err(words) = self.overview_page.build(url) {
                     self.overview_gone(words);
                 }

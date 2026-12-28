@@ -40,6 +40,10 @@ pub struct Bounds {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Event {
     Chord(usize),
+    /// A chord the view took that the page's title names, where the window has such a chord told so ([`Spec::named_are_told`]).
+    Named(usize),
+    /// The page answered [`View::ask`].
+    Answered,
     /// The view has the keys by a pointer press in it, which the window did not see: the window's record of which pane has the
     /// keys follows. On Linux told for each such press, whether or not the view already had them; on Windows each time the
     /// view gets the focus, the window's own `focus_view` included.
@@ -93,6 +97,9 @@ pub struct Spec {
     /// What the page may keep out of `chords` by its title, while the title stands (`rules::left_by_title`). The window gives any to
     /// its own overview alone, so no page a person opens can keep the window's keys.
     pub by_title: ByTitle,
+    /// A chord the title names is taken from the page as any other and told as [`Event::Named`], in place of being left to it: for a page
+    /// that holds frames of others, any of which would have the key before it.
+    pub named_are_told: bool,
     /// The window's own background (red, green, blue): what WebView2 draws where it has no page. The Linux view is not in the window
     /// until its page is, so it has no use for it.
     pub background: [u8; 3],
@@ -113,6 +120,8 @@ pub trait View {
     fn focus_view(&mut self);
     /// Gives the window the keyboard.
     fn focus_parent(&mut self);
+    /// Asks the page for a sign of life, which is told as [`Event::Answered`]. One whose script does not end answers nothing.
+    fn ask(&mut self);
 }
 
 /// The engine's own words for a build that failed (no WebView2 runtime, say), for the status line.

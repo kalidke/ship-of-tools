@@ -68,6 +68,17 @@ pub(crate) struct WidgetFile {
     pub file: Option<String>,
 }
 
+/// Why one widget is not given now.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum NoWidget {
+    /// The session shows none of this name.
+    NotShown,
+    /// Its file was caught in a write: a later ask finds it whole.
+    InAWrite,
+    /// The session's folder has not answered the last look at it.
+    FolderOut,
+}
+
 /// Where the release keeps its Widgets page, below the resource root, and beneath it, in `ready/`, the pages a widget may name.
 pub(in crate::pages) const WIDGETS_PAGE_DIR: &str = "rust/backend/pages/widgets";
 
@@ -89,7 +100,7 @@ pub(crate) struct WidgetOps {
     /// Every session with widgets, for the page of this owner, and the name of this daemon's computer, whose rows alone `one` answers.
     pub list: Arc<dyn Fn(u64) -> (Vec<sot_protocol::SessionWidgets>, String) + Send + Sync>,
     /// The widget of this name of this daemon's row of this id.
-    pub one: Arc<dyn Fn(&str, &str) -> Option<WidgetFile> + Send + Sync>,
+    pub one: Arc<dyn Fn(&str, &str) -> std::result::Result<WidgetFile, NoWidget> + Send + Sync>,
 }
 
 /// A handle resolved to a row of the serving daemon, with its freshly read question's page.
@@ -468,7 +479,7 @@ impl PageVerbs {
     /// What the release's Widgets page asks, of an entry that answers every session (the scope `all`) and no other, since an answer
     /// opens a folder's files to its caller. `widgets` lists the sessions that have any, `host` being this daemon's computer. `widget {row,
     /// name}` answers one of its rows whole, `url` being the path on the caller's own origin of the page or picture it names, or `refused`
-    /// why that cannot be shown. `goto {host, row, name}`, a listed session and a widget's name, has the window go to that widget as its
+    /// why that cannot be shown; a widget that is there and does not read now is a 503, and what the page shows of it stands. `goto {host, row, name}`, a listed session and a widget's name, has the window go to that widget as its
     /// own key does (`goto_widget`): a session of another computer too, which the window reaches itself.
     async fn widget_verb(&self, capability: &Capability, reply_scope: &sot_protocol::ReplyScope, verb: &str, body: &Value, permit: Arc<OwnedSemaphorePermit>) -> Result<(&'static str, Value)> {
         let (Some(ops), sot_protocol::ReplyScope::All) = (&self.widgets, reply_scope) else {
@@ -479,8 +490,10 @@ impl PageVerbs {
         if verb == "widget" {
             let Capability::Prefix { owner, nonce } = capability else { return Ok(bad_request_value()) };
             let (one, owner, nonce) = (ops.one.clone(), *owner, nonce.clone());
+            // the slot is this call's and not the read's: a folder that never answers holds a thread, and the slot no longer than the
+            // verb's bound, so that the other folders have it
+            let _permit = permit;
             let answer = tokio::task::spawn_blocking(move || {
-                let _permit = permit;
                 let WidgetFile { widget, data, root, file } = one(&row, &name)?;
                 let mut answer = json!({"ok": true, "widget": widget, "data": data});
                 let shown = match (&widget.form, file) {
@@ -492,11 +505,13 @@ impl PageVerbs {
                     Some(Err(words)) => answer["refused"] = words.into(),
                     None => {}
                 }
-                Some(answer)
+                Ok(answer)
             }).await?;
             return Ok(match answer {
-                Some(answer) => ("200 OK", answer),
-                None => ("409 Conflict", error("no_widget", "the session shows no widget of this name")),
+                Ok(answer) => ("200 OK", answer),
+                Err(NoWidget::NotShown) => ("409 Conflict", error("no_widget", "the session shows no widget of this name")),
+                Err(NoWidget::InAWrite) => ("503 Service Unavailable", error("in_a_write", "the widget's file is being written; ask again")),
+                Err(NoWidget::FolderOut) => ("503 Service Unavailable", error("folder_out", "the session's folder does not answer")),
             });
         }
         let (list, page) = (ops.list.clone(), capability.owner());

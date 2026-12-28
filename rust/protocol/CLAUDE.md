@@ -89,7 +89,8 @@ name is in this crate's one op table.
    a nonempty axes array of string names with finite positive `nm_per_px`); the loopback page URL; the video suffix
    classification (the Julia twin is exercised against the same corpus); page reply text (`page_reply::line` and
    `check_line`). Reply text trims ASCII spaces, is nonempty and at most `MAX_TEXT` (512) UTF-8 bytes, and refuses
-   controls and the listed invisible formatting characters, naming the first code point. Every canonical line begins
+   controls and every character that is drawn as nothing (`unsafe_char`: Unicode's default ignorable ones, the tag characters among them, and the empty braille cell), naming the first code point, so a person who confirms a text
+   has seen all of it; the marks U+FE00 to U+FE0F, which only choose the look of the character before them, are left out of a reply and not refused. Every canonical line begins
    with the one `MARK`, `[sot-page] `. `check_line` accepts exactly a canonical marked line, without rewriting it. The chat text grammar (`chat::{text_segments, escape_text, post_text_fits}`): a bare `<` opens a token (`Markup`) closed by the next `>` or the end of the text, so a token a byte cut split is still markup; everything else is `Text`; then, per segment and in one pass, exactly `&lt;`, `&gt;` and `&amp;` are decoded and no segment is empty. `escape_text` is its inverse, so an escaped string parses to `Text` only and its segments join back to the original plain text, and `post_text_fits` holds a post's escaped form to `MAX_TEXT` (8 KiB).
 
 7. **A frame write to a connection ends in an error rather than parking.** `reply::write_frame_to` fails after 10 s plus 1 s

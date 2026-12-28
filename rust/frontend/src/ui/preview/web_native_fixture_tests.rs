@@ -409,7 +409,7 @@ impl State {
         events.push(sot_webview::Event::Outside("https://example.org/".into()));
         events.push(sot_webview::Event::Chord(0));
         self.drain_pane_view();
-        anyhow::ensure!(self.pane_page.told == [0] && !self.home.shown(), "the key was not kept for the frame's end: {:?}", self.pane_page.told);
+        anyhow::ensure!(self.pane_page.told == [(0, false)] && !self.home.shown(), "the key was not kept for the frame's end: {:?}", self.pane_page.told);
         events.push(sot_webview::Event::Gone("the web process ended".into()));
         self.drain_pane_view();
         anyhow::ensure!(probe.calls().last() == Some(&Call::Ended), "a view that ended was kept: {:?}", probe.calls());

@@ -11,7 +11,7 @@ other platform, on a Wayland window and on a Linux window with no helper beside 
 with words, and `available` says the same before a view is asked for.
 
 Owns: the `View` trait (`show`, `hide`, `set_bounds` with a rectangle of the window's client area in physical pixels (`Bounds`: the view's top left corner and its size), `set_zoom` with the window's scale, `navigate`,
-`focus_view`, `focus_parent`), the `Event` queue (`Chord(index)`, `TookKeys`, `Outside(url)`, `Gone(words)`; the window keeps
+`focus_view`, `focus_parent`), the `Event` queue (`Chord(index)`, `Named(index)`, `Answered`, `TookKeys`, `Outside(url)`, `Gone(words)`; the window keeps
 a clone of `Events` and drains it in its frame upkeep, and every push calls the window's wake), `Spec` (what a view is built
 with, hidden), `available`, `open`, the origin rule and the fragment rule (`rules`), the dead proxy and WebView2's browser arguments and data folder
 (`rules`; only this crate calls them), the neutral chord's data (`chord`), the Windows view (`windows`), the lines between the
@@ -109,7 +109,7 @@ URL (a URL carries a grant).
 
 11. **The helper speaks one small protocol.** `wire` has one JSON value to a line: `Command` for each call of `View`
    (`Open` first, with the window's X id, the address, the bounds and the chords; then `Show`, `Hide`, `Bounds`, `Zoom`,
-   `Navigate`, `FocusView`, `FocusParent`) on the helper's standard input, which only the window writes, and, on its
+   `Navigate`, `FocusView`, `FocusParent`, `Ask`) on the helper's standard input, which only the window writes, and, on its
    standard output, a `Hello` (`protocol` and the linked WebKitGTK version) as the first line, before GTK starts, and then one `Event` a line.
    A line of JSON the helper cannot read is told on its standard error by the kind of its fault, its column and its length, never by its text (a line can carry a
    grant's address), and skipped; a line that is not UTF-8 ends it. `sot-webview --probe` prints the hello and
@@ -396,12 +396,17 @@ URL (a URL carries a grant).
    a next page has those its own title names. A press goes on as it began, whatever the title says before its release: the repeats
    of one the page got are the page's, and those of one the window took, or that was down when the view was given the keys, never
    reach the page (`Page::chord` in the helper, the accelerator handler on Windows). `Open` carries the table, and the
-   protocol is 3 since. Tests: `a_title_names_the_chords_it_leaves_to_its_page`; with the helper,
+   protocol is 3 since.
+   Where the window says so (`Spec::named_are_told`, for the Widgets page alone), a named chord is not left to the page: it is taken as any other and told as `Named(index)` in place of `Chord(index)`. That is for a page that
+   holds frames of others: a chord left to the page is given to the frame that has the keys, which can keep it. The protocol is 4 since. Test with the helper: `a_named_chord_is_told_as_named_and_reaches_no_frame`; the Windows view's half is compiled and has not run. Tests: `a_title_names_the_chords_it_leaves_to_its_page`; with the helper,
    `a_page_gets_the_chords_its_title_names_while_the_title_stands` (eight titles, the form with Shift, the next page with the
    title and without, the empty page), `a_title_leaves_nothing_to_a_page_that_is_not_allowed_it`,
    `a_held_arrow_stays_with_the_one_that_got_its_press`, `an_arrow_that_ends_its_own_name_is_the_pages_once`; desktop,
    `#[ignore]`d, `windows_view_leaves_the_chords_a_title_names_to_the_page`, which passed on a person's Windows 11 computer on 2026-12-27 with one page, Ctrl and the four arrows. Limits: a title reaches the view a
    moment after the page sets it, so a key pressed in that moment goes by the old one.
+22. **A page that does not answer can be told from one that does.** `ask` has the engine run a script of one number in the page and queues `Answered` when it has run; a page, or a frame that shares its process, whose script does not end answers nothing, and the
+   engine says nothing of it by itself. The window's chords are told from such a page as before, and the view's end ends it: WebKit's web process ends itself within about 10 s of the helper's end (seen by hand). How long to wait for an answer is the window's to say. The
+   helper asks WebKit and not wry, which keeps scripts back until a first page has loaded. Test with the helper: `a_page_whose_script_does_not_end_does_not_answer`. On Windows compiled and not run.
 
 
 The neutral chord (`Chord`) is a lowercase letter or another character, F1 to F24, an arrow or Escape, with Ctrl, Alt, Shift and

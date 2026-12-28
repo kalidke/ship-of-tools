@@ -336,7 +336,8 @@ pub(crate) fn parse_range(hdr: Option<&str>, total: u64) -> RangeReq {
 /// the open fd (never a second path lookup), a single `Range` is honoured, and
 /// `Accept-Ranges: bytes` is always sent. `extra_headers` is zero or more
 /// complete `Name: value\r\n` lines. A 0-byte file sends `Content-Length: 0`.
-/// `tail` follows the file's bytes as part of the body, which is then sent whole whatever range is asked for.
+/// `script`, where it has any text, stands at that byte of the file, or at its end past it, as part of the body, which is then sent
+/// whole whatever range is asked for.
 /// Returns whether the connection carries the next request: not when the request
 /// says so, nor when the body could not be sent whole (the file shrank, the write failed).
 pub(crate) async fn serve_file<S: AsyncWrite + Unpin>(
@@ -346,7 +347,7 @@ pub(crate) async fn serve_file<S: AsyncWrite + Unpin>(
     mut file: tokio::fs::File,
     ctype: &str,
     extra_headers: &str,
-    tail: &str,
+    script: (u64, &str),
 ) -> Result<bool> {
     let keep = request.keep;
     let total = match file_wait(name, "length", file.metadata()).await {
@@ -362,7 +363,9 @@ pub(crate) async fn serve_file<S: AsyncWrite + Unpin>(
             .await
         }
     };
-    let range = request.range.as_deref().filter(|_| tail.is_empty());
+    let place = script.0.min(total);
+    let mut script = Some(script.1).filter(|text| !text.is_empty());
+    let range = request.range.as_deref().filter(|_| script.is_none());
     let (start, len, partial) = match parse_range(range, total) {
         RangeReq::Full => (0, total, None),
         RangeReq::Part { start, end } => (start, end - start + 1, Some(end)),
@@ -379,7 +382,7 @@ pub(crate) async fn serve_file<S: AsyncWrite + Unpin>(
     let status = if partial.is_some() { "206 Partial Content" } else { "200 OK" };
     let mut header = format!(
         "HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\nAccept-Ranges: bytes\r\nContent-Length: {}\r\n{extra_headers}{}",
-        len + tail.len() as u64,
+        len + script.map_or(0, str::len) as u64,
         connection_line(keep)
     );
     if let Some(end) = partial {
@@ -400,8 +403,17 @@ pub(crate) async fn serve_file<S: AsyncWrite + Unpin>(
     }
     let mut remaining = len;
     let mut chunk = vec![0u8; READ_CHUNK];
-    while remaining > 0 {
-        let want = remaining.min(READ_CHUNK as u64) as usize;
+    loop {
+        if let Some(text) = script.take_if(|_| len - remaining == place) {
+            if send(stream, text.as_bytes()).await.is_err() {
+                return Ok(false);
+            }
+        }
+        if remaining == 0 {
+            break;
+        }
+        let up_to = if script.is_some() { place - (len - remaining) } else { remaining };
+        let want = up_to.min(READ_CHUNK as u64) as usize;
         let n = file_wait(name, "read", file.read(&mut chunk[..want])).await?;
         if n == 0 {
             break;
@@ -412,9 +424,6 @@ pub(crate) async fn serve_file<S: AsyncWrite + Unpin>(
             return Ok(false);
         }
         remaining -= n as u64;
-    }
-    if remaining == 0 && send(stream, tail.as_bytes()).await.is_err() {
-        return Ok(false);
     }
     stream.flush().await.ok();
     Ok(keep && remaining == 0)

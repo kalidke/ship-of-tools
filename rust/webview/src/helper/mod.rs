@@ -68,8 +68,9 @@ struct Page {
     /// keyboard came to the view, and those a list of the page's took. A press of one is the person's earlier press going on, and is
     /// taken and not told as a chord.
     begun_elsewhere: Cell<[u8; 32]>,
-    /// The chords the page's title leaves to it now: they are the page's while it stands.
+    /// The chords the page's title names now: they are the page's while it stands, or the window's to tell of as named.
     left: RefCell<Vec<Chord>>,
+    named_are_told: bool,
     /// The hardware key of the one the page got last, while it is held: its repeats are the page's.
     page_held: Cell<u16>,
     /// The X time of the newest press WebKit was given, and whether the press now with it is that one, given for the first time.
@@ -99,7 +100,7 @@ impl Page {
             state.contains(Held::SUPER_MASK),
         )?;
         let (index, code) = (self.chords.iter().position(|taken| *taken == chord)?, key.hardware_keycode());
-        if self.held.get() != code && !self.is_begun_elsewhere(code) && self.left.borrow().contains(&chord) {
+        if !self.named_are_told && self.held.get() != code && !self.is_begun_elsewhere(code) && self.left.borrow().contains(&chord) {
             self.page_held.set(code);
         }
         (self.page_held.get() != code).then_some(index)
@@ -114,7 +115,8 @@ impl Page {
         let code = key.hardware_keycode();
         if !self.is_begun_elsewhere(code) && self.held.replace(code) != code {
             first();
-            say(&Event::Chord(index));
+            let named = self.named_are_told && self.left.borrow().contains(&self.chords[index]);
+            say(&if named { Event::Named(index) } else { Event::Chord(index) });
         }
     }
 
@@ -208,10 +210,10 @@ fn xid(window: Option<gtk::gdk::Window>) -> Option<u64> {
 impl Live {
     /// Built hidden, in `parent`, with no page and no host channel (no IPC handler, so no `window.ipc`), that loads
     /// `origin` only, takes `chords` from the page (but for those its title leaves it, `by_title`), and reaches this computer only.
-    fn build(parent: u64, bounds: Bounds, origin: Origin, chords: Vec<Chord>, by_title: ByTitle) -> Result<Live, String> {
+    fn build(parent: u64, bounds: Bounds, origin: Origin, chords: Vec<Chord>, (by_title, named_are_told): (ByTitle, bool)) -> Result<Live, String> {
         let x = X::open()?;
         let origin = Rc::new(RefCell::new(origin));
-        let page = Rc::new(Page { chords, ..Page::default() });
+        let page = Rc::new(Page { chords, named_are_told, ..Page::default() });
         let view = wry::WebViewBuilder::new()
             .with_bounds(rect(bounds))
             // Nothing is mapped in the window before a page has drawn: wry maps its container window, painted black, at the
@@ -754,11 +756,11 @@ fn watch(socket: std::os::fd::RawFd) {
 
 fn handle(command: Command) {
     match command {
-        Command::Open { parent, url, bounds, chords, by_title } => {
+        Command::Open { parent, url, bounds, chords, by_title, named_are_told } => {
             if LIVE.with(|live| live.borrow().is_some()) {
                 return;
             }
-            let built = Origin::of(&url).ok_or("the page's address names no origin".to_string()).and_then(|o| Live::build(parent, bounds, o, chords, by_title));
+            let built = Origin::of(&url).ok_or("the page's address names no origin".to_string()).and_then(|o| Live::build(parent, bounds, o, chords, (by_title, named_are_told)));
             match built {
                 Ok(mut live) => {
                     live.load(&url);
@@ -780,6 +782,8 @@ fn handle(command: Command) {
         Command::FocusView => with_live(|l| l.focus_from_window(l.inner)),
         Command::FocusParent => with_live(|l| l.focus_from_window(l.parent)),
         Command::Zoom(scale) => with_live(|l| l.zoom(scale)),
+        // WebKit's own call and not wry's, which keeps a script back, and its answer for good, until a first page has loaded
+        Command::Ask => with_live(|l| l.view.webview().run_javascript("0", None::<&gtk::gio::Cancellable>, |_| say(&Event::Answered))),
     }
 }
 

@@ -50,7 +50,7 @@ fn escapes_whole(b: &str) -> bool {
     })
 }
 
-/// The longest escape `unsafe_char` can need today is `<U+XXXX>`; a tag character's would be nine bytes.
+/// The longest escape `unsafe_char` can need: a tag character's, `<U+E0001>`.
 const WIDEST: usize = 9;
 
 #[test]

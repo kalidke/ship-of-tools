@@ -84,17 +84,24 @@ example of its data. A name that is no ready-made page says in its tile which th
 **A page of your own** is an HTML file of the project's folder, and `page` its path from there, such as `.sot-widgets/files.html`:
 
 - It gets its data as a message, `{widget: <data>}`, when it starts and after each write of the job:
-  `addEventListener('message', (e) => { if (e.data.widget) draw(e.data.widget); })`. The data comes whole each time, and the page is ended when
-  its tile goes out of sight and starts anew when it is back, so it draws all it shows from that one object.
+  `addEventListener('message', (e) => { if (e.source === parent && e.data.widget) draw(e.data.widget); })`. The data comes whole each time, and the page is ended when
+  its tile goes out of sight or the drawer is closed and starts anew when it is back, so it draws all it shows from that one object. What you typed in it goes with it; under
+  the Queue, Help and the home page, and while the job writes, it stays.
 - It is a closed room. It loads files of the project by a relative path, such as a script or a picture beside it; it reaches no
-  address on the network, keeps nothing, and cannot act in Ship of Tools or see another widget. Put into it all it needs.
+  address on the network, keeps nothing, and cannot act in Ship of Tools, see another widget or send it a message. Put into it all it needs.
 - `size` says the tile: `s` is one, `m` two wide, `l` two wide and two high; `m` when it is left out. On a wide window the page of an `s`
   has about 360 by 200 pixels.
 - It is told `{large: true}` when it is shown alone, and `{large: false}` when it is back among the others.
+- It has every key you press while you are in it but Ship of Tools' own chords and `Escape`, which always gives the keys back; so a page cannot use `Escape` for
+  anything of its own.
 - It may ask you something: `parent.postMessage({answer: 'gain 300'}, '*')` shows the words in its tile with a button that names the session. Only your press on
-  that button sends them, as a line in the session's agent pane that starts with `[sot-page]`. The page is then told `{sent: true}`, or `{sent: false}` when you
-  said no or they did not arrive.
-- A page that was changed is loaded again. One that is missing, or that has not loaded after 5 seconds, says so in its tile.
+  that button sends them, as a line in the session's agent pane that starts with `[sot-page]`. The button waits a moment after your last press, and says `Read on` until you have
+  seen a long answer to its end. The page is then told `{sent: true}`, or `{sent: false}` when you said no or they did not arrive, with the words as `answer`. While one answer
+  stands in the tile no other takes its place; those that came meanwhile are told as not sent.
+- A page that was changed is loaded again. One that is missing, or that has not loaded after 5 seconds, says so in its tile. Where a page runs already and its file or its folder
+  cannot be read any more, the page stays and the tile's foot says why it stands still.
+- All pages run together. One whose script never ends stops the others, and the drawer's title says so: close the drawer with `Ctrl+w` and open it again, which starts them all anew,
+  and take that widget away.
 
 A session makes one for you when you ask, with words such as `make a live widget for this run`: its skill `widget` says how, with a whole example that works as it stands.
 
@@ -122,7 +129,7 @@ place while its job runs. The title counts them. In the drawer they are in the o
 | `Enter` | go to the marked widget's session, with the keys in its agent pane; for a picture, with the file open in the preview and the keys there. The view of every session is closed for it |
 | `Space`, a double click | show the marked widget alone, as large as the drawer or the window, and back |
 | `PageDown` / `PageUp`, the mouse wheel | scroll |
-| `Escape` | from a widget shown alone, back to the tiles, and from inside a live page, the keys back from it; else in the drawer, give the keys to the navigation pane; in the view of every session, close it |
+| `Escape` | from a widget shown alone or from inside a live page, back to the tiles with the keys; else in the drawer, give the keys to the navigation pane; in the view of every session, close it |
 
 The agents and shells go on under the view of every session as they were. Going to another session or pane closes it; [the Queue](modes.md#the-queue) and Help
 opened over it give it back when they close.

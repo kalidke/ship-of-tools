@@ -676,16 +676,14 @@ bot identity, workspace name, read-pacing instant, name cache, member list (guar
    summarized) and any that did not fit. The text is read once through wire's
    `text_segments` (tokens and words decoded, a token shown as Slack sent it, `\r\n` as `\n`). **Every field taken from
    the record passes through one escape**: each character wire's `unsafe_char` lists (every control, so a lone CR and
-   what a terminal acts on, and the format characters it names: U+2028 and U+2029, direction marks and the zero-width
-   and joiner marks) is shown as `<U+XXXX>`, and in the quoted name, a file name and a MIME
+   what a terminal acts on, U+2028 and U+2029, direction marks, and every character that is drawn as nothing, so a body
+   carries no text a person reading it does not see) is shown as `<U+XXXX>`, and in the quoted name, a file name and a MIME
    type so are `"`, `(`, `)` and `,`; so no post can forge a poll line, a header, a file line, a ts line or a wake line,
    close its quote, pose as a role, or reach a terminal as a control character. Over the bound the files that cannot fit
    beside the header become the count (each file count is measured with the mark it will carry, so a body that fits
    shows every file and none passes the bound), then the text is cut once, after escaping, to the longest prefix that
    fits (never inside a character or an escape). Files come before text because a file line is bounded and the only
-   place an attachment's name, type and size appear, while a cut text keeps its first part. Limit: tag characters (the U+E0000 block), U+00AD and U+180E are not in
-   `unsafe_char` and pass through, so a body can carry text a person reading it does not see
-   (`PAGE-REPLY-UNSAFE-CHAR-PARTIAL`, wire's). `mail::filed_of(body)` reads the workspace, channel and `ts` of a body from its first
+   place an attachment's name, type and size appear, while a cut text keeps its first part. Limit: an emoji's mark of its look is one of them, so a heart in color reads as the heart and `<U+FE0F>`. `mail::filed_of(body)` reads the workspace, channel and `ts` of a body from its first
    two lines alone, in exactly the form `body` writes, each id as `config` reads one (`config::is_slack_id`: a capital letter, then capitals
    and digits, at most 32, so a record whose ids are not Slack's is never read back); a line of the text is behind
    `| ` and is never the second line, so a post cannot forge a filing. `mail::is_mail(record, mail_after)` is true for

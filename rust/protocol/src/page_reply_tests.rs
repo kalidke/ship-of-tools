@@ -8,7 +8,9 @@ fn hostile_text_is_refused_and_plain_text_is_marked() {
     }
     // Every member of each forbidden range, including C0, DEL and C1.
     for code in (0..=0x1f).chain(0x7f..=0x9f).chain(0x200b..=0x200f).chain(0x2028..=0x202e)
-        .chain(0x2060..=0x2069).chain(0xfff9..=0xfffb).chain([0x061c, 0xfeff, 0xfffe, 0xffff]) {
+        .chain(0x2060..=0x2069).chain(0xfff9..=0xfffb).chain([0x061c, 0xfeff, 0xfffe, 0xffff])
+        // drawn as nothing: the last range spells any ASCII text unseen
+        .chain([0xad, 0x34f, 0x115f, 0x1160, 0x17b4, 0x17b5, 0x180e, 0x206a, 0x2800, 0x3164, 0xffa0, 0x1bca0, 0x1d173]).chain(0xe0000..=0xe0fff) {
         // U+202F is intentionally outside the ranges above.
         let c = char::from_u32(code).unwrap();
         let error = line(&format!("a{c}b")).expect_err("unsafe character");
@@ -21,6 +23,8 @@ fn hostile_text_is_refused_and_plain_text_is_marked() {
         ("(a) approve — merge it", "[sot-page] (a) approve — merge it"),
         ("/clear", "[sot-page] /clear"), ("  ok  ", "[sot-page] ok"),
         ("!echo", "[sot-page] !echo"), ("#remember", "[sot-page] #remember"),
+        // an emoji's mark of its look is left out, and the emoji is there
+        ("yes \u{2714}\u{fe0f}", "[sot-page] yes \u{2714}"),
     ] {
         assert_eq!(line(text).unwrap(), want);
         assert!(check_line(want).is_ok());
@@ -28,7 +32,7 @@ fn hostile_text_is_refused_and_plain_text_is_marked() {
     for text in ["a".repeat(512), "é".repeat(256)] {
         assert!(check_line(&line(&text).unwrap()).is_ok());
     }
-    for offered in ["approve", "[sot-page] ", "[sot-page]  ok", "[sot-page] ok ", "[sot-page] a\nb"] {
+    for offered in ["[sot-page] \u{2714}\u{fe0f}", "approve", "[sot-page] ", "[sot-page]  ok", "[sot-page] ok ", "[sot-page] a\nb"] {
         assert!(check_line(offered).is_err(), "accepted {offered:?}");
     }
 }

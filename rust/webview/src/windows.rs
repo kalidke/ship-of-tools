@@ -25,7 +25,7 @@ use wry::{NewWindowResponse, Rect, WebContext, WebView, WebViewBuilder, WebViewB
 
 use crate::chord::from_virtual_key;
 use crate::rules::{browser_args, data_folder, keep_fragment, left_by_title, Loads, BLANK};
-use crate::{failed, Bounds, Event, Origin, Spec, Unavailable, View};
+use crate::{failed, Bounds, Event, Events, Origin, Spec, Unavailable, View};
 
 pub(crate) struct WindowsView {
     view: WebView,
@@ -35,6 +35,8 @@ pub(crate) struct WindowsView {
     loads: Rc<RefCell<Loads>>,
     /// The window's own background, which the engine draws where it has no page; none where WebView2 does not tell when a page has come.
     background: Option<[u8; 3]>,
+    /// Where the page's answer to `ask` goes.
+    events: Events,
 }
 
 fn rect(b: Bounds) -> Rect {
@@ -71,7 +73,7 @@ pub(crate) fn open(window: &dyn HasWindowHandle, spec: Spec) -> Result<WindowsVi
     let mut context = WebContext::new(Some(data_folder()));
     let origin = Origin::of(&spec.url).ok_or_else(|| failed(&"the page's address names no origin"))?;
     let origin = Rc::new(RefCell::new(origin));
-    let events = spec.events;
+    let (events, named_are_told) = (spec.events, spec.named_are_told);
     // The chords the page's title leaves to it now, and the virtual key of the one whose press the page got last (0 for none).
     let (left, page_key) = (Rc::new(RefCell::new(Vec::new())), Rc::new(Cell::new(0u32)));
     let view = WebViewBuilder::new_with_web_context(&mut context)
@@ -138,8 +140,9 @@ pub(crate) fn open(window: &dyn HasWindowHandle, spec: Spec) -> Result<WindowsVi
             if let Some(index) = chord.filter(|_| is_down).and_then(|c| chords.iter().position(|taken| *taken == c)) {
                 // a press goes on as it began, whatever the title says since: the first one decides whose its repeats are
                 let first = !status.WasKeyDown.as_bool();
+                let named = left.borrow().contains(&chords[index]);
                 if first {
-                    page_key.set(if left.borrow().contains(&chords[index]) { vk } else { 0 });
+                    page_key.set(if named && !named_are_told { vk } else { 0 });
                 }
                 if page_key.get() == vk {
                     return Ok(());
@@ -147,7 +150,7 @@ pub(crate) fn open(window: &dyn HasWindowHandle, spec: Spec) -> Result<WindowsVi
                 // every repeat of a held key is Handled, and only its first press is told
                 args.SetHandled(true)?;
                 if first {
-                    events.push(Event::Chord(index));
+                    events.push(if named { Event::Named(index) } else { Event::Chord(index) });
                 }
             }
         }
@@ -244,9 +247,12 @@ pub(crate) fn open(window: &dyn HasWindowHandle, spec: Spec) -> Result<WindowsVi
             Ok(())
         }
     }));
-    let on_close = WindowCloseRequestedEventHandler::create(Box::new(move |_, _| {
-        events.push(Event::Gone("the page closed its window".into()));
-        Ok(())
+    let on_close = WindowCloseRequestedEventHandler::create(Box::new({
+        let events = events.clone();
+        move |_, _| {
+            events.push(Event::Gone("the page closed its window".into()));
+            Ok(())
+        }
     }));
     let (mut token, controller, core) = (0i64, view.controller(), view.webview());
     // SAFETY: the controller and the view are this view's own, and the handlers live as long as they do.
@@ -268,7 +274,7 @@ pub(crate) fn open(window: &dyn HasWindowHandle, spec: Spec) -> Result<WindowsVi
     if let Some(color) = background {
         set_background(&controller, color);
     }
-    Ok(WindowsView { view, origin, loads, background })
+    Ok(WindowsView { view, origin, loads, background, events })
 }
 
 impl View for WindowsView {
@@ -303,6 +309,10 @@ impl View for WindowsView {
     }
     fn focus_parent(&mut self) {
         let _ = self.view.focus_parent();
+    }
+    fn ask(&mut self) {
+        let events = self.events.clone();
+        let _ = self.view.evaluate_script_with_callback("0", move |_| events.push(Event::Answered));
     }
 }
 

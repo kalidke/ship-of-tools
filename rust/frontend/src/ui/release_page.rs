@@ -31,8 +31,8 @@ pub(in crate::ui) enum Page {
 pub(in crate::ui) struct ReleasePage {
     /// What the hub last answered for the page.
     page: Page,
-    /// The page's address (no fragment) the view holds, `None` while no view stands. A view stands until it ends, shown or not:
-    /// the page may hold words the person has not sent.
+    /// The page's address (no fragment) the view holds, `None` while no view stands. A view stands until it ends or the window ends
+    /// it, shown or not: the page may hold words the person has not sent.
     loaded: Option<String>,
     /// The keys the page of that view is told, escaped: those of the moment the view was made, as the view's chords are.
     bindings: String,
@@ -97,6 +97,12 @@ impl ReleasePage {
         }
         (self.loaded, self.bindings, self.fragment) = (Some(base.clone()), escape(&bindings()), now.to_string());
         Some(Effect::Build(address(base, &self.bindings, now)))
+    }
+
+    /// The page is wanted no more, and the window ends the view: true where one stood. The next need makes another.
+    #[must_use]
+    pub(in crate::ui) fn ended(&mut self) -> bool {
+        self.loaded.take().is_some()
     }
 
     /// The view is given the fragment `now`, once.

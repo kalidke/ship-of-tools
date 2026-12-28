@@ -4,11 +4,11 @@
 
 mod ends;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::Read;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
 use sot_protocol::{SessionWidgets, Widget, WidgetForm, MAX_WIDGETS};
@@ -16,7 +16,7 @@ use tokio::sync::broadcast;
 
 use super::{Workspace, WorkspaceChanged, Workspaces};
 use crate::files::tree::{FilesMode, ID_PREFIX};
-use crate::pages::site::verbs::WidgetFile;
+use crate::pages::site::verbs::{NoWidget, WidgetFile};
 use ends::Ends;
 
 /// Between two looks. A look and no watch: a job may write from another computer, whose writes no watch here hears.
@@ -25,6 +25,9 @@ const EVERY: Duration = Duration::from_secs(2);
 const AFTER_A_CHANGE: Duration = Duration::from_secs(3);
 /// How long a look waits for its folders. One that has not answered by then holds a thread of its own and nothing else.
 const ANSWER: Duration = Duration::from_secs(1);
+
+/// A file last changed this long ago is taken for one whose next change will show in its times, whatever clock its drive has.
+const SETTLED: Duration = Duration::from_secs(10);
 
 const FOLDER: &str = ".sot-widgets";
 /// A larger file is no widget. It holds about 50,000 points of a job that writes all it has, of which the last are kept.
@@ -38,8 +41,8 @@ const SHOWN_FOR: Duration = Duration::from_secs(24 * 3600);
 
 /// The widgets of the folder `files` stands on, by name: the first [`MAX_WIDGETS`] files that are one, those written within
 /// [`RUNS`] before the others and each part by name, so that the same ones show while their jobs run, whichever wrote last.
-/// `before` is what the folder's last read gave; a widget of it stands while its file does not read, as in the middle of a write.
-fn read_folder(files: &FilesMode, before: &[Widget]) -> Vec<Widget> {
+/// `kept` is the folder's files as they last read (`read_widget`); one that is there no more is forgotten.
+fn read_folder(files: &FilesMode, kept: &mut Kept) -> Vec<Widget> {
     let now = SystemTime::now();
     let within = |at: SystemTime, bound: Duration| now.duration_since(at).map_or(true, |age| age < bound);
     let shown = |at: SystemTime| within(at, SHOWN_FOR);
@@ -59,9 +62,10 @@ fn read_folder(files: &FilesMode, before: &[Widget]) -> Vec<Widget> {
         })
         .collect();
     found.sort_unstable();
+    kept.retain(|name, _| found.iter().any(|(_, found)| found == name));
     let mut widgets: Vec<Widget> = found
         .iter()
-        .filter_map(|(_, name)| read_widget(files, name, before))
+        .filter_map(|(_, name)| read_widget(files, name, kept))
         .filter(|widget| shown(UNIX_EPOCH + Duration::from_secs(widget.at)))
         .take(MAX_WIDGETS)
         .collect();
@@ -69,57 +73,102 @@ fn read_folder(files: &FilesMode, before: &[Widget]) -> Vec<Widget> {
     widgets
 }
 
-/// The widget of the file `<name>.json`, or none: a file outside the folder (a link's target counts), a larger one than
-/// [`MAX_BYTES`], or one that reads and is no widget. A file that does not read, or is no JSON, is taken for one caught in a
-/// write: the widget `before` had under its name stands.
-fn read_widget(files: &FilesMode, name: &str, before: &[Widget]) -> Option<Widget> {
-    match read_file(files, name)? {
-        Some((at, json)) => widget_of(files, name, at, json),
-        None => before.iter().find(|widget| widget.name == name).cloned(),
+/// What tells one state of a file from another: its length, and its last write and last change in Unix milliseconds. A file put in the
+/// place of another keeps its own last write, however old, and is changed by the move; Windows tells of no change but the write.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Stamp {
+    bytes: u64,
+    written: u64,
+    changed: u64,
+}
+
+impl Stamp {
+    fn of(file: &std::fs::Metadata) -> Self {
+        let written = file.modified().ok().and_then(|at| at.duration_since(UNIX_EPOCH).ok()).map_or(0, |at| at.as_millis() as u64);
+        #[cfg(unix)]
+        let changed = {
+            use std::os::unix::fs::MetadataExt;
+            (file.ctime().max(0) as u64 * 1000 + file.ctime_nsec().max(0) as u64 / 1_000_000).max(written)
+        };
+        #[cfg(not(unix))]
+        let changed = written;
+        Self { bytes: file.len(), written, changed }
     }
 }
 
-/// What the file `<name>.json` holds and its last write in Unix milliseconds: `None` for a file outside the folder, `Some(None)` for
-/// one that does not read or is no JSON, and `null` for one past [`MAX_BYTES`].
-fn read_file(files: &FilesMode, name: &str) -> Option<Option<(u64, Value)>> {
-    let path = files.node_id_to_path_confined(&format!("{ID_PREFIX}{FOLDER}/{name}.json")).ok()?;
-    let read = || -> std::io::Result<(u64, Vec<u8>)> {
-        let file = sot_platform::host::open_regular(&path)?;
-        let at = unix_ms(&file.metadata()?);
-        let mut bytes = Vec::new();
-        file.take(MAX_BYTES + 1).read_to_end(&mut bytes)?;
-        Ok((at, bytes))
-    };
-    Some(read().ok().and_then(|(at, bytes)| {
-        if bytes.len() as u64 > MAX_BYTES {
-            return Some((at, Value::Null));
+/// A file as it last read: the widget it is, or none, and its stamp, by which the next look knows it again unread. No stamp of one that
+/// was changed within [`SETTLED`], which could be written again and have the same.
+#[derive(Clone)]
+struct Last {
+    stamp: Option<Stamp>,
+    widget: Option<Widget>,
+}
+
+/// The files of one folder as they last read, by their widgets' names.
+type Kept = HashMap<String, Last>;
+
+/// The widget of the file `<name>.json`, or none: a file outside the folder (a link's target counts), a larger one than
+/// [`MAX_BYTES`], or one that reads and is no widget. It is opened at each look, which has a network drive say how it stands now, and read
+/// only where it is not as it was. A file that does not read, or is no JSON, is taken for one caught in a write: what it last was stands.
+fn read_widget(files: &FilesMode, name: &str, kept: &mut Kept) -> Option<Widget> {
+    let opened = open_file(files, name)?;
+    let last = kept.get(name);
+    if let Ok((stamp, file)) = opened {
+        if last.is_none_or(|last| last.stamp != Some(stamp)) {
+            if let Some(json) = json_in(file) {
+                let settled = unix_now_ms().saturating_sub(stamp.changed) >= SETTLED.as_millis() as u64;
+                let widget = widget_of(name, stamp, json);
+                kept.insert(name.to_string(), Last { stamp: settled.then_some(stamp), widget });
+            }
         }
-        let text = std::str::from_utf8(&bytes).ok()?.trim_start_matches('\u{feff}');
-        serde_json::from_str(text).or_else(|_| serde_json::from_str(&null_for_nan(text))).ok().map(|json| (at, json))
-    }))
+    }
+    placed(files, kept.get(name)?.widget.clone()?)
 }
 
-/// The last write of a file, in Unix milliseconds.
-fn unix_ms(of: &std::fs::Metadata) -> u64 {
-    of.modified().ok().and_then(|at| at.duration_since(UNIX_EPOCH).ok()).map_or(0, |at| at.as_millis() as u64)
+/// The file `<name>.json`, open, and how it stands; none where it is outside the folder.
+fn open_file(files: &FilesMode, name: &str) -> Option<std::io::Result<(Stamp, std::fs::File)>> {
+    let path = files.node_id_to_path_confined(&format!("{ID_PREFIX}{FOLDER}/{name}.json")).ok()?;
+    Some(sot_platform::host::open_regular(&path).and_then(|file| Ok((Stamp::of(&file.metadata()?), file))))
 }
 
-/// The widget that `json` is, which the file `<name>.json` last written at `at` (Unix milliseconds) holds, or none.
-fn widget_of(files: &FilesMode, name: &str, at: u64, json: Value) -> Option<Widget> {
+/// What an open file holds: none where it does not read or is no JSON, and `null` past [`MAX_BYTES`].
+fn json_in(file: std::fs::File) -> Option<Value> {
+    let mut bytes = Vec::new();
+    file.take(MAX_BYTES + 1).read_to_end(&mut bytes).ok()?;
+    if bytes.len() as u64 > MAX_BYTES {
+        return Some(Value::Null);
+    }
+    let text = std::str::from_utf8(&bytes).ok()?.trim_start_matches('\u{feff}');
+    serde_json::from_str(text).or_else(|_| serde_json::from_str(&null_for_nan(text))).ok()
+}
+
+fn unix_now_ms() -> u64 {
+    UNIX_EPOCH.elapsed().map_or(0, |now| now.as_millis() as u64)
+}
+
+/// The widget that `json` is, which the file `<name>.json` holds as it stands at `stamp`, or none. What it names in the folder is not
+/// looked at (`placed`).
+fn widget_of(name: &str, stamp: Stamp, json: Value) -> Option<Widget> {
     let Value::Object(mut members) = json else { return None };
     members.insert("name".into(), name.into());
-    members.insert("at".into(), (at / 1000).into());
+    members.insert("at".into(), (stamp.written / 1000).into());
     // what the daemon alone says of a widget
     for own in ["ends", "made"] { members.remove(own); }
     let mut widget = serde_json::from_value::<Widget>(Value::Object(members)).ok()?.bounded()?;
+    if let WidgetForm::Page { made, .. } = &mut widget.form {
+        *made = Some(stamp.changed);
+    }
+    Some(widget)
+}
+
+/// The widget with the file it names as it is in the folder now, or none where that is no file for it. A page of the folder is made anew
+/// by each change of its data or of itself.
+fn placed(files: &FilesMode, mut widget: Widget) -> Option<Widget> {
     match &mut widget.form {
         WidgetForm::Image { file } => *file = inside(files, file, &["png", "jpg", "jpeg", "svg"])?,
-        WidgetForm::Page { page, made, .. } => {
-            *made = Some(at);
-            if !sot_protocol::is_ready_page(page) {
-                *page = inside(files, page, &["html"])?;
-                *made = Some(std::fs::metadata(files.root_path().join(&*page)).map_or(at, |of| at.max(unix_ms(&of))));
-            }
+        WidgetForm::Page { page, made, .. } if !sot_protocol::is_ready_page(page) => {
+            *page = inside(files, page, &["html"])?;
+            *made = (*made).max(std::fs::metadata(files.root_path().join(&*page)).ok().map(|of| Stamp::of(&of).changed));
         }
         _ => {}
     }
@@ -150,13 +199,22 @@ pub(crate) fn sessions(rows: &[Arc<Workspace>], host: &str, others: Vec<SessionW
 }
 
 /// The widget `name` that the running row `row` shows, whole and read now: with its file's `data`, which no list carries, and where the picture
-/// or the page of the folder it names stands, its path from there with every link followed. Blocks.
-pub(crate) fn whole(rows: &[Arc<Workspace>], row: &str, name: &str) -> Option<WidgetFile> {
-    let row = rows.iter().find(|ws| ws.workspace_id == row).filter(|ws| ws.widgets().iter().any(|widget| widget.name == name))?;
-    let files = row.files_mode().ok()?;
-    let (at, mut json) = read_file(&files, name)??;
+/// or the page of the folder it names stands, its path from there with every link followed. A folder that has not answered the look that is
+/// out for longer than a look waits is not asked a second time. Blocks.
+pub(crate) fn whole(rows: &[Arc<Workspace>], row: &str, name: &str) -> Result<WidgetFile, NoWidget> {
+    let row = rows.iter().find(|ws| ws.workspace_id == row).filter(|ws| ws.widgets().iter().any(|widget| widget.name == name)).ok_or(NoWidget::NotShown)?;
+    if row.held_widgets().asked.is_some_and(|since| since.elapsed() > ANSWER) {
+        return Err(NoWidget::FolderOut);
+    }
+    let files = row.files_mode().map_err(|_| NoWidget::NotShown)?;
+    let (stamp, file) = open_file(&files, name).ok_or(NoWidget::NotShown)?.map_err(|_| NoWidget::InAWrite)?;
+    let json = json_in(file).ok_or(NoWidget::InAWrite)?;
+    given(row, &files, name, stamp, json).ok_or(NoWidget::NotShown)
+}
+
+fn given(row: &Workspace, files: &FilesMode, name: &str, stamp: Stamp, mut json: Value) -> Option<WidgetFile> {
     let data = json.get_mut("data").map(Value::take).filter(Value::is_object).unwrap_or_else(|| serde_json::json!({}));
-    let widget = widget_of(&files, name, at, json)?;
+    let widget = placed(files, widget_of(name, stamp, json)?)?;
     let named = match &widget.form {
         WidgetForm::Image { file } => Some(file),
         WidgetForm::Page { page, .. } if !sot_protocol::is_ready_page(page) => Some(page),
@@ -208,20 +266,22 @@ impl Workspace {
     }
 }
 
-/// What a row holds of its folder: the widgets as last read, and how its running bars have moved.
+/// What a row holds of its folder: the widgets as last read, how its running bars have moved, and since when a look at it is out.
 #[derive(Default)]
 pub(crate) struct Held {
     widgets: Vec<Widget>,
     ends: Ends,
+    asked: Option<Instant>,
 }
 
 impl Held {
     #[cfg(test)]
     pub(crate) fn of(widgets: Vec<Widget>) -> Self {
-        Held { widgets, ends: Ends::default() }
+        Held { widgets, ..Held::default() }
     }
 
     fn put(&mut self, mut widgets: Vec<Widget>) {
+        self.asked = None;
         self.ends.tell(&mut widgets, UNIX_EPOCH.elapsed().map_or(0, |now| now.as_secs()));
         self.widgets = widgets;
     }
@@ -233,11 +293,12 @@ struct Folder {
     rows: Vec<Arc<Workspace>>,
 }
 
-/// The folders a look has still to read, and those being read.
+/// The folders a look has still to read, those being read, and the files of the others as they last read.
 #[derive(Default)]
 struct Turn {
     waiting: Vec<Folder>,
     out: HashSet<PathBuf>,
+    kept: HashMap<PathBuf, Kept>,
 }
 
 #[derive(Clone, Default)]
@@ -261,6 +322,7 @@ impl Looks {
         }
         {
             let mut turn = self.turn();
+            turn.kept.retain(|root, _| folders.iter().any(|folder| folder.root == *root));
             folders.retain(|folder| !turn.out.contains(&folder.root));
             turn.waiting = folders;
         }
@@ -270,19 +332,24 @@ impl Looks {
 
     fn read_all(&self) {
         loop {
-            let folder = {
+            let (folder, mut kept) = {
                 let mut turn = self.turn();
                 let Some(folder) = turn.waiting.pop() else { return };
                 turn.out.insert(folder.root.clone());
-                folder
+                let kept = turn.kept.remove(&folder.root).unwrap_or_default();
+                (folder, kept)
             };
+            for row in &folder.rows {
+                row.held_widgets().asked = Some(Instant::now());
+            }
             sot_platform::hold_point!("rows.widgets.folder", folder.root.display());
-            let before = folder.rows[0].held_widgets().widgets.clone();
-            let widgets = folder.rows[0].files_mode().map(|files| read_folder(&files, &before)).unwrap_or_default();
+            let widgets = folder.rows[0].files_mode().map(|files| read_folder(&files, &mut kept)).unwrap_or_default();
             for row in &folder.rows {
                 row.held_widgets().put(widgets.clone());
             }
-            self.turn().out.remove(&folder.root);
+            let mut turn = self.turn();
+            turn.out.remove(&folder.root);
+            turn.kept.insert(folder.root, kept);
         }
     }
 }

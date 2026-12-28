@@ -104,7 +104,7 @@ pub(crate) fn open_with(parent: u64, spec: Spec, helper: &Path, hello_bound: Dur
             return refused(&mut view, format!("the web view helper said nothing in {} s", hello_bound.as_secs_f64()));
         }
     }
-    view.send(&wire::Command::Open { parent, url: spec.url, bounds: spec.bounds, chords: spec.chords, by_title: spec.by_title });
+    view.send(&wire::Command::Open { parent, url: spec.url, bounds: spec.bounds, chords: spec.chords, by_title: spec.by_title, named_are_told: spec.named_are_told });
     Ok(view)
 }
 
@@ -227,6 +227,10 @@ impl View for LinuxView {
 
     fn focus_parent(&mut self) {
         self.send(&wire::Command::FocusParent);
+    }
+
+    fn ask(&mut self) {
+        self.send(&wire::Command::Ask);
     }
 }
 

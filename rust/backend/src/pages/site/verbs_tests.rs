@@ -897,9 +897,12 @@ async fn the_widgets_verbs_are_the_widgets_pages_alone_and_name_the_calling_page
     ).with_widgets(verbs::WidgetOps {
         list: Arc::new(move |owner| { assert_eq!(owner, OWNER); (vec![session("host-a", "ws-a"), session("host-b", "ws-b")], "host-a".into()) }),
         one: Arc::new(move |row, name| {
-            let file = match name { "run" => "run.html", "gone" => "gone.html", "odd" => "no-such", _ => return None };
-            let own = (row == "ws-a").then(|| page(name, file))?;
-            Some(verbs::WidgetFile { widget: own, data: json!({"loss": [1]}), root: folder.clone(), file: file.ends_with(".html").then(|| file.into()) })
+            let file = match name {
+                "run" => "run.html", "gone" => "gone.html", "odd" => "no-such", "torn" => return Err(verbs::NoWidget::InAWrite), "out" => return Err(verbs::NoWidget::FolderOut),
+                _ => return Err(verbs::NoWidget::NotShown),
+            };
+            let own = (row == "ws-a").then(|| page(name, file)).ok_or(verbs::NoWidget::NotShown)?;
+            Ok(verbs::WidgetFile { widget: own, data: json!({"loss": [1]}), root: folder.clone(), file: file.ends_with(".html").then(|| file.into()) })
         }),
     }));
     let addr = serve_posts(verbs).await;
@@ -918,6 +921,10 @@ async fn the_widgets_verbs_are_the_widgets_pages_alone_and_name_the_calling_page
         let (status, answer) = post_json(addr, &all, json!({"verb": "widget", "row": "ws-a", "name": name})).await;
         assert!(status == 200 && answer.get("url").is_none() && answer["refused"].as_str().is_some_and(|said| said.contains(words)), "{name}: {answer}");
     }
+    for (name, code) in [("torn", "in_a_write"), ("out", "folder_out")] {
+        let (status, answer) = post_json(addr, &all, json!({"verb": "widget", "row": "ws-a", "name": name})).await;
+        assert_eq!((status, answer["code"].as_str()), (503, Some(code)), "a widget that is there is not said to be gone: {answer}");
+    }
     assert!(commands.try_recv().is_err());
     for (ask, code) in [
         (json!({"verb": "widget", "row": "ws-b", "name": "run"}), "no_widget"), (json!({"verb": "widget", "row": "ws-a", "name": "none"}), "no_widget"),
@@ -934,7 +941,7 @@ async fn the_widgets_verbs_are_the_widgets_pages_alone_and_name_the_calling_page
 }
 
 /// Reads of widgets' files, which may be on a drive that does not answer, have four slots of their own: four that stall leave the list,
-/// the states and an action answering.
+/// the states and an action answering. Each holds its slot for the verb's bound and no longer, however long its folder is out.
 #[tokio::test(flavor = "multi_thread")]
 async fn stalled_reads_of_widgets_hold_up_one_another_alone() {
     const OWNER: u64 = 8_000_000_212;
@@ -950,7 +957,7 @@ async fn stalled_reads_of_widgets_hold_up_one_another_alone() {
             count.fetch_add(1, SeqCst);
             let open = held.1.wait_timeout_while(held.0.lock().unwrap(), Duration::from_secs(20), |open| !*open).unwrap();
             drop(open);
-            None
+            Err(verbs::NoWidget::NotShown)
         }),
     }));
     let addr = serve_posts(verbs).await;
@@ -962,8 +969,11 @@ async fn stalled_reads_of_widgets_hold_up_one_another_alone() {
         let (got, answer) = post_json(addr, &all, ask.clone()).await;
         assert!(got == status && answer["code"] != "server_busy", "{ask}: {got} {answer}");
     }
+    for read in reads { assert_eq!(read.await.unwrap().1["code"], "handler_timeout"); }
+    let next = { let (nonce, ask) = (all.clone(), ask()); tokio::spawn(async move { post_json(addr, &nonce, ask).await }) };
+    tokio::time::timeout(Duration::from_secs(3), async { while stalled.load(SeqCst) < 5 { tokio::time::sleep(Duration::from_millis(5)).await; } }).await.expect("the slots are free, the four reads still out");
     *gate.0.lock().unwrap() = true;
     gate.1.notify_all();
-    for read in reads { assert_eq!(read.await.unwrap().0, 409); }
+    assert_eq!(next.await.unwrap().0, 409);
     remove_root(OWNER);
 }

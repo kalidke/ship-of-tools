@@ -27,6 +27,7 @@ fn spec() -> Spec {
         bounds: Bounds { x: 0, y: 0, width: 10, height: 10 },
         chords: Vec::new(),
         by_title: Vec::new(),
+        named_are_told: false,
         background: [0; 3],
         events: Events::new(Arc::new(|| {})),
     }

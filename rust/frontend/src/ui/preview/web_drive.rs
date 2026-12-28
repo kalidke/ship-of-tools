@@ -21,8 +21,8 @@ pub(in crate::ui) struct PaneView {
     given: Option<Bounds>,
     /// The chords the view took from its page, in the order its events index them: the window's own keys.
     chords: Vec<sot_webview::Chord>,
-    /// The chords told since the last frame ran them.
-    told: Vec<usize>,
+    /// The chords told since the last frame ran them, and whether each was told as one the page's title names.
+    told: Vec<(usize, bool)>,
     /// The window's focus is on the page (the preview pane focused, the page shown), and the page has the keys.
     focused: bool,
     keys: bool,
@@ -39,6 +39,8 @@ pub(in crate::ui) struct Said {
     pub(in crate::ui) took_keys: bool,
     /// The addresses outside its own the page asked to leave for, where they are heard.
     pub(in crate::ui) outside: Vec<String>,
+    /// The page answered the window's ask (`PaneView::ask`).
+    pub(in crate::ui) answered: bool,
 }
 
 impl PaneView {
@@ -61,15 +63,21 @@ impl PaneView {
         self.keys
     }
 
-    /// The chords the view is built to take from its page, for the next `build`; and which of them the page may keep by its title.
-    pub(in crate::ui) fn set_chords(&mut self, chords: Vec<sot_webview::Chord>, by_title: sot_webview::ByTitle) {
-        self.holder.by_title = by_title;
+    /// The chords the view is built to take from its page, for the next `build`; and which of them the page may keep by its title, or
+    /// where `named_are_told` only name by it.
+    pub(in crate::ui) fn set_chords(&mut self, chords: Vec<sot_webview::Chord>, by_title: sot_webview::ByTitle, named_are_told: bool) {
+        (self.holder.by_title, self.holder.named_are_told) = (by_title, named_are_told);
         self.chords = chords;
     }
 
     /// The view is sent to `url`, keeping the page's place where only the fragment differs.
     pub(in crate::ui) fn navigate(&mut self, url: &str) {
         self.holder.navigate(url);
+    }
+
+    /// The page is asked for a sign of life; `drain` says when it answered.
+    pub(in crate::ui) fn ask(&mut self) {
+        self.holder.with_view(|v| v.ask());
     }
 
     /// The view is hidden first, so nothing of the empty page shows, then emptied.
@@ -89,7 +97,9 @@ impl PaneView {
         let mut said = Said::default();
         for event in self.holder.take_events(hears_outside && self.shown()) {
             match event {
-                sot_webview::Event::Chord(index) => self.told.push(index),
+                sot_webview::Event::Chord(index) => self.told.push((index, false)),
+                sot_webview::Event::Named(index) => self.told.push((index, true)),
+                sot_webview::Event::Answered => said.answered = true,
                 sot_webview::Event::Gone(words) => said.ended.push(words),
                 sot_webview::Event::TookKeys => said.took_keys = true,
                 sot_webview::Event::Outside(url) => said.outside.push(url),
@@ -98,14 +108,14 @@ impl PaneView {
         said
     }
 
-    /// The next window key the page told, which runs as if typed in the preview pane. The page has the keys (a chord came from
-    /// it), so the frame that follows the focus away takes them back.
-    pub(in crate::ui) fn take_told(&mut self) -> Option<sot_webview::Chord> {
+    /// The next window key the page told, which runs as if typed in the preview pane, and whether it is one the page's title names.
+    /// The page has the keys (a chord came from it), so the frame that follows the focus away takes them back.
+    pub(in crate::ui) fn take_told(&mut self) -> Option<(sot_webview::Chord, bool)> {
         while !self.told.is_empty() {
-            let index = self.told.remove(0);
+            let (index, named) = self.told.remove(0);
             if let Some(chord) = self.chords.get(index).copied() {
                 (self.focused, self.keys) = (true, true);
-                return Some(chord);
+                return Some((chord, named));
             }
         }
         None
@@ -296,7 +306,7 @@ impl State {
                     // the window's own keys, as the one decider lets them run in the page's pane
                     let context = crate::ui::input::help::Context::web_chords();
                     let chords = self.bindings.view_chords_where(|a| context.allows(a));
-                    self.pane_page.set_chords(chords, Vec::new());
+                    self.pane_page.set_chords(chords, Vec::new(), false);
                     if let Err(words) = self.pane_page.build(url) {
                         self.pane_web_event(Event::Gone(words));
                     }
@@ -378,17 +388,22 @@ impl State {
         of(&self.pane_page).or(of(&self.overview_page)).or(of(&self.widgets_page)).filter(|_| !self.overview.queue_open())
     }
 
-    /// The next window key a page told, and the pane that page is in.
-    fn next_page_chord(&mut self) -> Option<(PaneFocus, sot_webview::Chord)> {
+    /// The next window key a page told, whether the page's title names it, and the pane that page is in.
+    fn next_page_chord(&mut self) -> Option<(PaneFocus, (sot_webview::Chord, bool))> {
         [&mut self.pane_page, &mut self.overview_page, &mut self.widgets_page].into_iter().find_map(|page| Some((page.pane, page.take_told()?)))
     }
 
-    /// Runs each window key the page told, as if typed in the page's pane (the window's focus moves there).
+    /// Runs each window key the page told, as if typed in the page's pane (the window's focus moves there). One told as named is the
+    /// Widgets page's, for it to come back to its tiles with.
     pub(in crate::ui) fn run_page_chords(&mut self, event_loop: &ActiveEventLoop) {
         // one at a time: the page has the keys as each of its chords runs, whatever the one before it did with the focus
-        while let Some((pane, chord)) = self.next_page_chord() {
+        while let Some((pane, (chord, named))) = self.next_page_chord() {
             self.focus_prompts.set_focus(pane);
-            crate::ui::input::keypress::page_chord(self, event_loop, chord);
+            if named {
+                self.widgets_page_goes_back();
+            } else {
+                crate::ui::input::keypress::page_chord(self, event_loop, chord);
+            }
         }
     }
 }

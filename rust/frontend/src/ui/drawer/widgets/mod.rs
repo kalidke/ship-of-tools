@@ -41,12 +41,16 @@ pub(in crate::ui) struct WidgetsPane {
     paged: bool,
     /// The other computers' sessions as the hub was last told them for that page, `None` where its connection was told none.
     told: Option<Vec<sot_protocol::SessionWidgets>>,
+    /// How often that page has been told to come back to its tiles, whether it answers, and the words of one that does not.
+    back: u32,
+    answers: page::Answers,
+    held_up: Option<String>,
 }
 
 impl WidgetsPane {
     pub(in crate::ui) fn new(wake: impl Fn() + Send + Sync + 'static) -> Self {
         let none = ScreenRect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 };
-        Self { body: Body::default(), pictures: Pictures::new(wake, small_copy::child()), large: LargeWords::default(), placed: Vec::new(), clip: none, paged: false, told: None }
+        Self { body: Body::default(), pictures: Pictures::new(wake, small_copy::child()), large: LargeWords::default(), placed: Vec::new(), clip: none, paged: false, told: None, back: 0, answers: page::Answers::default(), held_up: None }
     }
 
     /// The drawer's text in `size`.
@@ -57,9 +61,9 @@ impl WidgetsPane {
         self.body.lines(size, unix_now(), |key| self.pictures.refused(key))
     }
 
-    /// What the drawer's border says after its name (`Body::title`).
+    /// What the drawer's border says after its name: that its page does not answer, or `Body::title`.
     pub(in crate::ui) fn title(&self) -> String {
-        self.body.title()
+        self.held_up.clone().unwrap_or_else(|| self.body.title())
     }
 
     /// The larger words, for the frame's text pass.
@@ -107,6 +111,9 @@ impl State {
         let groups = self.widget_groups(wall);
         self.widgets.body.refresh(groups, wall, of, unix_now());
         self.widgets.paged = self.widgets_paged();
+        self.widgets.held_up = self.widgets.answers.late(Instant::now()).then(|| {
+            format!("a widget's page holds up the others: close this with {} and open it again", self.bindings.first_label(Action::ToggleWidgetsDrawer))
+        });
     }
 
     /// The figures of the drawer at `rect`, of `size` cells: the rectangles of its tiles, bars and plots; its pictures and its larger

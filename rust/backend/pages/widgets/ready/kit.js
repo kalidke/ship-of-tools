@@ -41,7 +41,7 @@
   };
 
   // The widget's data: `sample` until the wall sends some, then what it sends. on(data) runs at each.
-  const data = (sample, on) => { on(sample); addEventListener('message', (e) => { if (e.data && e.data.widget) on(e.data.widget); }); };
+  const data = (sample, on) => { on(sample); addEventListener('message', (e) => { if (e.source === parent && e.data && e.data.widget) on(e.data.widget); }); };
   // An answer of the person, for a widget that asks: the wall says what it would do with it.
   const answer = (text) => parent.postMessage({ answer: text }, '*');
 
@@ -73,8 +73,6 @@
   const glow = (c, path, hex, w = 2) => { c.lineJoin = c.lineCap = 'round'; for (const [k, a] of [[5, .08], [2.6, .18], [1, 1]]) { c.lineWidth = w * k; c.strokeStyle = alpha(hex, a); c.stroke(path); } };
   const left = (s) => s < 90 ? `${Math.max(0, Math.round(s))} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`;
 
-  addEventListener('dblclick', () => parent.postMessage({ open: true }, '*'));
-  addEventListener('message', (e) => { if (e.data && 'large' in e.data) document.documentElement.classList.toggle('large', e.data.large); });
-  addEventListener('keydown', (e) => { if (e.key === 'Escape') parent.postMessage({ close: true }, '*'); });
+  addEventListener('message', (e) => { if (e.source === parent && e.data && 'large' in e.data) document.documentElement.classList.toggle('large', e.data.large); });
   window.kit = { color, clamp, lerp, ease, glide, random, rgb, alpha, ramp, depth, heat, canvas, loop, data, answer, gl, program, mat, orbit, text, glow, left };
 })();

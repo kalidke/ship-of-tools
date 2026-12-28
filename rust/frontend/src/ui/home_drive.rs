@@ -22,6 +22,8 @@ pub(in crate::ui) struct ViewHolder {
     scale: f64,
     /// What the page may keep of the chords by its title (`Spec::by_title`): the overview's alone.
     pub(in crate::ui) by_title: ByTitle,
+    /// The window has those chords told as named, and leaves the page none (`Spec::named_are_told`): the Widgets page's.
+    pub(in crate::ui) named_are_told: bool,
     /// Why no view can be made on this window at all (the platform's answer, asked once): the window then asks for no grant.
     unavailable: Option<String>,
 }
@@ -38,7 +40,7 @@ pub(in crate::ui) struct Ran {
 
 impl ViewHolder {
     fn new(open: Opener, wake: sot_webview::Wake, bounds: Bounds, scale: f64, unavailable: Option<String>) -> Self {
-        Self { open, events: Events::new(wake.clone()), wake, view: None, bounds, scale, by_title: Vec::new(), unavailable }
+        Self { open, events: Events::new(wake.clone()), wake, view: None, bounds, scale, by_title: Vec::new(), named_are_told: false, unavailable }
     }
 
     /// Why no view can be made here, when none can.
@@ -105,7 +107,7 @@ impl ViewHolder {
     /// once, as it loads, measures this one.
     pub(in crate::ui) fn build_at(&mut self, url: String, chords: &[Chord], at: Option<Bounds>) -> Result<(), String> {
         self.events = Events::new(self.wake.clone());
-        let spec = Spec { url, bounds: at.unwrap_or(self.bounds), chords: chords.to_vec(), by_title: self.by_title.clone(), background: SURFACE_RGB.into(), events: self.events.clone() };
+        let spec = Spec { url, bounds: at.unwrap_or(self.bounds), chords: chords.to_vec(), by_title: self.by_title.clone(), named_are_told: self.named_are_told, background: SURFACE_RGB.into(), events: self.events.clone() };
         let mut view = (self.open)(spec).map_err(|Unavailable(words)| words)?;
         view.set_zoom(self.scale);
         self.view = Some(view);
@@ -184,6 +186,7 @@ pub(in crate::ui) mod recorder {
         Navigate(String),
         FocusView,
         FocusParent,
+        Ask,
     }
 
     /// The order calls were made in across every probe of the process.
@@ -241,6 +244,9 @@ pub(in crate::ui) mod recorder {
         fn focus_parent(&mut self) {
             self.record(Call::FocusParent);
         }
+        fn ask(&mut self) {
+            self.record(Call::Ask);
+        }
     }
 }
 
@@ -252,6 +258,7 @@ pub(in crate::ui) struct Made {
     pub(in crate::ui) bounds: Bounds,
     pub(in crate::ui) chords: Vec<Chord>,
     pub(in crate::ui) by_title: ByTitle,
+    pub(in crate::ui) named_are_told: bool,
     pub(in crate::ui) events: Events,
 }
 
@@ -276,7 +283,7 @@ impl ViewHolder {
                 return Err(Unavailable(words.into()));
             }
             let probe = recorder::Probe::default();
-            record.borrow_mut().push(Made { url: spec.url, probe: probe.clone(), bounds: spec.bounds, chords: spec.chords, by_title: spec.by_title, events: spec.events });
+            record.borrow_mut().push(Made { url: spec.url, probe: probe.clone(), bounds: spec.bounds, chords: spec.chords, by_title: spec.by_title, named_are_told: spec.named_are_told, events: spec.events });
             Ok(Box::new(recorder::Recorder(probe)))
         });
         let area = winit::dpi::PhysicalSize::new(1000, 600);
@@ -450,6 +457,8 @@ impl State {
                     self.home_event(Event::Toggle);
                 }
                 sot_webview::Event::TookKeys => self.person_acted(),
+                // asked for of the Widgets page alone
+                sot_webview::Event::Named(_) | sot_webview::Event::Answered => {}
                 sot_webview::Event::Gone(words) => self.home_event(Event::Gone(words)),
                 sot_webview::Event::Outside(url) => outside.push(url),
             }

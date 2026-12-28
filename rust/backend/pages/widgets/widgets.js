@@ -2,23 +2,26 @@
 // fragment what to show, and never sets it for the page to act on:
 //   #session=<id>   the widgets of one session, by its computer and its row's id there (host/row), as large as fit side by side
 //   #all            every session's, in the parts failed, running, done and quiet; &order=<ids> is the order of the sessions in each
-//   #closed         nothing: no frame lives and nothing is asked
 //   &keys           the keys are here, so the mark shows
+//   &back=<n>       another number: come back to the tiles, from a large one and from a page that has the keys. The window takes the key for
+//                   it before any page and tells it so while the title says (keys: back), so a page neither keeps it nor needs to know it
+// It ends the page as the drawer closes, and covers it while something else is drawn there: covered it asks nothing, and its pages stay.
 // The hub answers a POST to the page's own address: widgets (its own name and every session's widgets, without the data of a page), widget
 // {row, name} (one of its own whole: { widget, data, url } or { refused }), goto {host, row, name} and reply {handle, text, request_id}.
 //
 // A widget of the form `page` is a page of its session's own making, shown in a frame that is a closed room: the hub serves it with an
 // origin of its own and a policy that lets it load its project's files and nothing else. It is given { widget: data }, { large }, and
-// { sent }: whether what it answered went to the session. It is heard on three things only: { open: true }, { close: true } and
-// { answer: text }, the last shown here in words and sent to the session by a press on a button of this page.
+// { sent, answer }: whether what it answered went to the session. It is heard on three things only: { open: true } while it has the keys,
+// { press: true }, that a person pressed in it, which starts a waiting Send anew, and { answer: text }, shown here in words and sent to
+// the session by a press on a button of this page. The hub's own script in it says the first at a double click, and the second.
 (() => {
 'use strict';
 const { el, svg, clamp, left } = Forms, $ = (id) => document.getElementById(id), room = $('room'), field = $('field'), none = $('none'), said = $('said');
-const EVERY = 2000, RUNS = 15 * 60, FRAMES = 12, LOADS = 5000, ASKS = 3, AGAIN = 10000, ANSWER = 400, PAD = 14, GAP = 12, LOWEST = 230;
+const EVERY = 2000, RUNS = 15 * 60, FRAMES = 12, LOADS = 5000, ASKS = 3, AGAIN = 10000, ANSWER = 400, REST = 700, PAD = 14, GAP = 12, LOWEST = 230;
 const PARTS = [['failed', 'failed'], ['running', 'running'], ['done', 'done'], ['quiet', 'not written for 15 minutes']];
 const HINT = 'Escape: back to the tiles', HINT_PAGE = `${HINT}. A click here: the keys back from the page`;
-const view = { kind: 'closed', id: '', keys: false, order: [] }, tiles = new Map(), headings = new Map();
-let sessions = null, hub = '', lost = '', mark = '', markAt = 0, large = '', order = [], timer = 0, asking = 0, entered = 0;
+const view = { kind: '', id: '', keys: false, order: [], back: '' }, tiles = new Map(), headings = new Map();
+let sessions = null, hub = '', lost = '', mark = '', markAt = 0, large = '', order = [], timer = 0, asking = 0, entered = 0, holder = null;
 
 // ---- The hub ----
 async function post(body, ms) {
@@ -26,12 +29,12 @@ async function post(body, ms) {
   const a = await r.json().catch(() => ({})); return { status: r.status, ok: r.ok && a.ok === true, a };
 }
 async function poll() {
-  clearTimeout(timer); timer = 0; if (view.kind === 'closed') return;
+  clearTimeout(timer); timer = 0; if (document.hidden) return;
   try { const r = await post({ verb: 'widgets' }, 8000); if (r.ok) { sessions = r.a.sessions; hub = r.a.host; lost = ''; } else if (r.status !== 503) lost = r.a.error || 'Ship of Tools does not answer this page.'; }
   catch (_) { lost = 'Ship of Tools does not answer.'; }
-  if (view.kind === 'closed') return;
   draw(); clearTimeout(timer); timer = setTimeout(poll, EVERY);
 }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
 
 // ---- What is shown ----
 const now = () => Date.now() / 1000;
@@ -45,12 +48,16 @@ function wanted() {
   return all ? PARTS.flatMap(([part]) => list.filter((t) => t.part === part)) : list;
 }
 
+// A text as it can be read, on one line: without the characters that are drawn as nothing, or turn others round. They are those the hub
+// refuses in an answer (`unsafe_char` in rust/protocol/src/page_reply.rs), so what is shown is what is sent.
+const UNREAD = /[\p{Cc}\p{Cs}\p{Default_Ignorable_Code_Point}\u2028\u2029\u2800\ufff9-\ufffb\ufffe\uffff]/gu, readable = (text) => text.replace(/\s+/g, ' ').replace(UNREAD, '').replace(/ +/g, ' ').trim();
+
 class Tile {
   constructor(key) {
     this.key = key; this.el = el('section'); this.view = el('div', 'view'); this.foot = el('div', 'foot');
     this.name = el('b'); this.who = el('span', 'who'); this.state = el('span', 'state'); this.age = el('span'); this.big = el('button'); this.hint = el('span', 'hint');
     this.big.type = 'button'; this.big.tabIndex = -1; this.foot.append(this.name, this.who, this.hint, this.state, this.age, this.big); this.el.append(this.view, this.foot);
-    this.shown = null; this.frame = null; this.asked = null; this.data = null; this.size = '';
+    this.shown = null; this.frame = null; this.asked = null; this.data = null; this.size = ''; this.trouble = '';
     this.el.addEventListener('pointerdown', (e) => { setMark(key); if (!e.target.closest('.ask')) out(); }); this.el.addEventListener('dblclick', (e) => { if (!e.target.closest('button, .ask')) setLarge(large === key ? '' : key); });
     this.big.addEventListener('click', () => setLarge(large === key ? '' : key));
     field.append(this.el);
@@ -59,7 +66,8 @@ class Tile {
     this.changed ||= JSON.stringify(widget) !== JSON.stringify(this.widget); Object.assign(this, { session, widget, part });
     const other = session.host !== hub, label = widget.label || widget.name;
     this.name.textContent = label; this.who.textContent = other ? `${session.name} on ${session.host}` : session.name;
-    this.state.textContent = part === 'done' ? '✓ done' : part === 'failed' ? 'failed' : ''; this.age.textContent = ago(now() - widget.at);
+    const late = this.trouble && this.shown?.className !== 'words'; this.state.className = late ? 'state late' : 'state'; this.state.title = late ? this.trouble : '';
+    this.state.textContent = late ? this.trouble : part === 'done' ? '✓ done' : part === 'failed' ? 'failed' : ''; this.age.textContent = ago(now() - widget.at);
     this.el.setAttribute('aria-label', `${label}, ${this.who.textContent}`);
   }
   at(box) {
@@ -75,21 +83,26 @@ class Tile {
     if (w.form === 'page' || w.form === 'image') return this.whole(inView);
     if (!drawn) return this.words('a form this page does not know');
     if (!this.changed && size === this.size) return;
-    if (this.form !== w.form) { this.unframe(); this.view.replaceChildren(this.shown = el('div')); this.form = w.form; }
+    if (this.form !== w.form) { this.unframe(); this.view.replaceChildren(this.shown = el('div')); this.form = w.form; this.trouble = ''; }
     this.changed = false; this.size = size; drawn(this.shown, w, { width: v.clientWidth, height: v.clientHeight });
   }
   whole(inView) {
     const { widget: w, session: s } = this;
     if (s.host !== hub) return this.words(w.form === 'page' ? `a web page on ${s.host}: only those of ${hub}'s own sessions can be shown here` : `a picture on ${s.host}: ${KEYS['widgets.open'][0] || 'a go to it'} opens it in the preview`);
-    if (this.form !== w.form) { this.unframe(); this.view.replaceChildren(); this.shown = null; this.form = w.form; this.asked = null; }
+    if (this.form !== w.form) { this.unframe(); this.view.replaceChildren(); this.shown = null; this.form = w.form; this.asked = null; this.trouble = ''; }
     if (!inView) { if (this.frame) { this.unframe(); this.view.replaceChildren(); this.shown = null; this.asked = null; } return; }
     const at = w.made ?? w.at; if (this.asked === at && !(this.again && Date.now() > this.again) || this.out || asking >= ASKS) return;
     this.out = true; this.again = 0; asking++;
-    post({ verb: 'widget', row: s.row, name: w.name }, 8000).then((r) => { if (r.status === 503) { this.again = Date.now() + 1000; return; } this.asked = at; if (!tiles.has(this.key)) return;
-      if (r.ok && r.a.url) this.come(r.a); else { this.again = Date.now() + AGAIN; this.words(`${w.page || w.file}: ${r.a.refused || r.a.error || 'it cannot be shown'}`); } })
-      .catch(() => { this.asked = at; this.again = Date.now() + AGAIN; if (!this.frame) this.words('the session\'s folder does not answer'); })
+    post({ verb: 'widget', row: s.row, name: w.name }, 8000).then((r) => { this.asked = at; if (!tiles.has(this.key)) return;
+      if (r.ok && r.a.url) { this.trouble = ''; this.come(r.a); return this.put(this); }
+      if (r.status === 503 && r.a.code !== 'folder_out') { this.again = Date.now() + 1000; return; } // its file is being written, or the hub is busy
+      if (r.ok && this.frame) this.tell({ widget: this.data = r.a.data });
+      this.fails(r.status === 503 ? r.a.error : `${w.page || w.file}: ${r.a.refused || r.a.error || 'it cannot be shown'}`); })
+      .catch(() => { this.asked = at; if (tiles.has(this.key)) this.fails('the session\'s folder does not answer'); })
       .finally(() => { this.out = false; asking--; frames(); });
   }
+  // An ask that failed takes nothing away: what shows stays, with all that a person typed in it, and the foot says why it stands still.
+  fails(words) { this.again = Date.now() + AGAIN; this.trouble = words; if (!this.shown || this.shown.className === 'words') this.words(words); this.put(this); }
   come({ widget, data, url }) {
     if (widget.form !== this.form) return;
     if (this.form === 'image') {
@@ -104,20 +117,25 @@ class Tile {
     f.src = url; this.view.replaceChildren(this.shown = f);
   }
   tell(what) { if (this.frame?.come) this.frame.el.contentWindow.postMessage(what, '*'); }
-  unframe() { if (this.frame) { clearTimeout(this.frame.late); this.frame.el.remove(); this.frame = null; this.shown = null; this.ask?.remove(); this.ask = null; } }
-  // What the widget's page would say to its session: the words whole, whose they are, and a button that is not the page's. Words that change
-  // under a person's hand are not sent: the button takes a press only once they have stood for a moment.
+  unframe() { if (this.frame) { clearTimeout(this.frame.late); this.frame.el.remove(); this.frame = null; this.shown = null; } }
+  // What the widget's page would say to its session: the words whole, as they are sent, whose they are, and a button that is not the page's.
+  // The bar stands as it came until the person says No or Send; what the page answers meanwhile is told to be not sent then. Its Send takes a
+  // press once the words have been seen to their end, and nothing was pressed for a moment on the wall or in the page: a hand that is on its
+  // way, or at a game of quick clicks, does not send.
   answer(text) {
-    const words = [...text.replace(/\s+/g, ' ').trim()].slice(0, ANSWER).join(''); if (!words || this.ask?.words === words) return;
-    this.ask?.remove(); const { session: s } = this, send = el('button', 'send', `Send to ${s.name}`), no = el('button', '', 'No'), span = el('span'); send.type = no.type = 'button';
-    span.append(el('em', '', s.handle ? 'This widget would tell the session: ' : 'This session has no agent to tell: '), words); this.ask = el('div', 'ask'); this.ask.words = words; this.ask.append(span, no);
-    if (s.handle) { this.ask.append(send); send.disabled = true; setTimeout(() => { send.disabled = false; }, 700); }
-    const bar = this.ask, done = (sent) => { bar.remove(); if (this.ask === bar) this.ask = null; this.tell({ sent }); }; no.onclick = () => done(false);
-    send.onclick = async (e) => { if (!e.isTrusted) return; send.disabled = no.disabled = true;
-      const r = await post({ verb: 'reply', handle: s.handle, text: words, request_id: crypto.randomUUID?.() || `w-${Date.now()}-${Math.floor(Math.random() * 1e9)}` }, 16000).catch(() => null), got = r?.a.receipt?.outcome;
+    const words = [...readable(text)].slice(0, ANSWER).join(''); if (!words || this.ask?.words === words) return; if (this.ask) { this.ask.missed = words; return; }
+    const { session: s } = this, bar = this.ask = el('div', 'ask'), send = el('button', 'send'), no = el('button', '', 'No'), span = el('span'); let rests = 0, seen = false; bar.words = words; send.type = no.type = 'button';
+    span.append(el('em', '', s.handle ? 'This widget would tell the session: ' : 'This session has no agent to tell: '), words); bar.append(span, no); if (s.handle) bar.append(send); this.el.insertBefore(bar, this.foot);
+    const ready = () => { seen ||= span.scrollTop + span.clientHeight >= span.scrollHeight - 2; bar.open = seen && !rests ? send : null; send.textContent = seen ? `Send to ${s.name}` : 'Read on'; send.classList.toggle('wait', seen && !bar.open); };
+    bar.rest = () => { clearTimeout(rests); rests = setTimeout(() => { rests = 0; ready(); }, REST); ready(); }; bar.rest(); span.addEventListener('scroll', ready);
+    const done = (sent) => { bar.remove(); clearTimeout(rests); this.ask = null; if (bar.missed) this.tell({ sent: false, answer: bar.missed }); this.tell({ sent, answer: words }); }; no.onclick = () => done(false);
+    send.onclick = async (e) => { if (!e.isTrusted) return; if (!seen) return span.scrollBy({ top: span.clientHeight - 20, behavior: 'smooth' }); if (!bar.open) return;
+      bar.rest = () => {}; bar.open = null; send.classList.add('wait'); no.disabled = true;
+      const r = await post({ verb: 'reply', handle: s.handle, text: words, request_id: crypto.randomUUID?.() || `w-${Date.now()}-${Math.floor(Math.random() * 1e9)}` }, 16000).catch(() => null), told = r?.a.receipt;
+      // words that were typed and not entered come as a refusal whose reason begins so: they lie in the prompt, and the next Enter there sends them
+      const got = told?.outcome === 'refused' && told.detail?.startsWith('typed_not_sent') ? 'typed_not_sent' : told?.outcome;
       done(got === 'sent' || got === 'held'); say(got === 'sent' ? `Sent to ${s.name}` : got === 'held' ? `${s.name} gets it when its prompt is free` : got === 'typed_not_sent' ? `Typed into ${s.name} and not entered: go there and press Enter`
-        : r && got !== 'unknown' ? `Not sent: ${r.a.receipt?.detail || r.a.error || 'the session did not take it'}` : `It is not known whether it was sent: look in ${s.name}`); };
-    this.el.insertBefore(bar, this.foot);
+        : r && got !== 'unknown' ? `Not sent: ${told?.detail || r.a.error || 'the session did not take it'}` : `It is not known whether it was sent: look in ${s.name}`); };
   }
   gone() { this.unframe(); this.el.remove(); }
 }
@@ -166,7 +184,7 @@ function layout(list) {
 }
 
 function draw() {
-  const list = view.kind === 'closed' ? [] : wanted(), keys = new Set(list.map((t) => t.key));
+  const list = wanted(), keys = new Set(list.map((t) => t.key));
   for (const [key, t] of tiles) if (!keys.has(key)) { t.gone(); tiles.delete(key); }
   for (const t of list) { if (!tiles.has(t.key)) tiles.set(t.key, new Tile(t.key)); tiles.get(t.key).put(t); }
   order = list.map((t) => t.key); if (!keys.has(large)) large = '';
@@ -175,10 +193,12 @@ function draw() {
   const boxes = layout(list); for (const [key, t] of tiles) t.at(boxes.get(key));
   frames(); empty(list.length); document.documentElement.classList.toggle('keys', view.keys); sayKeys();
 }
-// The tile whose page has the keys. While one has, or one is large, the title leaves Escape to the page, which comes back to the tiles with it.
+// The tile whose page has the keys. While one has, or one is large, the title has the window tell of the key that would leave the drawer, and the
+// page comes back to its tiles with it (goBack).
 const inside = () => [...tiles.values()].find((t) => t.frame && t.frame.el === document.activeElement);
 function sayKeys() { const title = large || inside() ? 'Widgets (keys: back)' : 'Widgets'; if (document.title !== title) document.title = title; }
-function out() { if (inside()) { document.activeElement.blur(); window.focus(); } sayKeys(); }
+function goBack() { setLarge(''); out(); }
+function out() { holder = null; if (inside()) { document.activeElement.blur(); window.focus(); } sayKeys(); }
 // At most FRAMES pages live, of those in view, the nearest to its middle first.
 function frames() {
   const top = room.scrollTop, bottom = top + room.clientHeight, far = (t) => Math.abs(t.box.y + t.box.h / 2 - (top + bottom) / 2);
@@ -187,7 +207,7 @@ function frames() {
   for (const t of tiles.values()) t.fill(t.widget.form === 'page' ? pages.has(t) : seen.includes(t));
 }
 function empty(n) {
-  const words = n || view.kind === 'closed' ? '' : lost || (!sessions ? '' : view.kind === 'all' ? 'No session has a widget. A job sets one in its project\'s folder with a line such as' : 'This session has no widget. A job sets one in its project\'s folder with a line such as');
+  const words = n ? '' : lost || (!sessions ? '' : view.kind === 'all' ? 'No session has a widget. A job sets one in its project\'s folder with a line such as' : 'This session has no widget. A job sets one in its project\'s folder with a line such as');
   none.hidden = !words; if (none.dataset.words === words) return; none.dataset.words = words; none.replaceChildren(words); if (words && !lost) none.append(el('code', '', 'sot-fe widget progress 3 10 --label epoch'));
 }
 let quiet = 0; function say(words) { said.textContent = words; said.hidden = false; clearTimeout(quiet); quiet = setTimeout(() => { said.hidden = true; }, 5000); }
@@ -213,25 +233,31 @@ const KEYS = { 'widgets.next': ['ArrowRight'], 'widgets.prev': ['ArrowLeft'], 'w
 try { const told = JSON.parse(new URLSearchParams(location.search).get('bindings') || '{}'); for (const name of Object.keys(KEYS)) if (Array.isArray(told[name])) KEYS[name] = told[name]; } catch (_) { /* the keys as they come */ }
 const spelled = (e) => { const letter = e.key.toLowerCase() !== e.key.toUpperCase() && [...e.key].length === 1, named = [...e.key].length > 1 || e.key === ' '; return (e.ctrlKey ? 'Ctrl+' : '') + (e.altKey ? 'Alt+' : '') + (e.shiftKey && (letter || named) ? 'Shift+' : '') + (e.metaKey ? 'Super+' : '') + (e.key === ' ' ? 'Space' : letter ? e.key.toLowerCase() : e.key); };
 addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && large) { e.preventDefault(); return setLarge(''); }
   if (e.target.closest?.('.ask') && ['Enter', 'Space'].includes(spelled(e))) return;
   const name = Object.keys(KEYS).find((n) => KEYS[n].includes(spelled(e))); if (!name || e.repeat && ['widgets.open', 'widgets.large'].includes(name)) return; e.preventDefault(); DO[name]();
 });
 addEventListener('message', (e) => { const t = e.source && [...tiles.values()].find((t) => t.frame?.el.contentWindow === e.source), m = e.data; if (!t || !m || typeof m !== 'object') return;
-  if (m.open === true) setLarge(t.key); if (m.close === true) { if (large === t.key) setLarge(''); else if (inside() === t) out(); } if (typeof m.answer === 'string') t.answer(m.answer.slice(0, 4 * ANSWER)); });
-// a press in a frame is not heard here, but the keys going to it are
-addEventListener('blur', () => { const t = inside(); if (t) { entered = performance.now(); setMark(t.key); } sayKeys(); }); addEventListener('focus', sayKeys);
+  if (m.press === true) { t.ask?.rest(); if (inside() === t) entersPage(t); } if (m.open === true && inside() === t) setLarge(t.key); if (typeof m.answer === 'string') t.answer(m.answer.slice(0, 4 * ANSWER)); });
+// Every press on the wall has each bar's Send wait anew, but the one on a Send that waits no more.
+const pressed = (e) => { if (e.type === 'pointerdown') holder = null; for (const { ask } of tiles.values()) if (ask && !ask.open?.contains(e.target)) ask.rest(); }; addEventListener('pointerdown', pressed, true); addEventListener('keydown', pressed, true);
+// A press in a frame is not heard here, but the keys going to it are, from here; from another frame its page's word of the press is.
+function entersPage(t) { entered = performance.now(); holder = t; setMark(t.key); }
+addEventListener('blur', () => { const t = inside(); if (t) entersPage(t); sayKeys(); });
+// The keys left the page they were in, and neither this page nor a press on it took them: the widget's page gave them up (parent.focus()), in
+// the middle of a sentence maybe, whose rest and its Enter would be the wall's. It has them again. A Tab out of it comes to a button here.
+addEventListener('focus', () => { setTimeout(() => { if (holder?.frame && document.activeElement === document.body) holder.frame.el.focus(); sayKeys(); }); sayKeys(); });
 room.addEventListener('scroll', () => frames(), { passive: true });
-new ResizeObserver(() => { if (view.kind !== 'closed') draw(); }).observe(room);
+new ResizeObserver(() => draw()).observe(room);
 
 function told() {
   const [what, ...flags] = location.hash.slice(1).split('&'), [kind, id = ''] = what.split('='), had = `${view.kind} ${view.id}`, keys = view.keys;
-  view.kind = kind === 'session' || kind === 'all' ? kind : 'closed'; try { view.id = decodeURIComponent(id); } catch (_) { view.id = ''; } view.keys = flags.includes('keys');
+  if (kind !== 'session' && kind !== 'all') return; view.kind = kind; try { view.id = decodeURIComponent(id); } catch (_) { view.id = ''; } view.keys = flags.includes('keys');
   view.order = (flags.find((f) => f.startsWith('order=')) || '').slice(6).split(',').filter(Boolean).map((id) => { try { return decodeURIComponent(id); } catch (_) { return id; } });
   // the keys come to the tiles, but for a click in a widget's page that brought them: they stay in that page
   if (view.keys && !keys && !(inside() && performance.now() - entered < 2000)) out();
+  const back = flags.find((f) => f.startsWith('back=')) || ''; if (back !== view.back) { view.back = back; goBack(); }
   if (had !== `${view.kind} ${view.id}`) { mark = ''; markAt = 0; large = ''; room.scrollTop = 0; draw(); poll(); } else draw();
 }
 addEventListener('hashchange', told); told();
-window.WidgetsPage = { state: () => ({ view: { ...view }, tiles: order.map((k) => ({ key: k, form: tiles.get(k)?.widget.form, frame: !!tiles.get(k)?.frame?.come })), mark, large, lost }) };
+window.WidgetsPage = { state: () => ({ view: { ...view }, tiles: order.map((k) => ({ key: k, form: tiles.get(k)?.widget.form, frame: !!tiles.get(k)?.frame?.come })), mark, large, lost }), readable };
 })();

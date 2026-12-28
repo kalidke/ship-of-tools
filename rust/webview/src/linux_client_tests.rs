@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use super::*;
 use crate::{Chord, ChordKey};
 
-const HELLO: &str = r#"echo '{"protocol":3,"webkit":"2.52.6"}'"#;
+const HELLO: &str = r#"echo '{"protocol":4,"webkit":"2.52.6"}'"#;
 const BOUND: Duration = Duration::from_secs(10);
 
 static FOLDERS: AtomicU32 = AtomicU32::new(0);
@@ -63,7 +63,7 @@ fn gone(pid: u32) -> bool {
 
 fn spec(events: &Events) -> Spec {
     let chord = Chord { ctrl: true, alt: false, shift: true, super_: false, key: ChordKey::Char('h') };
-    Spec { url: "http://127.0.0.1:1236/nonce/a.html#top".into(), bounds: Bounds { x: 0, y: 0, width: 800, height: 500 }, chords: vec![chord], by_title: Vec::new(), background: [0; 3], events: events.clone() }
+    Spec { url: "http://127.0.0.1:1236/nonce/a.html#top".into(), bounds: Bounds { x: 0, y: 0, width: 800, height: 500 }, chords: vec![chord], by_title: Vec::new(), named_are_told: false, background: [0; 3], events: events.clone() }
 }
 
 fn new_events() -> Events {
@@ -125,7 +125,7 @@ fn another_protocol_is_refused_with_words() {
     let folder = Folder::new();
     let helper = folder.helper(&format!("echo $$ > $DIR/pid\necho '{{\"protocol\":99,\"webkit\":\"x\"}}'\nexec sleep 30"));
     let Err(Unavailable(words)) = open_at(&helper, BOUND) else { panic!("a helper of another protocol started") };
-    assert!(words.contains("protocol 99") && words.contains("this window 3"), "{words}");
+    assert!(words.contains("protocol 99") && words.contains("this window 4"), "{words}");
     assert!(gone(folder.pid()), "the refused helper was left running");
 }
 
@@ -172,6 +172,7 @@ fn every_call_is_one_line_to_the_helper_in_order() {
     view.navigate("http://127.0.0.1:1236/nonce/b.html");
     view.focus_view();
     view.focus_parent();
+    view.ask();
     view.hide();
     drop(view);
     let said = folder.read("said");
@@ -186,6 +187,7 @@ fn every_call_is_one_line_to_the_helper_in_order() {
             r#"{"Navigate":"http://127.0.0.1:1236/nonce/b.html"}"#,
             r#""FocusView""#,
             r#""FocusParent""#,
+            r#""Ask""#,
             r#""Hide""#,
         ]
     );

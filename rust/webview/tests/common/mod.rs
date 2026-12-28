@@ -476,18 +476,18 @@ impl Rig {
 
     /// Start the helper with `env` added to its clean environment, read its hello and send `Open` for the window.
     pub fn open_helper_with(&mut self, env: &[(&str, &str)], bounds: Bounds, url: &str, chords: Vec<Chord>) -> Hello {
-        self.open_helper_allowing(env, bounds, url, chords, Vec::new())
+        self.open_helper_allowing(env, bounds, url, chords, (Vec::new(), false))
     }
 
-    /// The same, whose page may keep some of the chords by its title.
-    pub fn open_helper_allowing(&mut self, env: &[(&str, &str)], bounds: Bounds, url: &str, chords: Vec<Chord>, by_title: sot_webview::ByTitle) -> Hello {
+    /// The same, whose page may keep some of the chords by its title, or have them told as named where the second says so.
+    pub fn open_helper_allowing(&mut self, env: &[(&str, &str)], bounds: Bounds, url: &str, chords: Vec<Chord>, (by_title, named_are_told): (sot_webview::ByTitle, bool)) -> Hello {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_sot-webview"));
         self.xvfb.apply_env(&mut cmd);
         cmd.envs(env.iter().copied());
         let mut helper = Proc::spawn(cmd);
         let hello = helper.hello();
         assert_eq!(hello.protocol, wire::PROTOCOL);
-        let open = wire::Command::Open { parent: self.xid, url: url.into(), bounds, chords, by_title };
+        let open = wire::Command::Open { parent: self.xid, url: url.into(), bounds, chords, by_title, named_are_told };
         helper.send(&serde_json::to_string(&open).unwrap());
         self.helper = Some(helper);
         hello

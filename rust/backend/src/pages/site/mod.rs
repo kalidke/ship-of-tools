@@ -733,25 +733,53 @@ addEventListener("message", (e) => {
 });
 })()</script>"#;
 
-/// What a widget's page ends with, so that the keys come back from any of them, whatever it is made with: Escape in it tells the page
-/// around it to take them, and a double click to show it large.
+/// What a widget's page begins with, before any script of its own, so that none can keep it from its work. A message is heard from the
+/// page around it, or from itself, and from no other widget's page, each of which can reach every other through that page. And the page
+/// around it is told of a double click in it, to show it large, and of each press in it, which it cannot hear itself.
 const ROOM_SCRIPT: &str = r#"<script>(() => {
-addEventListener("keydown", (e) => { if (e.key === "Escape") parent.postMessage({ close: true }, "*"); }, true);
-addEventListener("dblclick", () => parent.postMessage({ open: true }, "*"));
+const tell = (what) => parent.postMessage(what, "*");
+addEventListener("message", (e) => { if (e.source !== parent && e.source !== window) e.stopImmediatePropagation(); }, true);
+addEventListener("pointerdown", (e) => { if (e.isTrusted) tell({ press: true }); }, true);
+addEventListener("dblclick", () => tell({ open: true }));
 })()</script>"#;
 
-/// Whether a script may follow this framed document: HTML, and not saved in UTF-16, whose reader would show the
-/// script's bytes as text. The file is left at its start.
-async fn takes_script(name: &str, file: &mut tokio::fs::File, ctype: &str) -> Result<bool> {
+/// The script a framed document is served with and the byte of the file it stands at: none for what is no HTML, nor for a page saved in
+/// UTF-16, whose reader would show the script's bytes as text. The file is left at its start.
+async fn script_of(framed: Framed, name: &str, file: &mut tokio::fs::File, ctype: &str) -> Result<(u64, &'static str)> {
     use tokio::io::{AsyncReadExt, AsyncSeekExt};
     if !ctype.starts_with("text/html") {
-        return Ok(false);
+        return Ok((0, ""));
     }
-    let mut mark = [0; 2];
+    let mut head = Vec::new();
     // what cannot be read is refused where its length is asked (`serve_file`)
-    let read = file_wait(name, "read", file.read(&mut mark)).await.unwrap_or(0);
+    let _ = file_wait(name, "read", (&mut *file).take(4096).read_to_end(&mut head)).await;
     file_wait(name, "seek", file.rewind()).await?;
-    Ok(read < 2 || !matches!(mark, [0xFF, 0xFE] | [0xFE, 0xFF]))
+    Ok(match framed {
+        _ if head.starts_with(&[0xFF, 0xFE]) || head.starts_with(&[0xFE, 0xFF]) => (0, ""),
+        Framed::Page => (u64::MAX, SCROLL_SCRIPT),
+        Framed::Widgets => (after_doctype(&head) as u64, ROOM_SCRIPT),
+    })
+}
+
+/// Where a script stands first in the HTML document that begins with `head`: after its doctype, which only comments may come before, or a
+/// reader lays the document out as one that has none.
+fn after_doctype(head: &[u8]) -> usize {
+    let first = if head.starts_with(b"\xEF\xBB\xBF") { 3 } else { 0 };
+    let mut at = first;
+    loop {
+        at += head[at..].iter().take_while(|b| b.is_ascii_whitespace()).count();
+        let rest = &head[at..];
+        let (doctype, comment) = (rest.get(..9).is_some_and(|word| word.eq_ignore_ascii_case(b"<!doctype")), rest.starts_with(b"<!--"));
+        let end: &[u8] = if comment { b"-->" } else { b">" };
+        let Some(len) = rest.windows(end.len()).position(|bytes| bytes == end).map(|n| n + end.len()) else { return first };
+        at += len;
+        if doctype {
+            return at;
+        }
+        if !comment && !rest.starts_with(b"<?") {
+            return first;
+        }
+    }
 }
 
 /// One request, from its target to its reply. Returns whether the connection stays open.
@@ -901,8 +929,8 @@ async fn serve_request(stream: &mut TcpStream, buf: &mut Vec<u8>, request: &Requ
     }
     let (mut file, ctype) = (tokio::fs::File::from_std(file), content_type(&resolved));
     let script = match grant.is_framed() {
-        Some(framed) if takes_script(&name, &mut file, ctype).await? => if framed == Framed::Page { SCROLL_SCRIPT } else { ROOM_SCRIPT },
-        _ => "",
+        Some(framed) => script_of(framed, &name, &mut file, ctype).await?,
+        None => (0, ""),
     };
     serve_file(stream, request, &name, file, ctype, &extra, script).await
 }

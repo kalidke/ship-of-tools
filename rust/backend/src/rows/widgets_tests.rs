@@ -34,8 +34,10 @@ impl Project {
         std::fs::File::options().write(true).open(self.path(name)).unwrap().set_modified(SystemTime::now() - ago).unwrap();
     }
 
+    /// The folder read where its last look gave `before`, whose files are then read whatever their stamps.
     fn read(&self, before: &[Widget]) -> Vec<Widget> {
-        read_folder(&self.files, before)
+        let mut kept = before.iter().map(|widget| (widget.name.clone(), Last { stamp: None, widget: Some(widget.clone()) })).collect();
+        read_folder(&self.files, &mut kept)
     }
 
     fn one(&self) -> Option<Widget> {
@@ -163,6 +165,50 @@ fn a_half_written_file_leaves_the_widget_as_it_last_read() {
     assert_eq!(project.read(&before), []);
 }
 
+/// A file that stands as it last read is not read again: what it was is what it is. One that has changed is, and so is one that was
+/// changed so shortly before it was read that a later write may have the same times.
+#[test]
+fn a_file_that_has_not_changed_is_not_read_again() {
+    let project = Project::new();
+    let text = |text: &str| project.write("stage", json!({"form": "value", "text": text}).to_string());
+    let said = |kept: &mut Kept| match read_folder(&project.files, kept).pop().unwrap().form { WidgetForm::Value { text, .. } => text, other => panic!("{other:?}") };
+    let mut kept = Kept::new();
+    text("a");
+    assert_eq!(said(&mut kept), "a");
+    assert!(kept["stage"].stamp.is_none(), "a file just written is known again by no stamp");
+    let stands = Stamp::of(&std::fs::metadata(project.path("stage")).unwrap());
+    kept.get_mut("stage").unwrap().stamp = Some(stands);
+    let Some(Widget { form: WidgetForm::Value { text: last, .. }, .. }) = &mut kept.get_mut("stage").unwrap().widget else { panic!("a value") };
+    *last = "as it was".into();
+    assert_eq!(said(&mut kept), "as it was", "read again");
+    for other in [Stamp { bytes: stands.bytes + 1, ..stands }, Stamp { written: stands.written + 1, ..stands }, Stamp { changed: stands.changed + 1, ..stands }] {
+        kept.get_mut("stage").unwrap().stamp = Some(other);
+        assert_eq!(said(&mut kept), "a", "not read again");
+    }
+    std::fs::remove_file(project.path("stage")).unwrap();
+    read_folder(&project.files, &mut kept);
+    assert!(kept.is_empty(), "a file that is gone is forgotten");
+}
+
+/// A page is another one when a file takes its place, however long ago that file was written.
+#[cfg(unix)]
+#[test]
+fn a_page_replaced_by_an_older_file_is_another() {
+    let project = Project::new();
+    let (page, draft) = (project.dir.path().join("run.html"), project.dir.path().join("draft.html"));
+    std::fs::write(&page, "<p>1</p>").unwrap();
+    std::fs::write(&draft, "<p>2</p>").unwrap();
+    std::fs::File::options().write(true).open(&draft).unwrap().set_modified(SystemTime::now() - Duration::from_secs(3600)).unwrap();
+    std::thread::sleep(Duration::from_millis(30));
+    project.write("run", r#"{"form": "page", "page": "run.html"}"#);
+    let made = || match project.one().unwrap().form { WidgetForm::Page { made, .. } => made.unwrap(), other => panic!("{other:?}") };
+    let before = made();
+    assert_eq!(made(), before);
+    std::thread::sleep(Duration::from_millis(30));
+    std::fs::rename(&draft, &page).unwrap();
+    assert!(made() > before, "{} after {before}", made());
+}
+
 /// A file's name is the widget's, whole and as it is, so two files are two widgets; a name that is no text, a hidden file and
 /// one of another kind are none.
 #[test]
@@ -259,7 +305,8 @@ fn a_pages_file_is_in_the_project_and_its_last_write_is_told() {
     std::fs::write(project.dir.path().join("run.html"), "<p>1</p>").unwrap();
     let page = |page: &str| project.write("run", json!({"form": "page", "page": page, "size": "l", "made": 5, "data": {"a": 1}}).to_string());
     let read = || project.one().map(|widget| match widget.form { WidgetForm::Page { page, made, .. } => (page, made.unwrap()), other => panic!("{other:?}") });
-    let now = unix(SystemTime::now()) * 1000;
+    // a minute ahead, so that the change these settings are themselves is not the last
+    let now = (unix(SystemTime::now()) + 60) * 1000;
     let written = |path: PathBuf, at: u64| std::fs::File::options().write(true).open(path).unwrap().set_modified(UNIX_EPOCH + Duration::from_millis(at)).unwrap();
     page("./run.html");
     for (html, data, made) in [(1, 0, 1), (456, 0, 456), (456, 700, 700), (456, 900, 900)] {
@@ -285,13 +332,18 @@ async fn one_widget_is_given_whole_with_its_data() {
     let running = row(&rows, "a", project.dir.path(), Phase::Ready);
     let id = running.workspace_id.clone();
     let ended = row(&rows, "b", project.dir.path(), Phase::EndedNoRespawn);
-    assert!(whole(&rows.list(), &id, "run").is_none(), "nothing is given that no look has seen");
+    let why = |row: &str, name: &str| whole(&rows.list(), row, name).err();
+    assert_eq!(why(&id, "run"), Some(NoWidget::NotShown), "nothing is given that no look has seen");
     Looks::default().look(&rows.list()).await;
     let run = whole(&rows.list(), &id, "run").unwrap();
     assert_eq!((run.data, run.file.as_deref(), run.root.as_path()), (json!({"loss": [0.9, 0.8]}), Some("run.html"), project.dir.path()));
     let odd = whole(&rows.list(), &id, "odd").unwrap();
     assert_eq!((odd.data, odd.file), (json!({}), None), "what is no object is none, and a page of the release is no file of the folder");
-    assert!([(ended.workspace_id.as_str(), "run"), (id.as_str(), "none"), ("ws-other", "run")].iter().all(|(row, name)| whole(&rows.list(), row, name).is_none()));
+    for (row, name) in [(ended.workspace_id.as_str(), "run"), (id.as_str(), "none"), ("ws-other", "run")] {
+        assert_eq!(why(row, name), Some(NoWidget::NotShown), "{row} {name}");
+    }
+    project.write("run", r#"{"form": "page", "page": "run.html", "data": {"loss": [0.9"#);
+    assert_eq!(why(&id, "run"), Some(NoWidget::InAWrite), "a file caught in a write is there");
 }
 
 /// The Widgets page is given the running rows of this computer that have widgets, then the other computers' as its window told them:
@@ -388,6 +440,8 @@ async fn a_folder_that_does_not_answer_holds_up_its_own_widgets_alone() {
     looks.look(&rows.list()).await;
     assert!(started.elapsed() < ANSWER, "the folder that is out is not waited for again: {:?}", started.elapsed());
     assert_eq!((said(&held), said(&free)), ("1".into(), "2".into()));
+    let one = |row: &Workspace| whole(&rows.list(), &row.workspace_id, "w").map(|of| of.widget.name);
+    assert_eq!((one(&held), one(&free)), (Err(NoWidget::FolderOut), Ok("w".into())), "nor is it asked for one of its widgets");
     arm.release(0);
     let until = std::time::Instant::now() + Duration::from_secs(20);
     while said(&held) != "2" {

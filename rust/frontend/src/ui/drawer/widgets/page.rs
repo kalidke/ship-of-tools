@@ -1,7 +1,9 @@
 //! The Widgets drawer's page: the Widgets page of the hub's own release, in a view of its own that fills the drawer, or on the wall the
 //! window. The page draws every widget and asks the hub for them itself; the window says which view and which session, in the address's
 //! fragment, and keeps its own keys. Where no page can show, the drawer is drawn by the window (`mod.rs`). What the window knows of the
-//! page is in `ReleasePage`, and the view is `PaneView`, as the overview's are.
+//! page is in `ReleasePage`, and the view is `PaneView`, as the overview's are; but this view ends as the drawer closes.
+
+use std::time::{Duration, Instant};
 
 use crate::net::transport::ProjectsPageReply;
 use crate::ui::overview::KEYS;
@@ -10,9 +12,46 @@ use crate::ui::release_page::{escape, Effect, Page};
 use crate::ui::*;
 use super::body::Group;
 
-/// The fragments: every session's widgets, and none, in which the page stops all it does.
+/// The fragment for every session's widgets.
 const ALL: &str = "all";
-const CLOSED: &str = "closed";
+/// While the page shows it is asked every so often whether it answers.
+const ASK: Duration = Duration::from_secs(2);
+/// The first ask it has not answered is this old when the drawer says so.
+const LATE: Duration = Duration::from_secs(5);
+
+/// Whether the page answers. Every widget's page runs in one process with it, so one whose script does not end stops them all.
+#[derive(Default)]
+pub(super) struct Answers {
+    asked: Option<Instant>,
+    /// The first ask since its last answer.
+    since: Option<Instant>,
+}
+
+impl Answers {
+    /// Whether it is to be asked now, the page shown.
+    fn due(&mut self, now: Instant) -> bool {
+        if self.asked.is_some_and(|at| now.saturating_duration_since(at) < ASK) {
+            return false;
+        }
+        self.asked = Some(now);
+        self.since.get_or_insert(now);
+        true
+    }
+
+    fn answered(&mut self) {
+        self.since = None;
+    }
+
+    #[cfg(test)]
+    pub(super) fn asked_ago(age: Duration) -> Self {
+        let at = Instant::now().checked_sub(age);
+        Self { asked: Some(Instant::now()), since: at }
+    }
+
+    pub(super) fn late(&self, now: Instant) -> bool {
+        self.since.is_some_and(|at| now.saturating_duration_since(at) >= LATE)
+    }
+}
 
 impl State {
     /// The hub's hello: ask it for its release's own Widgets page, where a view can be made at all.
@@ -53,16 +92,14 @@ impl State {
         self.drawer_drawn() == DrawerContent::Widgets && matches!(self.widgets_web.page(), Page::Granted(_))
     }
 
-    /// What the page is told to show: the wall, the shown session's widgets, or nothing.
+    /// What the page is told to show, the wall or the shown session's widgets, and how often it was told to come back to its tiles.
     fn widgets_fragment(&self, keys: bool) -> String {
-        let what = if !self.widgets_paged() {
-            return CLOSED.to_string();
-        } else if self.layout_help.wall() {
+        let what = if self.layout_help.wall() {
             format!("{ALL}&order={}", self.widget_order())
         } else {
             format!("session={}", self.page_id(&self.active_ws_key()).unwrap_or_default())
         };
-        if keys { what + KEYS } else { what }
+        format!("{what}{}&back={}", if keys { KEYS } else { "" }, self.widgets.back)
     }
 
     /// A session as the page knows it, escaped: its computer's name and its row's id there, with a `/` between.
@@ -94,8 +131,12 @@ impl State {
         }
     }
 
-    /// Run in the frame's upkeep: the view is made at the drawer's first need of it, and the hub is told first what its page is to show.
+    /// Run in the frame's upkeep: the view is made as the drawer opens, and the hub is told first what its page is to show; it ends as the
+    /// drawer closes, with every page in it, whatever any of them does. Under the Queue, Help or a dialog the drawer is not closed.
     pub(in crate::ui) fn sync_widgets_page(&mut self) {
+        if self.layout_help.row_drawer().content != DrawerContent::Widgets && self.widgets_web.ended() {
+            self.widgets_page.ended();
+        }
         if !self.widgets_paged() {
             return;
         }
@@ -103,7 +144,7 @@ impl State {
         let (fragment, bindings) = (self.widgets_fragment(self.focus_prompts.focus() == PaneFocus::Repl), &self.bindings);
         let Some(Effect::Build(url)) = self.widgets_web.wanted(&fragment, || bindings.widget_bindings()) else { return };
         let context = crate::ui::input::help::Context::web_chords();
-        self.widgets_page.set_chords(bindings.view_chords_where(|a| context.allows(a)), bindings.widgets_by_title());
+        self.widgets_page.set_chords(bindings.view_chords_where(|a| context.allows(a)), bindings.widgets_by_title(), true);
         if let Err(words) = self.widgets_page.build(url) {
             self.widgets_page.ended();
             self.widgets_web.gone(words);
@@ -111,15 +152,31 @@ impl State {
     }
 
     /// Run in the frame after the other views are placed: the page fills `drawer`, over the whole window on the wall, or is hidden where a
-    /// dialog or the help's box would be under it. It is told once what it shows and whether it has the keys.
+    /// dialog or the help's box would be under it. It is told once what it shows and whether it has the keys, and asked whether it
+    /// answers, while it shows: covered it is told nothing, so what a person typed in a widget's page is there after.
     pub(in crate::ui) fn place_widgets_page(&mut self, drawer: ScreenRect, dialog: bool, help: Option<ScreenRect>) {
         let paged = self.widgets_paged();
         let at = pane_page_bounds(paged, drawer, dialog, help);
         self.widgets_page.settle(if paged { pane_rect(drawer) } else { None }, at, self.focus_prompts.focus() == PaneFocus::Repl);
+        if at.is_none() {
+            self.widgets.answers = Answers::default();
+        } else if self.widgets.answers.due(Instant::now()) {
+            self.widgets_page.ask();
+        }
         self.tell_widgets_page();
     }
 
-    pub(in crate::ui) fn tell_widgets_page(&mut self) {
+    /// The key that would leave the drawer was pressed while a widget is large or its page has the keys, as the page's title says: the
+    /// page comes back to its tiles. No widget's page has seen the key, nor can one give the keys back by itself.
+    pub(in crate::ui) fn widgets_page_goes_back(&mut self) {
+        self.widgets.back = self.widgets.back.wrapping_add(1);
+        self.tell_widgets_page();
+    }
+
+    fn tell_widgets_page(&mut self) {
+        if !self.widgets_page.shown() {
+            return;
+        }
         let fragment = self.widgets_fragment(self.widgets_page.keys());
         if let Some(Effect::Navigate(url)) = self.widgets_web.settled(&fragment) {
             self.widgets_page.navigate(&url);
@@ -130,6 +187,9 @@ impl State {
     /// click into the page gave it the keys. It opens no address outside its own.
     pub(in crate::ui) fn drain_widgets_view(&mut self) {
         let said = self.widgets_page.drain(false);
+        if said.answered {
+            self.widgets.answers.answered();
+        }
         for words in said.ended {
             self.widgets_page.ended();
             self.widgets_web.gone(words);

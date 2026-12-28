@@ -846,10 +846,12 @@ wilt and the window's state order read it, never the new time.
   - The folder, a widget's file, an image's file and a page's are resolved by files' confined resolver
     (`FilesMode::node_id_to_path_confined`): a link that leads out of the project's folder, `..` and an absolute path show
     nothing. Only a regular file is opened (platform's `open_regular`). An image's or a page's file need not be there yet.
-  - A page's `made` is the last write of its file or of the widget's own, in milliseconds, from their metadata at each look, so a page written again
-    is another one to who shows it, and so is the last of two writes of its data in one second.
+  - A page's `made` is the last change of its file or of the widget's own, in milliseconds, from their metadata at each look, so a page written again
+    is another one to who shows it, and so is the last of two writes of its data in one second. A change is a write, or on Linux and macOS the move of another file into its place, however old that one is (`Stamp`).
+  - A look opens each file, which has a network drive say how it stands now, and reads it only where its length or its times are not those it was last read with. One changed less than 10 s before it was read has no such stamp and is read again: two writes may share a time.
   - The file's `data` is in no list. `widgets::whole` gives one widget of a running row that a look has seen, read from its file at the ask, with its `data` (an
-    object, else an empty one) and the path in the folder, every link followed, of the picture or page it names; it may block, and pages asks it under slots of their own.
+    object, else an empty one) and the path in the folder, every link followed, of the picture or page it names; it may block, and pages asks it under slots of their own. It says why it gives none (`NoWidget`): none is shown, its file is caught in a write,
+    or the look at its folder has been out for more than 1 s, in which case the folder is not asked again.
     `widgets::sessions` gives pages every session with widgets: this daemon's running rows, then those of other computers as the page's own window told them (`fe.widgets`), cut together
     as a list is (`fit_widgets`).
   - The time a running bar has left is the daemon's to say (`widgets/ends.rs`, `Ends`, held with the row's widgets): `ends`, the Unix second it will be full, from its moves as the looks
@@ -876,8 +878,8 @@ wilt and the window's state order read it, never the new time.
   `the_states_answer_is_cut_as_the_list_is`, `a_folder_that_does_not_answer_holds_up_its_own_widgets_alone`,
   `a_change_is_told_within_a_look_and_at_most_once_in_three_seconds`; and the `workspace.list` entry by `ops/list.rs`'s
   `agent_str_host_filter_tests::the_list_entry_carries_the_widgets_of_a_running_sessions_folder`; `a_pages_file_is_in_the_project_and_its_last_write_is_told`,
-  `one_widget_is_given_whole_with_its_data`, `the_page_is_given_every_computers_sessions_with_widgets`, and `widgets/ends_tests.rs`. Limits: a file that is no widget says so nowhere; a file
-  that never becomes JSON shows its last widget until that is a day old; two writes of an image's widget within one second, with a look between them, are one; a row that passes
+  `a_page_replaced_by_an_older_file_is_another`, `a_file_that_has_not_changed_is_not_read_again`, `one_widget_is_given_whole_with_its_data`, `the_page_is_given_every_computers_sessions_with_widgets`, and `widgets/ends_tests.rs`. Limits: a file that is no widget says so nowhere; a file
+  that never becomes JSON shows its last widget until that is a day old; two writes of an image's widget within one second, with a look between them, are one; on Windows a page replaced by an older file shows at the next write of its data; a row that passes
   through a phase other than Ready (the supervisor unreachable for a moment) shows none for that time; the time is the file
   server's clock, so one ahead of the reader's makes a widget younger than it is, and one more than 15 minutes behind draws a widget dim while its job runs.
 - Limits: a row whose supervisor was started by an install older than the capsule's field reports no input time and is

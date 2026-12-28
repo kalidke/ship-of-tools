@@ -1475,7 +1475,7 @@ fn titled_page(title: &str, extra: &str, allowed: bool) -> Rig {
     let by_title = [("up", vec![up]), ("down", vec![down]), ("left", vec![left]), ("right", vec![right]),
         ("overview", vec![chord(true, Arrow::Up)]), ("queue", vec![up, down]), ("queue.page", vec![left])];
     let by_title = by_title.into_iter().filter(|_| allowed).map(|(name, chords)| (name.to_string(), chords)).collect();
-    rig.open_helper_allowing(&[], RECT, &url, chords, by_title);
+    rig.open_helper_allowing(&[], RECT, &url, chords, (by_title, false));
     rig.tell(Tell::Show);
     loaded(&mut rig);
     rig.wait_page(RECT);
@@ -1601,6 +1601,58 @@ fn an_arrow_that_ends_its_own_name_is_the_pages_once() {
     rig.server.wait_report("titled", |t| t == "Projects", 10.0);
     assert_eq!((chords_told(&mut rig), page_got(&rig, "Left")), (vec![], 1), "the press that closed the page's own");
     arrows_go(&mut rig, &[], "after it");
+}
+
+/// A page around another one's frame: the frame has the keys after a press in it, and the view takes Escape, which the title may name.
+fn page_around_a_frame(title: &str) -> Rig {
+    let mut rig = Rig::start(None);
+    let escape = Chord { ctrl: false, alt: false, shift: false, super_: false, key: ChordKey::Escape };
+    let url = rig.page_url(&format!("/around?t={}", title.replace(' ', "%20")));
+    rig.open_helper_allowing(&[], RECT, &url, vec![escape], (vec![("back".into(), vec![escape])], true));
+    rig.tell(Tell::Show);
+    loaded(&mut rig);
+    rig.wait_page(RECT);
+    rig.screen.click(400, 300);
+    rig.server.wait_report("inside", |_| true, 10.0);
+    rig.screen.key("a", &[]);
+    rig.server.wait_report("key", |k| k == "a", 10.0);
+    rig
+}
+
+/// Where the window has a named chord told, no frame of the page gets it, whatever the title says, and the title decides only what the
+/// window is told.
+#[test]
+fn a_named_chord_is_told_as_named_and_reaches_no_frame() {
+    for (title, told) in [("Around (keys: back)", Event::Named(0)), ("Around", Event::Chord(0))] {
+        let mut rig = page_around_a_frame(title);
+        rig.screen.key("Escape", &[]);
+        rig.helper().wait_event(|e| *e == told, 5.0);
+        rig.screen.key("b", &[]);
+        rig.server.wait_report("key", |k| k == "b", 10.0);
+        assert_eq!(rig.server.reports("key"), ["a", "b"], "{title}: what the frame got");
+        rig.helper().drain_for(0.3);
+        let chords = rig.helper().events.iter().filter(|e| matches!(e, Event::Chord(_) | Event::Named(_))).count();
+        assert_eq!(chords, 1, "{title}: {:?}", rig.helper().events);
+    }
+}
+
+/// A page answers the window's ask, and one whose script does not end does not; the window's chord is told from it all the same.
+#[test]
+fn a_page_whose_script_does_not_end_does_not_answer() {
+    let mut rig = page_around_a_frame("Around");
+    let answers = |rig: &mut Rig| {
+        let had = rig.helper().events.iter().filter(|e| **e == Event::Answered).count();
+        rig.tell(Tell::Ask);
+        rig.helper().drain_for(2.0);
+        rig.helper().events.iter().filter(|e| **e == Event::Answered).count() - had
+    };
+    assert_eq!(answers(&mut rig), 1);
+    let url = rig.page_url("/around?t=Around#loop");
+    rig.tell(Tell::Navigate(url));
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(answers(&mut rig), 0);
+    rig.screen.key("Escape", &[]);
+    rig.helper().wait_event(|e| *e == Event::Chord(0), 5.0);
 }
 
 /// The two things a page or a person opens that hold the keyboard until they close.

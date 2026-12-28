@@ -380,14 +380,14 @@ mod prefix_serve_tests {
     }
 
     /// A widget's page is a closed room: every response of its grant carries an origin of its own and a policy that names that grant's
-    /// address alone, it is found under no other's, and its documents end with the script that gives the keys back. A folder has one
-    /// room, whose address changes when the file is written again; the caller's end ends its rooms, and past 32 folders the oldest ends.
+    /// address alone, it is found under no other's, and its documents have the script that keeps them apart before any of their own, and
+    /// after their doctype. A folder has one room, whose address changes when the file is written again; the caller's end ends its rooms, and past 32 folders the oldest ends.
     #[tokio::test]
     async fn a_widgets_page_is_served_in_a_closed_room_of_its_folder() {
         const OWNER: u64 = 8_000_000_213;
         let top = tempfile::tempdir().unwrap();
         let root = top.path().join("project");
-        for (name, bytes) in [("w/run.html", b"<p>run</p>".as_slice()), ("w/a b.png", b"\x89PNG"), (".git/config", b"x"), ("../above.html", b"<p>above</p>")] {
+        for (name, bytes) in [("w/run.html", b"<p>run</p>".as_slice()), ("w/typed.html", b"\xEF\xBB\xBF<!-- a > b -->\n<!DocType html>\n<script>run()</script>"), ("w/wide.html", b"\xFF\xFE<\0p\0>\0"), ("w/a b.png", b"\x89PNG"), (".git/config", b"x"), ("../above.html", b"<p>above</p>")] {
             write_asset(&root, name, bytes);
         }
         let caller = grant_release_page(OWNER, Place::Widgets, release_with_index(top.path())).unwrap();
@@ -417,8 +417,11 @@ mod prefix_serve_tests {
             }
         }
         assert!(headers.contains("default-src 'none'") && headers.contains("form-action 'none'") && headers.contains("base-uri 'none'"), "{headers}");
+        let [typed, wide] = ["typed", "wide"].map(|page| widget_room_path(OWNER, &caller, &root, &format!("w/{page}.html")).unwrap());
+        let script = ROOM_SCRIPT.as_bytes();
         for (at, status, body) in [
-            (url.as_str(), 200, [b"<p>run</p>", ROOM_SCRIPT.as_bytes()].concat()), (&picture, 200, b"\x89PNG".to_vec()),
+            (url.as_str(), 200, [script, b"<p>run</p>"].concat()),
+            (&typed, 200, [b"\xEF\xBB\xBF<!-- a > b -->\n<!DocType html>".as_slice(), script, b"\n<script>run()</script>"].concat()), (&wide, 200, b"\xFF\xFE<\0p\0>\0".to_vec()), (&picture, 200, b"\x89PNG".to_vec()),
             (&format!("/{nonce}/../above.html"), 403, Vec::new()), (&format!("/{nonce}/%2e%2e/above.html"), 403, Vec::new()), (&format!("/{nonce}/.git/config"), 403, Vec::new()),
         ] {
             let mut stream = TcpStream::connect(addr).await.unwrap();
