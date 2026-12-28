@@ -356,6 +356,7 @@ pub(in crate::ui) fn window_focused(state: &mut State) {
     state.home_event(crate::ui::home::Event::FocusRegained);
     state.pane_page.focus_regained();
     state.overview_page.focus_regained();
+    state.widgets_page.focus_regained();
 }
 
 fn relaunch_if_requested(state: &mut State, event_loop: &ActiveEventLoop) {

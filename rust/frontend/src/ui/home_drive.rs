@@ -376,6 +376,7 @@ impl State {
         if matches!(event, Event::Toggle) {
             self.pane_page.place(None);
             self.overview_page.place(None);
+            self.widgets_page.place(None);
             // no frame is drawn while the home base shows, so the overview is told here that it has lost the keys
             self.tell_overview();
         }

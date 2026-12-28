@@ -4,45 +4,15 @@
 //! and returns what to do; it draws nothing and touches no view. No `impl State` lives here (`overview_drive.rs`).
 
 use crate::ui::nav::{is_of_project, TreeRow};
+use crate::ui::release_page::ReleasePage;
+pub(in crate::ui) use crate::ui::release_page::{escape, Effect, Page};
 use crate::ui::PaneFocus;
 use ratatui::layout::Rect;
 
-/// What the window does with the overview's view.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(in crate::ui) enum Effect {
-    /// Make the view, hidden, on this address.
-    Build(String),
-    /// Send the built view to this address.
-    Navigate(String),
-}
-
-/// What the hub answered for its release's own Projects page.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(in crate::ui) enum Page {
-    /// Not asked, or asked and not answered: nothing is known, so nothing is said.
-    #[default]
-    Awaited,
-    /// The page's address (no fragment), as the window reaches it.
-    Granted(String),
-    /// The hub's daemon is older than the page.
-    Older,
-    /// The hub gave none, or the window cannot reach it, in plain words.
-    Refused(String),
-    /// The view on this address ended or could not be made, in the engine's words: until the mode is entered or the hub answers again.
-    Ended(String, String),
-}
-
 #[derive(Default)]
 pub(in crate::ui) struct Overview {
-    /// What the hub last answered for the page.
-    page: Page,
-    /// The page's address (no fragment) the view holds, `None` while no view stands. A view stands until it ends, the mode left or not:
-    /// the page may hold words the person has not sent.
-    loaded: Option<String>,
-    /// The keys the page of that view is told, escaped: those of the moment the view was made, as the view's chords are.
-    bindings: String,
-    /// The fragment last given the view, without the leading `#`.
-    fragment: String,
+    /// The page and the view that holds it.
+    held: ReleasePage,
     /// Why no overview shows, as last said since the mode was entered.
     said: Option<String>,
     /// The overview had the keys at the last look.
@@ -62,46 +32,31 @@ struct Queue {
 }
 
 impl Overview {
-    /// The hub is asked for its page again: a page it granted stays the page until it answers, and anything else it said is no
-    /// longer known to be true.
+    /// The hub is asked for its page again (`ReleasePage::asked`).
     pub(in crate::ui) fn asked(&mut self) {
-        if !matches!(self.page, Page::Granted(_)) {
-            self.page = Page::Awaited;
-        }
+        self.held.asked();
     }
 
-    /// The hub's answer. The address the view holds already changes nothing; another one (the hub's daemon was started again,
-    /// which ended the last) sends the view that holds a page there at once, shown or hidden, with the fragment last given.
+    /// The hub's answer (`ReleasePage::told`).
     #[must_use]
     pub(in crate::ui) fn told(&mut self, page: Page) -> Option<Effect> {
-        self.page = page;
-        let Page::Granted(base) = &self.page else { return None };
-        if self.loaded.as_ref()? == base {
-            return None;
-        }
-        self.loaded = Some(base.clone());
-        Some(Effect::Navigate(address(base, &self.bindings, &self.fragment)))
+        self.held.told(page)
     }
 
     /// What the hub last answered for the page.
     pub(in crate::ui) fn page(&self) -> &Page {
-        &self.page
+        self.held.page()
     }
 
     /// The mode was entered: a view that ended is made again at the next need, and a cause is said again.
     pub(in crate::ui) fn entered(&mut self) {
-        if let Page::Ended(base, _) = &mut self.page {
-            self.page = Page::Granted(std::mem::take(base));
-        }
+        self.held.again();
         self.said = None;
     }
 
     /// The view ended or could not be made. Where the hub has given no page meanwhile, that stays the cause.
     pub(in crate::ui) fn gone(&mut self, words: String) {
-        self.loaded = None;
-        if let Page::Granted(base) = &mut self.page {
-            self.page = Page::Ended(std::mem::take(base), words);
-        }
+        self.held.gone(words);
     }
 
     /// Whether the right side is the overview's, on a row that asks for it: it comes up only while the focus is in neither pane
@@ -163,7 +118,7 @@ impl Overview {
 
     /// The Queue is open, or the page was last told it: the address then waits for no cursor.
     pub(in crate::ui) fn queue_told(&self) -> bool {
-        self.queue_open() || self.fragment.starts_with(QUEUE)
+        self.queue_open() || self.held.fragment().starts_with(QUEUE)
     }
 
     /// The overview's keys are `now`: true when they have just left it.
@@ -185,47 +140,32 @@ impl Overview {
         self.said.take()
     }
 
-    /// The overview is wanted with the fragment `now`, the cursor's row and the keys' place as they are: the first need makes the
-    /// view on the page's address, its page told the keys `bindings` (`KeyBindings::page_bindings`). Nothing where a view stands, or where the
-    /// hub granted no page.
+    /// The overview is wanted with the fragment `now`, the cursor's row and the keys' place as they are (`ReleasePage::wanted`).
     #[must_use]
     pub(in crate::ui) fn wanted(&mut self, now: &str, bindings: impl FnOnce() -> String) -> Option<Effect> {
-        let Page::Granted(base) = &self.page else { return None };
-        if self.loaded.is_some() {
-            return None;
-        }
-        (self.loaded, self.bindings, self.fragment) = (Some(base.clone()), escape(&bindings()), now.to_string());
-        Some(Effect::Build(address(base, &self.bindings, now)))
+        self.held.wanted(now, bindings)
     }
 
     /// The cursor has settled, or the keys have moved, while the overview shows: the view is given the new fragment, once.
     #[must_use]
     pub(in crate::ui) fn settled(&mut self, now: &str) -> Option<Effect> {
-        let base = self.loaded.as_deref().filter(|_| self.fragment != now)?;
-        let to = address(base, &self.bindings, now);
-        self.fragment = now.to_string();
-        Some(Effect::Navigate(to))
+        self.held.settled(now)
     }
 
     /// The keys are the overview's or not, with no row to give (the cursor settles, or the overview is hidden): the row last given
     /// is said again with the keys' place as it is, once, so the address never says `keys` while the page has them not.
     #[must_use]
     pub(in crate::ui) fn keys_are(&mut self, keys: bool) -> Option<Effect> {
-        let row = self.fragment.strip_suffix(KEYS).unwrap_or(&self.fragment).to_string();
+        let row = self.held.fragment().strip_suffix(KEYS).unwrap_or(self.held.fragment()).to_string();
         self.settled(&if keys { row + KEYS } else { row })
     }
 }
 
 /// What ends the fragment while the overview has the keys; an id's own `&` is escaped, so nothing else ends so.
-const KEYS: &str = "&keys";
+pub(in crate::ui) const KEYS: &str = "&keys";
 
 /// The Queue's head; no row's fragment begins so.
 const QUEUE: &str = "queue";
-
-/// The overview's address: the page's, with one more member of its query for the keys, and the window's fragment.
-fn address(base: &str, bindings: &str, fragment: &str) -> String {
-    format!("{base}{}bindings={bindings}#{fragment}", if base.contains('?') { '&' } else { '?' })
-}
 
 /// The fragment for the cursor's row (`None` where the tree has none): `projects` for the root, `others` for `Others`,
 /// `sandbox` for the Sandbox, a computer's row under it and a session, and `project=<id>/<id>/...` for a node's row, a group's
@@ -254,13 +194,6 @@ pub(in crate::ui) fn fragment(row: Option<&TreeRow>, keys: bool) -> String {
         fragment.push_str(KEYS);
     }
     fragment
-}
-
-/// The bytes of an id, or of the keys, outside the unreserved characters, as `%XX` of its UTF-8.
-pub(in crate::ui) fn escape(id: &str) -> String {
-    id.bytes()
-        .map(|b| if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~') { (b as char).to_string() } else { format!("%{b:02X}") })
-        .collect()
 }
 
 /// The rectangle the overview fills, and whether it covers the agent pane: the preview's content rectangle, the agent pane's and

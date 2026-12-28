@@ -124,6 +124,7 @@ impl State {
         self.home_view.resized(new_size, self.window.scale_factor());
         self.pane_page.rescaled(self.window.scale_factor());
         self.overview_page.rescaled(self.window.scale_factor());
+        self.widgets_page.rescaled(self.window.scale_factor());
         self.canvas.resize(self.gpu.queue(), new_size.width, new_size.height);
     }
 }

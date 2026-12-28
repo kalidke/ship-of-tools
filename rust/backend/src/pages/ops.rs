@@ -429,37 +429,41 @@ pub async fn handle_docs_open(
     )])
 }
 
-/// Where the release keeps its own Projects page, below the resource root.
-const PROJECTS_PAGE_DIR: &str = "rust/backend/pages/projects";
+/// The release's own pages: each with the place its grant is held in and where the release keeps it, below the resource root.
+const RELEASE_PAGES: [(&str, crate::pages::site::Place, &str); 2] = [
+    (op::PROJECTS_PAGE, crate::pages::site::Place::Projects, "rust/backend/pages/projects"),
+    (op::WIDGETS_PAGE, crate::pages::site::Place::Widgets, "rust/backend/pages/widgets"),
+];
 
-/// `projects.page`: the address of the release's own Projects page, for a window. The request's payload never reaches this
-/// handler, so no request names the folder, the page or a right.
-pub async fn handle_projects_page(req_id: u64, session: &Session, owner: u64, window: bool) -> Result<HandlerOutput> {
-    tracing::info!(window, "projects.page");
+/// `projects.page` and `widgets.page`: the address of the release's own page of that name, for a window. The request's payload never
+/// reaches this handler, so no request names the folder, the page or a right.
+pub async fn handle_release_page(req_id: u64, name: &'static str, session: &Session, owner: u64, window: bool) -> Result<HandlerOutput> {
+    tracing::info!(window, name, "a page of the release");
+    let (_, place, dir) = *RELEASE_PAGES.iter().find(|(op, ..)| *op == name).expect("an op of a page of the release");
     let answer = if window {
         tokio::task::spawn_blocking(move || {
-            projects_page_url(owner, &sot_platform::host::paths::resource_dir(PROJECTS_PAGE_DIR))
+            release_page_url(owner, place, &sot_platform::host::paths::resource_dir(dir))
         })
         .await?
     } else {
-        Err(("only a window is given the Projects page".to_string(), "not_a_window"))
+        Err(("only a window is given a page of the release".to_string(), "not_a_window"))
     };
     let payload = match answer {
         Ok(url) => serde_json::to_value(DocsOpenRes { url })?,
         Err((words, code)) => {
-            tracing::warn!(code, %words, "projects.page refused");
+            tracing::warn!(name, code, %words, "a page of the release refused");
             json!({ "error": words, "code": code })
         }
     };
     let (_, rev) = session.snapshot().await;
-    Ok(vec![(Frame::res(req_id, op::PROJECTS_PAGE, payload).with_rev(rev), None)])
+    Ok(vec![(Frame::res(req_id, name, payload).with_rev(rev), None)])
 }
 
 /// The URL of `owner`'s grant of the page in `folder`, on the rights listener, whose port is asked before the grant is made.
-fn projects_page_url(owner: u64, folder: &std::path::Path) -> std::result::Result<String, (String, &'static str)> {
+fn release_page_url(owner: u64, place: crate::pages::site::Place, folder: &std::path::Path) -> std::result::Result<String, (String, &'static str)> {
     use crate::pages::site;
     let port = site::bound_prefix_port(true).ok_or_else(|| (site::RIGHTS_SERVER_DOWN.to_string(), "rights_server_down"))?;
-    let nonce = site::grant_projects_page(owner, folder)?;
+    let nonce = site::grant_release_page(owner, place, folder)?;
     Ok(format!("http://127.0.0.1:{port}/{nonce}/index.html"))
 }
 

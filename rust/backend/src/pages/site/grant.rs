@@ -12,9 +12,18 @@ pub(super) struct Grant {
     entry: Option<String>,
     scope: ReplyScope,
     shared: bool,
-    /// Served sandboxed (`SANDBOX_HEADERS`): the framed page has an opaque origin.
-    embed: bool,
+    /// Shown in a frame of another page: each of its documents is served sandboxed, so it has an opaque origin.
+    framed: Option<Framed>,
     place: Place,
+}
+
+/// What a grant that another page shows in its frames holds.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Framed {
+    /// A question's page (`SANDBOX_HEADERS`).
+    Page,
+    /// The pages and pictures of a folder's widgets, which reach nothing but that folder's files (`room_headers`).
+    Widgets,
 }
 
 /// The place in its window a grant is held for. A window holds one grant for each place but `Open`, outside the eviction
@@ -26,8 +35,9 @@ pub(in crate::pages) enum Place {
     /// The wire's two slots.
     HomeBase,
     Preview,
-    /// The release's own Projects page (`grant_projects_page`).
+    /// The release's own Projects page and its Widgets page (`grant_release_page`).
     Projects,
+    Widgets,
 }
 
 impl From<PageSlot> for Place {
@@ -42,7 +52,7 @@ impl From<PageSlot> for Place {
 
 impl Grant {
     pub fn ordinary(site: Arc<Site>) -> Self {
-        Self { site, entry: None, scope: ReplyScope::None, shared: false, embed: false, place: Place::Open }
+        Self { site, entry: None, scope: ReplyScope::None, shared: false, framed: None, place: Place::Open }
     }
 
     pub fn new(site: Site, entry: &str, scope: ReplyScope, shared: bool) -> Self {
@@ -60,23 +70,23 @@ impl Grant {
             && self.site.same_roots(&other.site)
     }
 
-    /// The ordinary grant of a page another page shows in a frame.
-    pub fn embedded(site: Site) -> Self { Self { embed: true, ..Self::ordinary(Arc::new(site)) } }
+    /// The ordinary grant of what another page shows in a frame.
+    pub fn framed(site: Site, framed: Framed) -> Self { Self { framed: Some(framed), ..Self::ordinary(Arc::new(site)) } }
 
-    /// Every document of it is a page another page shows in a frame.
-    pub fn is_embed(&self) -> bool { self.embed }
+    /// What its documents are to the page that frames them; `None` for a grant that is opened by itself.
+    pub fn is_framed(&self) -> Option<Framed> { self.framed }
 
     /// Whether the listener that asked for this grant may serve it: a grant with a right belongs to the rights listener,
-    /// one with neither to the plain one, and an embed to either, since it is asked for at its caller's address.
+    /// one with neither to the plain one, and a framed one to either, since it is asked for at its caller's address.
     pub fn serves_on(&self, rights_listener: bool) -> bool {
-        self.embed || self.entry.is_some() == rights_listener
+        self.framed.is_some() || self.entry.is_some() == rights_listener
     }
 
     /// How the document at `path` is served: `Some` with its reply scope and shared right when it is served plainly (the
     /// entry has the grant's own; any document of a grant with neither has none), and `None` when it is sandboxed with
-    /// neither right: every document of an embed, and every document but the entry of a grant with a right.
+    /// neither right: every document of a framed grant, and every document but the entry of a grant with a right.
     pub fn serve_at(&self, path: &str) -> Option<(ReplyScope, bool)> {
-        if self.embed {
+        if self.framed.is_some() {
             return None;
         }
         match &self.entry {

@@ -27,6 +27,7 @@ pub(in crate::ui) fn mouse_input(state: &mut State, event_loop: &ActiveEventLoop
         for url in state.drain_overview_view() {
             crate::ui::home_drive::open_outside(&url);
         }
+        state.drain_widgets_view();
         state.take_keys_from_page();
         state.projects.places().person_acted();
     }

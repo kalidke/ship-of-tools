@@ -812,7 +812,7 @@ impl State {
             };
             let loads = |log: &Arc<Mutex<Vec<String>>>| log.lock().unwrap().iter().filter(|l| l.contains("/nonce/index.html")).count();
             this.overview_wired(|s, w, _made| {
-                s.overview_page = PaneView::of_window(&s.window, &s.wake);
+                s.overview_page = PaneView::of_window(&s.window, &s.wake, PaneFocus::Preview);
                 ensure!(s.overview_page.unavailable().is_none(), "the helper beside the program was not found: {:?}", s.overview_page.unavailable());
                 s.overview_told(w, A, ProjectsPageReply::Granted(format!("http://127.0.0.1:{port}/nonce/index.html")))?;
                 let wait = |what: &str, want: &[&str], s: &mut State| -> anyhow::Result<()> {
@@ -882,7 +882,7 @@ impl State {
         self.overview_beside_the_helper(|this| {
             let (port, log) = shipped_page::serve(sot_platform::host::paths::resource_dir("rust/backend/pages/projects"), true)?;
             this.overview_wired(|s, w, _made| {
-                s.overview_page = PaneView::of_window(&s.window, &s.wake);
+                s.overview_page = PaneView::of_window(&s.window, &s.wake, PaneFocus::Preview);
                 ensure!(s.overview_page.unavailable().is_none(), "the helper beside the program was not found: {:?}", s.overview_page.unavailable());
                 s.overview_told(w, A, ProjectsPageReply::Granted(format!("http://127.0.0.1:{port}/nonce/index.html")))?;
                 let last = |verb: &str| log.lock().unwrap().iter().rev().find(|a| a.verb.as_deref() == Some(verb)).map(|a| a.sent.clone());
@@ -938,7 +938,7 @@ impl State {
                 log.lock().unwrap().iter().filter(|a| a.verb.as_deref() == Some(verb) && (after.is_none() || a.after == after)).count()
             };
             this.overview_wired(|s, w, _made| {
-                s.overview_page = PaneView::of_window(&s.window, &s.wake);
+                s.overview_page = PaneView::of_window(&s.window, &s.wake, PaneFocus::Preview);
                 ensure!(s.overview_page.unavailable().is_none(), "the helper beside the program was not found: {:?}", s.overview_page.unavailable());
                 s.overview_told(w, A, ProjectsPageReply::Granted(format!("http://127.0.0.1:{port}/nonce/index.html")))?;
                 let wait = |what: &str, done: &dyn Fn() -> bool, s: &mut State| -> anyhow::Result<()> {

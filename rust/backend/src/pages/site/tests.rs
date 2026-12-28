@@ -246,14 +246,14 @@ mod slot_tests {
         let release = release();
         let folder = release.path().to_str().unwrap();
         let home = open_at(OWNER, PageSlot::HomeBase, folder, "index.html", ReplyScope::All, true);
-        let projects = grant_projects_page(OWNER, release.path()).unwrap();
+        let projects = grant_release_page(OWNER, Place::Projects, release.path()).unwrap();
         assert_ne!(projects, home, "a grant of its own for the same page and rights");
-        let other = grant_projects_page(OTHER, release.path()).unwrap();
+        let other = grant_release_page(OTHER, Place::Projects, release.path()).unwrap();
         assert_ne!(other, projects, "two windows hold two");
         for _ in 0..=SITES_PER_WINDOW {
             set_root(OWNER, Site::plain(PathBuf::from("/site"))).unwrap();
         }
-        assert_eq!(grant_projects_page(OWNER, release.path()).unwrap(), projects, "asked again, the URL held");
+        assert_eq!(grant_release_page(OWNER, Place::Projects, release.path()).unwrap(), projects, "asked again, the URL held");
         assert_eq!(open_at(OWNER, PageSlot::HomeBase, folder, "index.html", ReplyScope::All, true), home, "the home base's stands");
         let moved = open(OWNER, PageSlot::HomeBase, "other.html");
         assert!(root_for(&home).is_none() && root_for(&moved).is_some());
@@ -273,7 +273,7 @@ mod slot_tests {
         let empty = tempfile::tempdir().unwrap();
         let grants = || SITE_ROOTS.read().unwrap().values().filter(|(owner, _)| *owner == OWNER).count();
         let refused = |folder: &Path| {
-            let (words, code) = grant_projects_page(OWNER, folder).unwrap_err();
+            let (words, code) = grant_release_page(OWNER, Place::Projects, folder).unwrap_err();
             assert_eq!(code, "page_missing");
             assert!(words.contains(folder.join("index.html").to_str().unwrap()) && words.contains("installer again"), "{words}");
         };
@@ -282,7 +282,7 @@ mod slot_tests {
         refused(empty.path());
         assert_eq!(grants(), 0);
         let release = release();
-        let held = grant_projects_page(OWNER, release.path()).unwrap();
+        let held = grant_release_page(OWNER, Place::Projects, release.path()).unwrap();
         std::fs::remove_file(release.path().join("index.html")).unwrap();
         refused(release.path());
         assert!(root_for(&held).is_some() && grants() == 1, "the grant already held stands");

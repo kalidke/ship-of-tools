@@ -166,6 +166,7 @@ mod home_drive;
 mod host_view;
 mod overview;
 mod overview_drive;
+mod release_page;
 mod page_proxy;
 mod proxy_arms;
 mod events;
@@ -258,6 +259,9 @@ struct State {
     /// first need on the home base's address).
     overview: overview::Overview,
     overview_page: preview::web_drive::PaneView,
+    /// The Widgets drawer's page, and its view, made as the overview's are.
+    widgets_web: release_page::ReleasePage,
+    widgets_page: preview::web_drive::PaneView,
     /// The hub's counts of new chat posts, which the strip draws and the Chat drawer clears.
     post_counts: drawer::chat::PostCounts,
     /// The computers whose daemon keeps a window's page place (their hello said so); the home page is asked of none other.

@@ -236,6 +236,7 @@ pub async fn run(opts: Opts) -> Result<()> {
     let reply_rows = workspaces.clone();
     let page_windows = clients.clone();
     let declaring_windows = clients.clone();
+    let (widget_rows, whole_rows, widget_windows) = (workspaces.clone(), workspaces.clone(), clients.clone());
     start_page_servers(Arc::new(crate::pages::site::verbs::PageVerbs::new(
         Arc::new(move || {
             let agents = crate::comm::registry::registry::try_read_comm_agents().map_err(anyhow::Error::msg)?;
@@ -247,7 +248,10 @@ pub async fn run(opts: Opts) -> Result<()> {
         }),
         Arc::new(move |owner| page_windows.window_connection(owner)),
         fe_command_tx.clone(),
-    ).with_shared(shared_ws.ops(workspaces.clone())).with_direct(
+    ).with_shared(shared_ws.ops(workspaces.clone())).with_widgets(crate::pages::site::verbs::WidgetOps {
+        list: Arc::new(move || crate::rows::widget_sessions(&widget_rows.list(), &store::declared_host(), &widget_windows.declared_sessions())),
+        one: Arc::new(move |row, name| crate::rows::whole_widget(&whole_rows.list(), row, name)),
+    }).with_direct(
         Arc::new(move |workspace_id: String, handle: String, line: String, request_id: String| -> crate::pages::site::verbs::DirectReply {
             let rows = reply_rows.clone();
             Box::pin(async move {

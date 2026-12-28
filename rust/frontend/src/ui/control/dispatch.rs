@@ -90,7 +90,9 @@ impl State {
                     ResultRoute::Switch(target) => {
                         // so in the Queue, whose card's session this is
                         let from_queue = self.close_queue();
-                        self.switch_to_resolved_workspace(target, from_home || from_queue);
+                        // and on the wall, which the switch closes
+                        let from_wall = self.layout_help.wall();
+                        self.switch_to_resolved_workspace(target, from_home || from_queue || from_wall);
                     }
                     ResultRoute::Refusal(reason) => self.refuse_result(&reason),
                     _ => unreachable!("goto always switches a resolved target"),

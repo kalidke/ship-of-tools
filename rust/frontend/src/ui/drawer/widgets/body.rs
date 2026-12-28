@@ -149,6 +149,7 @@ fn words(widget: &Widget) -> String {
         WidgetForm::Progress { value, of } => format!("{} of {}", number(*value), number(*of)),
         WidgetForm::Series { points, unit } => points.last().map_or("no numbers yet".into(), |last| with_unit(number(*last), unit)),
         WidgetForm::Image { .. } => String::new(),
+        WidgetForm::Page { .. } => "this window cannot show it".into(),
     };
     cell_row(&words).into_owned()
 }
@@ -217,6 +218,7 @@ impl Body {
         match widget.form {
             WidgetForm::Image { .. } => 0,
             WidgetForm::Value { .. } => BIG_ROWS,
+            WidgetForm::Page { .. } => 1,
             _ if self.wall => 1,
             _ => BIG_ROWS,
         }
@@ -226,7 +228,7 @@ impl Body {
     /// grow as that comes.
     fn rows_of(&self, widget: &Widget) -> usize {
         self.head() + self.word_rows(widget) + match widget.form {
-            WidgetForm::Value { .. } => 0,
+            WidgetForm::Value { .. } | WidgetForm::Page { .. } => 0,
             WidgetForm::Progress { .. } => 1 + usize::from(widget.state.is_none()),
             WidgetForm::Series { .. } => PLOT_ROWS,
             WidgetForm::Image { .. } => PICTURE_ROWS[usize::from(self.wall)],
@@ -369,7 +371,7 @@ impl Body {
             out.push((Figure::Ground { marked: at.tile == self.at, failed: *part == Part::Failed }, CellSpan { x: at.x, y: y(at.top), w: at.w, h: at.h }, paint));
             let (head, said) = (self.head(), self.word_rows(widget));
             let (figure, row, h) = match &widget.form {
-                WidgetForm::Value { .. } => (None, 0, 0),
+                WidgetForm::Value { .. } | WidgetForm::Page { .. } => (None, 0, 0),
                 WidgetForm::Progress { value, of } => (Some(Figure::Bar(if *of > 0.0 { (value / of).clamp(0.0, 1.0) } else { 0.0 })), head + said, 1),
                 WidgetForm::Series { points, .. } => (Some(Figure::Plot(points)), head, at.h - head - said),
                 WidgetForm::Image { file } => (Some(Figure::Picture { key: key.clone(), file, at: widget.at }), head, at.h - head),

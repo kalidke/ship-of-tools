@@ -251,6 +251,18 @@ impl Site {
         (&self.content_root, &self.url_root) == (&other.content_root, &other.url_root)
     }
 
+    /// Both serve one and the same folder object: a folder put in another's place at its path is another.
+    pub(super) fn same_folder(&self, other: &Site) -> bool {
+        #[cfg(unix)]
+        let same = {
+            let of = |site: &Site| site.pin.as_ref().and_then(|pin| pin.identity().ok());
+            of(self).is_some_and(|mine| Some(mine) == of(other))
+        };
+        #[cfg(not(unix))]
+        let same = true;
+        same && self.same_roots(other)
+    }
+
     /// A plain site: served from `root` alone, no linked data. Today's behaviour.
     pub fn plain(root: PathBuf) -> Site {
         let root = root.canonicalize().unwrap_or(root);

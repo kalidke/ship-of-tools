@@ -57,6 +57,35 @@ pub(crate) struct PageRow {
     pub widgets: Vec<sot_protocol::Widget>,
 }
 
+/// A session with widgets, as the release's Widgets page lists it.
+#[derive(Serialize)]
+pub(crate) struct WidgetRow {
+    /// The row's id on this daemon; empty for a session of another computer, which its handle names.
+    pub row: String,
+    pub handle: String,
+    pub host: String,
+    pub name: String,
+    pub widgets: Vec<sot_protocol::Widget>,
+}
+
+/// One widget whole, as its file has it now.
+pub(crate) struct WidgetFile {
+    pub widget: sot_protocol::Widget,
+    /// The file's `data`, an object: what a widget's page draws.
+    pub data: Value,
+    /// The session's folder, and the path from there of the page or picture the widget names.
+    pub root: PathBuf,
+    pub file: Option<String>,
+}
+
+/// Rows' widgets, for the release's Widgets page. Both may block.
+pub(crate) struct WidgetOps {
+    /// Every session with widgets that this daemon knows of.
+    pub list: Arc<dyn Fn() -> Vec<WidgetRow> + Send + Sync>,
+    /// The widget of this name of this daemon's row of this id.
+    pub one: Arc<dyn Fn(&str, &str) -> Option<WidgetFile> + Send + Sync>,
+}
+
 /// A handle resolved to a row of the serving daemon, with its freshly read question's page.
 pub(crate) struct RowRef {
     pub workspace_id: String,
@@ -134,8 +163,12 @@ pub(crate) struct PageVerbs {
     receipts: Arc<dyn Fn() -> Value + Send + Sync>,
     /// The shared workspace's operations; none in a daemon that does not serve the shared workspace.
     shared: Option<SharedOps>,
+    /// Rows' widgets; none in a page set of a test.
+    widgets: Option<WidgetOps>,
     bodies: Arc<Semaphore>,
     states_in_flight: Arc<Semaphore>,
+    /// A widget's file is read from a session's folder, which may be on a drive that does not answer: such reads hold up one another alone.
+    widgets_in_flight: Arc<Semaphore>,
     actions_in_flight: Arc<Semaphore>,
 }
 
@@ -155,6 +188,8 @@ impl PageVerbs {
             }),
             receipts: Arc::new(|| json!([])),
             shared: None,
+            widgets: None,
+            widgets_in_flight: Arc::new(Semaphore::new(MAX_IN_FLIGHT)),
             bodies: Arc::new(Semaphore::new(MAX_IN_FLIGHT)),
             states_in_flight: Arc::new(Semaphore::new(MAX_IN_FLIGHT)),
             actions_in_flight: Arc::new(Semaphore::new(MAX_IN_FLIGHT)),
@@ -175,6 +210,12 @@ impl PageVerbs {
     /// The shared workspace's operations, for pages whose grant carries the shared right.
     pub(crate) fn with_shared(mut self, shared: SharedOps) -> Self {
         self.shared = Some(shared);
+        self
+    }
+
+    /// Rows' widgets, for the release's Widgets page.
+    pub(crate) fn with_widgets(mut self, widgets: WidgetOps) -> Self {
+        self.widgets = Some(widgets);
         self
     }
 
@@ -216,10 +257,10 @@ impl PageVerbs {
         // A blocked action must not spend polling capacity.
         let verb = body.get("verb").and_then(Value::as_str).unwrap_or("").to_string();
         let verb = verb.as_str();
-        let budget = if matches!(verb, "states" | "shared.read" | "shared.projects") {
-            &self.states_in_flight
-        } else {
-            &self.actions_in_flight
+        let budget = match verb {
+            "states" | "widgets" | "shared.read" | "shared.projects" => &self.states_in_flight,
+            "widget" => &self.widgets_in_flight,
+            _ => &self.actions_in_flight,
         };
         let Ok(permit) = budget.clone().try_acquire_owned() else {
             return refuse(stream, "503 Service Unavailable", "server_busy", "all four handlers for this verb class are busy; try again", request.keep).await;
@@ -265,6 +306,9 @@ impl PageVerbs {
         }
         if verb == "select" {
             return self.select(capability, shared, body);
+        }
+        if matches!(verb, "widgets" | "widget") || verb == "goto" && body.get("row").is_some() {
+            return self.widget_verb(capability, reply_scope, verb, body, permit).await;
         }
         // No HTTP verb confirms or types a reply.
         if !matches!(verb, "goto" | "open" | "reply") {
@@ -415,6 +459,61 @@ impl PageVerbs {
 }
 
 impl PageVerbs {
+    /// What the release's Widgets page asks, of an entry that answers every session (the scope `all`) and no other, since an answer
+    /// opens a folder's files to its caller. `widgets` lists the sessions that have any. `widget {row, name}` answers one whole, `url`
+    /// being the path on the caller's own origin of the page or picture it names, or `refused` why that cannot be shown. `goto {row}`
+    /// shows such a session, one with no handle too.
+    async fn widget_verb(&self, capability: &Capability, reply_scope: &sot_protocol::ReplyScope, verb: &str, body: &Value, permit: Arc<OwnedSemaphorePermit>) -> Result<(&'static str, Value)> {
+        let (Some(ops), sot_protocol::ReplyScope::All) = (&self.widgets, reply_scope) else {
+            return Ok(("403 Forbidden", error("no_widgets_scope", "the widgets of every session are shown by Ship of Tools' own Widgets page")));
+        };
+        let text = |name: &str| body.get(name).and_then(Value::as_str).unwrap_or_default().to_string();
+        let (row, name) = (text("row"), text("name"));
+        if verb == "widget" {
+            let Capability::Prefix { owner, nonce } = capability else { return Ok(bad_request_value()) };
+            let (one, owner, nonce) = (ops.one.clone(), *owner, nonce.clone());
+            let answer = tokio::task::spawn_blocking(move || {
+                let _permit = permit;
+                let WidgetFile { widget, data, root, file } = one(&row, &name)?;
+                let mut answer = json!({"ok": true, "widget": widget, "data": data});
+                match file.map(|file| super::widget_room_path(owner, &nonce, &root, &file)) {
+                    Some(Ok(url)) => answer["url"] = url.into(),
+                    Some(Err(words)) => answer["refused"] = words.into(),
+                    None => {}
+                }
+                Some(answer)
+            }).await?;
+            return Ok(match answer {
+                Some(answer) => ("200 OK", answer),
+                None => ("409 Conflict", error("no_widget", "the session shows no widget of this name")),
+            });
+        }
+        let list = ops.list.clone();
+        let sessions = tokio::task::spawn_blocking(move || { let _permit = permit; list() }).await?;
+        if !capability.live() { return Ok(grant_gone()); }
+        if verb == "widgets" {
+            return Ok(("200 OK", json!({"ok": true, "sessions": sessions})));
+        }
+        if row.is_empty() || !sessions.iter().any(|session| session.row == row) {
+            return Ok(("409 Conflict", error("not_a_row", "no session of this computer with widgets has this id")));
+        }
+        Ok(self.tell_window(capability, "goto_workspace", json!({"workspace": row})))
+    }
+
+    /// Gives the window that opened the page a command: 202, or 503 `window_gone` where none is live.
+    fn tell_window(&self, capability: &Capability, cmd: &str, args: Value) -> (&'static str, Value) {
+        let Some(window) = (self.window)(capability.owner()) else {
+            return window_gone();
+        };
+        let evt = FeCommandEvt { v: 1, cmd: cmd.into(), args, target: Some(window.handle), target_serial: Some(window.serial) };
+        if self.fe.send(evt).is_err() {
+            return window_gone();
+        }
+        ("202 Accepted", json!({"ok": true}))
+    }
+}
+
+impl PageVerbs {
     /// `select`, `{node?, open?}`: the shared right first, as the shared verbs check it, then the fields, then the window
     /// command `projects_select {node, open}` by `goto`'s route (the grant owner's newest live named connection). An absent
     /// or null `node` is sent as `""` and an absent or null `open` as `false`.
@@ -438,17 +537,7 @@ impl PageVerbs {
             },
         };
         if !capability.live() { return Ok(grant_gone()); }
-        let Some(window) = (self.window)(capability.owner()) else {
-            return Ok(window_gone());
-        };
-        let evt = FeCommandEvt {
-            v: 1, cmd: "projects_select".into(), args: json!({"node": node, "open": open}),
-            target: Some(window.handle), target_serial: Some(window.serial),
-        };
-        if self.fe.send(evt).is_err() {
-            return Ok(window_gone());
-        }
-        Ok(("202 Accepted", json!({"ok": true})))
+        Ok(self.tell_window(capability, "projects_select", json!({"node": node, "open": open})))
     }
 }
 
@@ -475,7 +564,7 @@ fn window_gone() -> (&'static str, Value) {
 }
 
 fn bad_request_value() -> (&'static str, Value) {
-    ("400 Bad Request", error("bad_request", "expected states, goto, open, reply, select or a shared verb with the required fields"))
+    ("400 Bad Request", error("bad_request", "expected states, goto, open, reply, select, widgets, widget or a shared verb with the required fields"))
 }
 
 async fn bad_request(stream: &mut TcpStream, keep: bool) -> Result<bool> {

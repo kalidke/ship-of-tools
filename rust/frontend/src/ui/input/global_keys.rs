@@ -355,6 +355,7 @@ pub(in crate::ui) fn drawer_chords(state: &mut State, key: KeyPress<'_>, label: 
 /// Help it did), is the one opening that starts a new shell in place of an ended one.
 pub(in crate::ui) fn step_drawer(state: &mut State, slot: DrawerContent, label: Option<KeyCell>) {
     let opens = state.layout_help.row_drawer().content != slot;
+    if slot == DrawerContent::Widgets { state.widgets_web.again(); }
     let preset = state.settings.resolve_preset(state.monitor_aspect);
     let effect = if state.overview.queue_open() {
         if slot == DrawerContent::Widgets { state.layout_help.widgets_take_keys_from(state.overview.queue_pane().unwrap_or(PaneFocus::NavTree)); }

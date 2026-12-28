@@ -98,6 +98,21 @@ impl KeyBindings {
         [Scope::Overview, Scope::Queue, Scope::QueuePage].into_iter().map(scope).chain(arrows.into_iter().map(arrow)).collect()
     }
 
+    /// The keys the Widgets page is told, spelled as [`page_bindings`](Self::page_bindings) spells them: those of the drawer's own actions
+    /// and of its scroll. A chord that is the window's too never reaches the page.
+    pub(in crate::ui) fn widget_bindings(&self) -> String {
+        let told = ACTIONS.iter().filter(|s| s.scope == Scope::Widgets || matches!(s.action, Action::ScrollPageDown | Action::ScrollPageUp));
+        let keys = |s: &super::ActionSpec| self.chords[&s.action].iter().map(Chord::in_page).collect::<Vec<_>>();
+        serde_json::json!(told.map(|s| (s.name, keys(s))).collect::<BTreeMap<_, _>>()).to_string()
+    }
+
+    /// What the Widgets page's title leaves to it: named `large`, while a widget is shown large, the keys that would leave the drawer,
+    /// which then bring back the others.
+    pub(in crate::ui) fn widgets_by_title(&self) -> sot_webview::ByTitle {
+        let back = [Action::ReturnNav, Action::RestoreLayout].iter().flat_map(|a| self.view_chords(*a)).collect();
+        vec![("large".to_string(), back)]
+    }
+
     /// The keys Help shows for `action` over the page while `scope` holds, as `active_labels` does over a pane.
     pub(in crate::ui) fn page_labels(&self, action: Action, scope: Scope, allowed: impl Fn(Action) -> bool) -> Vec<String> {
         self.page_chords(action, scope, allowed).iter().map(|c| c.label(cfg!(target_os = "macos"))).collect()

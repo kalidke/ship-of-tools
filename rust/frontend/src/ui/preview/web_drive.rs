@@ -10,6 +10,8 @@ use sot_webview::Bounds;
 /// The preview's page's view, and where it was last placed.
 pub(in crate::ui) struct PaneView {
     holder: ViewHolder,
+    /// The pane the view is in: the page has the keys while the window's focus is there.
+    pane: PaneFocus,
     /// Where the view fills the window while it shows; `None` while it is hidden.
     placed: Option<Bounds>,
     /// The preview pane's rectangle as the last frame laid it out, shown or not: where a view is built and what it is given
@@ -40,8 +42,8 @@ pub(in crate::ui) struct Said {
 }
 
 impl PaneView {
-    pub(in crate::ui) fn of_window(window: &MainWindow, wake: &MainWake) -> Self {
-        Self { holder: ViewHolder::of_window(window, wake), placed: None, rect: None, given: None, chords: Vec::new(), told: Vec::new(), focused: false, keys: false, clicked_from: None }
+    pub(in crate::ui) fn of_window(window: &MainWindow, wake: &MainWake, pane: PaneFocus) -> Self {
+        Self { holder: ViewHolder::of_window(window, wake), pane, placed: None, rect: None, given: None, chords: Vec::new(), told: Vec::new(), focused: false, keys: false, clicked_from: None }
     }
 
     #[cfg(test)]
@@ -144,7 +146,7 @@ impl PaneView {
             return false;
         }
         (self.focused, self.keys) = (true, true);
-        self.clicked_from = Some(from).filter(|from| *from != PaneFocus::Preview);
+        self.clicked_from = Some(from).filter(|from| *from != self.pane);
         true
     }
 
@@ -343,7 +345,7 @@ impl State {
     /// it as at any press.
     pub(in crate::ui) fn take_keys_from_page(&mut self) {
         let from = self.page_clicked_from();
-        for page in [&mut self.pane_page, &mut self.overview_page] {
+        for page in [&mut self.pane_page, &mut self.overview_page, &mut self.widgets_page] {
             page.took_back();
             page.clicked_from = None;
         }
@@ -365,20 +367,27 @@ impl State {
     /// The pane a wheel step over the window scrolls: the focused one, and after a click into the shown page the pane the click
     /// took the focus from, since a step over the page is the page's and never reaches the window.
     pub(in crate::ui) fn wheel_pane(&self) -> PaneFocus {
-        self.page_clicked_from().filter(|_| self.pane_page.shown() || self.overview_page.shown()).unwrap_or(self.focus_prompts.focus())
+        self.page_clicked_from().filter(|_| self.pane_page.shown() || self.overview_page.shown() || self.widgets_page.shown()).unwrap_or(self.focus_prompts.focus())
     }
 
     /// The pane a click into the page took the focus from, while the focus is still where the click put it; none under the Queue,
     /// which its key opened over that pane.
     fn page_clicked_from(&self) -> Option<PaneFocus> {
-        self.pane_page.clicked_from.or(self.overview_page.clicked_from).filter(|_| self.focus_prompts.focus() == PaneFocus::Preview && !self.overview.queue_open())
+        let focus = self.focus_prompts.focus();
+        let of = |page: &PaneView| page.clicked_from.filter(|_| focus == page.pane);
+        of(&self.pane_page).or(of(&self.overview_page)).or(of(&self.widgets_page)).filter(|_| !self.overview.queue_open())
     }
 
-    /// Runs each window key the page told, as if typed in the preview pane (the window's focus moves there).
+    /// The next window key a page told, and the pane that page is in.
+    fn next_page_chord(&mut self) -> Option<(PaneFocus, sot_webview::Chord)> {
+        [&mut self.pane_page, &mut self.overview_page, &mut self.widgets_page].into_iter().find_map(|page| Some((page.pane, page.take_told()?)))
+    }
+
+    /// Runs each window key the page told, as if typed in the page's pane (the window's focus moves there).
     pub(in crate::ui) fn run_page_chords(&mut self, event_loop: &ActiveEventLoop) {
         // one at a time: the page has the keys as each of its chords runs, whatever the one before it did with the focus
-        while let Some(chord) = self.pane_page.take_told().or_else(|| self.overview_page.take_told()) {
-            self.focus_prompts.set_focus(PaneFocus::Preview);
+        while let Some((pane, chord)) = self.next_page_chord() {
+            self.focus_prompts.set_focus(pane);
             crate::ui::input::keypress::page_chord(self, event_loop, chord);
         }
     }
@@ -406,7 +415,7 @@ impl PaneView {
     }
 
     fn holding((holder, made): (ViewHolder, std::rc::Rc<std::cell::RefCell<Vec<crate::ui::home_drive::Made>>>)) -> (Self, std::rc::Rc<std::cell::RefCell<Vec<crate::ui::home_drive::Made>>>) {
-        (Self { holder, placed: None, rect: None, given: None, chords: Vec::new(), told: Vec::new(), focused: false, keys: false, clicked_from: None }, made)
+        (Self { holder, pane: PaneFocus::Preview, placed: None, rect: None, given: None, chords: Vec::new(), told: Vec::new(), focused: false, keys: false, clicked_from: None }, made)
     }
 }
 

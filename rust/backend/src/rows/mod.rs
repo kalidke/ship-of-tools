@@ -32,7 +32,7 @@ use crate::files::watcher::{PreviewChanged, Watcher};
 use sot_protocol::reply::HandlerOutput;
 
 pub(crate) use run::resume::resume_all;
-pub(crate) use widgets::run as look_at_widgets;
+pub(crate) use widgets::{run as look_at_widgets, sessions as widget_sessions, whole as whole_widget};
 pub(crate) use spawn::state_root::STATE_ROOT_HINT;
 
 use gate::RunGate;

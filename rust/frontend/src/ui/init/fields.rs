@@ -50,8 +50,9 @@ impl State {
         } = content;
         let (draws_wake, widgets_wake) = (wake.clone(), wake.clone());
         let home_view = crate::ui::home_drive::ViewHolder::of_window(&window, &wake);
-        let pane_page = crate::ui::preview::web_drive::PaneView::of_window(&window, &wake);
-        let overview_page = crate::ui::preview::web_drive::PaneView::of_window(&window, &wake);
+        let pane_page = crate::ui::preview::web_drive::PaneView::of_window(&window, &wake, PaneFocus::Preview);
+        let overview_page = crate::ui::preview::web_drive::PaneView::of_window(&window, &wake, PaneFocus::Preview);
+        let widgets_page = crate::ui::preview::web_drive::PaneView::of_window(&window, &wake, PaneFocus::Repl);
         Self {
             window,
             wake,
@@ -147,6 +148,8 @@ impl State {
             pane_page,
             overview: Default::default(),
             overview_page,
+            widgets_web: Default::default(),
+            widgets_page,
             post_counts: Default::default(),
             home_slot_hosts: Default::default(),
             pacer: crate::ui::app::pacing::FramePacer::new(),

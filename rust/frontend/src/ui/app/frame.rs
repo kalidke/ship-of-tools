@@ -64,6 +64,7 @@ impl State {
         let (help_overlay_rect, dialog_rect, overlay_lines) = self.prepare_overlays()?;
         let overview_rect = cells_to_px(self.overview_cells().0);
         self.place_views(show_web, preview_rect, overview_rect, dialog_rect.is_some(), help_overlay_rect);
+        self.place_widgets_page(cells_to_px(repl_cells), dialog_rect.is_some(), help_overlay_rect);
         self.pdf_select.set_cover(help_overlay_rect);
         let covered = dialog_rect.is_some() || self.focus_prompts.prompt().is_some() || self.workspace_picker.is_some();
         self.check_returned_file(began, if covered { Default::default() } else { preview_cells });
@@ -148,9 +149,11 @@ impl State {
         for url in self.drain_overview_view() {
             crate::ui::home_drive::open_outside(&url);
         }
+        self.drain_widgets_view();
         self.after_a_question();
         self.sync_pane_web();
         self.sync_overview();
+        self.sync_widgets_page();
         self.settle_svg_draws();
         self.settle_widget_pictures();
         self.reconcile_selection_share();

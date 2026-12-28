@@ -1,0 +1,73 @@
+/* The Widgets page: dark, one family of letters, tiles that hold a picture of a job and a foot that says whose it is and how old. */
+@font-face { font-family: Sans; font-weight: 500; src: url(fonts/InstrumentSans-Medium.woff2) format("woff2"); }
+@font-face { font-family: Sans; font-weight: 600; src: url(fonts/InstrumentSans-SemiBold.woff2) format("woff2"); }
+:root {
+  --sky: #050917; --panel: #0b101b; --ink: #eaf0fb; --dim: #93a1ba; --faint: #56637c; --line: #1c2536;
+  --aqua: #35d0d8; --blue: #5b8cff; --green: #4fe39a; --red: #ff5d5d; --amber: #ffc06a;
+}
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; background: var(--sky); color: var(--ink); font: 500 14px/1.4 Sans, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+body { user-select: none; -webkit-user-select: none; }
+[hidden] { display: none !important; }
+
+#room { position: absolute; inset: 0; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+#field { position: relative; }
+.part { position: absolute; left: 14px; font-size: 15px; font-weight: 600; color: var(--dim); white-space: nowrap; }
+.part.failed { color: var(--red); }
+
+.tile { position: absolute; display: flex; flex-direction: column; border-radius: 12px; background: var(--panel); box-shadow: 0 0 0 1px var(--line); overflow: hidden; --tone: var(--blue); --tone2: var(--aqua); }
+.tile.done { --tone: var(--green); --tone2: var(--green); } .tile.failed { --tone: var(--red); --tone2: var(--red); box-shadow: 0 0 0 1px var(--red); }
+.tile.quiet { --tone: var(--faint); --tone2: var(--faint); } .tile.quiet .view > :not(iframe):not(.words) { opacity: .6; } .tile.quiet iframe.come { opacity: .55; }
+.keys .tile.mark { box-shadow: 0 0 0 2px var(--blue), 0 0 26px rgba(91, 140, 255, .28); }
+.tile.large { position: fixed; z-index: 5; box-shadow: 0 0 0 1px var(--line), 0 0 0 100vmax rgba(2, 3, 7, .86); }
+
+.view { position: relative; flex: 1; min-height: 0; }
+.view > * { position: absolute; inset: 0; width: 100%; height: 100%; }
+iframe { border: 0; background: var(--panel); opacity: 0; transition: opacity .25s; } iframe.come { opacity: 1; }
+.words { display: grid; place-content: center; padding: 14px 20px; color: var(--dim); text-align: center; line-height: 1.5; overflow-wrap: anywhere; }
+
+.foot { flex: none; display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 6px 0 14px; border-top: 1px solid var(--line); font-size: 13px; color: var(--dim); white-space: nowrap; }
+.foot b { font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
+.foot .who { overflow: hidden; text-overflow: ellipsis; flex: 1 1 0; min-width: 0; }
+.foot .state { color: var(--tone); font-weight: 600; } .foot .state:empty { display: none; }
+.foot button { flex: none; width: 24px; height: 22px; padding: 4px 5px; border: 0; border-radius: 6px; background: none; color: var(--faint); cursor: pointer; }
+.foot button svg { display: block; width: 100%; height: 100%; } .foot button:hover { background: var(--line); color: var(--ink); }
+.large .foot { height: 40px; font-size: 15px; } .large .foot button { width: 30px; height: 28px; }
+
+/* a text, and how far a job is */
+.value { display: flex; align-items: center; padding: 8px 18px; }
+.value span { font-weight: 600; letter-spacing: -.02em; line-height: 1.08; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.value small { font-size: .5em; font-weight: 500; letter-spacing: 0; color: var(--dim); margin-left: .28em; }
+.done .value span { color: var(--green); } .failed .value span { color: var(--red); }
+.progress { display: flex; align-items: center; gap: 20px; padding: 14px 20px; }
+.progress svg { flex: none; display: block; overflow: visible; }
+.progress .round { fill: none; stroke: var(--line); } .progress .arc { fill: none; stroke: url(#tone); stroke-linecap: round; transition: stroke-dashoffset .5s; }
+.progress .part-of { fill: var(--ink); font-weight: 600; text-anchor: middle; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.progress .say { min-width: 0; font-variant-numeric: tabular-nums; } .progress .say b { display: block; font-weight: 600; letter-spacing: -.01em; line-height: 1.15; }
+.progress .say span { display: block; color: var(--dim); margin-top: 4px; }
+.bar { flex-direction: column; align-items: stretch; justify-content: center; gap: 10px; }
+.bar i { display: block; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; } .bar i::before { content: ""; display: block; height: 100%; width: var(--done); border-radius: 4px; background: linear-gradient(90deg, var(--tone), var(--tone2)); transition: width .5s; }
+.bar .say { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; } .bar .say span { margin: 0; }
+
+/* a line of numbers with light under it */
+.series svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.series .line { fill: none; stroke: var(--tone); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.series .soft { fill: none; stroke: var(--tone); stroke-width: 7; opacity: .16; stroke-linejoin: round; }
+.series .under { fill: url(#under); } .series .end { fill: var(--ink); } .series .halo { fill: var(--tone); opacity: .28; }
+.series .last { position: absolute; left: 18px; top: 10px; font-weight: 600; letter-spacing: -.02em; line-height: 1.1; font-variant-numeric: tabular-nums; text-shadow: 0 0 10px var(--panel), 0 0 4px var(--panel); }
+.series .last small { font-size: .5em; font-weight: 500; letter-spacing: 0; color: var(--dim); margin-left: .28em; }
+.series .bound { position: absolute; right: 12px; font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; }
+
+/* a picture, whole, over a dim ground of its own colors */
+.image { overflow: hidden; background: #070b14; } .image img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.image .ground { object-fit: cover; filter: blur(26px) brightness(.34); transform: scale(1.2); }
+
+/* what a widget would say to its session: outside the widget's page, so its words are read before anything is sent */
+.ask { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; background: #131c30; border-top: 1px solid var(--blue); font-size: 14px; }
+.ask span { flex: 1; min-width: 0; max-height: 5.6em; overflow: auto; overflow-wrap: anywhere; } .ask em { font-style: normal; font-weight: 600; }
+.ask button { flex: none; border: 0; border-radius: 7px; padding: 6px 12px; font: 600 13px Sans, sans-serif; color: var(--ink); background: var(--line); cursor: pointer; }
+.ask .send { background: var(--blue); color: #fff; } .ask button:disabled { opacity: .5; cursor: default; }
+
+#none { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 8px; padding: 20px; color: var(--dim); text-align: center; font-size: 15px; }
+#none code { font: 400 13.5px ui-monospace, monospace; color: var(--ink); background: var(--panel); border-radius: 7px; padding: 6px 12px; user-select: text; -webkit-user-select: text; }
+#said { position: fixed; z-index: 9; left: 50%; bottom: 18px; transform: translateX(-50%); max-width: 90vw; padding: 9px 16px; border-radius: 9px; background: var(--ink); color: var(--panel); font-weight: 600; }

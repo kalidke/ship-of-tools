@@ -21,7 +21,8 @@ pub const MAX_WIDGET_POINTS: usize = 500;
 pub const MAX_WIDGETS: usize = 8;
 /// A widget whose file was not written for this many seconds is taken for one of a job that does not run.
 pub const WIDGET_RUNS_SECS: u64 = 15 * 60;
-/// The longest path of an `image` widget's file, in characters: a longer one is no widget, since a cut path names another file.
+/// The longest path of an `image` widget's file or of a `page` widget's page, in characters: a longer one is no widget, since a
+/// cut path names another file.
 pub const MAX_WIDGET_FILE: usize = 512;
 /// The most bytes the widgets of one answer take, as JSON ([`fit_widgets`]). Each entry says its newest twice, so with this
 /// they take at most half of an envelope and never fail the list that carries them.
@@ -77,6 +78,11 @@ pub enum WidgetForm {
     Image {
         file: String,
     },
+    /// A web page in the session's folder, by the same path, that draws what the file's `data` holds. The data is no member
+    /// here: a list and a declaration say that there is such a widget, and who draws it reads the data from its file.
+    Page {
+        page: String,
+    },
 }
 
 /// How a job ended. A widget with none is of a job that runs.
@@ -118,7 +124,7 @@ impl Widget {
     /// reader of a peer's widget applies. A label is cut to `MAX_WIDGET_LABEL` characters, a text to `MAX_WIDGET_TEXT`, a unit to `MAX_WIDGET_UNIT` (an empty one is none), and a series keeps its last
     /// `MAX_WIDGET_POINTS` points; a cut is never a refusal. A number JSON cannot carry (not finite) never reaches the wire:
     /// a series drops that point (before it keeps its last ones). `None` for those that have nothing to cut to: a progress
-    /// with such a number, an image whose path is empty or longer than `MAX_WIDGET_FILE`, and a name longer than `MAX_WIDGET_NAME`.
+    /// with such a number, an image or a page whose path is empty or longer than `MAX_WIDGET_FILE`, and a name longer than `MAX_WIDGET_NAME`.
     pub fn bounded(self) -> Option<Widget> {
         if self.name.chars().count() > MAX_WIDGET_NAME {
             return None;
@@ -134,7 +140,8 @@ impl Widget {
                 WidgetForm::Series { points, unit: unit_of(unit) }
             }
             WidgetForm::Image { file } if (1..=MAX_WIDGET_FILE).contains(&file.chars().count()) => WidgetForm::Image { file },
-            WidgetForm::Image { .. } => return None,
+            WidgetForm::Page { page } if (1..=MAX_WIDGET_FILE).contains(&page.chars().count()) => WidgetForm::Page { page },
+            WidgetForm::Image { .. } | WidgetForm::Page { .. } => return None,
         };
         Some(Widget {
             name: self.name, label: cut(self.label, MAX_WIDGET_LABEL), at: self.at, state: self.state, form,
@@ -148,10 +155,10 @@ fn keep_last(points: &mut Vec<f64>, max: usize) {
 }
 
 /// The one widget a record still says beside its list, for a page that draws one (`widget`), of those with a form such a page
-/// draws, which an image is not: the first by name of those written within [`WIDGET_RUNS_SECS`] of the last written, so it stays
+/// draws, which an image and a page are not: the first by name of those written within [`WIDGET_RUNS_SECS`] of the last written, so it stays
 /// the same one while a job writes several in turn, and after the job.
 pub fn one_widget(widgets: &[Widget]) -> Option<Widget> {
-    let drawn = || widgets.iter().filter(|w| !matches!(w.form, WidgetForm::Image { .. }));
+    let drawn = || widgets.iter().filter(|w| !matches!(w.form, WidgetForm::Image { .. } | WidgetForm::Page { .. }));
     let last = drawn().map(|w| w.at).max()?;
     drawn().filter(|w| last - w.at < WIDGET_RUNS_SECS).min_by(|a, b| a.name.cmp(&b.name)).cloned()
 }

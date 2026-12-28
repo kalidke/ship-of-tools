@@ -349,6 +349,9 @@ pub mod op {
     /// `{"error": <words>, "code"}` with `not_a_window`, `page_missing`, `rights_server_down` or `rng_unavailable`.
     /// Asking again answers the address held.
     pub const PROJECTS_PAGE: &str = "projects.page";
+    /// The address of the release's own Widgets page, which draws every session's widgets: asked and answered as
+    /// [`PROJECTS_PAGE`] is.
+    pub const WIDGETS_PAGE: &str = "widgets.page";
     /// Render a Quarto/markdown doc to a self-contained HTML and return the
     /// bytes for the frontend to open in the OS browser (via a local temp
     /// file — same path as a `text/html` preview's `o`). `execute` selects the

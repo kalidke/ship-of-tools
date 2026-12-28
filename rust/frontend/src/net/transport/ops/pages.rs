@@ -69,25 +69,27 @@ pub(crate) async fn send_docs_open<W: AsyncWrite + Unpin>(
     Ok(())
 }
 
-/// What a `projects.page` came to.
+/// What a `projects.page` or a `widgets.page` came to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum ProjectsPageReply {
-    /// The loopback URL of the daemon's own Projects page, the same one at each ask while its grant lives.
+    /// The loopback URL of the daemon's own page, the same one at each ask while its grant lives.
     Granted(String),
-    /// The daemon is older than the op (its generic unknown-op answer, `is_unsupported`): it has no Projects page.
+    /// The daemon is older than the op (its generic unknown-op answer, `is_unsupported`): it has no such page.
     Unsupported,
     /// Any other error reply, or an answer that does not parse, in words.
     Refused(String),
 }
 
-pub(crate) async fn send_projects_page<W: AsyncWrite + Unpin>(
+pub(crate) async fn send_release_page<W: AsyncWrite + Unpin>(
     mut tx: W,
     pending: &mut HashMap<u64, PendingKind>,
     id: u64,
+    name: &str,
+    kind: PendingKind,
 ) -> Result<()> {
-    tracing::info!(id, "→ projects.page");
-    pending.insert(id, PendingKind::ProjectsPage);
-    codec::write_frame(&mut tx, &Frame::req(id, op::PROJECTS_PAGE, serde_json::json!({})), None).await?;
+    tracing::info!(id, "→ {name}");
+    pending.insert(id, kind);
+    codec::write_frame(&mut tx, &Frame::req(id, name, serde_json::json!({})), None).await?;
     Ok(())
 }
 
@@ -211,19 +213,18 @@ pub(crate) fn on_docs_open(
     }
 }
 
-pub(crate) fn on_projects_page(frame: Frame, emit: &impl Fn(IncomingEvt)) {
+pub(crate) fn release_page_reply(frame: Frame) -> ProjectsPageReply {
     let payload = frame.payload;
-    let reply = if is_unsupported(&frame.op, &payload) {
+    if is_unsupported(&frame.op, &payload) {
         ProjectsPageReply::Unsupported
     } else if let Some(error) = payload.get("error").and_then(|v| v.as_str()) {
         ProjectsPageReply::Refused(error.to_string())
     } else {
         match serde_json::from_value::<DocsOpenRes>(payload) {
             Ok(r) => ProjectsPageReply::Granted(r.url),
-            Err(e) => ProjectsPageReply::Refused(format!("the daemon's answer to projects.page could not be read: {e}")),
+            Err(e) => ProjectsPageReply::Refused(format!("the daemon's answer to {} could not be read: {e}", frame.op)),
         }
-    };
-    emit(IncomingEvt::ProjectsPage { reply });
+    }
 }
 
 pub(crate) fn on_page_reply(

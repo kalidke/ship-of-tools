@@ -47,6 +47,7 @@
 use std::collections::BTreeMap;
 #[cfg(unix)]
 use std::collections::BTreeSet;
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 #[cfg(unix)]
@@ -69,7 +70,8 @@ use sot_protocol::ReplyScope;
 use sot_protocol::PageSlot;
 
 mod grant;
-use grant::{Grant, Place};
+use grant::{Framed, Grant};
+pub(super) use grant::Place;
 pub(super) use grant::holds_right;
 
 /// Per-owner site roots, keyed by an unguessable per-open NONCE — not
@@ -86,7 +88,7 @@ pub(super) use grant::holds_right;
 /// the right one when its owner ends. Empty until the first open. `RwLock::new`
 /// and `BTreeMap::new` are both const, so this initializes without lazy init.
 static SITE_ROOTS: RwLock<BTreeMap<String, (u64, Arc<Grant>)>> = RwLock::new(BTreeMap::new());
-static OWNER_NONCE: RwLock<BTreeMap<u64, std::collections::VecDeque<String>>> = RwLock::new(BTreeMap::new());
+static OWNER_NONCE: RwLock<BTreeMap<u64, VecDeque<String>>> = RwLock::new(BTreeMap::new());
 pub(crate) const SITES_PER_WINDOW: usize = 8;
 
 pub(crate) mod verbs;
@@ -275,7 +277,7 @@ pub(super) fn set_root_scoped(owner: u64, site: Site, entry: &str, scope: ReplyS
     set_grant(owner, Grant::new(site, entry, scope, shared))
 }
 
-/// The nonce of `owner`'s grant for `place`, a slot's or the Projects page's: the one it holds when it was made for the same
+/// The nonce of `owner`'s grant for `place`, a slot's or a page of the release's: the one it holds when it was made for the same
 /// page, authority and site roots, else a new grant that ends the old one (its URL answers 404) and the page it framed. A
 /// grant for such a place is never in the eviction queue, so eight ordinary opens never end it. `None` if the CSPRNG couldn't be read.
 pub(super) fn set_place_root(owner: u64, place: Place, site: Site, entry: &str, scope: ReplyScope, shared: bool) -> Option<String> {
@@ -288,6 +290,9 @@ pub(super) fn set_place_root(owner: u64, place: Place, site: Site, entry: &str, 
         Some((held, true)) => return Some(held),
         Some((held, false)) => {
             roots.remove(&held);
+            for (_, room) in ROOMS_OF.write().unwrap_or_else(|p| p.into_inner()).remove(&held).into_iter().flatten() {
+                roots.remove(&room);
+            }
             if let Some(framed) = EMBED_OF.write().unwrap_or_else(|p| p.into_inner()).remove(&held) {
                 roots.remove(&framed);
                 if let Some(nonces) = queue.get_mut(&owner) {
@@ -301,21 +306,21 @@ pub(super) fn set_place_root(owner: u64, place: Place, site: Site, entry: &str, 
     Some(nonce)
 }
 
-/// The nonce of `owner`'s grant of the release's own Projects page, `index.html` of `folder`, which the caller takes from
-/// the install and never from a request. The page answers every session's question and has the shared right: it is the
-/// release's own code, as the daemon is. The grant serves that folder alone and has a place of its own, so neither it nor the
-/// home base's ends the other. An `index.html` that cannot be read grants nothing and leaves a grant already held.
-pub(super) fn grant_projects_page(owner: u64, folder: &Path) -> std::result::Result<String, (String, &'static str)> {
+/// The nonce of `owner`'s grant of the page of the release's own that is held in `place`, `index.html` of `folder`, which the caller
+/// takes from the install and never from a request. The page answers every session's question, and the Projects page has the
+/// shared right: it is the release's own code, as the daemon is. The grant serves that folder alone and has a place of its own, so
+/// neither it nor the home base's ends the other. An `index.html` that cannot be read grants nothing and leaves a grant already held.
+pub(super) fn grant_release_page(owner: u64, place: Place, folder: &Path) -> std::result::Result<String, (String, &'static str)> {
     let index = folder.join("index.html");
     let readable = std::fs::metadata(&index)
         .and_then(|m| if m.is_file() { std::fs::File::open(&index).map(drop) } else { Err(std::io::Error::other("it is no file")) });
     if let Err(e) = readable {
         return Err((
-            format!("this install has no Projects page: {} could not be read ({e}); run the Ship of Tools installer again", index.display()),
+            format!("this install has no {} page: {} could not be read ({e}); run the Ship of Tools installer again", if place == Place::Projects { "Projects" } else { "Widgets" }, index.display()),
             "page_missing",
         ));
     }
-    set_place_root(owner, Place::Projects, Site::plain(folder.to_path_buf()), "index.html", ReplyScope::All, true)
+    set_place_root(owner, place, Site::plain(folder.to_path_buf()), "index.html", ReplyScope::All, place == Place::Projects)
         .ok_or_else(|| (RNG_UNAVAILABLE.to_string(), "rng_unavailable"))
 }
 
@@ -343,6 +348,7 @@ pub fn remove_root(owner: u64) {
     let mut roots = SITE_ROOTS.write().unwrap_or_else(|p| p.into_inner());
     roots.retain(|_, (grant_owner, _)| *grant_owner != owner);
     EMBED_OF.write().unwrap_or_else(|p| p.into_inner()).retain(|caller, _| roots.contains_key(caller));
+    ROOMS_OF.write().unwrap_or_else(|p| p.into_inner()).retain(|caller, _| roots.contains_key(caller));
     drop((roots, sn));
     let mut p = POOL.write().unwrap_or_else(|p| p.into_inner());
     p.retain(|_, (s, _, _)| *s != owner);
@@ -488,9 +494,58 @@ pub(super) fn embed_grant_path(owner: u64, caller: &str, site: Site, relative: &
     if let Some(old) = old {
         forget_nonce(owner, &old);
     }
-    let nonce = set_grant(owner, Grant::embedded(site))?;
+    let nonce = set_grant(owner, Grant::framed(site, Framed::Page))?;
     EMBED_OF.write().unwrap_or_else(|p| p.into_inner()).insert(caller.to_string(), nonce.clone());
     Some(format!("/{nonce}/{}", encode_url_path(relative)))
+}
+
+/// The folders whose widgets a page shows, by that page's nonce: each with its grant's, the one asked for last at the end.
+static ROOMS_OF: RwLock<BTreeMap<String, VecDeque<(PathBuf, String)>>> = RwLock::new(BTreeMap::new());
+
+/// The most folders one page's frames hold a grant of; the one it asked for longest ago ends for the next.
+const ROOMS: usize = 32;
+
+/// The path, on the calling page's own origin, of the file `relative` of the session folder `root`: a widget's page or picture. One
+/// grant serves all of a folder's, held while its page's own is and outside the window's eight. The path is confined as a question's
+/// page is, and a file that cannot be opened is refused in words.
+pub(super) fn widget_room_path(owner: u64, caller: &str, root: &Path, relative: &str) -> std::result::Result<String, String> {
+    let site = Site::decision(root).ok_or("the session's folder cannot be opened")?;
+    resolve_and_open(&site, relative).map_err(|refusal| refusal.body)?;
+    let path = |nonce: &str| format!("/{nonce}/{}", encode_url_path(relative));
+    let minted = random_token().ok_or(RNG_UNAVAILABLE)?;
+    let mut roots = SITE_ROOTS.write().unwrap_or_else(|p| p.into_inner());
+    if !roots.contains_key(caller) {
+        return Err("the page's grant has ended".into());
+    }
+    let mut all = ROOMS_OF.write().unwrap_or_else(|p| p.into_inner());
+    let rooms = all.entry(caller.to_string()).or_default();
+    if let Some((folder, held)) = rooms.iter().position(|(folder, _)| *folder == site.content_root).and_then(|at| rooms.remove(at)) {
+        if roots.get(&held).is_some_and(|(_, grant)| grant.site.same_folder(&site)) {
+            rooms.push_back((folder, held.clone()));
+            return Ok(path(&held));
+        }
+        roots.remove(&held);
+    }
+    while rooms.len() >= ROOMS {
+        let (_, old) = rooms.pop_front().expect("past the bound");
+        roots.remove(&old);
+    }
+    rooms.push_back((site.content_root.clone(), minted.clone()));
+    roots.insert(minted.clone(), (owner, Arc::new(Grant::framed(site, Framed::Widgets))));
+    Ok(path(&minted))
+}
+
+/// The headers of every response of a widgets' grant, asked for at `host` under `nonce`: the document has an opaque origin, as an
+/// embed's has, and its policy names the grant's own address alone, so it loads the files of its folder, what it carries in itself, and
+/// nothing else. It opens no window, sends no form and frames nothing.
+fn room_headers(host: &str, nonce: &str) -> String {
+    let own = format!("http://{host}/{nonce}/");
+    format!(
+        "Content-Security-Policy: sandbox allow-scripts; default-src 'none'; script-src {own} 'unsafe-inline' 'unsafe-eval' blob:; \
+         style-src {own} 'unsafe-inline'; img-src {own} data: blob:; font-src {own} data:; media-src {own} data: blob:; \
+         connect-src {own} data: blob:; worker-src blob:; form-action 'none'; base-uri 'none'; frame-ancestors http://{host}\r\n\
+         Access-Control-Allow-Origin: *\r\n"
+    )
 }
 
 /// Drop one of `owner`'s prefix grants: its links answer 404 from now on.
@@ -827,14 +882,16 @@ async fn serve_request(stream: &mut TcpStream, buf: &mut Vec<u8>, request: &Requ
 
     // no-cache so a rebuilt site is picked up without a hard browser refresh.
     let mut extra = String::from("Cache-Control: no-cache\r\n");
-    if sandboxed {
-        extra.push_str(SANDBOX_HEADERS);
+    match (grant.is_framed(), &capability, &request.host) {
+        (Some(Framed::Widgets), Capability::Prefix { nonce, .. }, Some(host)) => extra.push_str(&room_headers(host, nonce)),
+        _ if sandboxed => extra.push_str(SANDBOX_HEADERS),
+        _ => {}
     }
     if let Some(cookie) = &set_cookie {
         extra.push_str(&format!("Set-Cookie: {cookie}\r\n"));
     }
     let (mut file, ctype) = (tokio::fs::File::from_std(file), content_type(&resolved));
-    let scrolled = grant.is_embed() && takes_scroll_script(&name, &mut file, ctype).await?;
+    let scrolled = grant.is_framed() == Some(Framed::Page) && takes_scroll_script(&name, &mut file, ctype).await?;
     serve_file(stream, request, &name, file, ctype, &extra, if scrolled { SCROLL_SCRIPT } else { "" }).await
 }
 

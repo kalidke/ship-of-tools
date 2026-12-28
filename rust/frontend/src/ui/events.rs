@@ -283,6 +283,7 @@ impl State {
                 }
                 crate::net::transport::IncomingEvt::DocsSlotOpened { .. } => {}
                 crate::net::transport::IncomingEvt::ProjectsPage { reply } => self.on_projects_page(&event_host, reply),
+                crate::net::transport::IncomingEvt::WidgetsPage { reply } => self.on_widgets_page(&event_host, reply),
                 crate::net::transport::IncomingEvt::PageReplied { handle, outcome, detail } => {
                     self.on_page_replied(handle, outcome, detail)
                 }

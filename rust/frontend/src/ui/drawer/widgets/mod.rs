@@ -1,10 +1,12 @@
 //! The Widgets drawer: how the shown session's jobs are going, and on its key's second press every session's over the whole window
 //! (the wall), from the widgets of the sessions' folders (rows' contract, Widgets) as the lists of the connected computers have them.
-//! Nothing is asked for it but the pictures in view while it is shown.
+//! Nothing is asked for it but the pictures in view while it is shown. Where the hub's release has a page for the drawer and the window
+//! can show one, that page draws it (`page.rs`), and what is here is not drawn.
 
 mod body;
 mod figures;
 mod large_words;
+mod page;
 #[cfg(all(test, feature = "test-window-progress"))]
 mod native_fixture_tests;
 mod pictures;
@@ -38,16 +40,21 @@ pub(in crate::ui) struct WidgetsPane {
     /// The pictures of the last layout, each with its rectangle, and the drawer that clips them.
     placed: Vec<(WidgetKey, ScreenRect)>,
     clip: ScreenRect,
+    /// The hub's page draws the drawer (`page.rs`), so nothing is drawn here but its title.
+    paged: bool,
 }
 
 impl WidgetsPane {
     pub(in crate::ui) fn new(wake: impl Fn() + Send + Sync + 'static) -> Self {
         let none = ScreenRect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 };
-        Self { body: Body::default(), pictures: Pictures::new(wake, small_copy::child()), large: LargeWords::default(), times: TimesLeft::default(), placed: Vec::new(), clip: none }
+        Self { body: Body::default(), pictures: Pictures::new(wake, small_copy::child()), large: LargeWords::default(), times: TimesLeft::default(), placed: Vec::new(), clip: none, paged: false }
     }
 
     /// The drawer's text in `size`.
     pub(in crate::ui) fn lines(&self, size: Size) -> Vec<RtLine<'static>> {
+        if self.paged {
+            return Vec::new();
+        }
         let now = unix_now();
         self.body.lines(size, now, |key| self.pictures.refused(key), |key| self.times.words(key, now))
     }
@@ -107,6 +114,7 @@ impl State {
         let of = self.row_presentation.label(&of.0, &of.1).unwrap_or_default().to_string();
         let groups = self.widget_groups(wall);
         self.widgets.body.refresh(groups, wall, of, unix_now());
+        self.widgets.paged = self.widgets_paged();
     }
 
     /// The figures of the drawer at `rect`, of `size` cells: the rectangles of its tiles, bars and plots; its pictures and its larger
@@ -116,6 +124,11 @@ impl State {
         let px = |span: CellSpan| ScreenRect {
             x: rect.x + span.x as f32 * cell_w, y: rect.y + span.y as f32 * cell_h, w: span.w as f32 * cell_w, h: span.h as f32 * cell_h,
         };
+        if self.widgets.paged {
+            self.widgets.large.clear();
+            self.widgets.placed.clear();
+            return Vec::new();
+        }
         let WidgetsPane { body, pictures, large, placed, clip, .. } = &mut self.widgets;
         (*clip, *placed) = (rect, Vec::new());
         let (mut quads, mut view, mut words) = (Vec::new(), Vec::new(), Vec::new());
