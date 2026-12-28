@@ -541,7 +541,6 @@ impl State {
             self.say_chat_ended_under_the_cursor(&event_host, &dropped);
         }
         self.row_directory.commit_replace(update);
-        self.widgets.see(&event_host, self.row_directory.rows(&event_host).unwrap_or_default());
         self.rebuild_workspace_caches();
         self.apply_leave(event_host.clone(), leave, cursor_stays, ended);
         // A row destroyed elsewhere keeps no parked view, REPL state or tree slot (the shown one only after the move).

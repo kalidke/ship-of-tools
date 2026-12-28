@@ -731,9 +731,16 @@ addEventListener("message", (e) => {
 });
 })()</script>"#;
 
-/// Whether `SCROLL_SCRIPT` may follow this document of an embed: HTML, and not saved in UTF-16, whose reader would show the
+/// What a widget's page ends with, so that the keys come back from any of them, whatever it is made with: Escape in it tells the page
+/// around it to take them, and a double click to show it large.
+const ROOM_SCRIPT: &str = r#"<script>(() => {
+addEventListener("keydown", (e) => { if (e.key === "Escape") parent.postMessage({ close: true }, "*"); }, true);
+addEventListener("dblclick", () => parent.postMessage({ open: true }, "*"));
+})()</script>"#;
+
+/// Whether a script may follow this framed document: HTML, and not saved in UTF-16, whose reader would show the
 /// script's bytes as text. The file is left at its start.
-async fn takes_scroll_script(name: &str, file: &mut tokio::fs::File, ctype: &str) -> Result<bool> {
+async fn takes_script(name: &str, file: &mut tokio::fs::File, ctype: &str) -> Result<bool> {
     use tokio::io::{AsyncReadExt, AsyncSeekExt};
     if !ctype.starts_with("text/html") {
         return Ok(false);
@@ -891,8 +898,11 @@ async fn serve_request(stream: &mut TcpStream, buf: &mut Vec<u8>, request: &Requ
         extra.push_str(&format!("Set-Cookie: {cookie}\r\n"));
     }
     let (mut file, ctype) = (tokio::fs::File::from_std(file), content_type(&resolved));
-    let scrolled = grant.is_framed() == Some(Framed::Page) && takes_scroll_script(&name, &mut file, ctype).await?;
-    serve_file(stream, request, &name, file, ctype, &extra, if scrolled { SCROLL_SCRIPT } else { "" }).await
+    let script = match grant.is_framed() {
+        Some(framed) if takes_script(&name, &mut file, ctype).await? => if framed == Framed::Page { SCROLL_SCRIPT } else { ROOM_SCRIPT },
+        _ => "",
+    };
+    serve_file(stream, request, &name, file, ctype, &extra, script).await
 }
 
 #[cfg(test)]

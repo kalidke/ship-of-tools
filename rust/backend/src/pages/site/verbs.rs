@@ -73,9 +73,26 @@ pub(crate) struct WidgetFile {
     pub widget: sot_protocol::Widget,
     /// The file's `data`, an object: what a widget's page draws.
     pub data: Value,
-    /// The session's folder, and the path from there of the page or picture the widget names.
+    /// The session's folder, and the path from there of the picture or of the page of its own that the widget names; a page of the
+    /// release's is no file of the folder.
     pub root: PathBuf,
     pub file: Option<String>,
+}
+
+/// Where the release keeps its Widgets page, below the resource root, and beneath it, in `ready/`, the pages a widget may name.
+pub(in crate::pages) const WIDGETS_PAGE_DIR: &str = "rust/backend/pages/widgets";
+
+/// The folder and the path in it of the release's page for a widget that names it `name`, or which there are.
+fn ready_page(name: &str) -> std::result::Result<(PathBuf, String), String> {
+    let folder = sot_platform::host::paths::resource_dir(WIDGETS_PAGE_DIR);
+    let file = format!("ready/{name}.html");
+    if folder.join(&file).is_file() {
+        return Ok((folder, file));
+    }
+    let mut names: Vec<String> = std::fs::read_dir(folder.join("ready")).into_iter().flatten().flatten()
+        .filter_map(|entry| Some(entry.file_name().to_str()?.strip_suffix(".html")?.to_string())).collect();
+    names.sort_unstable();
+    Err(format!("no ready-made page has this name; there are {} (a page of the project's own ends in .html)", names.join(", ")))
 }
 
 /// Rows' widgets, for the release's Widgets page. Both may block.
@@ -461,8 +478,9 @@ impl PageVerbs {
 impl PageVerbs {
     /// What the release's Widgets page asks, of an entry that answers every session (the scope `all`) and no other, since an answer
     /// opens a folder's files to its caller. `widgets` lists the sessions that have any. `widget {row, name}` answers one whole, `url`
-    /// being the path on the caller's own origin of the page or picture it names, or `refused` why that cannot be shown. `goto {row}`
-    /// shows such a session, one with no handle too.
+    /// being the path on the caller's own origin of the page or picture it names, or `refused` why that cannot be shown. `goto {row,
+    /// host, handle, name}`, the session's own members of the list and a widget's name, has the window go to that widget as its own key
+    /// does (`goto_widget`): a session of another computer too, which the window reaches itself.
     async fn widget_verb(&self, capability: &Capability, reply_scope: &sot_protocol::ReplyScope, verb: &str, body: &Value, permit: Arc<OwnedSemaphorePermit>) -> Result<(&'static str, Value)> {
         let (Some(ops), sot_protocol::ReplyScope::All) = (&self.widgets, reply_scope) else {
             return Ok(("403 Forbidden", error("no_widgets_scope", "the widgets of every session are shown by Ship of Tools' own Widgets page")));
@@ -476,7 +494,11 @@ impl PageVerbs {
                 let _permit = permit;
                 let WidgetFile { widget, data, root, file } = one(&row, &name)?;
                 let mut answer = json!({"ok": true, "widget": widget, "data": data});
-                match file.map(|file| super::widget_room_path(owner, &nonce, &root, &file)) {
+                let shown = match (&widget.form, file) {
+                    (sot_protocol::WidgetForm::Page { page, .. }, None) => Some(ready_page(page)),
+                    (_, file) => file.map(|file| Ok((root, file))),
+                };
+                match shown.map(|shown| shown.and_then(|(root, file)| super::widget_room_path(owner, &nonce, &root, &file))) {
                     Some(Ok(url)) => answer["url"] = url.into(),
                     Some(Err(words)) => answer["refused"] = words.into(),
                     None => {}
@@ -494,10 +516,11 @@ impl PageVerbs {
         if verb == "widgets" {
             return Ok(("200 OK", json!({"ok": true, "sessions": sessions})));
         }
-        if row.is_empty() || !sessions.iter().any(|session| session.row == row) {
-            return Ok(("409 Conflict", error("not_a_row", "no session of this computer with widgets has this id")));
+        let (host, handle) = (text("host"), text("handle"));
+        if !sessions.iter().any(|s| (&s.row, &s.host, &s.handle) == (&row, &host, &handle) && s.widgets.iter().any(|widget| widget.name == name)) {
+            return Ok(("409 Conflict", error("no_widget", "no session shows this widget any more")));
         }
-        Ok(self.tell_window(capability, "goto_workspace", json!({"workspace": row})))
+        Ok(self.tell_window(capability, "goto_widget", json!({"workspace": row, "host": host, "handle": handle, "name": name})))
     }
 
     /// Gives the window that opened the page a command: 202, or 503 `window_gone` where none is live.

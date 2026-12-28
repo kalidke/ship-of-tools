@@ -432,7 +432,7 @@ pub async fn handle_docs_open(
 /// The release's own pages: each with the place its grant is held in and where the release keeps it, below the resource root.
 const RELEASE_PAGES: [(&str, crate::pages::site::Place, &str); 2] = [
     (op::PROJECTS_PAGE, crate::pages::site::Place::Projects, "rust/backend/pages/projects"),
-    (op::WIDGETS_PAGE, crate::pages::site::Place::Widgets, "rust/backend/pages/widgets"),
+    (op::WIDGETS_PAGE, crate::pages::site::Place::Widgets, crate::pages::site::verbs::WIDGETS_PAGE_DIR),
 ];
 
 /// `projects.page` and `widgets.page`: the address of the release's own page of that name, for a window. The request's payload never

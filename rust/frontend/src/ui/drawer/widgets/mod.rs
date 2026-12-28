@@ -11,7 +11,6 @@ mod page;
 mod native_fixture_tests;
 mod pictures;
 mod small_copy;
-mod time_left;
 
 use std::ops::ControlFlow::{self, Break, Continue};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
@@ -23,7 +22,6 @@ use body::{Body, CellSpan, Figure, Group, Size, Step, WidgetKey};
 use large_words::LargeWords;
 use pictures::Pictures;
 use sot_protocol::WidgetForm;
-use time_left::TimesLeft;
 
 /// A tile's ground and its edge: the marked one's is wider, and a failed one's is the red of its words.
 const GROUND: (u8, u8, u8) = (0x0D, 0x12, 0x20);
@@ -36,7 +34,6 @@ pub(in crate::ui) struct WidgetsPane {
     body: Body,
     pictures: Pictures<Quad>,
     large: LargeWords,
-    times: TimesLeft,
     /// The pictures of the last layout, each with its rectangle, and the drawer that clips them.
     placed: Vec<(WidgetKey, ScreenRect)>,
     clip: ScreenRect,
@@ -47,7 +44,7 @@ pub(in crate::ui) struct WidgetsPane {
 impl WidgetsPane {
     pub(in crate::ui) fn new(wake: impl Fn() + Send + Sync + 'static) -> Self {
         let none = ScreenRect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 };
-        Self { body: Body::default(), pictures: Pictures::new(wake, small_copy::child()), large: LargeWords::default(), times: TimesLeft::default(), placed: Vec::new(), clip: none, paged: false }
+        Self { body: Body::default(), pictures: Pictures::new(wake, small_copy::child()), large: LargeWords::default(), placed: Vec::new(), clip: none, paged: false }
     }
 
     /// The drawer's text in `size`.
@@ -55,14 +52,7 @@ impl WidgetsPane {
         if self.paged {
             return Vec::new();
         }
-        let now = unix_now();
-        self.body.lines(size, now, |key| self.pictures.refused(key), |key| self.times.words(key, now))
-    }
-
-    /// A computer's new list: how its bars moved, whether or not the drawer shows them.
-    pub(in crate::ui) fn see(&mut self, host: &str, rows: &[crate::net::transport::WorkspaceInfo]) {
-        let of = |row: &crate::net::transport::WorkspaceInfo| (host.to_string(), row.slug.clone());
-        self.times.see(host, rows.iter().flat_map(|row| row.widgets.iter().map(move |widget| ((of(row), widget.name.clone()), widget))));
+        self.body.lines(size, unix_now(), |key| self.pictures.refused(key))
     }
 
     /// What the drawer's border says after its name (`Body::title`).
@@ -226,7 +216,26 @@ impl State {
     /// Enter: the marked widget's session is shown, with the keys in its agent pane; of an image, with the file in the preview
     /// and the keys there. The wall is closed for it. A session that cannot be shown is refused in words and nothing moves.
     fn go_to_marked_widget(&mut self) {
-        let Some(((host, slug), widget)) = self.widgets.body.marked().map(|(key, widget)| (key.clone(), widget.clone())) else { return };
+        if let Some((key, widget)) = self.widgets.body.marked().map(|(key, widget)| (key.clone(), widget.clone())) {
+            self.go_to_widget(key, widget);
+        }
+    }
+
+    /// The hub's page asks for the same, naming the widget by its session as the hub knows it: a row of the hub's (`from`) by its id,
+    /// one of another computer by that computer's name and its handle.
+    pub(in crate::ui) fn go_to_paged_widget(&mut self, from: &HostKey, [workspace, computer, handle, name]: [&str; 4]) {
+        let of = |(host, slug): &WsKey| {
+            let row = self.row_directory.rows(host)?.iter().find(|row| row.slug == *slug)?;
+            let its = if workspace.is_empty() { host_label(&self.hosts.declared_host, host) == computer && row.agent_handle == handle } else { host == from && row.workspace_id == workspace };
+            row.widgets.iter().find(|widget| its && widget.name == name).cloned()
+        };
+        match self.row_presentation.keys().iter().find_map(|key| Some((key.clone(), of(key)?))) {
+            Some((key, widget)) => self.go_to_widget(key, widget),
+            None => self.status.set("widgets \u{b7} this window has no such session now"),
+        }
+    }
+
+    fn go_to_widget(&mut self, (host, slug): WsKey, widget: sot_protocol::Widget) {
         let file = match widget.form { WidgetForm::Image { file } => Some(file), _ => None };
         if !self.shows_session(&host, [Some(&slug), None]) && !self.switch_to_workspace(host, Some(slug), None, true) {
             return;

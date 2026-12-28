@@ -2,6 +2,8 @@
 //! folder, and whoever writes the file sets it. The daemon reads the folders of its running sessions while a window is
 //! connected and tells a change; it writes nothing there and keeps nothing but what it last read.
 
+mod ends;
+
 use std::collections::HashSet;
 use std::io::Read;
 use std::path::PathBuf;
@@ -15,6 +17,7 @@ use tokio::sync::broadcast;
 use super::{Workspace, WorkspaceChanged, Workspaces};
 use crate::files::tree::{FilesMode, ID_PREFIX};
 use crate::pages::site::verbs::{WidgetFile, WidgetRow};
+use ends::Ends;
 
 /// Between two looks. A look and no watch: a job may write from another computer, whose writes no watch here hears.
 const EVERY: Duration = Duration::from_secs(2);
@@ -101,10 +104,11 @@ fn widget_of(files: &FilesMode, name: &str, at: u64, json: Value) -> Option<Widg
     let Value::Object(mut members) = json else { return None };
     members.insert("name".into(), name.into());
     members.insert("at".into(), at.into());
+    members.remove("ends");
     let mut widget = serde_json::from_value::<Widget>(Value::Object(members)).ok()?.bounded()?;
     match &mut widget.form {
         WidgetForm::Image { file } => *file = inside(files, file, &["png", "jpg", "jpeg", "svg"])?,
-        WidgetForm::Page { page } => *page = inside(files, page, &["html", "htm"])?,
+        WidgetForm::Page { page, .. } if !sot_protocol::is_ready_page(page) => *page = inside(files, page, &["html"])?,
         _ => {}
     }
     Some(widget)
@@ -143,22 +147,27 @@ pub(crate) fn sessions(rows: &[Arc<Workspace>], host: &str, declared: &[(String,
     out
 }
 
-/// The widget `name` that the running row `row` shows, whole and read now: with its file's `data`, which no list carries, and where the page or
-/// the picture it names stands, its path from the row's folder with every link followed. Blocks.
+/// The widget `name` that the running row `row` shows, whole and read now: with its file's `data`, which no list carries, and where the picture
+/// or the page of the folder it names stands, its path from there with every link followed. Blocks.
 pub(crate) fn whole(rows: &[Arc<Workspace>], row: &str, name: &str) -> Option<WidgetFile> {
     let row = rows.iter().find(|ws| ws.workspace_id == row).filter(|ws| ws.widgets().iter().any(|widget| widget.name == name))?;
     let files = row.files_mode().ok()?;
     let (at, mut json) = read_file(&files, name)??;
     let data = json.get_mut("data").map(Value::take).filter(Value::is_object).unwrap_or_else(|| serde_json::json!({}));
     let widget = widget_of(&files, name, at, json)?;
-    let file = match &widget.form {
-        WidgetForm::Image { file } | WidgetForm::Page { page: file } => {
+    let named = match &widget.form {
+        WidgetForm::Image { file } => Some(file),
+        WidgetForm::Page { page, .. } if !sot_protocol::is_ready_page(page) => Some(page),
+        _ => None,
+    };
+    let file = match named {
+        Some(file) => {
             let path = files.node_id_to_path_confined(&format!("{ID_PREFIX}{file}")).ok()?;
             // one that is not there yet is named as it is written
             let path = path.canonicalize().unwrap_or(path);
             Some(files.path_to_node_id(&path)?.strip_prefix(ID_PREFIX)?.to_string())
         }
-        _ => None,
+        None => None,
     };
     Some(WidgetFile { widget, data, root: row.project_root.clone(), file })
 }
@@ -189,7 +198,25 @@ impl Workspace {
         if self.observed_ready_run().is_none() {
             return Vec::new();
         }
-        self.widgets.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        self.held_widgets().widgets.clone()
+    }
+
+    fn held_widgets(&self) -> MutexGuard<'_, Held> {
+        self.widgets.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+/// What a row holds of its folder: the widgets as last read, and how its running bars have moved.
+#[derive(Default)]
+pub(crate) struct Held {
+    widgets: Vec<Widget>,
+    ends: Ends,
+}
+
+impl Held {
+    fn put(&mut self, mut widgets: Vec<Widget>) {
+        self.ends.tell(&mut widgets, UNIX_EPOCH.elapsed().map_or(0, |now| now.as_secs()));
+        self.widgets = widgets;
     }
 }
 
@@ -243,10 +270,10 @@ impl Looks {
                 folder
             };
             sot_platform::hold_point!("rows.widgets.folder", folder.root.display());
-            let before = folder.rows[0].widgets.lock().unwrap_or_else(|e| e.into_inner()).clone();
+            let before = folder.rows[0].held_widgets().widgets.clone();
             let widgets = folder.rows[0].files_mode().map(|files| read_folder(&files, &before)).unwrap_or_default();
             for row in &folder.rows {
-                *row.widgets.lock().unwrap_or_else(|e| e.into_inner()) = widgets.clone();
+                row.held_widgets().put(widgets.clone());
             }
             self.turn().out.remove(&folder.root);
         }

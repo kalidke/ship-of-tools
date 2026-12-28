@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Molecules in 3D</title><link rel="stylesheet" href="kit.css">
+<style>
+body { background: radial-gradient(ellipse at 50% 45%, #0f1830 0%, #070b15 65%, #05070d 100%); }
+.over { display: flex; flex-direction: column; justify-content: space-between; }
+.row { display: flex; justify-content: space-between; align-items: flex-end; }
+.key { width: 190px; } .key span { white-space: nowrap; } .large .key { width: 270px; } .key i { display: block; height: 6px; border-radius: 3px; background: linear-gradient(90deg, #3b2a8c, #3f6fe0, #35d0d8, #9ff0a0, #ffe08a, #ff8a5c); margin-bottom: 5px; } .key div { display: flex; justify-content: space-between; }
+.bar { text-align: center; } .bar i { display: block; height: 3px; border-radius: 2px; background: var(--ink); margin-bottom: 5px; }
+</style></head>
+<body>
+<div class="over">
+  <div class="row" style="align-items:flex-start"><div><div class="big" id="n">0</div><div class="small">molecules found, <span id="f">0</span> of 40,000 frames</div></div></div>
+  <div class="row"><div class="key small"><i></i><div><span>-400 nm</span><span>depth</span><span>+400 nm</span></div></div><div class="bar small"><i id="bar"></i>500 nm</div></div>
+</div>
+<script src="kit.js"></script>
+<script>
+// A made-up cell part: a net of hollow fibers, each a tube of points, that fills in as the frames come.
+const N = 70000, r = kit.random(11), at = new Float32Array(N * 3), look = new Float32Array(N * 2);
+const fibers = Array.from({ length: 17 }, () => { const a = r() * 6.28, b = (r() - .5) * 1.9, d = [Math.cos(a), Math.sin(a), (r() - .5) * .35], o = [-Math.sin(a) * b, Math.cos(a) * b, (r() - .5) * .62]; return { d, o, k: 1.2 + r() * 2.2, p: r() * 6.28, m: .05 + r() * .16, w: .35 + r() }; });
+const whole = fibers.reduce((s, f) => s + f.w, 0);
+for (let i = 0; i < N; i++) {
+  let x, y, z, bright = .35 + .65 * r() ** 2;
+  if (r() < .05) { x = (r() - .5) * 3; y = (r() - .5) * 3; z = (r() - .5) * .95; bright *= .5; }
+  else { let pick = r() * whole, f = fibers[0]; for (const g of fibers) { pick -= g.w; if (pick <= 0) { f = g; break; } }
+    const s = (r() - .5) * 3.1, bend = Math.sin(s * f.k + f.p) * f.m, q = r() * 6.28, tube = .021, side = [-f.d[1], f.d[0]];
+    x = f.o[0] + f.d[0] * s + side[0] * (bend + Math.cos(q) * tube) + r.normal() * .0045; y = f.o[1] + f.d[1] * s + side[1] * (bend + Math.cos(q) * tube) + r.normal() * .0045; z = f.o[2] + f.d[2] * s + Math.cos(s * f.k * .8 + f.p) * f.m * .7 + Math.sin(q) * tube + r.normal() * .008; }
+  at.set([x, y, z], i * 3); look.set([bright, r()], i * 2);
+}
+let g, P, B1, B2; const c = kit.canvas(document.body, (w, h) => g && g.viewport(0, 0, c.el.width, c.el.height), 'webgl'); document.body.prepend(c.el);
+g = kit.gl(c.el); g.viewport(0, 0, c.el.width, c.el.height);
+P = kit.program(g, `attribute vec3 at; attribute vec2 look; uniform mat4 m; uniform float size, have, now; varying vec3 hue; varying float a;
+vec3 depth(float t) { t = clamp(t, 0., 1.) * 5.; vec3 c0 = vec3(.23,.16,.55), c1 = vec3(.25,.44,.88), c2 = vec3(.21,.82,.85), c3 = vec3(.62,.94,.63), c4 = vec3(1.,.88,.54), c5 = vec3(1.,.54,.36);
+  return t < 1. ? mix(c0,c1,t) : t < 2. ? mix(c1,c2,t-1.) : t < 3. ? mix(c2,c3,t-2.) : t < 4. ? mix(c3,c4,t-3.) : mix(c4,c5,t-4.); }
+void main() { gl_Position = m * vec4(at, 1.); float young = 1. - clamp((have - look.y) * 26., 0., 1.); float on = step(look.y, have);
+  float s = size / gl_Position.w; gl_PointSize = on * max(1.4, s * (1. + 2.2 * young)); hue = mix(depth(at.z / .8 + .5), vec3(1.), young * .75); a = on * look.x * (.62 + young * .3) * smoothstep(5.5, 1.2, gl_Position.w) * min(1., s / 1.4 + .35); }`,
+`precision mediump float; varying vec3 hue; varying float a; void main() { vec2 d = gl_PointCoord - .5; float r = dot(d, d) * 4.; if (r > 1.) discard; gl_FragColor = vec4(hue, a * exp(-2.4 * r)); }`);
+P.use(); for (const [name, arr, k] of [['at', at, 3], ['look', look, 2]]) { const b = g.createBuffer(); g.bindBuffer(g.ARRAY_BUFFER, b); g.bufferData(g.ARRAY_BUFFER, arr, g.STATIC_DRAW); g.enableVertexAttribArray(P.a[name]); g.vertexAttribPointer(P.a[name], k, g.FLOAT, false, 0, 0); }
+g.enable(g.BLEND); g.blendFuncSeparate(g.SRC_ALPHA, g.ONE, g.ZERO, g.ONE); g.clearColor(0, 0, 0, 0);
+const o = kit.orbit(document.body, { yaw: -.35, pitch: .5, far: 2.05, spin: .14 }), n = document.getElementById('n'), f = document.getElementById('f'), bar = document.getElementById('bar');
+let job = { found: 1284000, frames: 40000 }; kit.data(job, (d) => { job = { ...job, ...d }; });
+kit.loop((t, dt, show) => {
+  o.step(dt); if (!show) return; const have = kit.clamp(.16 + (t % 75) / 60), fov = .8;
+  const m = kit.mat.mul(kit.mat.view(fov, c.w / c.h, .05, 20), kit.mat.mul(kit.mat.move(0, 0, -o.far), kit.mat.mul(kit.mat.turnX(o.pitch), kit.mat.turnY(0)))), all = kit.mat.mul(m, turnZ(o.yaw));
+  g.clear(g.COLOR_BUFFER_BIT); g.uniformMatrix4fv(P.u.m, false, all); g.uniform1f(P.u.size, c.el.height * .0105); g.uniform1f(P.u.have, have); g.drawArrays(g.POINTS, 0, N);
+  n.textContent = Math.round(job.found * have).toLocaleString('en-US'); f.textContent = Math.round(job.frames * have).toLocaleString('en-US'); bar.style.width = (c.h / 2 / Math.tan(fov / 2) / o.far * .5) + 'px';
+});
+function turnZ(a) { const k = Math.cos(a), s = Math.sin(a); return new Float32Array([k, s, 0, 0, -s, k, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]); }
+</script>
+</body></html>

@@ -90,13 +90,15 @@ impl State {
                     ResultRoute::Switch(target) => {
                         // so in the Queue, whose card's session this is
                         let from_queue = self.close_queue();
-                        // and on the wall, which the switch closes
-                        let from_wall = self.layout_help.wall();
-                        self.switch_to_resolved_workspace(target, from_home || from_queue || from_wall);
+                        self.switch_to_resolved_workspace(target, from_home || from_queue);
                     }
                     ResultRoute::Refusal(reason) => self.refuse_result(&reason),
                     _ => unreachable!("goto always switches a resolved target"),
                 }
+            }
+            FeCommand::Widget { workspace, host, handle, name } => {
+                let from = from_host.unwrap_or(self.selected.host()).clone();
+                self.go_to_paged_widget(&from, [&workspace, &host, &handle, &name]);
             }
             FeCommand::CycleWs { dir } => {
                 let dir = if dir == 0 { 1 } else { dir };

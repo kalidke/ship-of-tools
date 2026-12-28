@@ -78,11 +78,30 @@ pub enum WidgetForm {
     Image {
         file: String,
     },
-    /// A web page in the session's folder, by the same path, that draws what the file's `data` holds. The data is no member
-    /// here: a list and a declaration say that there is such a widget, and who draws it reads the data from its file.
+    /// A web page that draws what the file's `data` holds: one in the session's folder, by the same path, which ends in `.html`, or
+    /// by its bare name one that comes with the release ([`is_ready_page`]). The data is no member here: a list and a declaration say
+    /// that there is such a widget, and who draws it reads the data from its file.
     Page {
         page: String,
+        /// One this build does not know reads as the middle one.
+        #[serde(default, deserialize_with = "lenient_size")]
+        size: WidgetSize,
     },
+}
+
+/// How much room a page is given: one tile, two side by side, or two by two.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WidgetSize {
+    S,
+    #[default]
+    M,
+    L,
+}
+
+/// Whether a `page` widget's `page` names one that comes with the release, and no file of the session's folder.
+pub fn is_ready_page(page: &str) -> bool {
+    !page.to_ascii_lowercase().ends_with(".html")
 }
 
 /// How a job ended. A widget with none is of a job that runs.
@@ -107,6 +126,10 @@ pub struct Widget {
     /// A state this build does not know reads as none.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "lenient_state")]
     pub state: Option<WidgetState>,
+    /// The Unix second at which a bar that runs will be full at the pace it moves, as the daemon that reads its folder has seen it;
+    /// none where that is not known, and never from the file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ends: Option<u64>,
     #[serde(flatten)]
     pub form: WidgetForm,
 }
@@ -124,7 +147,8 @@ impl Widget {
     /// reader of a peer's widget applies. A label is cut to `MAX_WIDGET_LABEL` characters, a text to `MAX_WIDGET_TEXT`, a unit to `MAX_WIDGET_UNIT` (an empty one is none), and a series keeps its last
     /// `MAX_WIDGET_POINTS` points; a cut is never a refusal. A number JSON cannot carry (not finite) never reaches the wire:
     /// a series drops that point (before it keeps its last ones). `None` for those that have nothing to cut to: a progress
-    /// with such a number, an image or a page whose path is empty or longer than `MAX_WIDGET_FILE`, and a name longer than `MAX_WIDGET_NAME`.
+    /// with such a number, an image or a page whose path is empty or longer than `MAX_WIDGET_FILE`, a page of the release whose name has
+    /// anything but letters, digits, `-` and `_`, and a name longer than `MAX_WIDGET_NAME`.
     pub fn bounded(self) -> Option<Widget> {
         if self.name.chars().count() > MAX_WIDGET_NAME {
             return None;
@@ -140,11 +164,13 @@ impl Widget {
                 WidgetForm::Series { points, unit: unit_of(unit) }
             }
             WidgetForm::Image { file } if (1..=MAX_WIDGET_FILE).contains(&file.chars().count()) => WidgetForm::Image { file },
-            WidgetForm::Page { page } if (1..=MAX_WIDGET_FILE).contains(&page.chars().count()) => WidgetForm::Page { page },
+            WidgetForm::Page { page, size }
+                if (1..=MAX_WIDGET_FILE).contains(&page.chars().count())
+                    && (!is_ready_page(&page) || page.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))) => WidgetForm::Page { page, size },
             WidgetForm::Image { .. } | WidgetForm::Page { .. } => return None,
         };
         Some(Widget {
-            name: self.name, label: cut(self.label, MAX_WIDGET_LABEL), at: self.at, state: self.state, form,
+            name: self.name, label: cut(self.label, MAX_WIDGET_LABEL), at: self.at, state: self.state, ends: self.ends, form,
         })
     }
 }
@@ -205,6 +231,11 @@ fn finite_points<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<f64>, D::Error> 
 /// `deserialize_with` for a widget's state: one this build does not know, or of another type, is none.
 fn lenient_state<'de, D: Deserializer<'de>>(d: D) -> Result<Option<WidgetState>, D::Error> {
     Ok(serde_json::from_value(serde_json::Value::deserialize(d)?).unwrap_or(None))
+}
+
+/// `deserialize_with` for a page's size, read as a widget's state is.
+fn lenient_size<'de, D: Deserializer<'de>>(d: D) -> Result<WidgetSize, D::Error> {
+    Ok(serde_json::from_value(serde_json::Value::deserialize(d)?).unwrap_or_default())
 }
 
 fn read_widget(raw: serde_json::Value) -> Option<Widget> {

@@ -1,0 +1,16 @@
+@font-face { font-family: Sans; font-weight: 500; src: url(../fonts/InstrumentSans-Medium.woff2) format("woff2"); }
+@font-face { font-family: Sans; font-weight: 600; src: url(../fonts/InstrumentSans-SemiBold.woff2) format("woff2"); }
+:root {
+  --sky: #05070d; --panel: #0b101b; --ink: #eaf0fb; --dim: #93a1ba; --faint: #56637c; --line: #1c2536;
+  --aqua: #35d0d8; --blue: #5b8cff; --violet: #a98bff; --rose: #ff6f9c; --amber: #ffc06a; --green: #4fe39a; --red: #ff5d5d;
+}
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; background: var(--panel); color: var(--ink); font: 500 14px/1.4 Sans, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+body { position: relative; user-select: none; }
+canvas.fill { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.over { position: absolute; inset: 0; padding: 16px 18px; pointer-events: none; }
+.big { font-size: 34px; font-weight: 600; line-height: 1.05; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.name { font-size: 14px; font-weight: 600; }
+.small { font-size: 12.5px; color: var(--dim); }
+.mono { font-family: Mono, ui-monospace, monospace; font-weight: 400; }
+.large .big { font-size: 56px; } .large .name { font-size: 18px; } .large .small { font-size: 15px; } .large .over { padding: 28px 32px; }

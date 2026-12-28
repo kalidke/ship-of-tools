@@ -56,11 +56,21 @@ impl State {
         let what = if !self.widgets_paged() {
             return CLOSED.to_string();
         } else if self.layout_help.wall() {
-            ALL.to_string()
+            format!("{ALL}&order={}", self.widget_order())
         } else {
             format!("session={}", escape(&self.shown_session_for_page().unwrap_or_default()))
         };
         if keys { what + KEYS } else { what }
+    }
+
+    /// The sessions that have widgets in the strip's order, each as the page knows it (`shown_session_for_page`).
+    fn widget_order(&self) -> String {
+        let hub = self.hub_host();
+        let id = |(host, slug): &WsKey| {
+            let row = self.row_directory.rows(host)?.iter().find(|row| row.slug == *slug && !row.widgets.is_empty())?;
+            Some(escape(if hub.as_ref() == Ok(host) { &row.workspace_id } else { &row.agent_handle }))
+        };
+        self.row_presentation.keys().iter().filter_map(id).collect::<Vec<_>>().join(",")
     }
 
     /// Run in the frame's upkeep: the view is made at the drawer's first need of it.

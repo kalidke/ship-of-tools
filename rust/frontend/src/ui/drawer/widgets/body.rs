@@ -124,6 +124,17 @@ fn ago(secs: u64) -> String {
     }
 }
 
+/// How long a bar has left, no more exact than a pace is: past ten minutes to five of them, then to the hour, then to the day.
+fn time_left(secs: u64) -> String {
+    let (minutes, hours) = (secs as f64 / 60.0, secs as f64 / 3600.0);
+    match minutes {
+        m if m < 10.0 => format!("about {} min left", m.round().max(1.0)),
+        m if m < 90.0 => format!("about {} min left", (m / 5.0).round() * 5.0),
+        _ if hours < 48.0 => format!("about {} h left", hours.round()),
+        _ => format!("about {} days left", (hours / 24.0).round()),
+    }
+}
+
 /// A number as a person reads it: at most six digits that say something, and an exponent only where it needs one.
 fn number(n: f64) -> String {
     let size = n.abs();
@@ -294,8 +305,8 @@ impl Body {
     }
 
     /// The text at the Unix second `now`, which wraps where there is no widget. `refused` is what stands in the place of a picture
-    /// that cannot be shown, and `left` the time a bar has left.
-    pub(in crate::ui) fn lines(&self, size: Size, now: u64, refused: impl Fn(&WidgetKey) -> Option<&'static str>, left: impl Fn(&WidgetKey) -> Option<String>) -> Vec<Line<'static>> {
+    /// that cannot be shown.
+    pub(in crate::ui) fn lines(&self, size: Size, now: u64, refused: impl Fn(&WidgetKey) -> Option<&'static str>) -> Vec<Line<'static>> {
         if self.tiles.is_empty() {
             return vec![Line::from(NONE[usize::from(self.wall)]), Line::from(NONE[2])];
         }
@@ -305,12 +316,12 @@ impl Body {
             rows.put(top, 0, size.0, part.words().0, Style::default().fg(Color::Gray));
         }
         for at in &placed {
-            self.tile_text(&mut rows, at, now, &refused, &left);
+            self.tile_text(&mut rows, at, now, &refused);
         }
         rows.lines()
     }
 
-    fn tile_text(&self, rows: &mut Rows, at: &Placed, now: u64, refused: impl Fn(&WidgetKey) -> Option<&'static str>, left: impl Fn(&WidgetKey) -> Option<String>) {
+    fn tile_text(&self, rows: &mut Rows, at: &Placed, now: u64, refused: impl Fn(&WidgetKey) -> Option<&'static str>) {
         let Tile { key, session, computer, widget, part } = &self.tiles[at.tile];
         let (x, w, ink) = (at.x + 1, at.w.saturating_sub(2), part.ink().0);
         let plain = |color| Style::default().fg(color);
@@ -343,7 +354,7 @@ impl Body {
             rows.put(self.words_row(at, widget), x, w, &words(widget), plain(ink));
         }
         if let (WidgetForm::Progress { .. }, None) = (&widget.form, widget.state) {
-            rows.put(row + self.word_rows(widget) + 1, x, w, &left(key).unwrap_or_default(), plain(muted));
+            rows.put(row + self.word_rows(widget) + 1, x, w, &widget.ends.and_then(|ends| ends.checked_sub(now)).filter(|left| *left > 0).map(time_left).unwrap_or_default(), plain(muted));
         }
     }
 

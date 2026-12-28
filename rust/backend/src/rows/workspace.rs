@@ -189,7 +189,7 @@ impl Workspace {
             activation_error: Mutex::new(None),
             start_queued: std::sync::atomic::AtomicBool::new(false),
             mail_withheld: Mutex::new(None),
-            widgets: Mutex::new(Vec::new()),
+            widgets: Mutex::default(),
             preview_calls: Default::default(),
             files_mode: OnceLock::new(),
             concept: OnceLock::new(),

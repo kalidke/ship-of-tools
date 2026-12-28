@@ -1,4 +1,4 @@
-# sot-fe's `widget`: shows how a job is going, as a value, a progress, a series of numbers or a picture, by writing the small
+# sot-fe's `widget`: shows how a job is going, as a value, a progress, a series of numbers, a picture or a live web page, by writing the small
 # JSON file `.sot-widgets/<name>.json` in the project's folder: the session's ($SOT_WORKSPACE_ROOT), or, outside one, the folder
 # it is run in. Whoever writes such a file sets the widget (rows' contract, Widgets), so this needs no daemon and works on any
 # computer that has the folder. A job may call it in its loop under `set -e`, so the verb exits 2 only for a command line it
@@ -13,6 +13,7 @@ _widget_usage() {
         echo "       sot-fe widget progress <value> <of>"
         echo "       sot-fe widget series <number>... [--unit <u>]"
         echo "       sot-fe widget image <file>"
+        echo "       sot-fe widget page <file.html | name of a ready-made page> [--data <file.json> | --stdin] [--size s|m|l]"
         echo "       each also takes --label <l>, --name <n> and --state done|failed; a text that starts with '-' follows --"
         echo "       sot-fe widget clear [--name <n>]"
     } >&2
@@ -30,8 +31,8 @@ _widget_word() {
     printf '%s' "$1" | LC_ALL=C tr '\000-\037\177' ' ' | cut -c1-"${2:-40}"
 }
 
-# The path of the picture at $2 from the folder $1, every folder on the way resolved; nothing and 1 when it is not in there.
-_widget_picture() {
+# The path of the file at $2 from the folder $1, every folder on the way resolved; nothing and 1 when it is not in there.
+_widget_file() {
     local dir="." base="${2##*/}"
     case "$2" in */*) dir="${2%/*}/" ;; esac
     dir="$(unset CDPATH; cd -P -- "$dir" 2>/dev/null && pwd -P)" && [ -f "$dir/$base" ] || return 1
@@ -40,7 +41,7 @@ _widget_picture() {
 
 # `sot-fe widget <form> ...`: $@ is the verb's whole argument list after `widget`.
 set_widget() {
-    local form="" label="" unit="" name="" state="" flags_done=false arg n
+    local form="" label="" unit="" name="" state="" size="" data="" flags_done=false arg n
     local args=() good=() left_out=0 first_left=""
     local re='^-?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?$'
     while [ $# -gt 0 ]; do
@@ -51,11 +52,14 @@ set_widget() {
         case "$arg" in
             --) flags_done=true; shift ;;
             -h|--help) usage 0 ;;
-            --unit|--label|--name|--state)
+            --stdin) [ -z "$data" ] || _widget_usage "the data comes from one place"; data=-; shift ;;
+            --unit|--label|--name|--state|--size|--data)
                 [ $# -ge 2 ] || _widget_usage "$arg needs a value"
                 case "$arg" in
                     --unit) unit="$2" ;;
                     --label) label="$2" ;;
+                    --size) case "$2" in s|m|l) size="$2" ;; *) _widget_usage "a size is s, m or l" ;; esac ;;
+                    --data) [ -z "$data" ] || _widget_usage "the data comes from one place"; data="$2" ;;
                     --name)
                         case "$2" in ''|.*|*[!A-Za-z0-9._-]*) _widget_usage "a name is letters, digits, '-', '_' and '.', and starts with no '.'" ;; esac
                         [ "${#2}" -le 200 ] || _widget_usage "a name is at most 200 characters"
@@ -78,13 +82,15 @@ set_widget() {
         # A state alone ends the series the file has.
         series) [ "${#args[@]}" -ge 2 ] || [ -n "$state" ] || _widget_usage "series takes at least one number" ;;
         image) [ "${#args[@]}" -eq 2 ] || _widget_usage "image takes one file" ;;
+        page) [ "${#args[@]}" -eq 2 ] || _widget_usage "page takes one file or the name of a ready-made page" ;;
         clear)
             [ "${#args[@]}" -eq 1 ] || _widget_usage "clear takes no argument"
-            [ -z "$unit$label$state" ] || _widget_usage "clear takes --name alone" ;;
+            [ -z "$unit$label$state$size$data" ] || _widget_usage "clear takes --name alone" ;;
         '') _widget_usage "name a form" ;;
         *) _widget_usage "unknown form '$form'" ;;
     esac
-    case "$form" in progress|image) [ -z "$unit" ] || _widget_usage "$form takes no --unit" ;; esac
+    case "$form" in progress|image|page) [ -z "$unit" ] || _widget_usage "$form takes no --unit" ;; esac
+    [ "$form" = page ] || [ -z "$size$data" ] || _widget_usage "$form takes no --size, --data or --stdin"
 
     local root="${SOT_WORKSPACE_ROOT:-}"
     [ -n "$root" ] && [ -d "$root" ] || root="$PWD"
@@ -123,15 +129,25 @@ set_widget() {
                 *.[pP][nN][gG]|*.[jJ][pP][gG]|*.[jJ][pP][eE][gG]|*.[sS][vV][gG]) ;;
                 *) _widget_not_kept "'$(_widget_word "${args[1]}" 200)' is not a PNG, a JPEG or an SVG file by its name." ;;
             esac
-            arg="$(_widget_picture "$root" "${args[1]}")" \
+            arg="$(_widget_file "$root" "${args[1]}")" \
                 || _widget_not_kept "'$(_widget_word "${args[1]}" 200)' is not a file in the project's folder, $root."
             args[1]="$arg" ;;
+        page)
+            case "${args[1]}" in
+                *.[hH][tT][mM][lL])
+                    arg="$(_widget_file "$root" "${args[1]}")" \
+                        || _widget_not_kept "'$(_widget_word "${args[1]}" 200)' is not a file in the project's folder, $root."
+                    args[1]="$arg" ;;
+                ''|*[!A-Za-z0-9_-]*) _widget_not_kept "'$(_widget_word "${args[1]}" 200)' is neither an .html file nor the name of a ready-made page." ;;
+            esac
+            [ -z "$data" ] || [ "$data" = - ] || { [ -f "$data" ] && [ -r "$data" ]; } || _widget_not_kept "the data file '$(_widget_word "$data" 200)' cannot be read." ;;
     esac
 
-    # The widget's name is its label's, with one '-' for each run of characters a name does not have; with no label, `main`.
+    # The widget's name is its label's, with one '-' for each run of characters a name does not have; with no label a page's own, else `main`.
     # Labels that leave nothing, such as two Greek letters, would all be one file.
     if [ -z "$name" ]; then
-        name="$(printf '%s' "${label:-main}" | LC_ALL=C tr -cs 'A-Za-z0-9._-' '-' | cut -c1-200)"
+        arg=main; if [ "$form" = page ]; then arg="${args[1]##*/}"; arg="${arg%.*}"; fi
+        name="$(printf '%s' "${label:-$arg}" | LC_ALL=C tr -cs 'A-Za-z0-9._-' '-' | cut -c1-200)"
         name="${name#"${name%%[!.-]*}"}"
         name="${name%-}"
         [ -n "$name" ] || _widget_not_kept "the label '$(_widget_word "$label")' leaves no name for the file; give one with --name."
@@ -142,29 +158,37 @@ set_widget() {
     # strings (comm-lib-base.sh, free text and jq); the numbers are words the pattern above holds to digits, signs, a point
     # and an exponent, so they go in as a JSON list of strings and jq reads them as numbers (a number outside the range of a
     # double is not finite, and is left out as the reader leaves it). A series goes on with the points of the file it had, last on
-    # stdin, unless that is another series (another label or unit) or one that had ended.
+    # stdin, unless that is another series (another label or unit) or one that had ended. A page's data comes last too: one JSON object,
+    # or, where none is given, the one its file had, with its size.
     if [ "${#good[@]}" -gt 0 ]; then
         numbers="$(printf '"%s",' "${good[@]}")"
         numbers="[${numbers%,}]"
     fi
     json="$({ sot_json_escape "$label"; sot_json_escape "$unit"; sot_json_escape "${args[1]:-}"; printf '%s\n' "$numbers"
-              if [ "$form" = series ] && [ -f "$file" ]; then cat -- "$file" 2>/dev/null || true; fi; } \
-        | jq -cn --arg form "$form" --arg state "$state" 'input as $lab | input as $unit | input as $text | input as $words | (try input catch null) as $had
+              if [ "$data" = - ]; then cat; elif [ -n "$data" ]; then cat -- "$data"
+              elif { [ "$form" = series ] || [ "$form" = page ]; } && [ -f "$file" ]; then cat -- "$file" 2>/dev/null || true; fi; } \
+        | jq -cn --arg form "$form" --arg state "$state" --arg size "$size" --arg data "$data" 'input as $lab | input as $unit | input as $text | input as $words | (try input catch null) as $had
             | ($words | map(tonumber | . + 0 | select(isinfinite | not))) as $nums
             | (if ($had | type) == "object" and $had.form == "series" and ($had.label // "") == $lab and ($had.unit // "") == $unit
                   and ($nums == [] or ($had.state // "") == "") then [$had.points[]? | numbers | select(isnan or isinfinite | not)] else [] end) as $before
-            | if $form == "progress" and ($nums | length) != 2 or $form == "series" and $before + $nums == [] then empty else
+            | (if $form != "page" then null elif $data != "" then $had elif ($had | type) == "object" and $had.form == "page" then $had.data else null end) as $drawn
+            | (if $size == "" and $form == "page" and $data == "" and ($had | type) == "object" and $had.form == "page" then $had.size // "" else $size end) as $size
+            | if $form == "page" and $data != "" and ($drawn | type) != "object" then empty elif $form == "progress" and ($nums | length) != 2 or $form == "series" and $before + $nums == [] then empty else
               {form:$form} + (if $lab == "" then {} else {label:$lab} end)
               + (if $form == "value" then {text:$text} elif $form == "progress" then {value:$nums[0], of:$nums[1]}
-                 elif $form == "image" then {file:$text} else {points:(($before + $nums)[-500:])} end)
+                 elif $form == "image" then {file:$text}
+                 elif $form == "page" then {page:$text} + (if $size == "" then {} else {size:$size} end) + (if $drawn == null then {} else {data:$drawn} end) else {points:(($before + $nums)[-500:])} end)
               + (if $unit == "" then {} else {unit:$unit} end) + (if $state == "" then {} else {state:$state} end) end' 2>/dev/null)" \
         || _widget_not_kept "could not make the file (is jq working?)."
     json="${json%$'\r'}"
     if [ -z "$json" ]; then
+        [ "$form" != page ] || _widget_not_kept "a page's data is one JSON object, and this is none."
         [ "${#good[@]}" -gt 0 ] || _widget_not_kept "there is no series of this label and unit to end."
         _widget_not_kept "a $form takes finite numbers, and a number outside the range of a double is not one."
     fi
 
+    # The daemon reads no larger file.
+    [ "${#json}" -le 1000000 ] || _widget_not_kept "its data is larger than 1 MB; give the page fewer numbers."
     # Written beside and renamed, so no reader meets half a file. The folder holds nothing for git: whoever makes it here says so
     # to git inside it, so no file of the project is changed.
     failed="$({ { [ -d "$dir" ] || { mkdir -- "$dir" && printf '*\n' > "$dir/.gitignore"; } || [ -d "$dir" ]; } \

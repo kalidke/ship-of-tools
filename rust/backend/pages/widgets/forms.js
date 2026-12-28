@@ -32,7 +32,7 @@ function value(at, w, { width, height }) {
 
 function progress(at, w, { width, height }) {
   const part = w.of > 0 ? clamp(w.value / w.of, 0, 1) : 0, of = `${number(w.value)} of ${number(w.of)}`, percent = `${Math.floor(part * 100)}%`;
-  const then = w.state === 'done' ? 'finished' : w.state === 'failed' ? 'stopped' : w.left ? left(w.left) : '';
+  const then = w.state === 'done' ? 'finished' : w.state === 'failed' ? 'stopped' : w.left || '';
   const say = el('div', 'say'), d = Math.min(height - 28, width * .4, 260);
   if (d < 74) {   // no room for a ring
     at.className = 'progress bar'; say.append(size(el('b', '', percent), clamp(height * .22, 16, 26)), el('span', '', then || of));
@@ -72,5 +72,5 @@ function image(at, url, failed) {
   for (const img of next) img.src = url;
 }
 
-window.Forms = { value, progress, series, image, number, el, svg, clamp };
+window.Forms = { value, progress, series, image, number, left, el, svg, clamp };
 })();

@@ -1,11 +1,11 @@
 // The Widgets page: every widget of the sessions the hub knows of, for the window's Widgets drawer. The window says in the address's
 // fragment what to show, and never sets it for the page to act on:
 //   #session=<id>   the widgets of one session, by its row's id or its handle, as large as fit side by side
-//   #all            every session's, in the parts failed, running, done and quiet
+//   #all            every session's, in the parts failed, running, done and quiet; &order=<ids> is the order of the sessions in each
 //   #closed         nothing: no frame lives and nothing is asked
 //   &keys           the keys are here, so the mark shows
 // The hub answers a POST to the page's own address: widgets (every session's, without the data of a page), widget {row, name} (one
-// whole: { widget, data, url } or { refused }), goto {row} and reply {handle, text, request_id}.
+// whole: { widget, data, url } or { refused }), goto {row, host, handle, name} and reply {handle, text, request_id}.
 //
 // A widget of the form `page` is a page of its session's own making, shown in a frame that is a closed room: the hub serves it with an
 // origin of its own and a policy that lets it load its project's files and nothing else. It is given { widget: data } and { large }, and is
@@ -13,11 +13,12 @@
 // a press on a button of this page.
 (() => {
 'use strict';
-const { el, svg, clamp } = Forms, $ = (id) => document.getElementById(id), room = $('room'), field = $('field'), none = $('none'), said = $('said');
-const EVERY = 2000, RUNS = 15 * 60, FRAMES = 12, LOADS = 5000, ASKS = 3, AGAIN = 10000, ANSWER = 400, PAD = 14, GAP = 12;
+const { el, svg, clamp, left } = Forms, $ = (id) => document.getElementById(id), room = $('room'), field = $('field'), none = $('none'), said = $('said');
+const EVERY = 2000, RUNS = 15 * 60, FRAMES = 12, LOADS = 5000, ASKS = 3, AGAIN = 10000, ANSWER = 400, PAD = 14, GAP = 12, LOWEST = 230;
 const PARTS = [['failed', 'failed'], ['running', 'running'], ['done', 'done'], ['quiet', 'not written for 15 minutes']];
-const view = { kind: 'closed', id: '', keys: false }, tiles = new Map(), headings = new Map();
-let sessions = null, lost = '', mark = '', markAt = 0, large = '', order = [], timer = 0, asking = 0;
+const HINT = 'Escape: back to the tiles', HINT_PAGE = `${HINT}. A click here: the keys back from the page`;
+const view = { kind: 'closed', id: '', keys: false, order: [] }, tiles = new Map(), headings = new Map();
+let sessions = null, lost = '', mark = '', markAt = 0, large = '', order = [], timer = 0, asking = 0, entered = 0;
 
 // ---- The hub ----
 async function post(body, ms) {
@@ -39,17 +40,18 @@ const partOf = (w) => w.state === 'failed' ? 'failed' : w.state === 'done' ? 'do
 const hub = () => sessions?.find((s) => s.row)?.host;
 function wanted() {
   const all = view.kind === 'all', mine = (sessions || []).filter((s) => all || (s.row || s.handle) === view.id || s.handle === view.id);
-  const list = mine.flatMap((s) => s.widgets.map((w) => ({ key: `${s.host}\n${s.row || s.handle}\n${w.name}`, session: s, widget: w, part: partOf(w) })));
+  const place = (s) => { const i = view.order.indexOf(s.row || s.handle); return i < 0 ? view.order.length : i; }; if (all) mine.sort((a, b) => place(a) - place(b));
+  const list = mine.flatMap((s) => s.widgets.map(({ ends, ...w }) => ({ key: `${s.host}\n${s.row || s.handle}\n${w.name}`, session: s, widget: ends > now() ? { ...w, left: left(ends - now()) } : w, part: partOf(w) })));
   return all ? PARTS.flatMap(([part]) => list.filter((t) => t.part === part)) : list;
 }
 
 class Tile {
   constructor(key) {
     this.key = key; this.el = el('section'); this.view = el('div', 'view'); this.foot = el('div', 'foot');
-    this.name = el('b'); this.who = el('span', 'who'); this.state = el('span', 'state'); this.age = el('span'); this.big = el('button');
-    this.big.type = 'button'; this.big.tabIndex = -1; this.foot.append(this.name, this.who, this.state, this.age, this.big); this.el.append(this.view, this.foot);
+    this.name = el('b'); this.who = el('span', 'who'); this.state = el('span', 'state'); this.age = el('span'); this.big = el('button'); this.hint = el('span', 'hint');
+    this.big.type = 'button'; this.big.tabIndex = -1; this.foot.append(this.name, this.who, this.hint, this.state, this.age, this.big); this.el.append(this.view, this.foot);
     this.shown = null; this.frame = null; this.asked = null; this.data = null; this.size = '';
-    this.el.addEventListener('pointerdown', () => setMark(key)); this.el.addEventListener('dblclick', (e) => { if (!e.target.closest('button, .ask')) setLarge(large === key ? '' : key); });
+    this.el.addEventListener('pointerdown', (e) => { setMark(key); if (!e.target.closest('.ask')) out(); }); this.el.addEventListener('dblclick', (e) => { if (!e.target.closest('button, .ask')) setLarge(large === key ? '' : key); });
     this.big.addEventListener('click', () => setLarge(large === key ? '' : key));
     field.append(this.el);
   }
@@ -62,7 +64,7 @@ class Tile {
   }
   at(box) {
     const isLarge = large === this.key, c = `tile ${this.part}${mark === this.key ? ' mark' : ''}${isLarge ? ' large' : ''}`; if (this.el.className !== c) this.el.className = c;
-    if (isLarge !== this.wasLarge) { this.wasLarge = isLarge; this.big.replaceChildren(arrows(isLarge)); this.big.title = isLarge ? 'Back' : 'Large'; this.tell({ large: isLarge }); }
+    if (isLarge !== this.wasLarge) { this.wasLarge = isLarge; this.big.replaceChildren(arrows(isLarge)); this.big.title = isLarge ? 'Back' : 'Large'; this.hint.textContent = !isLarge ? '' : this.widget.form === 'page' ? HINT_PAGE : HINT; this.tell({ large: isLarge }); }
     this.box = box; const b = isLarge ? { x: 10, y: 10, w: innerWidth - 20, h: innerHeight - 20 } : box;
     for (const [k, v] of [['left', b.x], ['top', b.y], ['width', b.w], ['height', b.h]]) { const px = `${Math.round(v)}px`; if (this.el.style[k] !== px) this.el.style[k] = px; }
   }
@@ -77,8 +79,8 @@ class Tile {
     this.changed = false; this.size = size; drawn(this.shown, w, { width: v.clientWidth, height: v.clientHeight });
   }
   whole(inView) {
-    const { widget: w, session: s } = this, what = w.form === 'page' ? 'web page' : 'picture';
-    if (!s.row) return this.words(`a ${what} on ${s.host}: only those of ${hub() || 'the hub'}'s own sessions can be shown here`);
+    const { widget: w, session: s } = this;
+    if (!s.row) return this.words(w.form === 'page' ? `a web page on ${s.host}: only those of ${hub() || 'the hub'}'s own sessions can be shown here` : `a picture on ${s.host}: ${KEYS['widgets.open'][0] || 'a go to it'} opens it in the preview`);
     if (this.form !== w.form) { this.unframe(); this.view.replaceChildren(); this.shown = null; this.form = w.form; this.asked = null; }
     if (!inView) { if (this.frame) { this.unframe(); this.view.replaceChildren(); this.shown = null; this.asked = null; } return; }
     if (this.asked === w.at && !(this.again && Date.now() > this.again) || this.out || asking >= ASKS) return;
@@ -96,7 +98,7 @@ class Tile {
       if (this.shown !== at) this.view.replaceChildren(this.shown = at); return;
     }
     this.data = data; if (this.frame?.url === url) return this.tell({ widget: data });
-    this.unframe(); const f = el('iframe'); f.setAttribute('sandbox', 'allow-scripts'); f.title = this.el.getAttribute('aria-label');
+    this.unframe(); const f = el('iframe'); f.setAttribute('sandbox', 'allow-scripts'); f.referrerPolicy = 'no-referrer'; f.title = this.el.getAttribute('aria-label');
     const frame = this.frame = { el: f, url, come: false, late: setTimeout(() => { this.again = Date.now() + 3 * AGAIN; this.words(`${widget.page} did not load in ${LOADS / 1000} s`); }, LOADS) };
     f.onload = () => { if (this.frame !== frame || frame.come) return; frame.come = true; clearTimeout(frame.late); f.className = 'come'; this.tell({ large: large === this.key }); this.tell({ widget: this.data }); };
     f.src = url; this.view.replaceChildren(this.shown = f);
@@ -122,31 +124,42 @@ const arrows = (back) => svg('svg', { viewBox: '0 0 14 14' }, svg('path', { d: b
 
 // ---- Where the tiles stand ----
 // A tile is never moved in the document, since a frame that is moved loads again: each is given its place in pixels.
-const spanOf = (w) => w.form === 'page' || w.form === 'image' && view.kind !== 'all' ? 2 : 1;
-function pack(list, cols) {   // each into the first place it fits, by rows; the rows it took
+// On the wall, one grid: a page takes the cells its size names, anything else one, each the first place it fits, by rows.
+const CELLS = { s: [1, 1], m: [2, 1], l: [2, 2] }, cellsOf = (w) => w.form === 'page' ? CELLS[w.size] || CELLS.m : [1, 1];
+function pack(list, cols) {
   const taken = new Set(), at = []; let rows = 0;
-  for (const t of list) { const n = Math.min(cols, spanOf(t.widget)), cells = (r, c) => Array.from({ length: n * n }, (_, i) => `${r + Math.floor(i / n)} ${c + i % n}`);
-    for (let r = 0, found = false; !found; r++) for (let c = 0; c + n <= cols; c++) if (cells(r, c).every((k) => !taken.has(k))) { cells(r, c).forEach((k) => taken.add(k)); at.push({ t, r, c, n }); rows = Math.max(rows, r + n); found = true; break; } }
-  return { at, rows, full: taken.size / (cols * rows || 1) };
+  for (const t of list) { const [wide, n] = cellsOf(t.widget), m = Math.min(cols, wide), cells = (r, c) => Array.from({ length: n * m }, (_, i) => `${r + Math.floor(i / m)} ${c + i % m}`);
+    for (let r = 0, found = false; !found; r++) for (let c = 0; c + m <= cols; c++) if (cells(r, c).every((k) => !taken.has(k))) { cells(r, c).forEach((k) => taken.add(k)); at.push({ t, r, c, n, m }); rows = Math.max(rows, r + n); found = true; break; } }
+  return { at, rows };
+}
+// In the drawer, rows of tiles: a page or a picture as high as its row and near its own shape, and beside them the small ones, stacked.
+// Tried with each number of rows and of small ones in a stack; the best is the one whose tiles fill the most and are bent the least.
+const SHAPES = { s: 1.25, m: 2.9, l: 1.45 }, shapeOf = (w) => w.form === 'page' ? SHAPES[w.size] || SHAPES.m : w.form === 'image' ? 1.6 : 0;
+const split = (list, n) => n <= 1 ? [[list]] : Array.from({ length: Math.max(0, list.length - n + 1) }, (_, i) => split(list.slice(i + 1), n - 1).map((rest) => [list.slice(0, i + 1), ...rest])).flat();
+function shelves(list, W, H) {
+  const big = list.filter((t) => shapeOf(t.widget)), small = list.filter((t) => !shapeOf(t.widget)), least = big.some((t) => t.widget.form === 'page') ? LOWEST : 130; let best = null;
+  for (let rows = 1; rows <= list.length; rows++) for (const deep of small.length ? [1, 2, 3] : [1]) {
+    const h = Math.max(least, (H + GAP) / rows - GAP), each = (h + GAP) / deep - GAP; if (deep > 1 && each < 100) continue;
+    const units = big.map((t) => ({ w: shapeOf(t.widget) * h, tiles: [t] })); for (let i = 0; i < small.length; i += deep) units.push({ w: clamp(each * 1.65, 180, 440), tiles: small.slice(i, i + deep) });
+    if (rows > units.length) continue; const tall = rows * (h + GAP) - GAP;
+    for (const cut of split(units, rows)) { let score = 0; const bend = cut.map((row) => { const w = row.reduce((s, u) => s + u.w, 0), f = Math.min(1.3, (W - (row.length - 1) * GAP) / w); score += w * f * h * (f < 1 ? f : 1 / Math.sqrt(f)); return f; });
+      score *= (tall > H + 1 ? .6 : 1) / (W * tall); if (!best || score > best.score) best = { score, cut, bend, h }; }
+  }
+  return best;
 }
 function layout(list) {
   const W = room.clientWidth - 2 * PAD, H = room.clientHeight - 2 * PAD, boxes = new Map(); let top = PAD;
-  const place = (packed, w, h) => { for (const { t, r, c, n } of packed.at) boxes.set(t.key, { x: PAD + c * (w + GAP), y: top + r * (h + GAP), w: n * w + (n - 1) * GAP, h: n * h + (n - 1) * GAP }); top += packed.rows * (h + GAP); };
   if (view.kind === 'all') {
-    const cols = clamp(Math.round(W / 390), 1, 10), w = (W + GAP) / cols - GAP, h = clamp(w * .6, 180, 270);
+    const cols = clamp(Math.round(W / 390), 1, 10), w = (W + GAP) / cols - GAP, h = clamp(w * .66, LOWEST, 290);
     for (const [part, words] of PARTS) { const mine = list.filter((t) => t.part === part), had = headings.get(part); if (!mine.length) { had?.remove(); headings.delete(part); continue; }
-      const head = had || el('h2', `part ${part}`); if (!had) { headings.set(part, head); field.append(head); } head.textContent = `${mine.length} ${words}`; head.style.top = `${top}px`; top += 32; place(pack(mine, cols), w, h); top += 8; }
+      const head = had || el('h2', `part ${part}`); if (!had) { headings.set(part, head); field.append(head); } head.textContent = `${mine.length} ${words}`; head.style.top = `${top}px`; top += 32;
+      const { at, rows } = pack(mine, cols); for (const { t, r, c, n, m } of at) boxes.set(t.key, { x: PAD + c * (w + GAP), y: top + r * (h + GAP), w: m * (w + GAP) - GAP, h: n * (h + GAP) - GAP }); top += rows * (h + GAP) + 8; }
   } else {
     headings.forEach((h) => h.remove()); headings.clear();
-    // the number of columns with which the tiles are largest and leave the least of the drawer empty
-    // the large ones first, so that the small ones stand together beside them
-    list = [...list].sort((a, b) => spanOf(b.widget) - spanOf(a.widget));
-    let best = null; const small = !list.some((t) => spanOf(t.widget) > 1);
-    for (let cols = small ? 1 : 2; cols <= 12; cols++) { const p = pack(list, cols), w = Math.min((W + GAP) / cols - GAP, small ? 520 : 760), h = Math.min((H + GAP) / p.rows - GAP, w), size = Math.min(w, h * 1.7) * (.55 + .45 * p.full); if (!best || size > best.size) best = { p, w, h, size }; }
-    if (best && (best.h < 104 || best.w < 170)) { const cols = Math.max(1, Math.floor((W + GAP) / 290)); best = { p: pack(list, cols), w: (W + GAP) / cols - GAP, h: 160 }; }
-    if (best) place(best.p, best.w, best.h);
+    const best = list.length && shelves(list, W, H); if (best) best.cut.forEach((row, i) => { let x = PAD;
+      for (const u of row) { const w = u.w * best.bend[i], each = (best.h + GAP) / u.tiles.length - GAP; u.tiles.forEach((t, k) => boxes.set(t.key, { x, y: top + k * (each + GAP), w, h: each })); x += w + GAP; } top += best.h + GAP; });
   }
-  field.style.height = `${Math.max(0, top - GAP + PAD)}px`; return boxes;
+  field.style.height = `${Math.max(0, top - GAP + (view.kind === 'all' || top > H + 3 * PAD ? PAD : 0))}px`; return boxes;
 }
 
 function draw() {
@@ -157,9 +170,12 @@ function draw() {
   // the mark stays on its widget; where that is gone, on the one now in its place
   const i = order.indexOf(mark); if (i >= 0) markAt = i; else { markAt = clamp(markAt, 0, Math.max(0, order.length - 1)); mark = order[markAt] || ''; }
   const boxes = layout(list); for (const [key, t] of tiles) t.at(boxes.get(key));
-  frames(); empty(list.length); document.documentElement.classList.toggle('keys', view.keys);
-  const title = large ? 'Widgets (keys: large)' : 'Widgets'; if (document.title !== title) document.title = title;
+  frames(); empty(list.length); document.documentElement.classList.toggle('keys', view.keys); sayKeys();
 }
+// The tile whose page has the keys. While one has, or one is large, the title leaves Escape to the page, which comes back to the tiles with it.
+const inside = () => [...tiles.values()].find((t) => t.frame && t.frame.el === document.activeElement);
+function sayKeys() { const title = large || inside() ? 'Widgets (keys: back)' : 'Widgets'; if (document.title !== title) document.title = title; }
+function out() { if (inside()) { document.activeElement.blur(); window.focus(); } sayKeys(); }
 // At most FRAMES pages live, of those in view, the nearest to its middle first.
 function frames() {
   const top = room.scrollTop, bottom = top + room.clientHeight, far = (t) => Math.abs(t.box.y + t.box.h / 2 - (top + bottom) / 2);
@@ -175,7 +191,7 @@ let quiet = 0; function say(words) { said.textContent = words; said.hidden = fal
 
 // ---- The person ----
 function setMark(key) { if (mark === key) return; mark = key; markAt = order.indexOf(key); draw(); }
-function setLarge(key) { if (large === key) return; if (key) mark = key; large = key; draw(); if (!key) { document.activeElement?.blur(); window.focus(); } }
+function setLarge(key) { if (large === key) return; if (key) mark = key; large = key; draw(); if (!key) out(); }
 // The nearest tile that way: along the way first, and off it as far as it is beside the marked one.
 function step(dx, dy) {
   const from = tiles.get(mark)?.box; if (!from) return; const mid = (b) => [b.x + b.w / 2, b.y + b.h / 2], [x, y] = mid(from); let best = null;
@@ -185,8 +201,8 @@ function step(dx, dy) {
   room.scrollTo({ top: b.y - 44 < top ? Math.max(0, b.y - 44) : b.y + b.h + PAD > top + h ? Math.min(b.y - 8, b.y + b.h + PAD - h) : top, behavior: 'smooth' });
 }
 async function go() {
-  const s = tiles.get(mark)?.session; if (!s) return; if (!s.row) return say(`${s.name} runs on ${s.host}: go to it in the strip of sessions`);
-  const r = await post({ verb: 'goto', row: s.row }, 8000).catch(() => null); if (!r?.ok) say(r?.a.error || 'Ship of Tools does not answer');
+  const t = tiles.get(mark), s = t?.session; if (!s) return;
+  const r = await post({ verb: 'goto', row: s.row, host: s.host, handle: s.handle, name: t.widget.name }, 8000).catch(() => null); if (!r?.ok) say(r?.a.error || 'Ship of Tools does not answer');
 }
 const DO = { 'widgets.next': () => step(1, 0), 'widgets.prev': () => step(-1, 0), 'widgets.down': () => step(0, 1), 'widgets.up': () => step(0, -1), 'widgets.open': go, 'widgets.large': () => setLarge(large ? '' : mark),
   'view.page_down': () => room.scrollBy({ top: room.clientHeight / 2, behavior: 'smooth' }), 'view.page_up': () => room.scrollBy({ top: -room.clientHeight / 2, behavior: 'smooth' }) };
@@ -199,16 +215,18 @@ addEventListener('keydown', (e) => {
   const name = Object.keys(KEYS).find((n) => KEYS[n].includes(spelled(e))); if (!name || e.repeat && ['widgets.open', 'widgets.large'].includes(name)) return; e.preventDefault(); DO[name]();
 });
 addEventListener('message', (e) => { const t = e.source && [...tiles.values()].find((t) => t.frame?.el.contentWindow === e.source), m = e.data; if (!t || !m || typeof m !== 'object') return;
-  if (m.open === true) setLarge(t.key); if (m.close === true && large === t.key) setLarge(''); if (typeof m.answer === 'string') t.answer(m.answer.slice(0, 4 * ANSWER)); });
+  if (m.open === true) setLarge(t.key); if (m.close === true) { if (large === t.key) setLarge(''); else if (inside() === t) out(); } if (typeof m.answer === 'string') t.answer(m.answer.slice(0, 4 * ANSWER)); });
 // a press in a frame is not heard here, but the keys going to it are
-addEventListener('blur', () => { const t = [...tiles.values()].find((t) => t.frame?.el === document.activeElement); if (t) setMark(t.key); });
+addEventListener('blur', () => { const t = inside(); if (t) { entered = performance.now(); setMark(t.key); } sayKeys(); }); addEventListener('focus', sayKeys);
 room.addEventListener('scroll', () => frames(), { passive: true });
 new ResizeObserver(() => { if (view.kind !== 'closed') draw(); }).observe(room);
 
 function told() {
   const [what, ...flags] = location.hash.slice(1).split('&'), [kind, id = ''] = what.split('='), had = `${view.kind} ${view.id}`, keys = view.keys;
   view.kind = kind === 'session' || kind === 'all' ? kind : 'closed'; try { view.id = decodeURIComponent(id); } catch (_) { view.id = ''; } view.keys = flags.includes('keys');
-  if (view.keys && !keys) { document.activeElement?.blur(); window.focus(); }
+  view.order = (flags.find((f) => f.startsWith('order=')) || '').slice(6).split(',').filter(Boolean).map((id) => { try { return decodeURIComponent(id); } catch (_) { return id; } });
+  // the keys come to the tiles, but for a click in a widget's page that brought them: they stay in that page
+  if (view.keys && !keys && !(inside() && performance.now() - entered < 2000)) out();
   if (had !== `${view.kind} ${view.id}`) { mark = ''; markAt = 0; large = ''; room.scrollTop = 0; draw(); poll(); } else draw();
 }
 addEventListener('hashchange', told); told();

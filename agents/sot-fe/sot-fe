@@ -46,6 +46,7 @@
 #   sot-fe widget progress <value> <of> [--label <l>] [--name <n>] [--state done|failed]
 #   sot-fe widget series <number>... [--unit <u>] [--label <l>] [--name <n>] [--state done|failed]
 #   sot-fe widget image <file> [--label <l>] [--name <n>] [--state done|failed]
+#   sot-fe widget page <file.html | ready-made name> [--data <file.json> | --stdin] [--size s|m|l] [--label <l>] [--name <n>] [--state done|failed]
 #   sot-fe widget clear [--name <n>]
 #
 #   preview  — preview <path> and expand the file tree to it. If the FE is
@@ -410,7 +411,7 @@ FORCE=false    # repl interrupt: force the interrupt into code with no safepoint
 FRESH=false    # repl run: restart the persistent REPL first
 ENTER=false    # type: append Enter after the literal text (the daemon types a CR on the capsule row)
 POS=()         # positional args for the subcommand
-# widget takes flags of its own (--unit, --label, --name, --state), reads a negative number as an argument and exits 2 for arguments it
+# widget takes flags of its own (--unit, --label, --name, --state, --size, --data, --stdin), reads a negative number as an argument and exits 2 for arguments it
 # cannot read, so it keeps its own arguments (sot-fe-widget.sh reads them) and the loop below sees none.
 WIDGET_ARGS=()
 if [ "$CMD" = widget ]; then WIDGET_ARGS=("$@"); set --; fi
