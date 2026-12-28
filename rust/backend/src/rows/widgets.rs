@@ -104,11 +104,16 @@ fn widget_of(files: &FilesMode, name: &str, at: u64, json: Value) -> Option<Widg
     let Value::Object(mut members) = json else { return None };
     members.insert("name".into(), name.into());
     members.insert("at".into(), at.into());
-    members.remove("ends");
+    // what the daemon alone says of a widget
+    for own in ["ends", "made"] { members.remove(own); }
     let mut widget = serde_json::from_value::<Widget>(Value::Object(members)).ok()?.bounded()?;
     match &mut widget.form {
         WidgetForm::Image { file } => *file = inside(files, file, &["png", "jpg", "jpeg", "svg"])?,
-        WidgetForm::Page { page, .. } if !sot_protocol::is_ready_page(page) => *page = inside(files, page, &["html"])?,
+        WidgetForm::Page { page, made, .. } if !sot_protocol::is_ready_page(page) => {
+            *page = inside(files, page, &["html"])?;
+            let written = std::fs::metadata(files.root_path().join(&*page)).and_then(|m| m.modified());
+            *made = written.ok().and_then(|at| at.duration_since(UNIX_EPOCH).ok()).map(|at| at.as_millis() as u64);
+        }
         _ => {}
     }
     Some(widget)

@@ -86,6 +86,10 @@ pub enum WidgetForm {
         /// One this build does not know reads as the middle one.
         #[serde(default, deserialize_with = "lenient_size")]
         size: WidgetSize,
+        /// The last write of the folder's page, in Unix milliseconds, as the daemon that reads the folder sees it, and never from the
+        /// widget's file: who shows the page loads it again when this moves.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        made: Option<u64>,
     },
 }
 
@@ -164,9 +168,9 @@ impl Widget {
                 WidgetForm::Series { points, unit: unit_of(unit) }
             }
             WidgetForm::Image { file } if (1..=MAX_WIDGET_FILE).contains(&file.chars().count()) => WidgetForm::Image { file },
-            WidgetForm::Page { page, size }
+            WidgetForm::Page { page, size, made }
                 if (1..=MAX_WIDGET_FILE).contains(&page.chars().count())
-                    && (!is_ready_page(&page) || page.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))) => WidgetForm::Page { page, size },
+                    && (!is_ready_page(&page) || page.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))) => WidgetForm::Page { page, size, made },
             WidgetForm::Image { .. } | WidgetForm::Page { .. } => return None,
         };
         Some(Widget {

@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<!-- A network learning. One JSON object, whole each time; `loss` alone is enough, `epoch` and `epochs` make it better. Under 1 MiB: about 100,000 numbers in all.
+  loss           needed    the training loss from the start to now: a list of one number an epoch, or one a batch (then it draws every batch and their mean)
+  epoch          wanted    epochs trained so far, such as 47 or 47.3; without it each number of `loss` counts as one epoch
+  epochs         wanted    epochs planned, such as 120
+  validation     optional  the validation loss, a list as `loss`; all words then speak of it
+  earlier        optional  earlier runs to compare with: a list of such lists, each may be { "name": "...", "loss": [...] }; the same kind of loss as `validation`, or as `loss` without it
+  learning_rate  optional  the rate now, one number; or a list as `loss`; or the whole plan, a list of `epochs` numbers
+  seconds        optional  how long it has trained so far, in seconds; gives the time left
+  pictures       optional  [{ "label": "its answer", "image": "data:image/png;base64,..." }], PNG or JPEG, up to 24; labels that repeat make rows
+  In any list a number may be [epoch, value]. A list shorter than `epoch` counts as one number every so many whole epochs, a longer one as evenly spread. null is a gap;
+  so is what a list made in full at the start (`epochs` numbers) still holds of null or 0 beyond `epoch`. -->
+<html lang="en"><head><meta charset="utf-8"><title>A network learning</title><link rel="stylesheet" href="kit.css">
+<style>body { background: radial-gradient(ellipse 80% 70% at 34% 62%, #101b38 0%, #090f1d 58%, #060910 100%); }</style></head>
+<body>
+<script src="kit.js"></script>
+<script>
+const C = kit.color, BLUE = '#7fb4ff', GREY = '#b7c3dd', lg = Math.log10, clamp = kit.clamp, large = () => document.documentElement.classList.contains('large');
+const calm = new URLSearchParams(location.search).has('still') || matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// ---- From what a job sent to what is drawn. Nothing here throws, whatever comes; what is not there is null or empty. ----
+const number = (v) => { if (typeof v === 'string' && v.trim() !== '') v = Number(v); return typeof v === 'number' && Math.abs(v) < 1e30 ? v : null; };
+const plus = (v) => { v = number(v); return v !== null && v > 0 ? v : null; };
+// A list of losses as points [epoch, value]; `tail` counts the last entries that hold no number.
+function points(raw, epoch, step, epochs) {
+  let a = Array.isArray(raw) ? raw : number(raw) === null ? [] : [raw], tail = 0, sorted = true; if (epochs && a.length === Math.round(epochs)) { let k = a.length; while (k && !number(a[k - 1]) && !Array.isArray(a[k - 1])) k--; if (epoch === null || k <= Math.ceil(epoch)) a = a.slice(0, epoch === null ? k : Math.ceil(epoch)); } // made in full at the start, not yet filled
+  const n = a.length, p = [];
+  step ??= epoch === null || Math.abs(n - epoch) <= 1 ? 1 : n < epoch ? Math.floor(epoch / n) : (epoch > 0 ? epoch : 1) / n;
+  a.forEach((v, i) => { let x = (i + 1) * step, y = v; if (Array.isArray(v)) { x = number(v[0]); y = v[1]; } y = number(y); if (y === null || x === null || x < 0) { tail++; return; } tail = 0; if (p.length && x < p.at(-1)[0]) sorted = false; p.push([x, y]); });
+  if (!sorted) p.sort((q, r) => q[0] - r[0]); return { p, step, tail };
+}
+const lowest = (p, upto = Infinity) => { let m = null; for (const q of p) { if (q[0] > upto + 1e-6) break; if (!m || q[1] < m[1]) m = q; } return m; };
+// Longer lines than a screen can show keep the least and the most of each stretch, so no spike is lost.
+const thin = (p, most) => { if (p.length <= most) return p; const out = [], k = p.length / (most / 2); for (let b = 0; b < most / 2; b++) { let lo = null, hi = null; for (let i = Math.floor(b * k); i < Math.min(p.length, Math.floor((b + 1) * k)); i++) { const q = p[i]; if (!lo || q[1] < lo[1]) lo = q; if (!hi || q[1] > hi[1]) hi = q; } if (!lo) continue; if (lo === hi) out.push(lo); else out.push(...(lo[0] < hi[0] ? [lo, hi] : [hi, lo])); } return out; };
+const means = (p, size) => { const out = []; let b = -1, s = 0, n = 0, x = 0, most = 0; const end = () => { if (n && n >= most * .25) out.push([Math.min(x, (b + 1) * size), s / n]); most = Math.max(most, n); }; for (const q of p) { const k = Math.floor((q[0] - 1e-9) / size); if (k !== b) { end(); b = k; s = n = 0; } s += q[1]; n++; x = q[0]; } end(); return out; };
+const at = (p, x) => { let a = 0, b = p.length - 1; if (x <= p[0][0]) return p[0][1]; if (x >= p[b][0]) return p[b][1]; while (b - a > 1) { const k = (a + b) >> 1; if (p[k][0] <= x) a = k; else b = k; } return kit.lerp(p[a][1], p[b][1], (x - p[a][0]) / (p[b][0] - p[a][0] || 1)); };
+
+function read(raw) {
+  const d = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}, V = { epochs: plus(d.epochs), seconds: plus(d.seconds) }; let epoch = number(d.epoch); if (epoch !== null && epoch < 0) epoch = null;
+  const L = points(d.loss, epoch, undefined, V.epochs), W = points(d.validation, epoch, undefined, V.epochs), size = epoch >= 12 ? Math.ceil(epoch / 300) : (epoch || 1) / 12, each = L.p.length >= 40 && L.step < .25; // one number a batch
+  V.train = each ? means(L.p, size) : L.p; V.dots = []; if (each) { let k = 1; while (L.p.length / k > 12000) k *= 2; V.dots = L.p.filter((_, i) => i % k === 0); }
+  V.val = W.p.length > 0; V.hero = V.val ? W.p : V.train; if (V.val && !V.train.length) V.train = []; V.tail = L.tail; V.last = L.p.at(-1)?.[0] ?? 0; if (!V.hero.length) return { ...V, epoch: epoch ?? 0, empty: true };
+  V.now = Math.max(V.hero.at(-1)[0], V.train.at(-1)?.[0] ?? 0, each ? V.last : 0); V.epoch = epoch || V.now; V.best = lowest(V.hero); V.end = V.hero.at(-1); V.first = (W.p[0] ?? L.p[0])[1];
+  // Earlier runs: spaced as this one is; the best is the one that got lowest.
+  let old = d.earlier; if (old && typeof old === 'object' && !Array.isArray(old)) old = Array.isArray(old.loss) ? [old] : Object.entries(old).map(([name, loss]) => ({ name, loss })); if (!Array.isArray(old)) old = []; if (old.length && old.every((v) => number(v) !== null)) old = [old];
+  V.old = old.slice(0, 60).map((r) => { const list = Array.isArray(r) ? r : r?.loss ?? r?.validation; let { p } = points(Array.isArray(list) ? list : [], null, V.val ? W.step : L.step); if (each && !V.val && p.length) p = means(p, size); return { name: typeof r?.name === 'string' || number(r?.name) !== null ? String(r.name).trim() : '', p, low: lowest(p) }; }).filter((r) => r.p.length);
+  V.rival = V.old.reduce((a, r) => !a || r.low[1] < a.low[1] ? r : a, null); V.then = V.rival && lowest(V.rival.p, V.now);
+  V.xmax = Math.max(V.epochs ?? (V.rival ? V.rival.p.at(-1)[0] : 0), V.now, V.epochs ? 0 : V.hero.length < 2 ? V.now * 2 : 0);
+  while (V.xmax / 2 >= V.now * 2.5) V.xmax /= 2; // a young run shows a half, a quarter ... of the plan, so its first epochs can be read
+  if (V.rival) V.seen = V.rival.p.findLast((q) => q[0] <= V.xmax) ?? V.rival.p[0]; // the best earlier run's last number in view
+  // A logarithmic axis where all is above zero and spans a factor of five, else a plain one.
+  const mine = [...V.hero, ...V.train, ...(V.rival?.p ?? []).filter((q) => q[0] <= V.xmax)].map((q) => q[1]), by = V.dots.map((q) => q[1]).sort((a, b) => a - b); if (by.length) mine.push(by[Math.floor(by.length * .003)], by[Math.floor(by.length * .997)]);
+  let lo = Infinity, hi = -Infinity; for (const v of mine) { lo = Math.min(lo, v); hi = Math.max(hi, v); } V.log = lo > 0 && hi / lo >= 5; if (V.log) { V.dots = V.dots.filter((q) => q[1] > 0); lo = lg(lo); hi = lg(hi); } if (hi - lo < 1e-9 * Math.max(1, Math.abs(hi))) { const r = Math.abs(hi) * .1 || 1; lo -= r; hi += r; }
+  V.lo = lo; V.hi = hi; V.S = V.log ? (v) => lg(Math.max(v, 1e-300)) : (v) => v;
+  // The learning rate: a number, what it was so far, or the whole plan.
+  const plan = Array.isArray(d.learning_rate) && V.epochs && d.learning_rate.length === Math.round(V.epochs), R = points(d.learning_rate, epoch ?? V.now, plan ? 1 : undefined).p.filter((q) => q[1] >= 0); V.rate = R.length > 1 ? thin(R, 1200) : []; V.rateNow = R.length ? (plan ? R.find((q) => q[0] >= V.epoch - 1e-6) ?? R.at(-1) : R.at(-1))[1] : null; V.rateMax = Math.max(1e-300, ...V.rate.map((q) => q[1]));
+  V.cuts = []; for (let i = 1; i < V.rate.length; i++) if (V.rate[i][1] < V.rate[i - 1][1] * .7 && (i < 2 || Math.abs(V.rate[i - 1][1] / V.rate[i - 2][1] - 1) < .02)) V.cuts.push([V.rate[i - 1][0], V.rate[i][1]]); if (V.cuts.length > 5) V.cuts = [];
+  V.pointsOfHero = V.hero.length; V.full = { hero: V.hero, train: V.train }; V.hero = thin(V.hero, 1200); V.train = V.val ? thin(V.train, 1200) : V.hero; for (const r of V.old) r.line = thin(r.p, 500); V.words = headline(V); return V;
+}
+
+// ---- Words. ----
+const comma = (n) => n.toLocaleString('en-US'), ep = (x) => comma(Math.max(1, Math.ceil(x - 1e-6))), count = (n, s) => `${comma(n)} ${s}${n === 1 ? '' : 's'}`, cut = (s, n) => s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s;
+const num = (v) => { const a = Math.abs(v); return a === 0 ? '0' : a >= 1e6 || a < 1e-4 ? v.toExponential(2).replace('e+', 'e') : a >= 1000 ? comma(Math.round(v)) : v.toFixed(clamp(2 - Math.floor(lg(a)), 0, 6)); };
+const plain = (v) => { const a = Math.abs(v); return a && (a >= 1e6 || a < 9.99e-6) ? Number(v.toPrecision(2)).toExponential().replace('e+', 'e') : a >= 1e4 ? comma(Number(v.toPrecision(3))) : String(Number(v.toPrecision(3))); };
+const long = (s) => s < 90 ? `${Math.max(1, Math.round(s))} s` : s < 5400 ? `${Math.round(s / 60)} min` : s < 172800 ? `${(s / 3600).toFixed(1)} h` : `${(s / 86400).toFixed(1)} days`;
+// The rules. With an earlier run: this run's lowest loss so far against the lowest the best earlier run had by the same epoch, in percent, level under 1%.
+// Without: still improving if the lowest came in the last tenth of the epochs so far (at least the last two), else no better since then; under five numbers only the last one is told.
+function headline(V) {
+  const kind = V.val ? 'validation loss' : 'training loss', b = V.best[1], done = V.epochs !== null && V.epoch >= V.epochs, best = `Lowest ${kind} ${num(b)}`;
+  if (V.tail) return { icon: 'flat', hue: C.amber, head: V.last ? `No loss since epoch ${ep(V.last)}` : 'No loss that is a number', lines: [V.tail === 1 ? 'the last loss sent is not a number' : `the last ${comma(V.tail)} losses sent are not numbers`, V.tail === 1 ? 'last one not a number' : `last ${comma(V.tail)} not numbers`] };
+  if (V.then) {
+    const o = V.then[1], n = V.old.length, name = V.rival.name && cut(V.rival.name, 26), who = name ? `the best earlier run (${name})` : n > 1 ? `the best of ${n} earlier runs` : 'the earlier run', all = V.rival.low[1], ahead = b < o, ratio = b > 0 && o > 0 ? b / o : null, level = ratio === null ? b === o : Math.abs(1 - ratio) < .01, share = ratio === null ? '' : ratio >= 2 ? `${ratio >= 10 ? comma(Math.round(ratio)) : ratio.toFixed(1)} times the loss` : `${Math.floor(Math.abs(1 - ratio) * 100 + 1e-9)}%`, short = V.rival.p.at(-1)[0] < V.now - 1e-6;
+    const head = level ? (done ? 'Finished level' : 'Level') : !share ? (done ? 'Finished ' : '') + (ahead ? (done ? 'ahead' : 'Ahead') : done ? 'behind' : 'Behind') : ratio >= 2 ? `${done ? 'Finished behind' : 'Behind'}: ${share}` : done ? `Finished ${share} ${ahead ? 'ahead' : 'behind'}` : `${ahead ? 'Ahead' : 'Behind'} by ${share}`;
+    return { icon: level ? 'flat' : ahead ? 'down' : 'up', hue: level ? C.dim : ahead ? C.green : C.amber, head, lines: [b < all ? `${best}; ${n > 1 ? `the ${n} earlier runs` : 'the earlier run'} never got below ${num(all)}` : `${best}; ${who} had ${num(o)} ${short ? 'at its end' : `by epoch ${ep(V.now)}`}`, `${best}; best earlier run ${num(b < all ? all : o)}`, `Lowest loss ${num(b)}; earlier ${num(b < all ? all : o)}`, `Lowest ${num(b)}, earlier ${num(b < all ? all : o)}`, `Lowest loss ${num(b)}`] };
+  }
+  const since = V.now - V.best[0], fresh = V.best === V.end, lines = [`${best} at epoch ${ep(V.best[0])}${fresh ? '' : `; now ${num(V.end[1])}`}`, fresh ? best : `Lowest loss ${num(b)}; now ${num(V.end[1])}`, `Lowest loss ${num(b)}`];
+  if (done) return { icon: 'done', hue: C.green, head: 'Finished', lines };
+  if (V.hero.length < 5) return { icon: '', hue: C.ink, head: `Loss ${num(V.end[1])}`, lines: [`${kind[0].toUpperCase() + kind.slice(1)} at epoch ${ep(V.end[0])}${fresh ? '' : `; the lowest was ${num(b)}`}`, `at epoch ${ep(V.end[0])}`] };
+  return since <= Math.max(2, V.now * .1) || Math.round(since) < 1 ? { icon: 'down', hue: C.green, head: 'Still improving', lines } : { icon: 'flat', hue: C.amber, head: `No better for ${count(Math.round(since), 'epoch')}`, lines };
+}
+
+// ---- Where things are, for this size and these data. ----
+let V = { empty: true, epoch: 0, epochs: null }, L = null, next = null, sent = 0, back, light, front, g, line, dots, fill, halo, most, bufs = {}, mouse = null, busy = 2, slots = [];
+const G = { now: kit.glide(0, 5), xmax: kit.glide(1, 5), lo: kit.glide(0, 5), hi: kit.glide(1, 5), be: kit.glide(0, 6), bv: kit.glide(0, 6), part: kit.glide(0, 5), fade: kit.glide(1, 9) };
+const font = (size, weight = 500) => `${weight} ${size}px Sans, system-ui, sans-serif`, wide = (s, size = L.f, weight = 500) => { const c = front.ctx; c.font = font(size, weight); return c.measureText(s).width; };
+const fits = (s, room, size, weight) => { if (wide(s, size, weight) <= room) return s; let a = 0, b = s.length; while (b - a > 1) { const k = (a + b) >> 1; if (wide(s.slice(0, k) + '…', size, weight) <= room) a = k; else b = k; } return a ? s.slice(0, a).trimEnd() + '…' : ''; };
+const nice = (x) => { const p = 10 ** Math.floor(lg(x)), k = x / p; return (k <= 1 ? 1 : k <= 2 ? 2 : k <= 5 ? 5 : 10) * p; };
+
+// The pictures in a room: all rows if they stay big enough, else the first row in any shape, else fewer.
+function pack(room, tall) {
+  const P = slots.filter((s) => s.img), n = P.length; if (!n || room < 44 || tall < 60) return null; let k = n; for (let q = 1; q < n; q++) if (n % q === 0 && P.every((s, i) => s.label === P[i % q].label)) { k = q; break; }
+  const gap = L.big ? 12 : 8, head = P.some((s) => s.label) ? L.f + 7 : 0, want = L.big ? 118 : L.short ? 68 : 80, shape = (m, c) => { const rows = Math.ceil(m / c), once = c === k && m > k; return { m, c, rows, once, gap, head, cell: Math.floor(Math.min((room - (c - 1) * gap) / c, (tall - (once ? 1 : rows) * head - (rows - 1) * gap) / rows)) }; }; let top = null;
+  const tries = []; if (k > 1) for (let r = n / k; r > 1; r--) tries.push(shape(r * k, k)); for (let m = k > 1 ? k : n; m > 0; m--) { let b = null; for (let c = 1; c <= m; c++) { const s = shape(m, c); const full = (q) => q.cell * (q.m / q.c / q.rows) ** 1.5; if (!b || full(s) > full(b)) b = s; } tries.push(b); }
+  for (const s of tries) { if (s.cell >= want) { top = s; break; } if (!top || s.cell > top.cell) top = s; } if (top.cell < 44) return null; top.list = P.slice(0, top.m); top.w = top.c * top.cell + (top.c - 1) * gap; top.h = top.rows * top.cell + (top.rows - 1) * gap + (top.once ? 1 : top.rows) * head; return top;
+}
+function place() {
+  const w = back.w, h = back.h, big = large(), f = big ? 15 : 12.5, short = h < 340, thinw = w < 560, pad = big ? 32 : thinw ? 14 : 18, title = big ? (h < 640 ? 40 : 56) : short ? 24 : thinw ? 26 : 34; L = { w, h, big, f, short, thinw, pad };
+  // The head: what is so on the left, how far it is on the right.
+  const top = big ? 28 : short ? 10 : 14, r = big ? 56 : short || thinw ? 19 : 34; L.ring = V.epochs && w >= 380 ? { x: w - pad - r, y: top + r, r } : null; const right = L.ring ? L.ring.x - r - (big ? 16 : 10) : w - pad;
+  const e = V.epoch < 10 && V.epoch % 1 > .05 ? V.epoch.toFixed(1) : comma(Math.floor(V.epoch + 1e-6)), part = V.epochs ? `epoch ${e} of ${comma(V.epochs)}` : V.epoch ? `epoch ${e}` : '', done = V.epochs && V.epoch >= V.epochs, time = done ? 'finished' : V.seconds && V.epoch > 0 ? V.epochs ? `${long(V.seconds / V.epoch * (V.epochs - V.epoch))} left` : `${long(V.seconds)} so far` : '';
+  const s1 = big ? 22 : short || thinw ? 14 : 16, mid = top + r; L.side = time ? [[time, right, mid - (big ? 3 : 2), s1, 600, done ? C.green : C.ink], [part, right, mid + f + (big ? 6 : 3), f, 500, C.dim]] : part ? [[part, right, mid + s1 * .36, s1, 600, C.ink]] : [];
+  const taken = L.side.reduce((a, q) => Math.max(a, wide(q[0], q[3], q[4])), 0), room = right - taken - pad - 14; L.words = V.empty ? null : V.words; L.room = room;
+  if (L.words) { const icon = L.words.icon ? title * .78 : 0; let size = title; while (size > 14 && wide(L.words.head, size, 600) + icon * size / title > room) size -= 1; L.title = { size, icon: L.words.icon ? size * .78 : 0, x: pad, y: top + title * .82, s: fits(L.words.head, room - (L.words.icon ? size * .78 : 0), size, 600) }; L.line = { s: L.words.lines.find((s) => wide(s) <= room) ?? fits(L.words.lines.at(-1), room, f), y: top + title * .82 + f + (big ? 12 : 7) }; }
+  let y0 = Math.max(top + title * .82 + f + (big ? 12 : 7) + 6, top + 2 * r) + (big ? 26 : short ? 12 : 16); if (V.empty) return;
+  L.dotWords = V.dots.length && !short ? 'each dot: the training loss of one batch' : ''; if (L.dotWords) y0 += f + 2;
+  // The pictures: a panel on the right, or a row under the head of a narrow tall frame.
+  let edge = w - pad; L.pics = null; if (thinw || (w < 700 && !short)) { if (h >= 460) { const p = pack(w - 2 * pad, Math.min(150, h * .27)); if (p) { L.pics = { ...p, x: pad, y: y0 - (L.dotWords ? f + 8 : 6) }; y0 += p.h + 12; } } }
+  else { const p = pack(big ? w * .34 : short ? w * .31 : slots.length === 1 ? w * .3 : 150, h - y0 + (L.dotWords ? f : 0) - (short ? 12 : big ? 34 : 18)); if (p) { L.pics = { ...p, x: edge - p.w, y: y0 - (L.dotWords ? f + 2 : 0) }; edge = L.pics.x - (big ? 34 : 18); } }
+  // The plot: room on the left for the axis, on the right for the names at the ends of the lines.
+  L.two = !short; L.only = short && thinw; const nm = w >= 620 || big, tag = (s, v) => ({ s, n: num(v) }); L.tags = [{ ...tag(V.val ? 'validation' : 'training loss', V.end[1]), color: C.amber, key: 'hero' }]; if (V.val && V.train.length) L.tags.push({ ...tag('training', V.full.train.at(-1)[1]), color: BLUE, key: 'train' }); if (V.rival) L.tags.push({ ...tag(V.old.length > 1 ? (nm ? 'best earlier run' : 'earlier best') : 'earlier run', V.seen[1]), color: GREY, key: 'old' });
+  L.rate = !short && V.rateNow !== null; let names = Math.max(...L.tags.map((t) => L.two ? Math.max(wide(t.s), wide(t.n, f, 600)) : wide(L.only ? t.s : `${t.s} ${t.n}`))); if (L.rate) names = Math.max(names, wide('learning rate'), wide(plain(V.rateNow), f, 600)); L.x1 = Math.round(edge - names - 14);
+  const strip = L.rate && V.rate.length > 1 ? (big ? 62 : 36) : 0, foot = big ? 58 : 36; L.r1 = h - (big ? 60 : 34) + (strip || short ? 0 : 4) + (short ? 10 : 0); L.rh = strip; L.y0 = y0; L.y1 = strip ? L.r1 - strip - (big ? 34 : 22) : L.r1 - 2; if (L.rate && !strip) L.y1 = L.r1 - 2; L.foot = foot;
+  L.below = short ? 6 : big ? 46 : 34; const t = ticks(V.lo, V.hi); L.axis = !short && L.y1 - L.y0 > 140; L.x0 = Math.round(pad + (L.axis ? f + 8 : 0) + Math.max(20, ...t.filter((q) => q[1]).map((q) => wide(q[1]))) + 8); if (L.x1 - L.x0 < 80) L.x1 = L.x0 + 80;
+}
+// Marks of the loss axis between two heights: [height, words or '', strength].
+function ticks(lo, hi) {
+  const tall = L.y1 - L.y0, out = [], px = tall / (hi - lo); if (!V.log) { const step = nice((hi - lo) / Math.max(2, Math.min(6, tall / 46))); for (let k = Math.ceil(lo / step); k * step <= hi && out.length < 20; k++) out.push([k * step, plain(k * step), .13]); return out; }
+  const skip = Math.max(1, Math.ceil(L.f * 2.2 / px)); for (let d = Math.floor(lo); d <= hi; d++) for (let k = 1; k < 10; k++) { const y = d + lg(k); if (y < lo - 1e-9 || y > hi + 1e-9 || (k > 1 && px < 60)) continue; const main = k === 1 && d % skip === 0, half = (k === 2 || k === 5) && hi - lo < 2.4 && px * .3 > L.f * 1.5; out.push([y, main || half ? plain(10 ** y) : '', k === 1 ? .2 : .06]); } return out;
+}
+const X = (e) => L.x0 + (L.x1 - L.x0) * e / G.xmax.x, unit = () => (L.y1 - L.y0 - L.below - 4) / Math.max(1e-300, G.hi.x - G.lo.x), Yu = (u) => L.y0 + 4 + (G.hi.x - u) * unit(), Y = (v) => Yu(V.S(v));
+
+// ---- The light: buffers in epochs and heights, made once for each data; a frame only moves the map and the front. ----
+function buffer(name, rows) { const b = bufs[name] ??= { id: g.createBuffer() }; g.bindBuffer(g.ARRAY_BUFFER, b.id); g.bufferData(g.ARRAY_BUFFER, new Float32Array(rows), g.STATIC_DRAW); b.n = rows.length / 6; }
+function ribbon(p) { const q = [], out = []; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[i + 1]; q.push(a); if (b) for (const t of [.25, .5, .75]) q.push([kit.lerp(a[0], b[0], t), kit.lerp(a[1], b[1], t)]); } if (q.length > 1) q.forEach(([x, y], i) => { const a = q[Math.max(0, i - 1)], b = q[Math.min(q.length - 1, i + 1)]; for (const k of [-1, 1]) out.push(x, y, k, x, b[0] - a[0], b[1] - a[1]); }); return out; }
+function build() {
+  if (!g || V.empty) return; const u = (p) => p.map(([x, y]) => [x, V.S(y) - V.lo]), H = u(V.hero), first = H[0][0], last = H.at(-1)[0], even = (p, a, b, n, k) => Array.from({ length: n + 1 }, (_, i) => { const x = kit.lerp(a, b, i / n), d = (b - a) / n; let s = 0; for (let j = -k; j <= k; j++) s += at(p, x + j * d); return [x, s / (2 * k + 1)]; });
+  buffer('line', ribbon(H)); buffer('train', V.val ? ribbon(u(V.train)) : []); const h = thin(V.hero, 400).map(([x, y]) => [x, V.S(y) - V.lo]), glow = []; for (let i = 1; i < h.length; i++) for (const [a, b] of [[-1, 0], [1, 0], [-1, 1], [-1, 1], [1, 0], [1, 1]]) glow.push(...h[i - 1], ...h[i], a, b); buffer('halo', glow);
+  const r = kit.random(77); buffer('dots', u(V.dots).flatMap(([x, y]) => [x, y, 0, x, r(), 0]));
+  const gap = []; if (V.rival && V.rival.p.length > 1 && H.length > 1) { const O = u(V.rival.line), a = Math.max(first, O[0][0]), b = Math.min(last, O.at(-1)[0]); if (b > a) { const n = 240, k = H.length > 12 ? 2 : 0, p = even(H, a, b, n, k), q = even(O, a, b, n, k); p.forEach(([x, y], i) => { const good = clamp((q[i][1] - y) * 18 / (V.hi - V.lo), -1, 1); gap.push(x, y, 0, x, good, 0, x, q[i][1], 1, x, good, 0); }); } } buffer('gap', gap);
+}
+function start() {
+  g = kit.gl(light.el); if (!g) return; bufs = {}; const head = 'precision highp float; attribute vec2 at; attribute vec4 is; uniform vec2 room, span; uniform vec4 map; uniform float now, px, wide; varying vec4 v; varying float old; ', put = 'vec2 p = vec2(map.x + at.x * map.y, map.z - at.y * map.w); v = is; old = (now - is.y) * map.y; ', end = 'gl_Position = vec4(p.x / room.x * 2. - 1., 1. - p.y / room.y * 2., 0., 1.); ', frag = 'precision highp float; varying vec4 v; varying float old; uniform vec4 hue; uniform vec2 how; ', side = 'vec2 t = vec2(is.z * map.y + 1e-5, -is.w * map.w); t = normalize(t); p += vec2(-t.y, t.x) * is.x * wide; v.x = is.x * wide; ';
+  line = kit.program(g, head + `void main() { ${put} ${side} ${end} }`, frag + 'void main() { if (old < -.5) discard; float d = abs(v.x), core = 1. - smoothstep(how.x - .55, how.x + .55, d); gl_FragColor = how.x > 1. ? vec4(hue.rgb * smoothstep(how.x + .9, how.x - .3, d), hue.a * (1. - smoothstep(how.y - 1., how.y, d))) : vec4(hue.rgb, core * hue.a); }');
+  dots = kit.program(g, head + `uniform float size; void main() { ${put} ${end} float young = exp(-max(old, 0.) * .3); v.w = clamp((p.y - span.x) / (span.y - span.x), 0., 1.); gl_PointSize = old < -.5 ? 0. : px * size * (.75 + is.z * .7 + 1.2 * young); }`, frag + 'void main() { vec2 d = gl_PointCoord - .5; float r = dot(d, d) * 4.; if (r > 1. || old < -.5) discard; float young = exp(-max(old, 0.) * .3), t = v.w * 1.1; vec3 c = t < .5 ? mix(vec3(.66,.42,1.), vec3(.30,.50,1.), t * 2.) : mix(vec3(.30,.50,1.), vec3(.20,.86,.95), min(1., t * 2. - 1.)); gl_FragColor = vec4(mix(c, vec3(1.), young * .6), exp(-2.6 * r) * (hue.a * (.8 + v.z * .8) + young * .2)); }');
+  halo = kit.program(g, 'precision highp float; attribute vec2 at; attribute vec4 is; uniform vec2 room; uniform vec4 map; uniform float wide; varying vec2 p, a, b; void main() { a = vec2(map.x + at.x * map.y, map.z - at.y * map.w); b = vec2(map.x + is.x * map.y, map.z - is.y * map.w); vec2 d = normalize(b - a + vec2(1e-4, 0.)); p = mix(a, b, is.w) + d * (is.w * 2. - 1.) * wide + vec2(-d.y, d.x) * is.z * wide; gl_Position = vec4(p.x / room.x * 2. - 1., 1. - p.y / room.y * 2., 0., 1.); }',
+    'precision highp float; varying vec2 p, a, b; uniform vec4 map, hue; uniform float now, wide; void main() { vec2 e = b - a, q = a + e * clamp(dot(p - a, e) / max(dot(e, e), 1e-6), 0., 1.); float old = map.x + now * map.y - q.x, t = min(1., distance(p, q) / wide); if (old < -.5) discard; gl_FragColor = vec4(hue.rgb * hue.a * exp(-t * t * 5.) * (1. - t) * (.5 + .9 * exp(-max(old, 0.) * .035)), 0.); }'); most = g.getExtension('EXT_blend_minmax');
+  fill = kit.program(g, head + `void main() { ${put} ${end} }`, frag + 'void main() { if (old < 0.) discard; vec3 c = mix(vec3(1.,.46,.30), vec3(.31,.89,.60), step(0., v.z)); float near = 1. - v.x; gl_FragColor = vec4(c, abs(v.z) * (.16 + .42 * near * near) * (.8 + .5 * exp(-old * .02))); }');
+  g.enable(g.BLEND); g.enable(g.SCISSOR_TEST); g.clearColor(0, 0, 0, 0); g.viewport(0, 0, light.el.width, light.el.height);
+}
+function draw(p, name, how, half = 0, hue = [1, 1, 1, 1], kind = [0, 1]) { const b = bufs[name]; if (!b?.n) return; p.use(); g.bindBuffer(g.ARRAY_BUFFER, b.id); g.enableVertexAttribArray(p.a.at); g.vertexAttribPointer(p.a.at, 2, g.FLOAT, false, 24, 0); g.enableVertexAttribArray(p.a.is); g.vertexAttribPointer(p.a.is, 4, g.FLOAT, false, 24, 8);
+  g.uniform2f(p.u.room, L.w, L.h); if (p.u.span) g.uniform2f(p.u.span, L.y0, L.y1); g.uniform4f(p.u.map, L.x0, (L.x1 - L.x0) / G.xmax.x, Yu(V.lo), unit()); g.uniform1f(p.u.now, G.now.x); if (p.u.px) g.uniform1f(p.u.px, light.dpr); g.uniform1f(p.u.wide, half); g.uniform4f(p.u.hue, ...hue); if (p.u.how) g.uniform2f(p.u.how, ...kind); if (p.u.size) g.uniform1f(p.u.size, kind[0]); g.drawArrays(how, 0, b.n); }
+function shine() {
+  const z = light.dpr; g.disable(g.SCISSOR_TEST); g.clear(g.COLOR_BUFFER_BIT); if (V.empty) return; g.enable(g.SCISSOR_TEST); g.scissor(Math.round((L.x0 - 1) * z), Math.round((L.h - L.y1 - 4) * z), Math.round((L.x1 - L.x0 + 12) * z), Math.round((L.y1 - L.y0 + 16) * z));
+  const add = () => g.blendFuncSeparate(g.SRC_ALPHA, g.ONE, g.ZERO, g.ONE), few = clamp(1400 / Math.max(1, V.dots.length), .0, 1); if (most) { g.blendEquation(most.MAX_EXT); g.blendFunc(g.ONE, g.ONE); draw(halo, 'halo', g.TRIANGLES, L.big ? 38 : L.short ? 18 : 26, [1, .72, .36, .5]); g.blendEquation(g.FUNC_ADD); } add(); draw(fill, 'gap', g.TRIANGLE_STRIP); draw(dots, 'dots', g.POINTS, 0, [1, 1, 1, .24 + .3 * few], [(L.big ? 4.6 : 3.1) * (1 + .5 * few), 0]);
+  draw(line, 'train', g.TRIANGLE_STRIP, 3, [.40, .66, 1, V.dots.length ? .6 : .95], [V.dots.length ? .7 : .95, 3]);
+  g.blendFuncSeparate(g.SRC_ALPHA, g.ONE_MINUS_SRC_ALPHA, g.ONE, g.ONE_MINUS_SRC_ALPHA); draw(line, 'line', g.TRIANGLE_STRIP, L.big ? 4.2 : 3.4, [1, .80, .48, 1], [L.big ? 1.6 : 1.25, L.big ? 4.2 : 3.4]); add();
+}
+
+// ---- What stands behind the light: axes, earlier runs, the learning rate. ----
+const tall = (r) => Math.max(1.5, L.rh * Math.sqrt(Math.max(0, r) / V.rateMax));
+function steps(c, upto) { let x = 0, y = L.r1; c.beginPath(); c.moveTo(X(0), L.r1); for (const [e, r] of V.rate) { y = L.r1 - tall(r); c.lineTo(X(x), y); x = Math.min(e, upto); c.lineTo(X(x), y); if (e >= upto) break; } if (x < upto && upto <= V.now + 1e-6) c.lineTo(X(upto), y), x = upto; c.lineTo(X(x), L.r1); c.fill(); }
+function behind() {
+  const c = back.ctx, f = L.f; c.clearRect(0, 0, L.w, L.h); if (V.empty) return; const { x0, x1, y0, y1, r1 } = L, dim = { size: f, color: C.dim }; c.lineWidth = 1;
+  const lo = G.hi.x - (y1 - y0 - 4) / unit(), hi = G.hi.x + 4 / unit(); for (const [u, s, a] of ticks(lo, hi)) { const y = Math.round(Yu(u)) + .5; if (y < y0 - 1 || y > y1 + 1) continue; c.strokeStyle = kit.alpha('#8fa5d0', a); c.beginPath(); c.moveTo(x0, y); c.lineTo(x1, y); c.stroke(); if (s) kit.text(c, s, x0 - 8, y + f * .35, { ...dim, align: 'right' }); }
+  if (L.axis) { c.save(); c.translate(L.pad + f * .8, (y0 + y1) / 2); c.rotate(-Math.PI / 2); kit.text(c, V.log ? 'loss, log scale' : 'loss', 0, 0, { ...dim, align: 'center' }); c.restore(); }
+  let step = nice(G.xmax.x / Math.max(2, (x1 - x0) / (L.big ? 104 : 74))); if (G.xmax.x >= 3) step = Math.max(1, step); for (let k = 0; k * step <= G.xmax.x * 1.0001 && k < 40; k++) { const e = k * step; kit.text(c, k ? plain(e) : 'epoch 0', k ? X(e) : x0 - 4, r1 + f + (L.big ? 9 : 5), { ...dim, align: k ? 'center' : 'left' }); }
+  c.strokeStyle = kit.alpha('#8fa5d0', .2); c.beginPath(); c.moveTo(x0, r1 + .5); c.lineTo(x1, r1 + .5); c.stroke();
+  if (L.rh) { c.save(); c.beginPath(); c.rect(x0, 0, x1 - x0, L.h); c.clip(); c.fillStyle = kit.alpha(C.violet, .18); steps(c, Infinity); c.fillStyle = kit.alpha(C.violet, .55); steps(c, G.now.x); let free = 0; c.setLineDash([2, 5]); for (const [e, r] of V.cuts) { c.strokeStyle = kit.alpha(C.violet, .5); c.beginPath(); c.moveTo(X(e) + .5, y0); c.lineTo(X(e) + .5, r1 - tall(r)); c.stroke(); } c.setLineDash([]); if (L.big) for (const [e, r] of V.cuts) { const s = `cut to ${plain(r)}`, x = X(e) + 8; if (x < free || x + wide(s) > x1) continue; free = x + wide(s) + 10; kit.text(c, s, x, r1 - tall(r) - 9, dim); } c.restore(); }
+  c.save(); c.beginPath(); c.rect(x0, y0 - 2, x1 - x0 + 2, y1 - y0 + 4); c.clip(); c.lineJoin = 'round'; for (const r of [...V.old.filter((r) => r !== V.rival), ...(V.rival ? [V.rival] : [])]) { const own = r === V.rival; c.strokeStyle = kit.alpha('#a9b8d8', own ? .8 : Math.max(.12, .34 - V.old.length * .012)); c.lineWidth = own ? 1.6 : 1.1; c.beginPath(); for (const [x, y] of r.line) c.lineTo(X(x), Y(y)); c.stroke(); if (r.p.length === 1) { c.fillStyle = c.strokeStyle; c.beginPath(); c.arc(X(r.p[0][0]), Y(r.p[0][1]), 2.5, 0, 7); c.fill(); } }
+  if (!g) { c.lineWidth = 1.5; for (const [p, hue] of [[V.val ? V.train : [], BLUE], [V.hero, C.amber]]) { c.strokeStyle = hue; c.beginPath(); for (const [x, y] of p) c.lineTo(X(x), Y(y)); c.stroke(); } } c.restore(); // a browser without WebGL still shows the lines
+}
+
+// ---- Words and marks over the light. ----
+const say = (s, x, y, o = {}) => { const c = front.ctx; c.font = font(o.size ?? L.f, o.weight); c.textAlign = o.align ?? 'left'; c.textBaseline = 'alphabetic'; c.lineJoin = 'round'; c.lineWidth = 4; c.strokeStyle = 'rgba(8,13,25,.82)'; c.strokeText(s, x, y); c.fillStyle = o.color ?? C.ink; c.fillText(s, x, y); };
+function over() {
+  const c = front.ctx, f = L.f; c.clearRect(0, 0, L.w, L.h);
+  if (L.ring) { const R = L.ring, n = Math.max(1, Math.min(Math.round(V.epochs), R.r > 50 ? 120 : R.r > 30 ? 90 : 45)), on = G.part.x * n, deep = R.r * .23; const arc = (i, to, hue, out) => { const w = 2 * Math.PI / n, gap = Math.min(w * .3, .05), a = -Math.PI / 2 + i * w; c.strokeStyle = hue; c.lineWidth = deep + out; c.beginPath(); c.arc(R.x, R.y, R.r - (deep + out) / 2, a + gap / 2, a + gap / 2 + (w - gap) * to); c.stroke(); };
+    for (let i = 0; i < n; i++) { const to = clamp(on - i), last = n > 20 && to > 0 && on - i <= 1 + 1e-6 && V.epoch < V.epochs; if (to < 1) arc(i, 1, 'rgba(120,140,180,.22)', 0); if (to > 0) arc(i, last ? 1 : to, last ? C.ink : kit.alpha(C.blue, .95), last ? 2.5 : 0); }
+    if (R.r > 30) { const s = R.r > 50 ? 28 : 16; say(`${Math.floor(clamp(V.epoch / V.epochs) * 100 + 1e-6)}%`, R.x, R.y + s * .36, { size: s, weight: 600, align: 'center' }); } }
+  for (const [s, x, y, size, weight, color] of L.side) say(s, x, y, { size, weight, color, align: 'right' });
+  if (V.empty) { const y = Math.max(L.h / 2, 96), s = fits('Waiting for the first loss', L.w - 2 * L.pad, L.big ? 34 : 20, 600); say(s, L.w / 2, y, { size: L.big ? 34 : 20, weight: 600, align: 'center' }); front.el.setAttribute('aria-label', 'Waiting for the first loss'); return; }
+  // The one thing to know.
+  const T = L.title, W = L.words, i = T.icon, ix = T.x, iy = T.y - T.size * .36; c.fillStyle = c.strokeStyle = W.hue; if (i) { const a = i * .33; c.beginPath(); if (W.icon === 'down') { c.moveTo(ix, iy - a * .8); c.lineTo(ix + 2 * a, iy - a * .8); c.lineTo(ix + a, iy + a); c.fill(); } else if (W.icon === 'up') { c.moveTo(ix, iy + a * .8); c.lineTo(ix + 2 * a, iy + a * .8); c.lineTo(ix + a, iy - a); c.fill(); } else if (W.icon === 'flat') c.fillRect(ix, iy - a * .22, 2 * a, a * .44); else { c.lineWidth = a * .42; c.lineCap = 'round'; c.lineJoin = 'round'; c.moveTo(ix + a * .1, iy + a * .1); c.lineTo(ix + a * .75, iy + a * .75); c.lineTo(ix + a * 1.9, iy - a * .75); c.stroke(); c.lineCap = 'butt'; } }
+  say(T.s, T.x + i, T.y, { size: T.size, weight: 600 }); if (L.line.s) say(L.line.s, L.pad, L.line.y, { color: C.dim }); front.el.setAttribute('aria-label', `${W.head}. ${W.lines[0]}. ${L.side.map((s) => s[0]).join(', ')}`);
+  if (L.dotWords) { const s = fits(L.dotWords, L.x1 - L.x0, f); say(s, L.x1, L.y0 - 7, { color: C.dim, align: 'right' }); }
+  // The front of this run, and the lowest so far.
+  const now = G.now.x, hx = X(Math.min(now, V.end[0])), hy = Y(at(V.hero, now)); c.fillStyle = C.amber; c.strokeStyle = 'rgba(8,13,25,.9)'; c.lineWidth = 1.5; c.beginPath(); c.arc(hx, hy, L.big ? 5 : 3.6, 0, 7); c.fill(); c.stroke();
+  if (V.val && V.train.length === 1) { c.fillStyle = BLUE; c.beginPath(); c.arc(X(V.train[0][0]), Y(V.train[0][1]), 3, 0, 7); c.fill(); }
+  const front_ = Math.max(hx, V.val && V.train.length ? X(Math.min(now, V.train.at(-1)[0])) : 0, X(now)), bx = X(G.be.x), by = Yu(G.bv.x), q = L.big ? 9 : L.short ? 5 : 6.5; if (V.hero.length > 1) { c.strokeStyle = C.green; c.lineWidth = 2; c.beginPath(); c.moveTo(bx, by - q); c.lineTo(bx + q, by); c.lineTo(bx, by + q); c.lineTo(bx - q, by); c.closePath(); c.fillStyle = 'rgba(8,13,25,.7)'; c.fill(); c.stroke();
+    const s = `lowest: epoch ${ep(V.best[0])}`, lx = bx - (L.big ? 26 : 16), ly = Math.min(by + (L.big ? 84 : 58), L.y1 - 3); if (!L.short && lx - wide(s, f, 600) > L.x0 + 4 && ly - f > by + q + 4) { c.lineWidth = 1; c.strokeStyle = C.green; c.beginPath(); c.moveTo(bx - 1, by + q + 1); c.lineTo(lx + 2, ly - f); c.stroke(); say(s, lx + 6, ly, { align: 'right', color: C.green, weight: 600 }); } }
+  // Names at the ends of the lines, pushed apart where they would meet.
+  const gap = L.two ? 2 * f + 5 : f + 3, tx = V.rival && front_ > L.x1 - 40 ? L.x1 + 12 : front_ + 12, tags = L.tags.map((t) => ({ ...t, x: t.key === 'old' ? L.x1 + 12 : tx, y: Y(t.key === 'hero' ? at(V.hero, now) : t.key === 'train' ? at(V.train, now) : V.seen[1]) })), most = Math.max(...tags.filter((t) => t.key !== 'old').map((t) => L.two ? Math.max(wide(t.s), wide(t.n, f, 600)) : wide(`${t.s} ${t.n}`))), meet = tx + most + 8 > L.x1 + 12;
+  for (const set of meet ? [tags] : [tags.filter((t) => t.key !== 'old'), tags.filter((t) => t.key === 'old')]) { set.sort((a, b) => a.y - b.y); const lift = L.two ? f - 1 : f * .6, floor = L.y1 - (L.two ? f - 4 : 0); for (const t of set) t.y = clamp(t.y, L.y0 + lift, floor); for (let k = 0; k < 12; k++) for (let j = 1; j < set.length; j++) { const d = gap - (set[j].y - set[j - 1].y); if (d > .1) { set[j - 1].y -= d / 2; set[j].y += d / 2; } } if (set.length) { const up = Math.max(0, set.at(-1).y - floor); for (const t of set) t.y -= up; const down = Math.max(0, L.y0 + lift - set[0].y); for (const t of set) t.y += down; } }
+  for (const t of tags) if (L.two) { say(t.s, t.x, t.y - 2, { color: t.color }); say(t.n, t.x, t.y + f + 1, { weight: 600 }); } else { say(t.s, t.x, t.y + f * .36, { color: t.color }); if (!L.only) say(t.n, t.x + wide(t.s + ' '), t.y + f * .36, { weight: 600 }); }
+  if (V.rival && V.rival.p.at(-1)[0] >= now - 1e-6 && V.rival.p[0][0] <= now) { const up = Y(at(V.rival.p, now)), lead = up < hy, hue = lead ? C.green : C.amber, x = front_ + 6; if (Math.abs(up - hy) > 12) { c.strokeStyle = c.fillStyle = hue; c.lineWidth = 1.5; c.beginPath(); c.moveTo(x - 4, up); c.lineTo(x + 4, up); c.moveTo(x, up); c.lineTo(x, hy + (lead ? -5 : 5)); c.stroke(); c.beginPath(); c.moveTo(x, hy); c.lineTo(x - 4, hy + (lead ? -7 : 7)); c.lineTo(x + 4, hy + (lead ? -7 : 7)); c.fill(); } }
+  if (L.rate) { say('learning rate', L.x1 + 12, L.r1 - f - 3, { color: C.dim }); say(plain(V.rateNow), L.x1 + 12, L.r1 + 1, { weight: 600, color: C.violet }); }
+  // The pictures; a new one comes up over the last.
+  const P = L.pics; if (P) P.list.forEach((s, i) => { const col = i % P.c, row = Math.floor(i / P.c), x = P.x + col * (P.cell + P.gap), y = P.y + row * (P.cell + P.gap) + (P.once ? P.head : (row + 1) * P.head), pic = (im) => { const k = Math.min(P.cell / im.naturalWidth, P.cell / im.naturalHeight), w = im.naturalWidth * k, h = im.naturalHeight * k; c.imageSmoothingEnabled = k * front.dpr < 3; c.drawImage(im, x + (P.cell - w) / 2, y + (P.cell - h) / 2, w, h); };
+    c.fillStyle = 'rgba(5,8,16,.6)'; c.fillRect(x, y, P.cell, P.cell); if (s.old && s.t < 1) pic(s.old); c.globalAlpha = s.old ? s.t : 1; pic(s.img); c.globalAlpha = 1; c.lineWidth = 1; c.strokeStyle = 'rgba(150,170,210,.28)'; c.strokeRect(x + .5, y + .5, P.cell - 1, P.cell - 1); if (s.label && (row === 0 || !P.once)) say(fits(s.label, P.cell, f), x, y - 6, { color: C.dim }); });
+  // The numbers at one epoch, under the pointer: only numbers that were sent.
+  if (mouse && mouse[0] > L.x0 - 4 && mouse[0] < front_ + 6 && mouse[1] > L.y0 - 6 && mouse[1] < L.r1) { const e = (mouse[0] - L.x0) / (L.x1 - L.x0) * G.xmax.x, near = (p) => p.reduce((a, q) => !a || Math.abs(q[0] - e) < Math.abs(a[0] - e) ? q : a, null), h0 = near(V.full.hero), x = X(h0[0]), slack = Math.max(1, G.xmax.x / 60), rows = [[`epoch ${ep(h0[0])}`, '', C.ink], [V.val ? 'validation' : 'training loss', num(h0[1]), C.amber]], pts = [[h0, C.amber]];
+    const also = (name, p, hue) => { const v = p.length && near(p); if (v && Math.abs(v[0] - h0[0]) <= slack) { rows.push([name, num(v[1]), hue]); pts.push([v, hue]); } }; if (V.val) also('training', V.full.train, BLUE); if (V.rival) also(V.rival.name ? cut(V.rival.name, 22) : V.old.length > 1 ? 'best earlier run' : 'earlier run', V.rival.p, GREY); const rate = V.rate.find((r) => r[0] >= h0[0] - 1e-6); if (rate) rows.push(['learning rate', plain(rate[1]), C.violet]);
+    const w = Math.max(...rows.map((r) => wide(r[0], f, 600) + wide(r[1], f, 600))) + 44, h = rows.length * (f + 6) + 12, left = clamp(x + 14 + w > L.w - 8 ? x - 14 - w : x + 14, 4, L.w - w - 4), y = clamp(mouse[1] - h / 2, Math.min(L.y0, L.h - h - 4), Math.max(4, L.h - h - 4));
+    c.strokeStyle = 'rgba(234,240,251,.5)'; c.lineWidth = 1; c.beginPath(); c.moveTo(x, L.y0); c.lineTo(x, L.r1); c.stroke(); for (const [v, hue] of pts) { c.fillStyle = hue; c.beginPath(); c.arc(X(v[0]), Y(v[1]), 3.5, 0, 7); c.fill(); } c.fillStyle = 'rgba(9,14,27,.95)'; c.strokeStyle = C.line; c.beginPath(); c.rect(left, y, w, h); c.fill(); c.stroke(); rows.forEach(([k, n, hue], i) => { const yy = y + 1 + (i + 1) * (f + 6); kit.text(c, k, left + 10, yy, { size: f, color: hue, weight: i ? 500 : 600 }); kit.text(c, n, left + w - 10, yy, { size: f, align: 'right', weight: 600 }); }); }
+}
+
+// ---- New data: a run that went on moves on from what was shown; another run, or the same begun again, comes up after a short fade. ----
+const wake = (s = 1.6) => { busy = Math.max(busy, s); if (calm && sent) dispatchEvent(new Event('resize')); };
+const paint = () => { behind(); if (g) shine(); over(); };
+function layout() { if (!front) return; place(); busy = Math.max(busy, .3); }
+function take(v, snap) {
+  snap ||= calm || V.empty || v.empty || V.log !== v.log; V = v; place(); build(); if (V.empty) { G.part.x = V.epochs ? clamp(V.epoch / V.epochs) : 0; G.part.to(G.part.x); return; }
+  for (const [k, to] of [['now', V.now], ['xmax', V.xmax], ['lo', V.lo], ['hi', V.hi], ['be', V.best[0]], ['bv', V.S(V.best[1])], ['part', V.epochs ? clamp(V.epoch / V.epochs) : 0]]) { G[k].to(to); if (snap) G[k].x = to; }
+}
+function show(list) {
+  const P = (Array.isArray(list) ? list : []).map((p) => typeof p === 'string' ? { label: '', image: p } : { label: typeof p?.label === 'string' || number(p?.label) !== null ? String(p.label).trim() : '', image: p?.image }).filter((p) => typeof p.image === 'string' && /^data:image\/(png|jpe?g|gif|webp)[;,]/i.test(p.image)).slice(0, 24); slots.length = Math.min(slots.length, P.length);
+  P.forEach((p, i) => { const s = slots[i] ??= { t: 1 }; s.label = p.label; if (s.src === p.image) return; s.src = p.image; const im = new Image(); im.onload = () => { if (s.src !== p.image || !im.naturalWidth) return; const had = !!s.img; s.old = s.img; s.img = im; s.t = calm || !had ? 1 : 0; if (!had) layout(); wake(); }; im.onerror = () => { if (s.src === p.image && s.img) { s.img = s.old = null; layout(); wake(); } }; im.src = p.image; });
+}
+// A changed size clears all three canvases; the last of them draws them again at once.
+back = kit.canvas(document.body, layout); light = kit.canvas(document.body, () => { if (g) g.viewport(0, 0, light.el.width, light.el.height); }, 'webgl'); front = kit.canvas(document.body, () => { if (front && L) { layout(); paint(); } }); front.el.setAttribute('role', 'img'); place(); start();
+light.el.addEventListener('webglcontextlost', (e) => { e.preventDefault(); g = null; light.el.style.visibility = 'hidden'; wake(); }); light.el.addEventListener('webglcontextrestored', () => { light.el.style.visibility = ''; start(); build(); wake(); });
+kit.data(null, (d) => { if (d === null && !sent) return; sent++; show(d?.pictures); const v = read(d), other = !V.empty && !v.empty && (v.now < V.now - .5 || v.first !== V.first || V.val !== v.val); if (other && !calm) { next = v; G.fade.to(0); } else if (next) next = v; else take(v); wake(); });
+new MutationObserver(() => { layout(); wake(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+Promise.all(['500 13px Sans', '600 13px Sans'].map((s) => document.fonts.load(s))).catch(() => {}).then(() => { layout(); wake(); });
+addEventListener('pointermove', (e) => { mouse = [e.clientX, e.clientY]; busy = Math.max(busy, .1); }); document.documentElement.addEventListener('pointerleave', () => { mouse = null; busy = Math.max(busy, .1); });
+
+kit.loop((t, dt, seen) => {
+  if (!seen || (!calm && busy <= 0)) return; busy -= dt; // nothing new, nothing drawn
+  if (next && G.fade.x < .06) { take(next, true); next = null; G.fade.to(1); } let moving = false; for (const k in G) { const q = G[k]; if (calm) q.x = q.goal; q.step(dt); if (Math.abs(q.goal - q.x) < 1e-3 * Math.max(1e-6, k === 'now' || k === 'xmax' || k === 'be' ? G.xmax.goal : k === 'lo' || k === 'hi' || k === 'bv' ? Math.abs(G.hi.goal - G.lo.goal) : 1)) q.x = q.goal; else moving = true; }
+  for (const s of slots) if (s.t < 1) { s.t = Math.min(1, s.t + dt / .6); moving = true; } if (moving) busy = Math.max(busy, .1);
+  for (const c of [back, light, front]) c.el.style.opacity = G.fade.x; paint();
+});
+</script>
+</body></html>

@@ -505,13 +505,15 @@ static ROOMS_OF: RwLock<BTreeMap<String, VecDeque<(PathBuf, String)>>> = RwLock:
 /// The most folders one page's frames hold a grant of; the one it asked for longest ago ends for the next.
 const ROOMS: usize = 32;
 
-/// The path, on the calling page's own origin, of the file `relative` of the session folder `root`: a widget's page or picture. One
+/// The path, on the calling page's own origin, of the file `relative` of the session folder `root`: a widget's page or picture, with the
+/// time of its last write, so that a page written again has another address and a frame of it is loaded again. One
 /// grant serves all of a folder's, held while its page's own is and outside the window's eight. The path is confined as a question's
 /// page is, and a file that cannot be opened is refused in words.
 pub(super) fn widget_room_path(owner: u64, caller: &str, root: &Path, relative: &str) -> std::result::Result<String, String> {
     let site = Site::decision(root).ok_or("the session's folder cannot be opened")?;
-    resolve_and_open(&site, relative).map_err(|refusal| refusal.body)?;
-    let path = |nonce: &str| format!("/{nonce}/{}", encode_url_path(relative));
+    let (file, _) = resolve_and_open(&site, relative).map_err(|refusal| refusal.body)?;
+    let written = file.metadata().and_then(|m| m.modified()).ok().and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |at| at.as_millis());
+    let path = |nonce: &str| format!("/{nonce}/{}?written={written}", encode_url_path(relative));
     let minted = random_token().ok_or(RNG_UNAVAILABLE)?;
     let mut roots = SITE_ROOTS.write().unwrap_or_else(|p| p.into_inner());
     if !roots.contains_key(caller) {
