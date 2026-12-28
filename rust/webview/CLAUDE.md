@@ -400,9 +400,8 @@ URL (a URL carries a grant).
    `a_page_gets_the_chords_its_title_names_while_the_title_stands` (eight titles, the form with Shift, the next page with the
    title and without, the empty page), `a_title_leaves_nothing_to_a_page_that_is_not_allowed_it`,
    `a_held_arrow_stays_with_the_one_that_got_its_press`, `an_arrow_that_ends_its_own_name_is_the_pages_once`; desktop,
-   `#[ignore]`d and run by no one, `windows_view_leaves_the_chords_a_title_names_to_the_page`. Limits: a title reaches the view a
-   moment after the page sets it, so a key pressed in that moment goes by the old one; on Windows nothing of this has run, and that
-   WebView2 tells of the title's end at a navigation is read from its documentation.
+   `#[ignore]`d, `windows_view_leaves_the_chords_a_title_names_to_the_page`, which passed on a person's Windows 11 computer on 2026-12-27 with one page, Ctrl and the four arrows. Limits: a title reaches the view a
+   moment after the page sets it, so a key pressed in that moment goes by the old one.
 
 
 The neutral chord (`Chord`) is a lowercase letter or another character, F1 to F24, an arrow or Escape, with Ctrl, Alt, Shift and
@@ -433,7 +432,7 @@ Limits of the Windows view:
   by the engine (`ERROR_INVALID_STATE`).
 - A build that fails leaves wry's hidden container window.
 - Not known: whether a page loaded into a hidden view is laid out at the rectangle given meanwhile, and so whether a script that measures once reads the pane's size, since the window now gives this view the pane's rectangle while it is hidden and none before a `Show`. The Windows view's code is unchanged; it builds, and has not been run with that.
-- The background of a view with no page (guarantee 9) is compiled and not run. Not measured: whether any white still shows between the show and the color, or as the first page is drawn; and
+- The background of a view with no page (guarantee 9) is the one the engine was given: its desktop test reads it back before the first page, under a page and under the empty page, and nothing reads the screen. Not measured: whether any white still shows between the show and the color, or as the first page is drawn; and
   a page that sets no background of its own is drawn on the window's dark one for as long as its document is still being read. A page of the view given an address without the empty page before it (a file that changed while its pane
   was covered) keeps white between the two.
 - `TookKeys` is compiled and not run: that WebView2 tells `GotFocus` at a click into the page and at `focus_view` is what the desktop test `windows_view_tells_that_it_took_the_keys` asks, and no one has run it. A `GotFocus` that arrives after the window has taken the keys back (two focus moves across the preview pane faster than WebView2 calls back; how long that takes is not known) moves the window's focus and its border to the preview pane and marks the page as holding the keys, so the keys typed next go to the preview pane until the next press or focus move.
@@ -454,21 +453,20 @@ runs the client's test with the real helper (`tests/linux_client.rs`: a winit wi
 test program for its length); the client's stand-in helpers are in `cargo test -p sot-webview` on any Linux computer. The
 window's own tests hold a recorder of the `View` trait (`ui/home_drive.rs`), since only the window needs one.
 
-The Windows view's desktop tests (`src/windows_tests.rs`) need a logged-in Windows 11 session, since an ssh session has no
-desktop, and open a window; each is `#[ignore]`d and run by name, one process each, by hand on a Windows computer: the
+The Windows view's desktop tests (`src/windows_tests.rs`, seventeen) need a logged-in Windows 11 session, since an ssh session has no
+desktop, and open a window; each is `#[ignore]`d and run by name, one process each (winit makes one event loop in a process), by hand on a Windows computer: the
 gate only compiles them. The first eleven were run
 once, by hand, on 2026-12-21, on a hosted Windows runner (build 10.0.26100, WebView2 runtime 158.0.4370.61, an
-interactive console session), and eight passed. On a person's desktop two of all have run, by hand on a Windows 11 computer on 2026-12-26, before the
-view had the background of guarantee 9, and both passed: `windows_failed_load_is_gone` and `windows_load_overtaken_by_another_is_not_the_views_end`. Six were written after the first run:
-`windows_view_has_the_windows_background_where_it_has_no_page` (guarantee 9), which no one has run,
-`windows_load_overtaken_by_another_is_not_the_views_end` (guarantee 9a), which passed as just said, `windows_view_leaves_the_chords_a_title_names_to_the_page` (guarantee 21), which no one has run, `windows_view_tells_that_it_took_the_keys` (guarantee 9), which no one has run, `windows_view_moves_inside_the_page_on_a_new_fragment` (a navigate to the held address with a new
-fragment, shown and hidden: one `hashchange` for each, the page's variable kept, the same document, no second request),
-which passed on a hosted runner of the same kind in a throwaway run, and `windows_page_hears_focus_and_blur_when_the_window_moves_the_keys`
-(the page's `focus` and `blur` at `focus_view` and `focus_parent`), whose facts held there while its assertion compared
-the events with the evaluator's quotes, since corrected and not run again; no part of the window's design rests on it. The two chord tests
-(`windows_view_passes_every_window_chord`, `windows_view_takes_its_chord_before_the_page`) saw no event in their bound:
-the keys they post reached no view there, so no test has yet seen a chord pass on Windows. And
-`windows_view_sends_other_origins_outside` failed: the view told the address outside and stayed on its page, and the other
+interactive console session), and eight passed. Fourteen of the seventeen ran on a person's Windows 11 computer (build 26300, WebView2 runtime 159.0.4402.78) on 2026-12-27, and thirteen passed, the ones written after the first run among them:
+`windows_view_has_the_windows_background_where_it_has_no_page` (guarantee 9), `windows_load_overtaken_by_another_is_not_the_views_end` (guarantee 9a),
+`windows_view_leaves_the_chords_a_title_names_to_the_page` (guarantee 21: Ctrl with each arrow, told to the window or left to the page as each title says, and at the next page),
+`windows_view_moves_inside_the_page_on_a_new_fragment` (a navigate to the held address with a new
+fragment, shown and hidden: one `hashchange` for each, the page's variable kept, the same document, no second request) and
+`windows_page_hears_focus_and_blur_when_the_window_moves_the_keys`
+(the page's `focus` and `blur` at `focus_view` and `focus_parent`; no part of the window's design rests on it). Not run there, since each needs a person's click: `windows_view_tells_that_it_took_the_keys` (guarantee 9), which no one has run, and two chord tests
+(`windows_view_passes_every_window_chord`, `windows_view_takes_its_chord_before_the_page`), which saw no event in their bound on the hosted runner. The tests' pump returned at the first event until 2026-12-27, however long it was given, so
+that bound was shorter than it says, which may be the reason; it is not tested. And
+`windows_view_sends_other_origins_outside` failed on both: the view told the address outside and stayed on its page, and the other
 origin's server had one request for the page (`docs/defects.md`, WINDOWS-VIEW-ASKS-THE-OTHER-ORIGIN). In every gate the
 Windows view is checked only by `cargo check` and clippy for `x86_64-pc-windows-gnu`, which the local gate's Windows lines
 run over this crate (`scripts/tests/rc-gate.sh`), and by `cargo check` for `x86_64-pc-windows-msvc`.

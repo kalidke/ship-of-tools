@@ -5658,3 +5658,8 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
 - An answered question stays answered when the Queue's page is loaded again, on the branch `line08/answer-stays`, 2026-12-27.
     - A window that finds its hub again loads the page at a new address, and a card whose answer had been sent came back at once as if never answered while its session still asked, so a second press sent the answer twice; a decision page could be asked for
       twice in the same way. The page keeps what was sent, beside the words and unsettled answers it kept already, and the card stays away for what is left of its 30 s. The same question asked again since, or another, shows at once. 20 checks more, 631.
+- The Windows desktop tests of the web view wait as long as they say, on the branch `line08/desktop-test-wait`, 2026-12-27 (tests and records only).
+    - Their pump asked winit once for the window's events, and that call returns at the first event, so a wait of 500 ms could end within a few milliseconds. The test of the arrows a page's title names had failed twice on a person's computer: it
+      counted the page's keys before they had come. The pump goes on until its time is up, and that test first waits until the page says that it has the keyboard.
+    - Fourteen of the seventeen then ran on that Windows 11 computer, one process each: thirteen passed, and `windows_view_sends_other_origins_outside` failed, 6 runs of 6, as on a hosted runner before (WINDOWS-VIEW-ASKS-THE-OTHER-ORIGIN, open).
+      Not run: the two tests of the window's own chords and the one of a click into a page, which need a person's click.

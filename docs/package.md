@@ -174,13 +174,10 @@ and inbound buffer); rows (a project's chat, and with it a project's place, is r
 Unix, ConPTY on Windows); sidecars (Linux only: the per-child X display, the REPL
 host's guard and the local monitor sampler; a REPL outlives its daemon on all three, on Windows only where every job
 above the daemon allows its host to break away); web views (the system's own: WebView2 on Windows, built in
-`sot-webview` and checked in the gate only by compiling; its sixteen desktop tests are in no gate; eleven of them were run
-once, by hand, on a hosted Windows runner on 2026-12-21: eight passed, the two chord tests saw
-no key, and one failed, WINDOWS-VIEW-ASKS-THE-OTHER-ORIGIN, open. Of the five written since, the one for a new fragment
-passed on such a runner; the one for a page's `focus` and `blur` ran there once and has not run since its check was
-corrected; the one for a load that a later one overtakes passed on a person's Windows computer on 2026-12-26, as did the
-one for a load that fails, one of the eleven; and the two for the click into a page and for the arrows a page's title names
-have never run; on Linux under X11 a WebKitGTK helper
+`sot-webview` and checked in the gate only by compiling; its seventeen desktop tests are in no gate; fourteen of them were run on a person's
+Windows computer on 2026-12-27, by hand, and thirteen passed, the test for the arrows a page's title names among them; one failed there and on a hosted
+runner, WINDOWS-VIEW-ASKS-THE-OTHER-ORIGIN, open; and the three left need a person's click: the two for the window's own chords, which saw no key on that
+runner, and the one for the click into a page, which has never run; on Linux under X11 a WebKitGTK helper
 process of its own that the window starts, tested under a virtual display and not yet used by a person at a window; none on
 macOS or Wayland);
 distribution (sh and systemd on Linux, sh on macOS, PowerShell 5.1 and a launch supervisor on

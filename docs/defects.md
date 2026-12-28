@@ -1195,12 +1195,12 @@ owned by `docs/CLAUDE.md`.
   158.0.4370.61). `windows_view_sends_other_origins_outside` failed: a page's script set its address to another origin
   (the same loopback address, another port); the view told that address outside and stayed on its page, as the web
   view's contract says it does, and the other origin's server had one request for the page, which the test holds is
-  never sent. Not diagnosed: whether the engine sends the request before the refusal of its navigation takes effect or
-  something of the runner sent it, and whether a person's desktop does the same. A page's own script can already ask a
-  loopback address, so the request gives a page no reach it lacks. Of the other ten, eight passed, and the two chord
+  never sent. A person's
+  Windows 11 computer (build 26300) does the same, 6 runs of 6 on 2026-12-27. Not diagnosed: whether the engine sends the request before the refusal of its navigation takes effect. A page's own script can already ask a
+  loopback address, so the request gives a page no reach it lacks. Of the other ten, eight passed on the runner, and the two chord
   tests (`windows_view_passes_every_window_chord`, `windows_view_takes_its_chord_before_the_page`) saw no event in their
-  bound, the keys they post having reached no view on the runner: a chord from a page on Windows is still seen by no
-  test.
+  bound, which the tests' pump of that day made shorter than it says; whether that was the reason is not tested, and they have not run since. The test of the arrows a page's title
+  names (`windows_view_leaves_the_chords_a_title_names_to_the_page`) passed on that computer the same day: the first test to see a chord told from a page on Windows.
 - **SELECTION-SHARE-ASSUMES-THE-TEXT-IS-THE-FILES** [note] A text selection is shared with the agent as lines or text of the
   file whenever the buffer's origin says so (`ShapedPreview::released_selection`), whether or not the text shown is the
   file's own: a selection in an HDF5 file's summary, a PDF's or video's note, a folder's page or the window's own note for

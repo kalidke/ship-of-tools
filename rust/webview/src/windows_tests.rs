@@ -73,8 +73,16 @@ impl Desk {
         desk
     }
 
+    /// Handles the window's events for `ms`: one `pump_app_events` returns at the first event, however long it was given.
     fn pump(&mut self, ms: u64) {
-        let _ = self.event_loop.pump_app_events(Some(Duration::from_millis(ms)), &mut self.app);
+        let end = std::time::Instant::now() + Duration::from_millis(ms);
+        loop {
+            let left = end.saturating_duration_since(std::time::Instant::now());
+            let _ = self.event_loop.pump_app_events(Some(left), &mut self.app);
+            if left.is_zero() {
+                return;
+            }
+        }
     }
 
     fn pump_until(&mut self, what: &str, done: impl Fn(&App) -> bool) {
@@ -161,6 +169,19 @@ impl Desk {
             self.pump(10);
         }
         panic!("no report {name:?} that fits in 10 s; the reports are {:?}", server.reports(name));
+    }
+
+    /// Waits until the page itself reports that it has the keyboard, the way it reports its keys, within 10 s.
+    fn wait_page_has_keys(&mut self, server: &Server, view: &WindowsView) {
+        let old = server.reports("focused").len();
+        for _ in 0..100 {
+            self.eval(view, "rep('focused', String(document.hasFocus())); 0");
+            self.pump(100);
+            if server.reports("focused").iter().skip(old).any(|f| f == "true") {
+                return;
+            }
+        }
+        panic!("the page never said it has the keyboard in 10 s; it said {:?}", server.reports("focused").iter().skip(old).collect::<Vec<_>>());
     }
 
     /// What `js` answers, as the engine writes it (a string comes with its quotes).
@@ -505,7 +526,8 @@ fn windows_view_leaves_the_chords_a_title_names_to_the_page() {
         desk.eval_until(&view, "document.readyState", "\"complete\"");
         view.show();
         view.focus_view();
-        desk.pump(300);
+        desk.wait_page_has_keys(&server, &view);
+        println!("RESULT allowed {allowed}: the page says it has the keyboard");
         let check = |desk: &mut Desk, pages: &[Arrow], case: &str| {
             desk.pump(300);
             for (index, (vk, arrow, name)) in arrows.iter().enumerate() {
@@ -515,7 +537,7 @@ fn windows_view_leaves_the_chords_a_title_names_to_the_page() {
                 desk.pump(500);
                 let told: Vec<Event> = events.take().into_iter().filter(|e| matches!(e, Event::Chord(_))).collect();
                 let want = if allowed && pages.contains(arrow) { (vec![], before + 1) } else { (vec![Event::Chord(index)], before) };
-                assert_eq!((told, got(&server)), want, "{case}, allowed: {allowed}: {name}, told and got by the page");
+                assert_eq!((told, got(&server)), want, "{case}, allowed: {allowed}: {name}, told and got by the page; every key the page saw: {:?}", server.reports("key"));
             }
         };
         let all = [Arrow::Up, Arrow::Down, Arrow::Left, Arrow::Right];
