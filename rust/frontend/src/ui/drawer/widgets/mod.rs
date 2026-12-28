@@ -39,12 +39,14 @@ pub(in crate::ui) struct WidgetsPane {
     clip: ScreenRect,
     /// The hub's page draws the drawer (`page.rs`), so nothing is drawn here but its title.
     paged: bool,
+    /// The other computers' sessions as the hub was last told them for that page, `None` where its connection was told none.
+    told: Option<Vec<sot_protocol::SessionWidgets>>,
 }
 
 impl WidgetsPane {
     pub(in crate::ui) fn new(wake: impl Fn() + Send + Sync + 'static) -> Self {
         let none = ScreenRect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 };
-        Self { body: Body::default(), pictures: Pictures::new(wake, small_copy::child()), large: LargeWords::default(), placed: Vec::new(), clip: none, paged: false }
+        Self { body: Body::default(), pictures: Pictures::new(wake, small_copy::child()), large: LargeWords::default(), placed: Vec::new(), clip: none, paged: false, told: None }
     }
 
     /// The drawer's text in `size`.
@@ -221,13 +223,11 @@ impl State {
         }
     }
 
-    /// The hub's page asks for the same, naming the widget by its session as the hub knows it: a row of the hub's (`from`) by its id,
-    /// one of another computer by that computer's name and its handle.
-    pub(in crate::ui) fn go_to_paged_widget(&mut self, from: &HostKey, [workspace, computer, handle, name]: [&str; 4]) {
+    /// The hub's page asks for the same, naming the widget's session by its computer's name and its row's id there.
+    pub(in crate::ui) fn go_to_paged_widget(&mut self, computer: &str, workspace: &str, name: &str) {
         let of = |(host, slug): &WsKey| {
-            let row = self.row_directory.rows(host)?.iter().find(|row| row.slug == *slug)?;
-            let its = if workspace.is_empty() { host_label(&self.hosts.declared_host, host) == computer && row.agent_handle == handle } else { host == from && row.workspace_id == workspace };
-            row.widgets.iter().find(|widget| its && widget.name == name).cloned()
+            let row = self.row_directory.rows(host)?.iter().find(|row| row.slug == *slug && row.workspace_id == workspace)?;
+            row.widgets.iter().find(|widget| widget.name == name && host_label(&self.hosts.declared_host, host) == computer).cloned()
         };
         match self.row_presentation.keys().iter().find_map(|key| Some((key.clone(), of(key)?))) {
             Some((key, widget)) => self.go_to_widget(key, widget),

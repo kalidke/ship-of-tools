@@ -444,6 +444,22 @@ fn route_goto_workspace_maps_to_workspace() {
     }
 }
 
+/// The Widgets page's go to a widget moves the window that shows the page and no other, and names all three of its members.
+#[test]
+fn a_go_to_a_widget_moves_the_window_it_is_directed_to_alone() {
+    let args = serde_json::json!({"host": "host-b", "workspace": "ws-1", "name": "epoch"});
+    match route_fe_command(&fe_evt("goto_widget", args.clone(), Some("fe@host-a")), "fe@host-a") {
+        Some(FeCommand::Widget { host, workspace, name }) => assert_eq!([host, workspace, name], ["host-b", "ws-1", "epoch"]),
+        other => panic!("expected Widget, got {other:?}"),
+    }
+    assert!(route_fe_command(&fe_evt("goto_widget", args.clone(), None), "fe@host-a").is_none(), "a broadcast");
+    for member in ["host", "workspace", "name"] {
+        let mut short = args.clone();
+        short.as_object_mut().unwrap().remove(member);
+        assert!(route_fe_command(&fe_evt("goto_widget", short, Some("fe@host-a")), "fe@host-a").is_none(), "without {member}");
+    }
+}
+
 #[test]
 fn route_goto_mode_maps_to_mode() {
     let evt = fe_evt("goto_mode", serde_json::json!({"mode": "modules"}), None);

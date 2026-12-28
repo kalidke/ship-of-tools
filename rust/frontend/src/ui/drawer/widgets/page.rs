@@ -8,6 +8,7 @@ use crate::ui::overview::KEYS;
 use crate::ui::preview::web_drive::{pane_page_bounds, pane_rect};
 use crate::ui::release_page::{escape, Effect, Page};
 use crate::ui::*;
+use super::body::Group;
 
 /// The fragments: every session's widgets, and none, in which the page stops all it does.
 const ALL: &str = "all";
@@ -19,6 +20,7 @@ impl State {
         if !self.widgets_page.available() || self.hub_host().as_ref() != Ok(hello_host) {
             return;
         }
+        self.widgets.told = None;
         self.widgets_web.asked();
         if let Err(e) = self.send_to(hello_host, OutgoingReq::WidgetsPage) {
             tracing::warn!(error = %e, "failed to dispatch the drawer's widgets.page");
@@ -58,26 +60,46 @@ impl State {
         } else if self.layout_help.wall() {
             format!("{ALL}&order={}", self.widget_order())
         } else {
-            format!("session={}", escape(&self.shown_session_for_page().unwrap_or_default()))
+            format!("session={}", self.page_id(&self.active_ws_key()).unwrap_or_default())
         };
         if keys { what + KEYS } else { what }
     }
 
-    /// The sessions that have widgets in the strip's order, each as the page knows it (`shown_session_for_page`).
-    fn widget_order(&self) -> String {
-        let hub = self.hub_host();
-        let id = |(host, slug): &WsKey| {
-            let row = self.row_directory.rows(host)?.iter().find(|row| row.slug == *slug && !row.widgets.is_empty())?;
-            Some(escape(if hub.as_ref() == Ok(host) { &row.workspace_id } else { &row.agent_handle }))
-        };
-        self.row_presentation.keys().iter().filter_map(id).collect::<Vec<_>>().join(",")
+    /// A session as the page knows it, escaped: its computer's name and its row's id there, with a `/` between.
+    fn page_id(&self, (host, slug): &WsKey) -> Option<String> {
+        let row = self.row_directory.rows(host)?.iter().find(|row| row.slug == *slug)?;
+        Some(escape(&format!("{}/{}", host_label(&self.hosts.declared_host, host), row.workspace_id)))
     }
 
-    /// Run in the frame's upkeep: the view is made at the drawer's first need of it.
+    /// The sessions that have widgets, in the strip's order.
+    fn widget_order(&self) -> String {
+        self.widget_groups(true).iter().filter_map(|group| self.page_id(&group.key)).collect::<Vec<_>>().join(",")
+    }
+
+    /// The hub is told the widgets of the other computers' sessions, which it cannot read, once at each change while the page draws them.
+    fn tell_other_computers_widgets(&mut self) {
+        let Ok(hub) = self.hub_host() else { return };
+        let of = |group: Group| {
+            let (host, slug) = &group.key;
+            let row = self.row_directory.rows(host)?.iter().find(|row| row.slug == *slug)?;
+            Some(sot_protocol::SessionWidgets {
+                host: host_label(&self.hosts.declared_host, host).to_string(), row: row.workspace_id.clone(), handle: row.agent_handle.clone(),
+                name: group.name, widgets: group.widgets,
+            })
+        };
+        let mut others: Vec<_> = self.widget_groups(true).into_iter().filter(|group| group.key.0 != hub).filter_map(of).collect();
+        sot_protocol::fit_widgets(&mut others.iter_mut().map(|session| &mut session.widgets).collect::<Vec<_>>());
+        if self.widgets.told.as_deref().unwrap_or_default() != others && self.send_to(&hub, OutgoingReq::FeWidgets(others.clone())).is_ok() {
+            self.widgets.told = Some(others);
+        }
+    }
+
+    /// Run in the frame's upkeep: the view is made at the drawer's first need of it, and the hub is told first what its page is to show.
     pub(in crate::ui) fn sync_widgets_page(&mut self) {
         if !self.widgets_paged() {
             return;
         }
+        self.tell_other_computers_widgets();
         let (fragment, bindings) = (self.widgets_fragment(self.focus_prompts.focus() == PaneFocus::Repl), &self.bindings);
         let Some(Effect::Build(url)) = self.widgets_web.wanted(&fragment, || bindings.widget_bindings()) else { return };
         let context = crate::ui::input::help::Context::web_chords();

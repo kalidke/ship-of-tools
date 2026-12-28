@@ -249,7 +249,10 @@ pub async fn run(opts: Opts) -> Result<()> {
         Arc::new(move |owner| page_windows.window_connection(owner)),
         fe_command_tx.clone(),
     ).with_shared(shared_ws.ops(workspaces.clone())).with_widgets(crate::pages::site::verbs::WidgetOps {
-        list: Arc::new(move || crate::rows::widget_sessions(&widget_rows.list(), &store::declared_host(), &widget_windows.declared_sessions())),
+        list: Arc::new(move |page| {
+            let host = store::declared_host();
+            (crate::rows::widget_sessions(&widget_rows.list(), &host, widget_windows.declared_widgets(page)), host)
+        }),
         one: Arc::new(move |row, name| crate::rows::whole_widget(&whole_rows.list(), row, name)),
     }).with_direct(
         Arc::new(move |workspace_id: String, handle: String, line: String, request_id: String| -> crate::pages::site::verbs::DirectReply {

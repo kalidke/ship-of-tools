@@ -201,14 +201,14 @@ async fn the_list_entry_carries_the_widgets_of_a_running_sessions_folder() {
     let idle = workspaces.insert(Workspace::from_label("idle", std::path::PathBuf::from("/p/idle"), false, "claude".into(), "idle-h".into(), String::new()));
     let observation = Observation::Phase { phase: Phase::Ready, supervisor: SupervisorIdentity { pid: 7, created: 7 }, run: Some(uuid::Uuid::from_u128(1)) };
     assert!(running.apply_phase_observation(observation));
-    let widget = |name: &str, at, form| Widget { name: name.into(), label: String::new(), at, state: None, form };
+    let widget = |name: &str, at, form| Widget { name: name.into(), label: String::new(), at, state: None, ends: None, form };
     let held = vec![
         widget("epoch", 20, WidgetForm::Progress { value: 3.0, of: 10.0 }),
         widget("fit", 30, WidgetForm::Image { file: "out/fit.png".into() }),
         widget("stage", 10, WidgetForm::Value { text: "x".into(), unit: None }),
     ];
     for row in [&running, &idle] {
-        *row.widgets.lock().unwrap() = held.clone();
+        *row.widgets.lock().unwrap() = crate::rows::widgets::Held::of(held.clone());
     }
 
     let out = handle_workspace_list(1, json!({}), &workspaces, &no_pluto()).await.expect("handler must not error");

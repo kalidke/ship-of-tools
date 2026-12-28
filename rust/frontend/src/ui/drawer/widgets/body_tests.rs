@@ -5,7 +5,7 @@ use super::*;
 const NOW: u64 = 1_000_000;
 
 fn widget(name: &str, form: WidgetForm) -> Widget {
-    Widget { name: name.into(), label: String::new(), at: NOW, state: None, form }
+    Widget { name: name.into(), label: String::new(), at: NOW, state: None, ends: None, form }
 }
 
 fn value(name: &str) -> Widget {
@@ -54,7 +54,7 @@ fn text(lines: &[Line<'_>]) -> Vec<String> {
 }
 
 fn shown(body: &Body, size: Size) -> Vec<String> {
-    text(&body.lines(size, NOW, |_| None, |_| None))
+    text(&body.lines(size, NOW, |_| None))
 }
 
 /// The tiles' own places, without what is drawn in them.
@@ -199,22 +199,43 @@ fn a_narrow_or_short_drawer_keeps_the_tiles_within_it() {
 /// that ended has none and no row for it.
 #[test]
 fn the_time_left_stands_under_a_running_bar() {
-    let left = |key: &WidgetKey| Some(format!("about {} min left", key.1.len()));
+    let left = |secs: Option<u64>| Widget { ends: secs.map(|secs| NOW + secs), ..bar("epoch", 1.0, 2.0) };
     let size = (40, 9);
-    for (body, row) in [(drawer(vec![bar("epoch", 1.0, 2.0)]), 4), (wall(vec![group("alpha", None, vec![bar("epoch", 1.0, 2.0)])]), 5)] {
-        assert_eq!(text(&body.lines(size, NOW, |_| None, left))[row], " about 5 min left");
+    for (of, row) in [((|widget| drawer(vec![widget])) as fn(Widget) -> Body, 4), (|widget| wall(vec![group("alpha", None, vec![widget])]), 5)] {
+        let body = of(left(Some(300)));
+        assert_eq!(shown(&body, size)[row], " about 5 min left");
         let grounds = grounds(&body, size);
         assert_eq!((grounds[0].1 + grounds[0].3 as i64) as usize, row + 1, "the last row of its tile");
-        assert_eq!(shown(&body, size)[row], "");
+        for none in [None, Some(0)] { assert_eq!(shown(&of(left(none)), size)[row], "", "{none:?}"); }
     }
-    let done = drawer(vec![ended(WidgetState::Done, bar("epoch", 2.0, 2.0))]);
-    assert_eq!((grounds(&done, size)[0].3, text(&done.lines(size, NOW, |_| None, left)).concat().contains("left")), (4, false));
+    let done = drawer(vec![ended(WidgetState::Done, left(Some(300)))]);
+    assert_eq!((grounds(&done, size)[0].3, shown(&done, size).concat().contains("left")), (4, false));
+}
+
+/// The time left is said no more exactly than a pace is: to the minute, past ten to five of them, then to the hour, then to the day.
+#[test]
+fn the_time_left_is_no_more_exact_than_its_pace() {
+    for (secs, says) in [
+        (20, "about 1 min left"), (570, "about 10 min left"), (1500, "about 25 min left"), (5000, "about 85 min left"), (5400, "about 2 h left"),
+        (100_000, "about 28 h left"), (200_000, "about 2 days left"),
+    ] {
+        assert_eq!(time_left(secs), says, "{secs}");
+    }
+}
+
+/// Where the window draws the drawer itself, a web page says that it cannot be shown, in a tile of its own among the others.
+#[test]
+fn a_page_says_that_this_window_cannot_show_it() {
+    let page = widget("run", WidgetForm::Page { page: "w/run.html".into(), size: sot_protocol::WidgetSize::L, made: None });
+    let lines = shown(&drawer(vec![page.clone(), value("stage")]), (60, 8));
+    assert_eq!(lines[1], " this window cannot show it");
+    assert!(shown(&wall(vec![group("alpha", None, vec![page])]), (60, 12)).concat().contains("this window cannot show it"));
 }
 
 /// A picture that cannot be shown says why in its place.
 #[test]
 fn a_picture_that_cannot_be_shown_says_why() {
-    let lines = text(&drawer(vec![image()]).lines((60, 8), NOW, |key| (key.1 == "fit").then_some("cannot be read"), |_| None));
+    let lines = text(&drawer(vec![image()]).lines((60, 8), NOW, |key| (key.1 == "fit").then_some("cannot be read")));
     assert_eq!(lines[1], " out/fit.png cannot be read");
 }
 

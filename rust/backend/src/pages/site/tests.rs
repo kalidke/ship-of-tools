@@ -379,6 +379,81 @@ mod prefix_serve_tests {
         (status, ctype, body)
     }
 
+    /// A widget's page is a closed room: every response of its grant carries an origin of its own and a policy that names that grant's
+    /// address alone, it is found under no other's, and its documents end with the script that gives the keys back. A folder has one
+    /// room, whose address changes when the file is written again; the caller's end ends its rooms, and past 32 folders the oldest ends.
+    #[tokio::test]
+    async fn a_widgets_page_is_served_in_a_closed_room_of_its_folder() {
+        const OWNER: u64 = 8_000_000_213;
+        let top = tempfile::tempdir().unwrap();
+        let root = top.path().join("project");
+        for (name, bytes) in [("w/run.html", b"<p>run</p>".as_slice()), ("w/a b.png", b"\x89PNG"), (".git/config", b"x"), ("../above.html", b"<p>above</p>")] {
+            write_asset(&root, name, bytes);
+        }
+        let caller = grant_release_page(OWNER, Place::Widgets, release_with_index(top.path())).unwrap();
+        let opens: Vec<_> = (0..SITES_PER_WINDOW).map(|_| set_root(OWNER, Site::plain(root.clone())).unwrap()).collect();
+        let url = widget_room_path(OWNER, &caller, &root, "w/run.html").unwrap();
+        let (path, written) = url.split_once("?written=").unwrap();
+        let nonce = path.trim_start_matches('/').split('/').next().unwrap().to_string();
+        assert!(nonce != caller && opens.iter().all(|open| root_for(open).is_some()), "a grant of its own, outside the window's eight");
+        let picture = widget_room_path(OWNER, &caller, &root, "w/a b.png").unwrap();
+        assert!(picture.starts_with(&format!("/{nonce}/w/a%20b.png?")), "one room for the folder: {picture}");
+
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            while let Ok((stream, _)) = listener.accept().await {
+                tokio::spawn(async move { let _ = handle_conn(stream, ServeMode::Prefix, PageVerbs::empty()).await; });
+            }
+        });
+        let headers = room_headers(&addr.to_string(), &nonce);
+        let own = format!("http://{addr}/{nonce}/");
+        for (directive, sources) in headers.trim_start_matches("Content-Security-Policy: ").lines().next().unwrap().split("; ").filter_map(|d| d.split_once(' ')) {
+            for source in sources.split_whitespace() {
+                let closed = [own.as_str(), "'none'", "data:", "blob:"].contains(&source)
+                    || ["'unsafe-inline'", "'unsafe-eval'"].contains(&source) && ["script-src", "style-src"].contains(&directive)
+                    || (directive, source) == ("sandbox", "allow-scripts") || (directive, source) == ("frame-ancestors", &format!("http://{addr}"));
+                assert!(closed, "{directive} lets in {source}");
+            }
+        }
+        assert!(headers.contains("default-src 'none'") && headers.contains("form-action 'none'") && headers.contains("base-uri 'none'"), "{headers}");
+        for (at, status, body) in [
+            (url.as_str(), 200, [b"<p>run</p>", ROOM_SCRIPT.as_bytes()].concat()), (&picture, 200, b"\x89PNG".to_vec()),
+            (&format!("/{nonce}/../above.html"), 403, Vec::new()), (&format!("/{nonce}/%2e%2e/above.html"), 403, Vec::new()), (&format!("/{nonce}/.git/config"), 403, Vec::new()),
+        ] {
+            let mut stream = TcpStream::connect(addr).await.unwrap();
+            stream.write_all(format!("GET {at} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n").as_bytes()).await.unwrap();
+            let mut raw = Vec::new();
+            tokio::time::timeout(std::time::Duration::from_secs(5), stream.read_to_end(&mut raw)).await.unwrap().unwrap();
+            let end = raw.windows(4).position(|w| w == b"\r\n\r\n").unwrap() + 4;
+            let head = String::from_utf8_lossy(&raw[..end]).to_string();
+            assert!(head.starts_with(&format!("HTTP/1.1 {status} ")), "{at}: {head}");
+            if status == 200 { assert!(head.contains(&headers) && raw[end..] == body[..], "{at}: {head}"); }
+        }
+
+        std::fs::File::options().write(true).open(root.join("w/run.html")).unwrap().set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_millis(1_767_225_600_123)).unwrap();
+        let again = widget_room_path(OWNER, &caller, &root, "w/run.html").unwrap();
+        assert!(again == format!("{path}?written=1767225600123") && written != "1767225600123", "{again}");
+        assert!(widget_room_path(OWNER, &caller, &root, "w/none.html").is_err() && widget_room_path(OWNER, &caller, &root, "../above.html").is_err());
+
+        let mut rooms = Vec::new();
+        for n in 0..ROOMS {
+            let folder = top.path().join(format!("p{n}"));
+            write_asset(&folder, "run.html", b"<p>run</p>");
+            let url = widget_room_path(OWNER, &caller, &folder, "run.html").unwrap();
+            rooms.push(url[1..].split('/').next().unwrap().to_string());
+        }
+        assert!(root_for(&nonce).is_none() && rooms.iter().all(|room| root_for(room).is_some()), "the folder asked for longest ago ended for the last");
+        remove_root(OWNER);
+        assert!(rooms.iter().all(|room| root_for(room).is_none()), "the rooms end with the page's window");
+        assert!(widget_room_path(OWNER, &caller, &root, "w/run.html").is_err(), "and a page whose grant ended gets none");
+    }
+
+    fn release_with_index(at: &Path) -> &Path {
+        write_asset(at, "index.html", b"<p>widgets</p>");
+        at
+    }
+
     /// An embed's HTML documents, and nothing else that is served, end with the script that scrolls them at their parent's word:
     /// not an embed's text, picture or style, not a page saved in UTF-16, and no document of any other grant, the sandboxed ones of
     /// a grant with a right included. The length is the whole body's, also at a HEAD and where a range is asked for, and the

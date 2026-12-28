@@ -328,6 +328,10 @@ pub mod op {
     /// box's own row list OR any row's state changes (edge-driven, no
     /// timer) — see `Clients::declare_sessions`.
     pub const FE_SESSIONS: &str = "fe.sessions";
+    /// A window tells the daemon that serves its Widgets page the widgets of the other computers' sessions (`ops/project_widget.rs`):
+    /// [`crate::FeWidgetsReq`], reply [`crate::FePresenceRes`]. Sent while that page draws the Widgets drawer, at each change, and
+    /// only by a named window.
+    pub const FE_WIDGETS: &str = "fe.widgets";
     /// Open a `.jl` Pluto-flavored notebook in the backend-supervised
     /// Pluto server. The backend lazy-spawns one shared server per
     /// daemon (listening on 127.0.0.1:1234), keeps it across calls,

@@ -170,8 +170,16 @@ impl State {
             // as at an entry to the mode, a view that ended is made again
             self.overview.entered();
         }
-        // One the page does not know is not asked for: the Queue opens on every session's questions.
-        let (elsewhere, session) = (self.hub_host().as_ref() != Ok(self.selected.host()), self.shown_session_for_page());
+        // The page knows a session of the hub by its workspace id, and another computer's by its handle alone. One with neither is
+        // not asked for: the Queue opens on every session's questions.
+        let (host, elsewhere) = (self.selected.host(), self.hub_host().as_ref() != Ok(self.selected.host()));
+        let id = self.row_directory.resolve(host, self.selected.workspace_id().as_deref().unwrap_or("")).ok().map(|row| row.identity().workspace_id.clone());
+        let session = if elsewhere {
+            let row = self.row_directory.rows(host).and_then(|rows| rows.iter().find(|row| Some(&row.workspace_id) == id.as_ref()));
+            row.map(|row| row.agent_handle.clone()).filter(|handle| !handle.is_empty())
+        } else {
+            id
+        };
         if opens && elsewhere && session.is_none() {
             self.status.set("queue \u{b7} this session runs on another computer, so every session's questions are shown");
         }
@@ -182,18 +190,6 @@ impl State {
             self.close_queue();
         }
         self.window.request_redraw();
-    }
-
-    /// The shown session as a page of the hub's knows it: one of the hub by its workspace id, and another computer's by its handle
-    /// alone, `None` where it has none.
-    pub(in crate::ui) fn shown_session_for_page(&self) -> Option<String> {
-        let host = self.selected.host();
-        let id = self.row_directory.resolve(host, self.selected.workspace_id().as_deref().unwrap_or("")).ok().map(|row| row.identity().workspace_id.clone());
-        if self.hub_host().as_ref() == Ok(host) {
-            return id;
-        }
-        let row = self.row_directory.rows(host).and_then(|rows| rows.iter().find(|row| Some(&row.workspace_id) == id.as_ref()));
-        row.map(|row| row.agent_handle.clone()).filter(|handle| !handle.is_empty())
     }
 
     /// The Queue is closed, where it was open: the drawer is back as it was, and the keys where they were, in the tree where the

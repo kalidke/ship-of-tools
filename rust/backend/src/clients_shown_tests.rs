@@ -240,3 +240,26 @@ fn the_read_names_the_row_the_file_and_the_ages() {
     assert_eq!(r["row"]["preview"]["kind"], "canvas");
     assert!(r["row"].get("path").is_none(), "{r}");
 }
+
+/// The other computers' widgets that a window tells are kept on its connection in place of its last and given to its own page alone; a
+/// connection that is no window's tells none, and they end with the connection, so a window that comes back tells them again.
+#[test]
+fn a_windows_page_is_given_what_that_window_told_of_other_computers_widgets() {
+    let clients = Clients::new();
+    let (win, other, shell) = (window(&clients, "desk", "fe"), window(&clients, "lap", "fe"), window(&clients, "shell", "cli"));
+    let tell = |guard: &ClientGuard, is_window: bool, rows: &[&str]| {
+        let sessions: Vec<Value> = rows.iter().map(|row| json!({"host": "host-b", "row": row, "widgets": []})).collect();
+        payload(handle_fe_widgets(7, &clients, guard.serial(), is_window, json!({"sessions": sessions})).expect("a reply"))
+    };
+    let given = |guard: &ClientGuard| clients.declared_widgets(guard.site_owner()).into_iter().map(|s| s.row).collect::<Vec<_>>();
+    assert_eq!(code(&tell(&shell, false, &["ws-1"])), Some(shown_code::NOT_A_WINDOW));
+    assert_eq!(given(&shell), Vec::<String>::new());
+    assert_eq!(tell(&win, true, &["ws-1", "ws-2"])["ok"], true);
+    assert_eq!((given(&win), given(&other)), (vec!["ws-1".to_string(), "ws-2".to_string()], Vec::new()));
+    tell(&win, true, &["ws-3"]);
+    assert_eq!(given(&win), ["ws-3"]);
+    let owner = win.site_owner();
+    drop(win);
+    let back = window(&clients, "desk", "fe");
+    assert_eq!((back.site_owner(), given(&back)), (owner, Vec::new()), "the page is the window's still, and nothing is told yet");
+}

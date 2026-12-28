@@ -541,7 +541,7 @@ fn a_computer_that_has_not_answered_yet_writes_nothing() {
 fn a_declaration_carries_the_list_entrys_project_and_widgets() {
     let project = sot_protocol::ProjectRef { workspace: "ws-1".into(), node: "Atlas".into() };
     let widget = sot_protocol::Widget {
-        name: "epoch".into(), label: "epoch".into(), at: 5, state: None, form: sot_protocol::WidgetForm::Progress { value: 3.0, of: 10.0 },
+        name: "epoch".into(), label: "epoch".into(), at: 5, state: None, ends: None, form: sot_protocol::WidgetForm::Progress { value: 3.0, of: 10.0 },
     };
     let mut placed = row("placed", "working", "");
     placed.agent_handle = "placed@host-a".into();

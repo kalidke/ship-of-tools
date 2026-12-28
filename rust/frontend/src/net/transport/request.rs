@@ -109,6 +109,9 @@ pub enum OutgoingReq {
     /// waiting when its connection ends is retired, and its owner tells the next connection again after `Connected`. Written
     /// only to a connection whose hello said `takes_shown` (`steady`'s `untaken`).
     FeShown(sot_protocol::ops::FeShownReq),
+    /// The other computers' sessions with widgets, for the hub's Widgets page (`fe.widgets`, wire's guarantee 20). Fire-and-forget and
+    /// not replayable, as `FeShown`: its owner tells the hub's next connection again.
+    FeWidgets(Vec<sot_protocol::SessionWidgets>),
     /// Ask the kernel to scan the project's package source tree
     /// (`<project_root>/src/<PkgName>.jl` + everything it `include`s)
     /// and return a nested {modules → types/functions/submodules}
@@ -528,7 +531,7 @@ impl OutgoingReq {
     /// `FileUpload`, `WorkspaceCreate`, `ReopenChat`, `DeleteChat`, `WorkspacePlace`, `WorkspaceDestroy`, `ToggleHidden`, `AgentSend`, `ReplInterrupt`).
     pub(crate) fn replayable(&self) -> bool {
         match self {
-            OutgoingReq::DocsOpen { slot: sot_protocol::PageSlot::Preview, .. } | OutgoingReq::ReturnPreview { .. } | OutgoingReq::PageWords { .. } | OutgoingReq::PageReply { .. } | OutgoingReq::SelectionSet { .. } | OutgoingReq::FeShown(_) | OutgoingReq::ChatPost { .. } | OutgoingReq::ChatPostFile { .. } | OutgoingReq::ChatConnect { .. } | OutgoingReq::ChatPair { .. } | OutgoingReq::ChatWatch { .. } | OutgoingReq::ChatHistory { .. } | OutgoingReq::ChatFile { .. } | OutgoingReq::SharedProjects { .. } | OutgoingReq::ReplEval { .. } | OutgoingReq::ReplRunFile { .. } => false,
+            OutgoingReq::DocsOpen { slot: sot_protocol::PageSlot::Preview, .. } | OutgoingReq::ReturnPreview { .. } | OutgoingReq::PageWords { .. } | OutgoingReq::PageReply { .. } | OutgoingReq::SelectionSet { .. } | OutgoingReq::FeShown(_) | OutgoingReq::FeWidgets(_) | OutgoingReq::ChatPost { .. } | OutgoingReq::ChatPostFile { .. } | OutgoingReq::ChatConnect { .. } | OutgoingReq::ChatPair { .. } | OutgoingReq::ChatWatch { .. } | OutgoingReq::ChatHistory { .. } | OutgoingReq::ChatFile { .. } | OutgoingReq::SharedProjects { .. } | OutgoingReq::ReplEval { .. } | OutgoingReq::ReplRunFile { .. } => false,
             OutgoingReq::ResultTree { .. }
             | OutgoingReq::TreeChildren { .. }
             | OutgoingReq::TreeRoot { .. }
@@ -603,6 +606,7 @@ pub(super) async fn send_request<W: AsyncWrite + Unpin>(
         OutgoingReq::FePresence => send_fe_presence(&mut tx, id).await?,
         OutgoingReq::FeSessions(sessions) => send_fe_sessions(&mut tx, id, sessions).await?,
         OutgoingReq::FeShown(req) => send_fe_shown(&mut tx, id, req).await?,
+        OutgoingReq::FeWidgets(sessions) => send_fe_widgets(&mut tx, id, sessions).await?,
         OutgoingReq::ProjectScan { workspace_id, generation } => send_project_scan(&mut tx, pending, id, workspace_id, generation).await?,
         OutgoingReq::MarkdownTokenize { lang, source_hash, source } => send_markdown_tokenize(&mut tx, pending, id, lang, source_hash, source).await?,
         OutgoingReq::ConceptRead { target, workspace_id, generation } => send_concept_read(&mut tx, pending, id, target, workspace_id, generation).await?,

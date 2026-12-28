@@ -11,12 +11,12 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
-use sot_protocol::{DeclaredSession, Widget, WidgetForm, MAX_WIDGETS};
+use sot_protocol::{SessionWidgets, Widget, WidgetForm, MAX_WIDGETS};
 use tokio::sync::broadcast;
 
 use super::{Workspace, WorkspaceChanged, Workspaces};
 use crate::files::tree::{FilesMode, ID_PREFIX};
-use crate::pages::site::verbs::{WidgetFile, WidgetRow};
+use crate::pages::site::verbs::WidgetFile;
 use ends::Ends;
 
 /// Between two looks. A look and no watch: a job may write from another computer, whose writes no watch here hears.
@@ -130,24 +130,14 @@ fn inside(files: &FilesMode, file: &str, kinds: &[&str]) -> Option<String> {
     Some(files.path_to_node_id(&path)?.strip_prefix(ID_PREFIX)?.to_string())
 }
 
-/// The sessions that have widgets, for the release's Widgets page: the running rows of this daemon in the order of their slugs, then
-/// those of other computers as a connected window declared them, which have no row here.
-pub(crate) fn sessions(rows: &[Arc<Workspace>], host: &str, declared: &[(String, DeclaredSession)]) -> Vec<WidgetRow> {
-    let mut out: Vec<WidgetRow> = rows
-        .iter()
-        .map(|row| WidgetRow {
-            row: row.workspace_id.clone(), handle: super::handle::bound_handle(row, rows), host: host.into(), name: if row.label.is_empty() { row.slug.clone() } else { row.label.clone() },
-            widgets: row.widgets(),
-        })
-        .collect();
-    for (computer, session) in declared {
-        if !out.iter().any(|seen| seen.handle == session.handle) {
-            out.push(WidgetRow {
-                row: String::new(), handle: session.handle.clone(), host: computer.clone(), name: session.handle.clone(), widgets: session.widgets.clone(),
-            });
-        }
-    }
-    out.retain(|row| !row.widgets.is_empty());
+/// The sessions that have widgets, for the release's Widgets page: the running rows of this daemon, whose computer is `host`, in the order
+/// of their slugs, then `others`, those of other computers as the page's window told them.
+pub(crate) fn sessions(rows: &[Arc<Workspace>], host: &str, others: Vec<SessionWidgets>) -> Vec<SessionWidgets> {
+    let own = rows.iter().map(|row| SessionWidgets {
+        host: host.into(), row: row.workspace_id.clone(), handle: super::handle::bound_handle(row, rows),
+        name: if row.label.is_empty() { row.slug.clone() } else { row.label.clone() }, widgets: row.widgets(),
+    });
+    let mut out: Vec<SessionWidgets> = own.chain(others.into_iter().filter(|other| other.host != host)).filter(|row| !row.widgets.is_empty()).collect();
     sot_protocol::fit_widgets(&mut out.iter_mut().map(|row| &mut row.widgets).collect::<Vec<_>>());
     out
 }
@@ -219,6 +209,11 @@ pub(crate) struct Held {
 }
 
 impl Held {
+    #[cfg(test)]
+    pub(crate) fn of(widgets: Vec<Widget>) -> Self {
+        Held { widgets, ends: Ends::default() }
+    }
+
     fn put(&mut self, mut widgets: Vec<Widget>) {
         self.ends.tell(&mut widgets, UNIX_EPOCH.elapsed().map_or(0, |now| now.as_secs()));
         self.widgets = widgets;

@@ -135,3 +135,25 @@ fn a_key_the_page_keeps_is_bound_to_none_of_its_actions() {
     b.merge_text("nav.open = \"Tab\"\n");
     assert_eq!(b.labels_for(Action::NavOpen, false), "Tab");
 }
+
+/// The Widgets page is told the drawer's own keys and its scroll as a person's file has them, and by its title it keeps the keys that
+/// would leave the drawer.
+#[test]
+fn the_widgets_page_is_told_the_drawers_keys_and_keeps_the_way_back() {
+    let told = |file: &str| {
+        let mut b = KeyBindings::defaults();
+        b.merge_text(file);
+        (serde_json::from_str::<Value>(&b.widget_bindings()).expect("a JSON object"), b.widgets_by_title())
+    };
+    let escape = |key| sot_webview::Chord { ctrl: false, alt: false, shift: false, super_: false, key };
+    let (keys, by_title) = told("");
+    assert_eq!(keys, json!({
+        "widgets.next": ["ArrowRight"], "widgets.prev": ["ArrowLeft"], "widgets.down": ["ArrowDown"], "widgets.up": ["ArrowUp"],
+        "widgets.open": ["Enter"], "widgets.large": ["Space"], "view.page_down": ["PageDown"], "view.page_up": ["PageUp"],
+    }));
+    let [(name, back)] = &by_title[..] else { panic!("one name: {by_title:?}") };
+    assert!(name == "back" && back.contains(&escape(sot_webview::ChordKey::Escape)), "{by_title:?}");
+    let (keys, by_title) = told("widgets.large = \"f\"\nview.return_nav = \"F6\"\n");
+    assert_eq!(keys["widgets.large"], json!(["f"]));
+    assert!(by_title[0].1.iter().any(|chord| *chord != escape(sot_webview::ChordKey::Escape)), "a person's own way back too: {by_title:?}");
+}

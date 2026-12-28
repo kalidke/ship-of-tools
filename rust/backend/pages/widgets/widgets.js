@@ -1,16 +1,16 @@
 // The Widgets page: every widget of the sessions the hub knows of, for the window's Widgets drawer. The window says in the address's
 // fragment what to show, and never sets it for the page to act on:
-//   #session=<id>   the widgets of one session, by its row's id or its handle, as large as fit side by side
+//   #session=<id>   the widgets of one session, by its computer and its row's id there (host/row), as large as fit side by side
 //   #all            every session's, in the parts failed, running, done and quiet; &order=<ids> is the order of the sessions in each
 //   #closed         nothing: no frame lives and nothing is asked
 //   &keys           the keys are here, so the mark shows
-// The hub answers a POST to the page's own address: widgets (every session's, without the data of a page), widget {row, name} (one
-// whole: { widget, data, url } or { refused }), goto {row, host, handle, name} and reply {handle, text, request_id}.
+// The hub answers a POST to the page's own address: widgets (its own name and every session's widgets, without the data of a page), widget
+// {row, name} (one of its own whole: { widget, data, url } or { refused }), goto {host, row, name} and reply {handle, text, request_id}.
 //
 // A widget of the form `page` is a page of its session's own making, shown in a frame that is a closed room: the hub serves it with an
-// origin of its own and a policy that lets it load its project's files and nothing else. It is given { widget: data }, { large }, and { sent }:
-// whether what it answered went to the session. It is heard on three things only: { open: true }, { close: true } and { answer: text }, the last shown here in words and sent to the session by
-// a press on a button of this page.
+// origin of its own and a policy that lets it load its project's files and nothing else. It is given { widget: data }, { large }, and
+// { sent }: whether what it answered went to the session. It is heard on three things only: { open: true }, { close: true } and
+// { answer: text }, the last shown here in words and sent to the session by a press on a button of this page.
 (() => {
 'use strict';
 const { el, svg, clamp, left } = Forms, $ = (id) => document.getElementById(id), room = $('room'), field = $('field'), none = $('none'), said = $('said');
@@ -18,7 +18,7 @@ const EVERY = 2000, RUNS = 15 * 60, FRAMES = 12, LOADS = 5000, ASKS = 3, AGAIN =
 const PARTS = [['failed', 'failed'], ['running', 'running'], ['done', 'done'], ['quiet', 'not written for 15 minutes']];
 const HINT = 'Escape: back to the tiles', HINT_PAGE = `${HINT}. A click here: the keys back from the page`;
 const view = { kind: 'closed', id: '', keys: false, order: [] }, tiles = new Map(), headings = new Map();
-let sessions = null, lost = '', mark = '', markAt = 0, large = '', order = [], timer = 0, asking = 0, entered = 0;
+let sessions = null, hub = '', lost = '', mark = '', markAt = 0, large = '', order = [], timer = 0, asking = 0, entered = 0;
 
 // ---- The hub ----
 async function post(body, ms) {
@@ -27,7 +27,7 @@ async function post(body, ms) {
 }
 async function poll() {
   clearTimeout(timer); timer = 0; if (view.kind === 'closed') return;
-  try { const r = await post({ verb: 'widgets' }, 8000); if (r.ok) { sessions = r.a.sessions; lost = ''; } else if (r.status !== 503) lost = r.a.error || 'Ship of Tools does not answer this page.'; }
+  try { const r = await post({ verb: 'widgets' }, 8000); if (r.ok) { sessions = r.a.sessions; hub = r.a.host; lost = ''; } else if (r.status !== 503) lost = r.a.error || 'Ship of Tools does not answer this page.'; }
   catch (_) { lost = 'Ship of Tools does not answer.'; }
   if (view.kind === 'closed') return;
   draw(); clearTimeout(timer); timer = setTimeout(poll, EVERY);
@@ -37,11 +37,11 @@ async function poll() {
 const now = () => Date.now() / 1000;
 const ago = (s) => s < 60 ? 'now' : s < 3600 ? `${Math.floor(s / 60)} min ago` : `${Math.floor(s / 3600)} h ago`;
 const partOf = (w) => w.state === 'failed' ? 'failed' : w.state === 'done' ? 'done' : now() - w.at < RUNS ? 'running' : 'quiet';
-const hub = () => sessions?.find((s) => s.row)?.host;
+const idOf = (s) => `${s.host}/${s.row}`;
 function wanted() {
-  const all = view.kind === 'all', mine = (sessions || []).filter((s) => all || (s.row || s.handle) === view.id || s.handle === view.id);
-  const place = (s) => { const i = view.order.indexOf(s.row || s.handle); return i < 0 ? view.order.length : i; }; if (all) mine.sort((a, b) => place(a) - place(b));
-  const list = mine.flatMap((s) => s.widgets.map(({ ends, ...w }) => ({ key: `${s.host}\n${s.row || s.handle}\n${w.name}`, session: s, widget: ends > now() ? { ...w, left: left(ends - now()) } : w, part: partOf(w) })));
+  const all = view.kind === 'all', mine = (sessions || []).filter((s) => all || idOf(s) === view.id);
+  const place = (s) => { const i = view.order.indexOf(idOf(s)); return i < 0 ? view.order.length : i; }; if (all) mine.sort((a, b) => place(a) - place(b));
+  const list = mine.flatMap((s) => s.widgets.map(({ ends, ...w }) => ({ key: `${idOf(s)}\n${w.name}`, session: s, widget: ends > now() ? { ...w, left: left(ends - now()) } : w, part: partOf(w) })));
   return all ? PARTS.flatMap(([part]) => list.filter((t) => t.part === part)) : list;
 }
 
@@ -57,7 +57,7 @@ class Tile {
   }
   put({ session, widget, part }) {
     this.changed ||= JSON.stringify(widget) !== JSON.stringify(this.widget); Object.assign(this, { session, widget, part });
-    const other = session.host !== hub() && !session.row, label = widget.label || widget.name;
+    const other = session.host !== hub, label = widget.label || widget.name;
     this.name.textContent = label; this.who.textContent = other ? `${session.name} on ${session.host}` : session.name;
     this.state.textContent = part === 'done' ? '✓ done' : part === 'failed' ? 'failed' : ''; this.age.textContent = ago(now() - widget.at);
     this.el.setAttribute('aria-label', `${label}, ${this.who.textContent}`);
@@ -80,7 +80,7 @@ class Tile {
   }
   whole(inView) {
     const { widget: w, session: s } = this;
-    if (!s.row) return this.words(w.form === 'page' ? `a web page on ${s.host}: only those of ${hub() || 'the hub'}'s own sessions can be shown here` : `a picture on ${s.host}: ${KEYS['widgets.open'][0] || 'a go to it'} opens it in the preview`);
+    if (s.host !== hub) return this.words(w.form === 'page' ? `a web page on ${s.host}: only those of ${hub}'s own sessions can be shown here` : `a picture on ${s.host}: ${KEYS['widgets.open'][0] || 'a go to it'} opens it in the preview`);
     if (this.form !== w.form) { this.unframe(); this.view.replaceChildren(); this.shown = null; this.form = w.form; this.asked = null; }
     if (!inView) { if (this.frame) { this.unframe(); this.view.replaceChildren(); this.shown = null; this.asked = null; } return; }
     const at = `${w.at} ${w.made ?? ''}`; if (this.asked === at && !(this.again && Date.now() > this.again) || this.out || asking >= ASKS) return;
@@ -203,7 +203,7 @@ function step(dx, dy) {
 }
 async function go() {
   const t = tiles.get(mark), s = t?.session; if (!s) return;
-  const r = await post({ verb: 'goto', row: s.row, host: s.host, handle: s.handle, name: t.widget.name }, 8000).catch(() => null); if (!r?.ok) say(r?.a.error || 'Ship of Tools does not answer');
+  const r = await post({ verb: 'goto', host: s.host, row: s.row, name: t.widget.name }, 8000).catch(() => null); if (!r?.ok) say(r?.a.error || 'Ship of Tools does not answer');
 }
 const DO = { 'widgets.next': () => step(1, 0), 'widgets.prev': () => step(-1, 0), 'widgets.down': () => step(0, 1), 'widgets.up': () => step(0, -1), 'widgets.open': go, 'widgets.large': () => setLarge(large ? '' : mark),
   'view.page_down': () => room.scrollBy({ top: room.clientHeight / 2, behavior: 'smooth' }), 'view.page_up': () => room.scrollBy({ top: -room.clientHeight / 2, behavior: 'smooth' }) };

@@ -13,7 +13,7 @@ fn atlas() -> ProjectRef {
 
 /// A widget of a running job, with no name.
 fn widget(label: &str, at: u64, form: WidgetForm) -> Widget {
-    Widget { name: String::new(), label: label.into(), at, state: None, form }
+    Widget { name: String::new(), label: label.into(), at, state: None, ends: None, form }
 }
 
 /// Rule 3: each field is defaulted and left out when none, so an older peer's declaration (no such keys) is read and
@@ -391,4 +391,50 @@ fn the_kept_chat_fields_default_and_are_written_only_when_they_say_something() {
 
     let trashed = |path: Option<&str>| serde_json::to_value(WorkspaceDeleteChatRes { chat: "c".into(), trash_path: path.map(String::from) }).unwrap();
     assert_eq!((trashed(None), trashed(Some("/t"))), (json!({"chat": "c"}), json!({"chat": "c", "trash_path": "/t"})));
+}
+
+/// A page is named with its size, the middle one where none or an unknown one is said, and its `data` is not in the widget, so no list
+/// carries it. A page of the folder is an HTML file's path, one of the release's a bare name, and any other name is no widget.
+#[test]
+fn a_page_is_named_with_its_size_and_its_data_travels_in_no_list() {
+    let read = |extra: serde_json::Value| {
+        let mut file = json!({"form": "page", "label": "l", "at": 7, "page": "w/run.html", "data": {"loss": [1, 2]}});
+        file.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        serde_json::from_value::<Widget>(file).unwrap()
+    };
+    for (said, size) in [
+        (json!({}), WidgetSize::M), (json!({"size": "s"}), WidgetSize::S), (json!({"size": "l"}), WidgetSize::L),
+        (json!({"size": "xl"}), WidgetSize::M), (json!({"size": 7}), WidgetSize::M), (json!({"size": null}), WidgetSize::M),
+    ] {
+        assert_eq!(read(said.clone()).form, WidgetForm::Page { page: "w/run.html".into(), size, made: None }, "{said}");
+    }
+    assert_eq!(serde_json::to_value(read(json!({"size": "l"}))).unwrap(), json!({"form": "page", "label": "l", "at": 7, "page": "w/run.html", "size": "l"}));
+
+    let long = "x".repeat(MAX_WIDGET_FILE);
+    for (page, ready, kept) in [
+        ("w/run.html", false, true), ("RUN.HTML", false, true), ("training", true, true), ("my-page_2", true, true),
+        ("w/run", true, false), ("../run", true, false), ("a b", true, false), ("", true, false), (&format!("{long}.html"), false, false), (&long, true, true),
+    ] {
+        assert_eq!((is_ready_page(page), read(json!({"page": page})).bounded().is_some()), (ready, kept), "{page:?}");
+    }
+    let bar = widget("epoch", 5, WidgetForm::Progress { value: 1.0, of: 2.0 });
+    assert_eq!(one_widget(&[Widget { at: 9, ..read(json!({})) }, bar.clone()]), Some(bar), "a page that draws one widget is given no page");
+    assert_eq!(one_widget(&[read(json!({}))]), None);
+}
+
+/// What a window tells of other computers' sessions reads as any list of widgets does: one this build cannot read is left out, and its
+/// neighbors and its session stay.
+#[test]
+fn a_window_tells_other_computers_sessions_and_an_unknown_widget_among_them_is_left_out() {
+    let bar = json!({"name": "epoch", "form": "progress", "label": "epoch", "at": 5, "value": 3.0, "of": 10.0});
+    let told = json!({"sessions": [
+        {"host": "host-b", "row": "ws-a-1", "handle": "a@host-b", "name": "a", "widgets": [bar, {"name": "x", "form": "hologram", "label": "", "at": 5}]},
+        {"host": "host-c", "row": "ws-b-2"},
+    ]});
+    let read: FeWidgetsReq = serde_json::from_value(told).unwrap();
+    assert_eq!((read.sessions[0].widgets.len(), read.sessions[1].widgets.len()), (1, 0));
+    let wire = serde_json::to_value(&read).unwrap();
+    assert_eq!(wire["sessions"][0], json!({"host": "host-b", "row": "ws-a-1", "handle": "a@host-b", "name": "a", "widgets": [bar]}));
+    assert_eq!(serde_json::from_value::<FeWidgetsReq>(wire).unwrap(), read);
+    assert!(crate::op::ALL.contains(&crate::op::FE_WIDGETS));
 }

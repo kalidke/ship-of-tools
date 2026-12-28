@@ -193,6 +193,29 @@ pub fn one_widget(widgets: &[Widget]) -> Option<Widget> {
     drawn().filter(|w| last - w.at < WIDGET_RUNS_SECS).min_by(|a, b| a.name.cmp(&b.name)).cloned()
 }
 
+/// A session with widgets, as the Widgets page knows one: by its computer's name and its row's id there. The daemon lists its own to the
+/// page, and a window tells it those of the other computers it is connected to (`fe.widgets`), whose folders this daemon does not read.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SessionWidgets {
+    pub host: String,
+    pub row: String,
+    /// Empty for a session with no agent.
+    #[serde(default)]
+    pub handle: String,
+    /// What the window's session strip calls it.
+    #[serde(default)]
+    pub name: String,
+    #[serde(default, deserialize_with = "lenient_widgets")]
+    pub widgets: Vec<Widget>,
+}
+
+/// `fe.widgets`: every session with widgets of the computers this window is connected to but the daemon's own, whole, in place of the
+/// window's last. The answer is [`super::FePresenceRes`], a bare ack.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FeWidgetsReq {
+    pub sessions: Vec<SessionWidgets>,
+}
+
 /// Cuts the widgets of one answer's entries to [`MAX_WIDGETS_BYTES`] together, so that no folder's files can make a list too
 /// long to be sent: every series keeps fewer of its last points, by halves, then every entry fewer of its widgets.
 pub fn fit_widgets(entries: &mut [&mut Vec<Widget>]) {

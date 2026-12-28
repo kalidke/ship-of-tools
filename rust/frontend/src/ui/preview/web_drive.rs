@@ -400,6 +400,12 @@ impl PaneView {
         Self::recording_with(None)
     }
 
+    /// One in the pane `pane`.
+    pub(in crate::ui) fn recording_in(pane: PaneFocus) -> (Self, std::rc::Rc<std::cell::RefCell<Vec<crate::ui::home_drive::Made>>>) {
+        let (view, made) = Self::recording();
+        (Self { pane, ..view }, made)
+    }
+
     /// One whose engine cannot make a view, with these words.
     pub(in crate::ui) fn recording_unable(words: &'static str) -> Self {
         Self::recording_with(Some(words)).0

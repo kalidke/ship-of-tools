@@ -164,6 +164,21 @@ fn every_request_kind(download_dest: &std::path::Path) -> Vec<OutgoingReq> {
         OutgoingReq::ProjectsPage,
         OutgoingReq::ReopenChat { chat: s("roc.chat") },
         OutgoingReq::DeleteChat { chat: s("dch.chat") },
+        OutgoingReq::WidgetsPage,
+        OutgoingReq::FeWidgets(vec![sot_protocol::SessionWidgets {
+            host: s("fw.host"),
+            row: s("fw.row"),
+            handle: s("fw.handle"),
+            name: s("fw.name"),
+            widgets: vec![sot_protocol::Widget {
+                name: s("fww.name"),
+                label: s("fww.label"),
+                at: 121,
+                state: None,
+                ends: Some(122),
+                form: sot_protocol::WidgetForm::Page { page: s("fww.html"), size: sot_protocol::WidgetSize::S, made: Some(123) },
+            }],
+        }]),
     ]
 }
 

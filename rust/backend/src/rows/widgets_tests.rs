@@ -250,6 +250,74 @@ fn a_link_out_of_the_project_is_not_read() {
     assert_eq!(project.read(&[]), []);
 }
 
+/// A page is an HTML file of the project's folder by an image's rule, or one of the release's by a bare name. The daemon says when its
+/// file was last written, whatever the widget's file says of it, so a page written again is another one to the window.
+#[test]
+fn a_pages_file_is_in_the_project_and_its_last_write_is_told() {
+    let project = Project::new();
+    std::fs::write(project.dir.path().join("run.html"), "<p>1</p>").unwrap();
+    let page = |page: &str| project.write("run", json!({"form": "page", "page": page, "size": "l", "made": 5, "data": {"a": 1}}).to_string());
+    let read = || project.one().map(|widget| match widget.form { WidgetForm::Page { page, made, .. } => (page, made), other => panic!("{other:?}") });
+    page("./run.html");
+    let written = |at: u64| std::fs::File::options().write(true).open(project.dir.path().join("run.html")).unwrap().set_modified(UNIX_EPOCH + Duration::from_millis(at)).unwrap();
+    for at in [1_767_225_600_123, 1_767_225_600_456] {
+        written(at);
+        assert_eq!(read(), Some(("run.html".into(), Some(at))));
+    }
+    for (named, reads) in [
+        ("later.html", Some(("later.html".to_string(), None))), ("training", Some(("training".to_string(), None))),
+        ("run.txt", None), ("../run.html", None), ("/etc/run.html", None),
+    ] {
+        page(named);
+        assert_eq!(read(), reads, "{named}");
+    }
+}
+
+/// One widget is given whole, with its file's `data` and where its page stands, only while its session shows it.
+#[tokio::test]
+async fn one_widget_is_given_whole_with_its_data() {
+    let project = Project::new();
+    std::fs::write(project.dir.path().join("run.html"), "<p>1</p>").unwrap();
+    project.write("run", r#"{"form": "page", "page": "run.html", "data": {"loss": [0.9, 0.8]}}"#);
+    project.write("odd", r#"{"form": "page", "page": "training", "data": [1]}"#);
+    let rows = Workspaces::new();
+    let running = row(&rows, "a", project.dir.path(), Phase::Ready);
+    let id = running.workspace_id.clone();
+    let ended = row(&rows, "b", project.dir.path(), Phase::EndedNoRespawn);
+    assert!(whole(&rows.list(), &id, "run").is_none(), "nothing is given that no look has seen");
+    Looks::default().look(&rows.list()).await;
+    let run = whole(&rows.list(), &id, "run").unwrap();
+    assert_eq!((run.data, run.file.as_deref(), run.root.as_path()), (json!({"loss": [0.9, 0.8]}), Some("run.html"), project.dir.path()));
+    let odd = whole(&rows.list(), &id, "odd").unwrap();
+    assert_eq!((odd.data, odd.file), (json!({}), None), "what is no object is none, and a page of the release is no file of the folder");
+    assert!([(ended.workspace_id.as_str(), "run"), (id.as_str(), "none"), ("ws-other", "run")].iter().all(|(row, name)| whole(&rows.list(), row, name).is_none()));
+}
+
+/// The Widgets page is given the running rows of this computer that have widgets, then the other computers' as its window told them:
+/// none a second time under this computer's name, and all cut together as a list is.
+#[tokio::test]
+async fn the_page_is_given_every_computers_sessions_with_widgets() {
+    let (project, empty) = (Project::new(), Project::new());
+    project.write("epoch", r#"{"form": "progress", "value": 3, "of": 10}"#);
+    let rows = Workspaces::new();
+    let own = row(&rows, "a", project.dir.path(), Phase::Ready);
+    row(&rows, "b", empty.dir.path(), Phase::Ready);
+    Looks::default().look(&rows.list()).await;
+    let told = |host: &str, points: usize| SessionWidgets {
+        host: host.into(), row: "ws-far-1".into(), handle: String::new(), name: "far".into(),
+        widgets: vec![Widget {
+            name: "loss".into(), label: String::new(), at: 1, state: None, ends: None,
+            form: WidgetForm::Series { points: vec![0.123_456_789_012_345_6; points], unit: None },
+        }],
+    };
+    let given = sessions(&rows.list(), "host-a", vec![told("host-b", 3), told("host-a", 3), SessionWidgets { widgets: Vec::new(), ..told("host-c", 0) }]);
+    let named: Vec<_> = given.iter().map(|s| (s.host.as_str(), s.row.as_str(), s.name.as_str())).collect();
+    assert_eq!(named, [("host-a", own.workspace_id.as_str(), "a"), ("host-b", "ws-far-1", "far")]);
+    let many = sessions(&[], "host-a", (0..200).map(|_| told("host-b", MAX_WIDGET_POINTS)).collect());
+    let bytes: usize = many.iter().map(|session| serde_json::to_vec(&session.widgets).unwrap().len()).sum();
+    assert!(many.len() == 200 && bytes <= sot_protocol::MAX_WIDGETS_BYTES, "{bytes}");
+}
+
 fn row(rows: &Workspaces, name: &str, root: &Path, phase: Phase) -> Arc<Workspace> {
     let row = rows.insert(Workspace::from_label(name, root.to_path_buf(), false, "claude".into(), name.into(), String::new()));
     let supervisor = SupervisorIdentity { pid: 7, created: 7 };
@@ -283,7 +351,7 @@ async fn the_sessions_of_a_folder_show_its_widgets_while_they_run() {
 #[test]
 fn the_states_answer_is_cut_as_the_list_is() {
     let series = |name: &str| Widget {
-        name: name.into(), label: String::new(), at: 1, state: None,
+        name: name.into(), label: String::new(), at: 1, state: None, ends: None,
         form: WidgetForm::Series { points: vec![0.123_456_789_012_345_6; MAX_WIDGET_POINTS], unit: None },
     };
     let session = |n: usize| -> sot_protocol::DeclaredSession {

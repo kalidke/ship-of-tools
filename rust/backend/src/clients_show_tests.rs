@@ -15,6 +15,7 @@ fn fe(serial: u64, name: &str, used: Option<Instant>) -> ClientInfo {
         last_person_input_at: used,
         sessions: None,
         shown: None,
+        widgets: Vec::new(),
     }
 }
 

@@ -40,6 +40,18 @@ pub fn handle_fe_shown(
     )])
 }
 
+/// `fe.widgets`: store the other computers' sessions with widgets that this window tells, in place of its last; from a window alone, as
+/// `fe.shown` is.
+pub fn handle_fe_widgets(req_id: u64, clients: &Clients, serial: u64, window: bool, payload: serde_json::Value) -> Result<HandlerOutput> {
+    if !window {
+        let words = "only a window tells the widgets of other computers' sessions".to_string();
+        return Ok(refusal(req_id, op::FE_WIDGETS, shown_code::NOT_A_WINDOW, words));
+    }
+    let req: sot_protocol::FeWidgetsReq = serde_json::from_value(payload).context("fe.widgets payload")?;
+    clients.declare_widgets(serial, req.sessions);
+    Ok(vec![(Frame::res(req_id, op::FE_WIDGETS, serde_json::to_value(sot_protocol::FePresenceRes { ok: true })?), None)])
+}
+
 /// `fe.shown.read`: what the window in use shows, or why that is not known: `no_window`, `away` (the window used last is
 /// on another computer and not connected now) or `no_report` (the window in use has sent none).
 pub fn handle_fe_shown_read(req_id: u64, clients: &Clients, workspaces: &Workspaces) -> Result<HandlerOutput> {

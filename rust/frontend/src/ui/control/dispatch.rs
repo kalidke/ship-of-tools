@@ -96,10 +96,7 @@ impl State {
                     _ => unreachable!("goto always switches a resolved target"),
                 }
             }
-            FeCommand::Widget { workspace, host, handle, name } => {
-                let from = from_host.unwrap_or(self.selected.host()).clone();
-                self.go_to_paged_widget(&from, [&workspace, &host, &handle, &name]);
-            }
+            FeCommand::Widget { host, workspace, name } => self.go_to_paged_widget(&host, &workspace, &name),
             FeCommand::CycleWs { dir } => {
                 let dir = if dir == 0 { 1 } else { dir };
                 tracing::info!(dir, "fe-command: cycle workspace");

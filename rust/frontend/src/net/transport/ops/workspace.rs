@@ -245,6 +245,13 @@ pub(crate) async fn send_fe_shown<W: AsyncWrite + Unpin>(
     Ok(())
 }
 
+/// `fe.widgets`: the other computers' sessions with widgets, for the hub's Widgets page. No `PendingKind`: the ack is ignored.
+pub(crate) async fn send_fe_widgets<W: AsyncWrite + Unpin>(mut tx: W, id: u64, sessions: Vec<sot_protocol::SessionWidgets>) -> Result<()> {
+    tracing::debug!(id, count = sessions.len(), "→ fe.widgets");
+    codec::write_frame(&mut tx, &Frame::req(id, op::FE_WIDGETS, serde_json::to_value(sot_protocol::FeWidgetsReq { sessions })?), None).await?;
+    Ok(())
+}
+
 pub(crate) async fn send_fe_sessions<W: AsyncWrite + Unpin>(
     mut tx: W,
     id: u64,

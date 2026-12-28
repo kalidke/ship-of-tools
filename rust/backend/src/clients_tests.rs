@@ -320,6 +320,7 @@
             last_person_input_at,
             sessions: None,
             shown: None,
+            widgets: Vec::new(),
         }
     }
 

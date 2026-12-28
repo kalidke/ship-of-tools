@@ -123,8 +123,7 @@ pub(in crate::ui) fn route_fe_command(evt: &sot_protocol::ops::FeCommandEvt, sel
                 tracing::warn!("fe-command goto_widget: broadcast refused; only a directed one moves a window");
                 return None;
             }
-            let of = |name| str_arg(name).unwrap_or_default();
-            Some(FeCommand::Widget { workspace: of("workspace"), host: of("host"), handle: of("handle"), name: str_arg("name")? })
+            Some(FeCommand::Widget { host: str_arg("host")?, workspace: str_arg("workspace")?, name: str_arg("name")? })
         }
         "goto_mode" => {
             let mode = str_arg("mode")?;
@@ -225,7 +224,7 @@ pub(in crate::ui) enum FeCommand {
         slug: Option<String>,
     },
     /// Go to a widget as the Widgets drawer's own key does (`State::go_to_paged_widget`).
-    Widget { workspace: String, host: String, handle: String, name: String },
+    Widget { host: String, workspace: String, name: String },
     /// Cycle the active workspace by `dir` (+1 next, -1 prev); wraps. Defaults
     /// to +1 so `{"cmd":"cycle_ws"}` means "next".
     CycleWs {

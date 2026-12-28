@@ -119,6 +119,9 @@ pub struct ClientInfo {
     /// This connection's most recent `fe.shown` report and when it arrived (`clients_shown.rs`): what its window shows
     /// of this daemon. Lives on the connection and ends with it, as `sessions` does; `None` until the first one.
     pub shown: Option<Arc<(sot_protocol::ops::FeShownReq, Instant)>>,
+    /// The sessions with widgets of the other computers this window is connected to, as it last told them (`fe.widgets`,
+    /// `clients_shown.rs`), for the Widgets page this daemon serves it. Lives on the connection and ends with it.
+    pub widgets: Vec<sot_protocol::SessionWidgets>,
 }
 
 /// The handle of the window a hello declaring `role` and `name` speaks for: a frontend (`"fe"`) that named itself. The
@@ -239,6 +242,7 @@ impl Clients {
             last_person_input_at: None,
             sessions: None,
             shown: None,
+            widgets: Vec::new(),
         };
         let (count, roster, (numbers, sites)) = {
             let mut g = self.inner.lock().unwrap();
@@ -318,6 +322,20 @@ impl Clients {
         if let Some(info) = self.inner.lock().unwrap().by_conn.get_mut(&serial) {
             info.shown = Some(Arc::new((req, Instant::now())));
         }
+    }
+
+    /// Stores the other computers' sessions with widgets that `serial`'s connection told, in place of its last, as `declare_shown` does.
+    pub fn declare_widgets(&self, serial: u64, sessions: Vec<sot_protocol::SessionWidgets>) {
+        if let Some(info) = self.inner.lock().unwrap().by_conn.get_mut(&serial) {
+            info.widgets = sessions;
+        }
+    }
+
+    /// What the window that owns the page of `owner` last told by [`Self::declare_widgets`]: a page is of one window, which alone can go
+    /// to those sessions.
+    pub fn declared_widgets(&self, owner: u64) -> Vec<sot_protocol::SessionWidgets> {
+        let Some(window) = self.window_connection(owner) else { return Vec::new() };
+        self.inner.lock().unwrap().by_conn.get(&window.serial).map(|info| info.widgets.clone()).unwrap_or_default()
     }
 
     /// Every session a connected window has declared, with that window's computer: what this daemon knows of rows

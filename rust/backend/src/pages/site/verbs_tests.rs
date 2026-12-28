@@ -871,3 +871,99 @@ async fn the_shared_projects_verb_passes_after_and_takes_a_polling_slot() {
     }
     remove_root(OWNER);
 }
+
+/// The widgets verbs are answered only to an entry that answers every session. The list names this daemon's computer; one widget comes
+/// whole with the address of its page on the caller's own origin, or with why that cannot be shown; and a go to a listed one, of another
+/// computer too, is one command to the page's own window.
+#[tokio::test]
+async fn the_widgets_verbs_are_the_widgets_pages_alone_and_name_the_calling_page() {
+    const OWNER: u64 = 8_000_000_211;
+    let (root, project) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    std::fs::write(root.path().join("index.html"), "<p>page</p>").unwrap();
+    std::fs::write(project.path().join("run.html"), "<p>run</p>").unwrap();
+    let site = || Site::plain(root.path().to_path_buf());
+    let all = set_root_scoped(OWNER, site(), "index.html", ReplyScope::All, false).unwrap();
+    let row = set_root_scoped(OWNER, site(), "index.html", ReplyScope::Row { workspace_id: "ws-a".into() }, false).unwrap();
+    let shared = set_root_scoped(OWNER, site(), "index.html", ReplyScope::None, true).unwrap();
+    let (fe, mut commands) = tokio::sync::broadcast::channel(16);
+    let page = |name: &str, page: &str| serde_json::from_value::<sot_protocol::Widget>(json!({"form": "page", "name": name, "label": "", "at": 5, "page": page})).unwrap();
+    let session = move |host: &str, row: &str| sot_protocol::SessionWidgets {
+        host: host.into(), row: row.into(), handle: String::new(), name: "a".into(), widgets: vec![page("run", "run.html"), page("gone", "gone.html"), page("odd", "no-such")],
+    };
+    let folder = project.path().to_path_buf();
+    let verbs = Arc::new(PageVerbs::new(
+        Arc::new(|| Ok(Vec::new())), Arc::new(|_| Err("no row".into())),
+        Arc::new(|_| Some(crate::clients::ActiveFrontend { serial: 42, handle: "fe@test".into() })), fe,
+    ).with_widgets(verbs::WidgetOps {
+        list: Arc::new(move |owner| { assert_eq!(owner, OWNER); (vec![session("host-a", "ws-a"), session("host-b", "ws-b")], "host-a".into()) }),
+        one: Arc::new(move |row, name| {
+            let file = match name { "run" => "run.html", "gone" => "gone.html", "odd" => "no-such", _ => return None };
+            let own = (row == "ws-a").then(|| page(name, file))?;
+            Some(verbs::WidgetFile { widget: own, data: json!({"loss": [1]}), root: folder.clone(), file: file.ends_with(".html").then(|| file.into()) })
+        }),
+    }));
+    let addr = serve_posts(verbs).await;
+    let asks = [json!({"verb": "widgets"}), json!({"verb": "widget", "row": "ws-a", "name": "run"}), json!({"verb": "goto", "host": "host-a", "row": "ws-a", "name": "run"})];
+    for (nonce, ask) in [&row, &shared].into_iter().flat_map(|nonce| asks.iter().map(move |ask| (nonce, ask))) {
+        let (status, answer) = post_json(addr, nonce, ask.clone()).await;
+        assert_eq!((status, answer["code"].as_str()), (403, Some("no_widgets_scope")), "{ask}: {answer}");
+    }
+    let (status, list) = post_json(addr, &all, asks[0].clone()).await;
+    assert_eq!((status, &list["host"], &list["sessions"][1]["row"]), (200, &json!("host-a"), &json!("ws-b")), "{list}");
+    let (status, run) = post_json(addr, &all, asks[1].clone()).await;
+    assert_eq!((status, &run["data"], &run["widget"]["page"]), (200, &json!({"loss": [1]}), &json!("run.html")), "{run}");
+    let url = run["url"].as_str().unwrap();
+    assert!(url.starts_with('/') && url.contains("/run.html?written=") && !url.contains(&all), "a path on the page's own origin, by a grant of its own: {url}");
+    for (name, words) in [("gone", "no such file"), ("odd", "computers, control, training")] {
+        let (status, answer) = post_json(addr, &all, json!({"verb": "widget", "row": "ws-a", "name": name})).await;
+        assert!(status == 200 && answer.get("url").is_none() && answer["refused"].as_str().is_some_and(|said| said.contains(words)), "{name}: {answer}");
+    }
+    assert!(commands.try_recv().is_err());
+    for (ask, code) in [
+        (json!({"verb": "widget", "row": "ws-b", "name": "run"}), "no_widget"), (json!({"verb": "widget", "row": "ws-a", "name": "none"}), "no_widget"),
+        (json!({"verb": "goto", "host": "host-a", "row": "ws-b", "name": "run"}), "no_widget"), (json!({"verb": "goto", "host": "host-b", "row": "ws-b", "name": "none"}), "no_widget"),
+    ] {
+        let (status, answer) = post_json(addr, &all, ask.clone()).await;
+        assert_eq!((status, answer["code"].as_str()), (409, Some(code)), "{ask}: {answer}");
+        assert!(commands.try_recv().is_err(), "{ask} moved a window");
+    }
+    let (status, _) = post_json(addr, &all, json!({"verb": "goto", "host": "host-b", "row": "ws-b", "name": "run"})).await;
+    let sent = commands.try_recv().expect("the command");
+    assert_eq!((status, sent.cmd.as_str(), sent.args, sent.target_serial), (202, "goto_widget", json!({"host": "host-b", "workspace": "ws-b", "name": "run"}), Some(42)));
+    remove_root(OWNER);
+}
+
+/// Reads of widgets' files, which may be on a drive that does not answer, have four slots of their own: four that stall leave the list,
+/// the states and an action answering.
+#[tokio::test(flavor = "multi_thread")]
+async fn stalled_reads_of_widgets_hold_up_one_another_alone() {
+    const OWNER: u64 = 8_000_000_212;
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("index.html"), "<p>page</p>").unwrap();
+    let all = set_root_scoped(OWNER, Site::plain(root.path().to_path_buf()), "index.html", ReplyScope::All, true).unwrap();
+    let gate = Arc::new((std::sync::Mutex::new(false), std::sync::Condvar::new()));
+    let (stalled, held) = (Arc::new(AtomicUsize::new(0)), gate.clone());
+    let count = stalled.clone();
+    let verbs = Arc::new(plain_verbs().with_widgets(verbs::WidgetOps {
+        list: Arc::new(|_| (Vec::new(), "host-a".into())),
+        one: Arc::new(move |_, _| {
+            count.fetch_add(1, SeqCst);
+            let open = held.1.wait_timeout_while(held.0.lock().unwrap(), Duration::from_secs(20), |open| !*open).unwrap();
+            drop(open);
+            None
+        }),
+    }));
+    let addr = serve_posts(verbs).await;
+    let ask = || json!({"verb": "widget", "row": "ws-a", "name": "run"});
+    let reads: Vec<_> = (0..4).map(|_| { let (nonce, ask) = (all.clone(), ask()); tokio::spawn(async move { post_json(addr, &nonce, ask).await }) }).collect();
+    tokio::time::timeout(Duration::from_secs(10), async { while stalled.load(SeqCst) < 4 { tokio::time::sleep(Duration::from_millis(5)).await; } }).await.expect("four reads are out");
+    assert_eq!(post_json(addr, &all, ask()).await.0, 503, "a fifth is refused");
+    for (ask, status) in [(json!({"verb": "widgets"}), 200), (json!({"verb": "states"}), 200), (json!({"verb": "select", "node": "n"}), 503)] {
+        let (got, answer) = post_json(addr, &all, ask.clone()).await;
+        assert!(got == status && answer["code"] != "server_busy", "{ask}: {got} {answer}");
+    }
+    *gate.0.lock().unwrap() = true;
+    gate.1.notify_all();
+    for read in reads { assert_eq!(read.await.unwrap().0, 409); }
+    remove_root(OWNER);
+}

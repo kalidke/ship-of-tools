@@ -10,7 +10,7 @@ use sot_protocol::Widget;
 const FAR: &str = "<host-far>";
 
 fn widget(name: &str, form: WidgetForm) -> Widget {
-    Widget { name: name.into(), label: String::new(), at: unix_now(), state: None, form }
+    Widget { name: name.into(), label: String::new(), at: unix_now(), state: None, ends: None, form }
 }
 
 fn row(slug: &str, widgets: Vec<Widget>) -> crate::net::transport::WorkspaceInfo {
@@ -120,13 +120,12 @@ impl State {
         press(self, named(NamedKey::Enter), false)?;
         anyhow::ensure!((shown(self), view(self)) == ((project, PaneFocus::Llm), closed), "Enter on the bar went to {:?}, {:?}", shown(self), view(self));
 
-        // The time left of a bar the lists showed moving twice, more than a minute apart; one that ended says none.
-        for (ago, value) in [(200, 5.0), (130, 6.0), (30, 7.0)] {
-            self.on_workspaces(HUB.to_string(), vec![row("project", vec![Widget { at: unix_now() - ago, ..epoch(value) }]), row("other", vec![])]);
-        }
+        // The time left as the bar's daemon told it; one that ended says none.
+        let ends = Some(unix_now() + 302);
+        self.on_workspaces(HUB.to_string(), vec![row("project", vec![Widget { ends, ..epoch(7.0) }]), row("other", vec![])]);
         toggle(self)?;
         anyhow::ensure!(self.widgets_text().contains("about 5 min left"), "a bar that moves said {:?}", self.widgets_text());
-        self.on_workspaces(HUB.to_string(), vec![row("project", vec![Widget { state: Some(sot_protocol::WidgetState::Failed), ..epoch(7.0) }]), row("other", vec![])]);
+        self.on_workspaces(HUB.to_string(), vec![row("project", vec![Widget { state: Some(sot_protocol::WidgetState::Failed), ends, ..epoch(7.0) }]), row("other", vec![])]);
         self.redraw()?;
         anyhow::ensure!(self.widgets_text().contains("failed") && !self.widgets_text().contains("left"), "a bar that failed said {:?}", self.widgets_text());
         toggle(self)?;
@@ -150,6 +149,118 @@ impl State {
         self.hosts.host_connected.remove(FAR);
         self.on_workspaces(FAR.to_string(), Vec::new());
         while self.layout_help.drawer().is_open() { toggle(self)?; }
+        Ok(())
+    }
+
+    /// Where the hub gives its page and a view can be made, that page is the drawer and the wall: made at the drawer's first need, told by
+    /// its fragment the shown session or all of them in the strip's order, each by its computer and its row there, and whether it has the
+    /// keys, and told to do nothing while the drawer is closed. The hub is told the widgets of the other computers' sessions once at each
+    /// change and only while the page draws. The window draws nothing itself then, and again where the page's view ends, until the
+    /// drawer's next opening. The page's go to a widget goes to its session, by the computer's name and the row's id.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn the_widgets_drawer_is_the_hubs_page_where_it_gives_one(&mut self, event_loop: &ActiveEventLoop) -> Result<()> {
+        use crate::net::transport::ProjectsPageReply;
+        use crate::ui::home_drive::recorder::Call;
+        use crate::ui::preview::web_drive::PaneView;
+        const URL: &str = "http://127.0.0.1:1241/widgets/index.html";
+        let (mut sent, _) = self.home_fixture(None);
+        let (far, mut far_sent) = tokio::sync::mpsc::unbounded_channel();
+        self.conns.push((FAR.to_string(), far));
+        self.hosts.host_connected.insert(FAR.to_string(), true);
+        let (view, made) = PaneView::recording_in(PaneFocus::Repl);
+        let real = (std::mem::replace(&mut self.widgets_page, view), std::mem::take(&mut self.widgets_web));
+        let preset = std::mem::replace(&mut self.settings.preset, crate::ui::persist::settings::PresetMode::Laptop);
+        let toggle = |s: &mut State| -> Result<()> {
+            let primary = Modifiers { ctrl: !cfg!(target_os = "macos"), super_: cfg!(target_os = "macos"), ..Default::default() };
+            send_key(s, event_loop, Key::Character("w".into()), primary, false);
+            s.redraw()
+        };
+        let stage = |text: &str| widget("stage", WidgetForm::Value { text: text.into(), unit: None });
+        let run = || widget("run", WidgetForm::Page { page: "run.html".into(), size: sot_protocol::WidgetSize::M, made: Some(5) });
+        let (own, other) = (|| vec![row("project", vec![run()]), row("other", vec![])], |text: &str| vec![row("distant", vec![stage(text)]), row("bare", vec![])]);
+        let id = |host: &str, slug: &str| crate::ui::release_page::escape(&format!("{host}/id-{slug}"));
+        let (project, distant) = (id(HUB, "project"), id(FAR, "distant"));
+        self.on_workspaces(HUB.to_string(), own());
+        self.on_workspaces(FAR.to_string(), other("one"));
+        self.ask_widgets_page(&FAR.to_string());
+        self.ask_widgets_page(&HUB.to_string());
+        let mut hub_heard = || {
+            let (mut asked, mut told) = (0, Vec::new());
+            while let Ok(req) = sent.try_recv() {
+                match req { OutgoingReq::WidgetsPage => asked += 1, OutgoingReq::FeWidgets(sessions) => told.push(sessions), _ => {} }
+            }
+            (asked, told)
+        };
+        self.on_widgets_page(&FAR.to_string(), ProjectsPageReply::Granted("http://127.0.0.1:1241/far/index.html".into()));
+        self.on_widgets_page(&HUB.to_string(), ProjectsPageReply::Granted(URL.into()));
+        self.redraw()?;
+        anyhow::ensure!(hub_heard() == (1, Vec::new()) && made.borrow().is_empty(), "with the drawer closed a view was made, or the hub told of widgets");
+        while let Ok(req) = far_sent.try_recv() { anyhow::ensure!(!matches!(req, OutgoingReq::WidgetsPage), "another computer was asked for the page"); }
+
+        let bindings = crate::ui::release_page::escape(&self.bindings.widget_bindings());
+        let at = |fragment: &str| format!("{URL}?bindings={bindings}#{fragment}");
+        let last = |made: &std::cell::RefCell<Vec<crate::ui::home_drive::Made>>| {
+            let made = made.borrow();
+            let view = made.last().expect("a view");
+            view.probe.calls().into_iter().rev().find_map(|call| if let Call::Navigate(url) = call { Some(url) } else { None }).unwrap_or_else(|| view.url.clone())
+        };
+        let session = |text: &str| sot_protocol::SessionWidgets {
+            host: FAR.into(), row: "id-distant".into(), handle: String::new(), name: "distant".into(), widgets: vec![stage(text)],
+        };
+        let known = |told: Vec<Vec<sot_protocol::SessionWidgets>>| -> Vec<Vec<sot_protocol::SessionWidgets>> {
+            told.into_iter().map(|of| of.into_iter().map(|mut s| { for w in &mut s.widgets { w.at = 0; } s }).collect()).collect()
+        };
+        let want = |text: &str| { let mut s = session(text); for w in &mut s.widgets { w.at = 0; } vec![vec![s]] };
+        toggle(self)?;
+        self.redraw()?;
+        anyhow::ensure!(made.borrow().len() == 1 && last(&made) == at(&format!("session={project}&keys")), "the drawer's page is at {}", last(&made));
+        anyhow::ensure!(made.borrow()[0].by_title == self.bindings.widgets_by_title(), "the page keeps {:?} by its title", made.borrow()[0].by_title);
+        let calls = made.borrow()[0].probe.calls();
+        anyhow::ensure!(calls.contains(&Call::Show) && calls.contains(&Call::FocusView), "the page is not shown with the keys: {calls:?}");
+        anyhow::ensure!(self.widgets_text().is_empty() && self.widgets.large.areas().is_empty(), "the window draws the widgets too: {:?}", self.widgets_text());
+        let (_, told) = hub_heard();
+        anyhow::ensure!(known(told.clone()) == want("one"), "the hub was told {told:?}");
+        toggle(self)?;
+        anyhow::ensure!(last(&made) == at(&format!("all&order={project},{distant}&keys")), "the wall's page is at {}", last(&made));
+        for (text, heard) in [("one", false), ("two", true), ("two", false)] {
+            self.on_workspaces(FAR.to_string(), other(text));
+            self.redraw()?;
+            let (_, told) = hub_heard();
+            anyhow::ensure!(if heard { known(told.clone()) == want(text) } else { told.is_empty() }, "at a list with {text}: {told:?}");
+        }
+
+        self.go_to_paged_widget(FAR, "id-project", "run");
+        anyhow::ensure!(self.layout_help.wall(), "a widget of no session there moved the window");
+        self.go_to_paged_widget(FAR, "id-distant", "stage");
+        self.redraw()?;
+        anyhow::ensure!((self.active_ws_key(), self.focus_prompts.focus()) == ((FAR.to_string(), "distant".to_string()), PaneFocus::Llm), "the page's go to went to {:?}", self.active_ws_key());
+        anyhow::ensure!(last(&made) == at("closed") && made.borrow()[0].probe.calls().contains(&Call::Hide), "the closed drawer's page is at {}", last(&made));
+        self.on_workspaces(FAR.to_string(), other("three"));
+        self.redraw()?;
+        anyhow::ensure!(hub_heard().1.is_empty(), "the hub was told of a change with the drawer closed");
+        toggle(self)?;
+        let (_, told) = hub_heard();
+        anyhow::ensure!(known(told.clone()) == want("three") && last(&made) == at(&format!("session={distant}&keys")), "the drawer again: {told:?}, {}", last(&made));
+
+        self.hosts.host_connected.insert(FAR.to_string(), false);
+        self.redraw()?;
+        anyhow::ensure!(hub_heard().1 == [Vec::new()], "a computer that is down is told as it was");
+        self.switch_to_workspace(HUB.to_string(), Some("project".into()), None, true);
+        made.borrow()[0].events.push(sot_webview::Event::Gone("the engine ended".into()));
+        self.drain_widgets_view();
+        self.redraw()?;
+        anyhow::ensure!(self.widgets_text().contains("this window cannot show it") && made.borrow().len() == 1, "with the page's view gone the drawer says {:?}", self.widgets_text());
+        while self.layout_help.drawer().is_open() { toggle(self)?; }
+        toggle(self)?;
+        self.redraw()?;
+        anyhow::ensure!(made.borrow().len() == 2 && self.widgets_text().is_empty(), "the next opening made no view: {}", made.borrow().len());
+        // What the next fixture finds.
+        while self.layout_help.drawer().is_open() { toggle(self)?; }
+        (self.widgets_page, self.widgets_web) = real;
+        self.settings.preset = preset;
+        self.conns.retain(|(host, _)| host != FAR);
+        self.hosts.host_connected.remove(FAR);
+        self.on_workspaces(FAR.to_string(), Vec::new());
         Ok(())
     }
 }
