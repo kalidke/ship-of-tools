@@ -843,9 +843,20 @@ wilt and the window's state order read it, never the new time.
     the widget still shows.
   - A file that does not read, or is no JSON, is taken for one caught in the middle of a write, so a job may write in place:
     the widget stands as it last read, with the time it had. One that is JSON and no widget shows nothing.
-  - The folder, a widget's file and an image's file are resolved by files' confined resolver
+  - The folder, a widget's file, an image's file and a page's are resolved by files' confined resolver
     (`FilesMode::node_id_to_path_confined`): a link that leads out of the project's folder, `..` and an absolute path show
-    nothing. Only a regular file is opened (platform's `open_regular`). An image's file need not be there yet.
+    nothing. Only a regular file is opened (platform's `open_regular`). An image's or a page's file need not be there yet.
+  - A page's `made` is the last write of its file or of the widget's own, in milliseconds, from their metadata at each look, so a page written again
+    is another one to who shows it, and so is the last of two writes of its data in one second.
+  - The file's `data` is in no list. `widgets::whole` gives one widget of a running row that a look has seen, read from its file at the ask, with its `data` (an
+    object, else an empty one) and the path in the folder, every link followed, of the picture or page it names; it may block, and pages asks it under slots of their own.
+    `widgets::sessions` gives pages every session with widgets: this daemon's running rows, then those of other computers as the page's own window told them (`fe.widgets`), cut together
+    as a list is (`fit_widgets`).
+  - The time a running bar has left is the daemon's to say (`widgets/ends.rs`, `Ends`, held with the row's widgets): `ends`, the Unix second it will be full, from its moves as the looks
+    saw them. A move is a value above the last one, at the time its file was written. The value a bar is first seen at is no move, since it may have stood there for long. The pace is that
+    of the last ten minutes, or of the last five moves where those take longer, and the time since the last move is taken off. There is none before two moves 60 s apart, where the bar
+    stands still for three times its longest wait in them (60 s at least), and once its time is over; a bar that goes back or has another whole starts anew, and one that ended or is
+    gone is forgotten. It is in memory alone, so a restart of the daemon starts anew, and so does a time with no window connected, in which nothing is looked at. Limit: it takes the pace to stay as it is.
   - Looks (`widgets::run`), not a watch, which would not hear a write on another computer: every 2 s while a window is
     connected (`Clients::has_window`; a page answers only with its window's grant), 3 s after a change told, and none
     otherwise. A change is told as the work-state poll tells one (`workspace.changed`, action `agent_state`), so a job that
@@ -864,7 +875,8 @@ wilt and the window's state order read it, never the new time.
   `the_sessions_of_a_folder_show_its_widgets_while_they_run` (its `states` entry and a second daemon's start too),
   `the_states_answer_is_cut_as_the_list_is`, `a_folder_that_does_not_answer_holds_up_its_own_widgets_alone`,
   `a_change_is_told_within_a_look_and_at_most_once_in_three_seconds`; and the `workspace.list` entry by `ops/list.rs`'s
-  `agent_str_host_filter_tests::the_list_entry_carries_the_widgets_of_a_running_sessions_folder`. Limits: a file that is no widget says so nowhere; a file
+  `agent_str_host_filter_tests::the_list_entry_carries_the_widgets_of_a_running_sessions_folder`; `a_pages_file_is_in_the_project_and_its_last_write_is_told`,
+  `one_widget_is_given_whole_with_its_data`, `the_page_is_given_every_computers_sessions_with_widgets`, and `widgets/ends_tests.rs`. Limits: a file that is no widget says so nowhere; a file
   that never becomes JSON shows its last widget until that is a day old; two writes of an image's widget within one second, with a look between them, are one; a row that passes
   through a phase other than Ready (the supervisor unreachable for a moment) shows none for that time; the time is the file
   server's clock, so one ahead of the reader's makes a widget younger than it is, and one more than 15 minutes behind draws a widget dim while its job runs.
@@ -985,7 +997,7 @@ The project chat reads the registry for the current entry of a canonical row id 
 - `registry.rs`: `Workspaces` insert, lookup, removal, observers, buses, the account and project cells and the per-row guard.
 - `handle.rs`: the declared cell (`Declared`), `bound_handle`, `declared_handle`, the two moves of a handle
   (`set_agent_handle`, `clear_shared_handles`), the page channel's `row_of_handle` and the liveness stamp's choice of handles.
-- `widgets.rs`: the widgets of the rows' folders: the read of a folder, the looks, and what a running row answers.
+- `widgets.rs`: the widgets of the rows' folders: the read of a folder, the looks, what a running row answers, and one widget whole; `widgets/ends.rs`: when a running bar will be full.
 - `end.rs`: the end API lifecycle calls: `end_every`, `forget`, `EndReport`.
 - `gate.rs`: `RunGate`, `StartPermit`, `begin_start`, `close_gate_and_settle`.
 - `anchor.rs`: the inert default anchor rule, `reset_agent_to_none`, `end_default_row_run`,

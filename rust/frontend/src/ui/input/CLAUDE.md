@@ -143,6 +143,10 @@ file (`Space`, `ArrowUp`, `PageDown`, `F5`).
   scope and the Queue's (`page_keys::is_fixed`). `merge_text` drops one bound to an action of these scopes with one warning that names the
   action, and where none is left the action keeps what it had; one bound to an action of the four is not told (`projects.chat` on plain Enter).
 
+The Widgets page is told its keys in the same way (`KeyBindings::widget_bindings`): the actions of the scope `Widgets`, `widgets.large` among them, which the window's own drawing does not have, and the scroll by a page, each with all its
+keys. A chord that is the window's too never reaches the page. By its title, `Widgets (keys: back)`, it keeps the chords of `view.return_nav` and `pane.restore` (`widgets_by_title`, the name `back`), which would leave the drawer, while a widget is
+shown large or its page has the keys: they then only come back to the tiles. Test: `the_widgets_page_is_told_the_drawers_keys_and_keeps_the_way_back`.
+
 Limits: `reload_keybindings` reaches a page's view only when the view is made again, for its keys and its chords alike; the page of a hub older
 than this reads no `bindings` and has its default keys. A press with AltGr is its character alone for the page and for the window's own matching,
 whose library leaves out the Ctrl and Alt that Windows reports with it (read, not run); the web view on Windows reads the virtual key with the held

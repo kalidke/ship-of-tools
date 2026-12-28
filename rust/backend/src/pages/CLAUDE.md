@@ -84,7 +84,7 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   `a_slot_open_keeps_the_url_of_the_same_page_and_ends_it_for_another_site`); `tests/page_channel.rs`
   (`a_slot_open_asks_for_its_authority_as_any_open_does`, `a_page_grant_is_not_opened_in_a_slot`,
   `a_slot_open_of_a_root_relative_site_is_refused`, `a_slot_open_outside_every_session_folder_is_refused`).
-- **The release's own Projects page** is granted by an op of its own, `projects.page` (`handle_projects_page`), and by no
+- **The release's own Projects page** is granted by an op of its own, `projects.page` (`handle_release_page`), and by no
   `docs.open`. Its folder is `rust/backend/pages/projects` of the release, found by `resource_dir` (`SOT_RESOURCE_ROOT`,
   then the install's `repo/current`, then the checkout a daemon was built in), and nothing of a request is read, so no
   request names a path, a scope or a right. The page is the release's own code, as the daemon is, so every window that asks
@@ -111,6 +111,24 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   `the_release_page_is_refused_to_a_connection_of_no_window`) and `site/tests.rs::slot_tests`
   (`the_projects_page_keeps_its_url_beside_the_home_base_and_eight_opens`,
   `a_missing_release_page_is_refused_by_its_path_and_grants_nothing`).
+- **The release's own Widgets page** (`rust/backend/pages/widgets`, `rust/backend/pages/CLAUDE.md`), which draws the window's Widgets drawer, is granted by
+  `widgets.page` in the same way and by the same code (`RELEASE_PAGES`), in a place of its own (`Place::Widgets`), with the reply scope `all` at its entry and no shared right. Its three
+  verbs are answered to an entry with that scope alone, else 403 `no_widgets_scope`, since an answer opens a session's files to its caller (`site/verbs.rs`, `widget_verb`):
+  - `widgets` answers `{ok, host, sessions}`: this daemon's computer, and every session with widgets (`SessionWidgets`, wire guarantee 20), this daemon's and those of the
+    other computers that the page's own window told (`Clients::declared_widgets` of the grant's owner). It takes a polling slot.
+  - `widget {row, name}` answers one of this daemon's rows' widgets whole, `{ok, widget, data, url | refused}` (rows' `whole`): `url` is the path on the caller's own origin of the page
+    or picture it names, and `refused` says why that cannot be shown, for a name that is no ready-made page which there are; 409 `no_widget` for none. A read may wait on a drive that does not
+    answer, so it has a slot class of its own (`widgets_in_flight`, 4): four that stall hold up no other verb.
+  - `goto {host, row, name}` for a widget of the list sends the window that opened the page, and no other, `goto_widget {host, workspace, name}`; 409 `no_widget` for one not listed.
+- **A widget's page is a closed room.** `site::widget_room_path` gives the file of a session's folder an ordinary framed grant of that folder (`Framed::Widgets`, no right), confined as a question's page is
+  (`Site::decision`), a ready-made page one of the release's `pages/widgets`. One room serves a folder for one calling page (`ROOMS_OF`), at most 32, the one asked for longest ago ending for the next; rooms are outside the window's
+  eight, and end with the calling page's window. Every response of a room carries `room_headers`: `sandbox allow-scripts`, so the document has an opaque origin, reads neither its parent nor any storage, and what it posts is refused as
+  `Origin: null`; and a policy that lets it load that grant's own address, `data:` and `blob:`, inline scripts and styles, and nothing else: no other address, no form, no frame, no window. The address
+  carries the file's last write (`?written=`), so a page written again is another address and a frame of it loads again. A room's HTML documents end with `ROOM_SCRIPT`, which tells the page around them of Escape (`{close: true}`) and of a double
+  click (`{open: true}`), whatever the page is made with. Limits: `.git` alone is refused below the folder, so a widget's page can read any other file of its own session's project, and send none of it anywhere but in the words of an `answer`, which
+  a person reads before they send it; and a room's address, which its page can read, serves that folder's files to whoever on this computer's account asks for it while the drawer's window lives, as any grant does.
+  Tests: `site/tests.rs`: `a_widgets_page_is_served_in_a_closed_room_of_its_folder`; `site/verbs_tests.rs`: `the_widgets_verbs_are_the_widgets_pages_alone_and_name_the_calling_page`, `stalled_reads_of_widgets_hold_up_one_another_alone`;
+  `example_pages_tests.rs`: `the_widgets_page_and_the_pages_a_widget_may_name_load_only_what_ships_with_them`. A page that tries every way out was run by hand in WebKitGTK (2026-12-27): each was refused or heard by no one.
 - An authenticated opener sets one entry's reply scope with `DocsOpenReq.direct`: `none` (the default), `row` with a
   workspace id, or `all`. A row request resolves an id or slug to the canonical workspace id and refuses a page outside
   that row's canonical project folder, or a row root holding the home folder, with a reason and no URL. The folder's
@@ -287,7 +305,7 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   such a session has no card. Each entry carries `project` (`{workspace, node}`), `widgets` and `widget` (wire guarantee 20) when its
   session has them and no key when it has none: a declared session's are copied from its declaration, and a session
   of this daemon's gets the project its row keeps (set by `workspace.place`, rows' contract) and, while it runs, the widgets of its folder (rows' contract, Widgets),
-  `widget` being one of them that is no image (`one_widget`), for a page that draws one. A session of another computer has its widgets here only while a window is
+  `widget` being one of them that is no image and no page (`one_widget`), for a page that draws one. A session of another computer has its widgets here only while a window is
   connected to both computers, which copies that daemon's list entry into its declaration (fe-ui's contract), and as late
   as that list and declaration: at most about 3 s of the daemon's looks and the two round trips after the write. The tests
   are `a_declared_sessions_project_and_widgets_are_on_its_states_entry_and_the_keys_are_absent_when_none`,
@@ -364,7 +382,7 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
 
 ## Connections
 
-Each connection is one row of docs/integration.md, owned by its provider. Provides: `video.open`, `docs.open`, `projects.page`,
+Each connection is one row of docs/integration.md, owned by its provider. Provides: `video.open`, `docs.open`, `projects.page`, `widgets.page`,
 `quarto.open`, `quarto_render_error`, `proxy.connect`, `ensure_proxy_for_url`, `pipe_one`, `PagesGrants`,
 `is_servable_video`, `start_page_servers`, `PageVerbs`, `PageRow`, `PageOption`, `RowRef`, `remove_root`, `loopback_port_from_url`, `with_loopback_port`,
 `rust/protocol/src/page_url.rs`. Uses wire's `page_reply::line` for reply offers.
@@ -387,7 +405,7 @@ Elsewhere: rust/frontend/src/pages.rs (the window's page proxy).
   JSON replies.
 - `mod.rs`: declares the folder's modules, `start_page_servers`, which binds the listeners at boot, and `bind_page_listener`, the one bind of a page listener.
   It also holds `random_token`, the one minter of video tokens, site nonces and pool secrets.
-- `ops.rs`: video.open, docs.open (and its site-root walk), projects.page, quarto.open and its render-failure text.
+- `ops.rs`: video.open, docs.open (and its site-root walk), projects.page and widgets.page, quarto.open and its render-failure text.
 - `ops_error_tests.rs`: direct cross-platform tables for Quarto failure selection, bounded ERROR retention and transport guidance; one Unix real-handler flood stand-in through the shared `test_isolated::run_isolated` owner checks reply code, no blob, one render, partial-HTML removal and the real writer/decoder boundary.
 - `proxy.rs`: `proxy.connect`, the loopback allowlist, the browser-port table and its receiver (`PagesGrants`).
 - `site/`: the static-site server (own page).

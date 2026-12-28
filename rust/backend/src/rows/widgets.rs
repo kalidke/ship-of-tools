@@ -79,13 +79,13 @@ fn read_widget(files: &FilesMode, name: &str, before: &[Widget]) -> Option<Widge
     }
 }
 
-/// What the file `<name>.json` holds and the Unix second of its last write: `None` for a file outside the folder, `Some(None)` for
+/// What the file `<name>.json` holds and its last write in Unix milliseconds: `None` for a file outside the folder, `Some(None)` for
 /// one that does not read or is no JSON, and `null` for one past [`MAX_BYTES`].
 fn read_file(files: &FilesMode, name: &str) -> Option<Option<(u64, Value)>> {
     let path = files.node_id_to_path_confined(&format!("{ID_PREFIX}{FOLDER}/{name}.json")).ok()?;
     let read = || -> std::io::Result<(u64, Vec<u8>)> {
         let file = sot_platform::host::open_regular(&path)?;
-        let at = file.metadata()?.modified()?.duration_since(UNIX_EPOCH).map_or(0, |at| at.as_secs());
+        let at = unix_ms(&file.metadata()?);
         let mut bytes = Vec::new();
         file.take(MAX_BYTES + 1).read_to_end(&mut bytes)?;
         Ok((at, bytes))
@@ -99,20 +99,27 @@ fn read_file(files: &FilesMode, name: &str) -> Option<Option<(u64, Value)>> {
     }))
 }
 
-/// The widget that `json` is, which the file `<name>.json` held at the Unix second `at`, or none.
+/// The last write of a file, in Unix milliseconds.
+fn unix_ms(of: &std::fs::Metadata) -> u64 {
+    of.modified().ok().and_then(|at| at.duration_since(UNIX_EPOCH).ok()).map_or(0, |at| at.as_millis() as u64)
+}
+
+/// The widget that `json` is, which the file `<name>.json` last written at `at` (Unix milliseconds) holds, or none.
 fn widget_of(files: &FilesMode, name: &str, at: u64, json: Value) -> Option<Widget> {
     let Value::Object(mut members) = json else { return None };
     members.insert("name".into(), name.into());
-    members.insert("at".into(), at.into());
+    members.insert("at".into(), (at / 1000).into());
     // what the daemon alone says of a widget
     for own in ["ends", "made"] { members.remove(own); }
     let mut widget = serde_json::from_value::<Widget>(Value::Object(members)).ok()?.bounded()?;
     match &mut widget.form {
         WidgetForm::Image { file } => *file = inside(files, file, &["png", "jpg", "jpeg", "svg"])?,
-        WidgetForm::Page { page, made, .. } if !sot_protocol::is_ready_page(page) => {
-            *page = inside(files, page, &["html"])?;
-            let written = std::fs::metadata(files.root_path().join(&*page)).and_then(|m| m.modified());
-            *made = written.ok().and_then(|at| at.duration_since(UNIX_EPOCH).ok()).map(|at| at.as_millis() as u64);
+        WidgetForm::Page { page, made, .. } => {
+            *made = Some(at);
+            if !sot_protocol::is_ready_page(page) {
+                *page = inside(files, page, &["html"])?;
+                *made = Some(std::fs::metadata(files.root_path().join(&*page)).map_or(at, |of| at.max(unix_ms(&of))));
+            }
         }
         _ => {}
     }

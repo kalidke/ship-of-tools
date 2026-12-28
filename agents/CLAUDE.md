@@ -872,18 +872,19 @@ of each.
   (`not_a_window` is the answer of the window's own report, which the verb never sends), with `refused unsupported: ...` for a daemon that answers the op as unknown, and with `refused: no answer
   within <n> s.`; 1 for usage (any argument, or a flag of another verb) with nothing sent. `tests/test-sot-fe-shown.sh`,
   against a stub daemon, is in the hermetic agents step of the Linux slow-checks job of `release-gate.yml`, and no hosted Windows job runs it.
-- `sot-fe widget value <text> | progress <value> <of> | series <number>... | image <file> | clear` (`sot-fe/sot-fe-widget.sh`,
+- `sot-fe widget value <text> | progress <value> <of> | series <number>... | image <file> | page <file.html | name> | clear` (`sot-fe/sot-fe-widget.sh`,
   `set_widget`) shows how a job is going by writing the widget's file, `.sot-widgets/<name>.json` (rows' contract, Widgets), in
   the session's project folder (`$SOT_WORKSPACE_ROOT`), or, outside a session and where that folder is not there, in the folder it
   is run in. It asks no daemon, so it works on any computer that has the folder. The file is written beside and renamed, so no
   reader meets half of it; two of the verb at once on one series can lose the points of one. The first use makes the folder with a
   `.gitignore` of `*` in it and changes no file of the project; a folder already there is left as it is. The name is `--name`
   (letters, digits, `-`, `_` and `.`, no `.` first, at most 200), else the label with a `-` for each run of other characters (its
-  first 200), else, with no label, `main`. A label that leaves no name keeps nothing and says to give `--name`, since every such label would be one file. `--state done|failed` says how the job ended. A `series` adds its numbers to those its file has under the same label and
+  first 200), else, with no label, a page's own, and `main` for the other forms. A label that leaves no name keeps nothing and says to give `--name`, since every such label would be one file. `--state done|failed` says how the job ended. A `series` adds its numbers to those its file has under the same label and
   unit, the last 500 kept, unless that series had ended or the file does not read; with a state and no number it ends the series
   there is. An image is a PNG, a JPEG or an SVG by its name, in the project's folder with every folder on the way resolved, and is written
-  as its path from there. `clear` removes one name's file, or with no name every widget's file of the folder and nothing else.
-  It reads its own arguments before the dispatcher's flag loop (`--unit`, `--label`, `--name`, `--state`, `--`; a negative
+  as its path from there. A page is an HTML file by the same rule, or the bare name of one that comes with the release, which is not checked here (the tile says which there are); its data is one JSON object, from `--data <file>` or `--stdin`, and
+  its size `--size s|m|l`. With neither data nor size given it keeps those its file had, so a state alone ends it; data that is no object, or that makes the file more than 1 MB, is not kept. `clear` removes one name's file, or with no name every widget's file of the folder and nothing else.
+  It reads its own arguments before the dispatcher's flag loop (`--unit`, `--label`, `--name`, `--state`, `--size`, `--data`, `--stdin`, `--`; a negative
   number, `-inf` and `-nan` are arguments, a text that starts with `-` follows `--`). Exit 2 with the usage on standard error and nothing written is for a
   command line it cannot read and nothing else: an unknown form or flag, a missing or extra argument, a flag a form does not
   take, a name or a state that is none. What a job measured is content and never ends it (a job runs this under `set -e`): a number is a plain decimal with an
@@ -896,7 +897,7 @@ of each.
   exactly one line of standard error, `widget not kept: ...`. Limit: a picture that is itself a link out of the folder is kept and
   shown nowhere. Bash 3.2 and Git Bash safe (a number's regex is held in a variable, no empty array is expanded).
   `tests/test-sot-fe-widget.sh` covers each form's file, the names, the folder and git, a series' life, free text, the exit-2
-  cases, what a job measured, images in and out of the folder, `clear`, the rename, a folder that cannot be written and a native
+  cases, what a job measured, images in and out of the folder, a page and its data, `clear`, the rename, a folder that cannot be written and a native
   jq's line endings; it is in the hermetic agents step of the Linux slow-checks job of `release-gate.yml`, and no hosted Windows job
   runs it.
 - `sot-fe shared read [<project> | .]` and `sot-fe shared change --stdin` (`sot-fe/sot-fe-shared.sh`, `send_shared_read` and

@@ -5663,3 +5663,15 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       counted the page's keys before they had come. The pump goes on until its time is up, and that test first waits until the page says that it has the keyboard.
     - Fourteen of the seventeen then ran on that Windows 11 computer, one process each: thirteen passed, and `windows_view_sends_other_origins_outside` failed, 6 runs of 6, as on a hosted runner before (WINDOWS-VIEW-ASKS-THE-OTHER-ORIGIN, open).
       Not run: the two tests of the window's own chords and the one of a click into a page, which need a person's click.
+- A widget may be a live web page, on the branch `line08/live-widgets`, 2026-12-27, not on `main` (asked by the maintainer that day, who found the four small forms too little for what a job has to show).
+    - A fifth form, `page`: an HTML file of the project, or a page that comes with the release, with the job's data in the widget's own file. The Widgets drawer and its wall are now a page of the release in a web view of their own, which draws all five forms;
+      where no web view can show, the window draws the four small ones as before.
+    - A widget's page is a closed room: a frame of an origin of its own whose policy lets it load its project's files and nothing else. A page made to try every way out (another address by fetch, picture, post, beacon, socket, frame, form and window; the page
+      channel's verbs; its parent, storage, `.git`, a link out, the folder above) got none of them in WebKitGTK, and a listener on another address heard nothing. What it says to its session goes only by a person's press outside the frame.
+    - Three ready-made pages: a network learning, the graphics cards of several computers, a question answered by a number or a choice.
+    - The time a bar has left moved from the window to the daemon, so that both drawings say the same. The sessions of every connected computer are on the page: the window tells the hub, by one small request, what the hub cannot read.
+    - Seen in the built window under a virtual display on Linux with real keys, with stand-in sessions on two daemons: both views, each ready-made page, the example of the session's skill taken from its text and run, a page and its data written again while shown, a go to a widget of another computer,
+      a widget shown alone, an answer that its session's terminal got once and one refused, the drawer drawn by the window where the view is taken away. A session saw a live page in both views on Windows.
+    - Tests: the wire's form and request, the reading of a page, its stamp and its data, the verbs and their right, the room and its bound, the command, the keys, the recorded requests, and the drawer's State fixture; the page's own check, 22 rules in headless Chrome, by hand. That check found
+      a drawer that put a small tile ahead of a page before it in the order. Reading found that the last of two writes of a page's data within one second would not have shown; its stamp is in milliseconds since.
+    - Not run: macOS, Wayland, a real agent, a page over a slow network drive.

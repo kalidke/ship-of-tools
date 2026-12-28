@@ -86,8 +86,8 @@ pub enum WidgetForm {
         /// One this build does not know reads as the middle one.
         #[serde(default, deserialize_with = "lenient_size")]
         size: WidgetSize,
-        /// The last write of the folder's page, in Unix milliseconds, as the daemon that reads the folder sees it, and never from the
-        /// widget's file: who shows the page loads it again when this moves.
+        /// The last write of the page or of its data, in Unix milliseconds, as the daemon that reads the folder sees it, and never from the
+        /// widget's file: who shows the page asks for the widget again when this moves, which `at` does only once a second.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         made: Option<u64>,
     },

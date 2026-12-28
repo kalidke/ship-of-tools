@@ -109,7 +109,7 @@ of each.
     capsule, registry, REPL or kernel step with its own bound (5 s, 1 s, 5 s, 10 s), `workspace.reauth` (its caller is a row's own client by convention: dispatch gives the handler no caller identity) on the row's start lock, or on its own writes (`file.download`'s chunks, each within guarantee
     8); the loop answers other requests after it. Limit: a local disk that stalls (a
     network filesystem) or a download to a slow peer holds the loop for that long, and with it the ping and the reaper.
-    `fe.shown` is inline (memory only: a window's reports apply in the order sent and a later one replaces an earlier one); `fe.shown.read` is a job with no permit (it resolves a node through files, which may touch the disk).
+    `fe.shown` and `fe.widgets` are inline (memory only: a window's reports apply in the order sent and a later one replaces an earlier one); `fe.shown.read` is a job with no permit (it resolves a node through files, which may touch the disk).
     Three ops are `ORDERED`: `tree.root` and `tree.children`, since the window applies tree replies newest-wins while the folder
     may be on a network drive that has stopped answering (files bounds a listing at 10 s), and `selection.set`. An ordered op
     waits for the one before it in its queue (`dispatch.rs` `queue`): a row's tree reads have one queue, whichever way the row is
@@ -192,7 +192,7 @@ of each.
     `no_recent_frontend`, naming `--fe`; the away window still prevents fallback to another computer. An ordinary
     open and an explicit `--fe` keep their routing. A `docs.open` that carries `shared` from a connection that is not a
     window's is refused `not_a_window` (`handle_docs_open`, `shared.window`, as `selection.set` is), and so is every
-    `projects.page` from one (`handle_projects_page`, which is handed the window's key and that word and never the request's payload). Test: `clients_tests.rs::
+    `projects.page` and `widgets.page` from one (`handle_release_page`, which is handed the window's key and that word and never the request's payload). Test: `clients_tests.rs::
     a_scoped_open_requires_recent_person_input_unless_a_window_is_named` through `handle_fe_command_send`.
     A page's command instead goes to the window that opened its site: `Clients::window_connection(owner)` selects
     that owner's newest live named `fe` connection, and `PageVerbs` publishes with its name and serial. The bus writer
@@ -271,7 +271,8 @@ of each.
     connection's earlier report, and the entry's removal at the connection's end (`ClientGuard::drop`) takes it, as it takes
     `fe.sessions`'s declaration, so a closed window never answers from memory. Only a window's connection may report
     (`Shared.window`, `clients::window_name`): any other is answered `not_a_window` and stores nothing, before its payload is
-    read. `fe.shown.read` takes one `snapshot_with_active()` and answers for the window `in_use()` names (guarantee 13's
+    read. `fe.widgets` (wire guarantee 20) is kept the same way (`ClientInfo.widgets`, `Clients::declare_widgets`): the other computers' sessions with widgets that this window tells, in place of its last. They are given to
+    the pages of that window alone (`declared_widgets`, by the page's owner), and a window that comes back tells them again. `fe.shown.read` takes one `snapshot_with_active()` and answers for the window `in_use()` names (guarantee 13's
     rule) from memory, with the window's hello name, why it was chosen, the report's age and the window's last input
     (`used_s`, none when none was seen). With no report to answer from it answers `no_window` (no named window is
     connected), `away` (the window used last is on another computer and is not connected; the words name the computer) or
@@ -325,7 +326,7 @@ comm registry read and call rows' `work_state::states` and
 `handle::row_of_handle`; its window closure is `Clients::window_connection`.
 
 ## Does not
-Implement an op beyond `hello`, `ping`, the handoffs and the roster's own (`fe.presence`, `fe.sessions`, `fe.command.send`, `fe.shown`
+Implement an op beyond `hello`, `ping`, the handoffs and the roster's own (`fe.presence`, `fe.sessions`, `fe.command.send`, `fe.shown`, `fe.widgets`
 and `fe.shown.read`, in `clients.rs`, `clients_show.rs` and `clients_shown.rs`, which the server owns); every other op is its owner's handler. Decide when anything
 ends (lifecycle). Serve a page, a file or a preview (pages, files, sidecars). Hold a service's state. Start a child
 (containment).
@@ -357,4 +358,4 @@ tests need the built `sotd` and run in test containers.
 | 14 | a handler is given its arguments | the private submodules (compiler); `context_tests.rs`: `each_accepted_connection_is_served_the_services_it_was_given`; the rest by convention |
 | 16 | an event is one frame, or a loss is told | `conn_select_once_wire_tests.rs`: `one_item_is_one_evt_frame`, `a_lagged_bus_writes_one_bus_lost_frame`, `a_closed_bus_writes_nothing` (per bus), `a_bus_lost_frame_that_cannot_be_written_ends_the_connection`; `chat_watch_tests.rs`: `a_lagging_connection_is_told_it_lost_chat_events`; the counts' state: `chat_counts_tests.rs`: `a_window_that_reads_counts_is_told_each_change_and_a_shell_client_nothing`, `a_seen_from_one_window_clears_the_count_in_every_window`; the shared workspace's: `conn_shared_tests.rs`: `one_change_is_told_once_to_each_window_and_to_nothing_else`; the update's state: `conn_select_once_wire_tests.rs`: `one_update_change_is_one_evt_frame_with_the_latest_state`; `conn_update_tests.rs` (a served connection over a disk whose readings hang): `a_hello_and_an_event_tell_the_state_in_memory_while_the_disk_hangs`, `a_windows_hello_begins_a_reading_and_no_other_hello_does`; `tests/daemon_lifetime/updates.rs` (a real daemon through the real stage, prepare and arm, under `daemon-lifetime-faults`): `a_window_attached_before_the_check_is_told_each_state_and_a_later_one_reads_ready_in_its_hello` |
 | 15 | the log | `src/daemon_log/log_tests.rs`: `daemon_log_masks_slack_and_page_secrets`, `no_log_level_lets_a_network_library_into_the_log`, `a_log_over_the_cap_rolls_after_the_first_write_and_a_held_writer_keeps_the_base`, `a_log_over_the_cap_rolls_within_a_run_and_every_writer_keeps_the_base`, `a_failing_roll_prints_once_and_is_not_retried_before_the_log_grows_by_the_cap`; `tests/daemon_stdout.rs`: `a_daemon_whose_stdout_is_a_file_writes_its_log_once` |
-| 17 | a window's report of what it shows | `src/clients_shown_tests.rs` (the three tests under guarantee 17); `tests/active_frontend.rs`: `what_the_window_in_use_shows_is_read_by_any_client`; `dispatch_place_tests.rs`: `the_lists_are_disjoint_and_reasoned` (it places `fe.shown` inline) |
+| 17 | a window's report of what it shows | `src/clients_shown_tests.rs` (the three tests under guarantee 17, and `a_windows_page_is_given_what_that_window_told_of_other_computers_widgets`); `tests/active_frontend.rs`: `what_the_window_in_use_shows_is_read_by_any_client`; `dispatch_place_tests.rs`: `the_lists_are_disjoint_and_reasoned` (it places `fe.shown` inline) |

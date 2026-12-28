@@ -263,6 +263,7 @@ Normal text entry and terminal-application controls retain their own input handl
 | `widgets.up` | `ArrowUp` | Mark the widget above in the Widgets drawer. |
 | `widgets.prev` | `ArrowLeft` | Mark the previous widget in the Widgets drawer. |
 | `widgets.open` | `Enter` | Show the session of the marked widget, and of a picture its file in the preview. |
+| `widgets.large` | `Space` | Show the marked widget alone, as large as the drawer or the window, and back. |
 | `view.scroll_line_up` | `Alt+ArrowUp` | Scroll without moving the input cursor. |
 | `view.scroll_line_down` | `Alt+ArrowDown` | Scroll without moving the input cursor. |
 | `preview.table_left` | `h` / `ArrowLeft` | Move horizontally through a wide text table. |

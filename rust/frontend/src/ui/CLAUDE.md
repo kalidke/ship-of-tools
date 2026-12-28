@@ -1241,7 +1241,20 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   resubscribe on a hub connection) is State's in `drawer/monitor_drive.rs`; the native fixture there sets up a fresh
   pane through its constructor and reads the raster through `quad()`.
 - The Widgets drawer (`drawer/widgets/`): how the shown session's jobs are going, and on its key's second press every session's over
-  the whole window (the wall), from the `widgets` of the installed lists (rows' contract, Widgets; wire guarantee 20). It asks no
+  the whole window (the wall). Two things can draw it, and one of them does: the Widgets page of the hub's own release (`page.rs`), where the hub gives one and this
+  window can show a web view, and the window itself, on a Mac, under Wayland, with an older hub, and where the page's view ended or could not be made, until the drawer's next opening (`ReleasePage::again`).
+  - The page (`rust/backend/pages/widgets`; `rust/backend/pages/CLAUDE.md`) draws every widget and asks the hub for them by itself, so the window's drawing and its keys (`widgets_key`) rest while it does (`WidgetsPane.paged`).
+    It is asked for at the hub's hello (`ask_widgets_page`, `widgets.page`), its answer held by a `ReleasePage` (`release_page.rs`, the owner the overview has too), and its view is a third `PaneView`, the one of the pane `Repl`, made at the drawer's
+    first need of it. It fills the drawer's rectangle, or the wall's, also while the preview shows a page, and is hidden under a dialog and the help's box.
+  - The fragment says what it shows: `session=<id>`, `all&order=<ids>` with the sessions that have widgets in the strip's order, or `closed`, at which it ends every frame and asks nothing; `&keys` while it has the keys. An id is a session's computer
+    and its row's id there (`page_id`). Its go to a widget comes as the command `goto_widget` and is Enter's own (`go_to_widget`).
+  - The hub lists the page its own sessions. Those of the other computers this window is connected to the window tells it (`fe.widgets`, `tell_other_computers_widgets`): all of them, once at each change, while the page draws, and again at the
+    hub's next connection. So the page has every session the window's own drawing has, each about as late.
+  - The keys: the page is told the drawer's actions and the scroll in its address, and has them all; the window's own chords pass from it as from any page, but for those that leave the drawer, Escape among them, while its title says that a widget is
+    large or has the keys (input's contract).
+  Tests: the State fixture `the_widgets_drawer_is_the_hubs_page_where_it_gives_one`; the page's own check (`rust/backend/pages/tests/widgets-check.mjs`, by hand). Limits: a web page and a picture of a session of another computer than the hub are
+  words there, since the hub serves the files of its own sessions alone; showing them would take a grant of a room by the session's own daemon and its address through that computer's proxy. Seen in WebKitGTK under a virtual display, and by a session in WebView2.
+  What follows is the window's own drawing, from the `widgets` of the installed lists (rows' contract, Widgets; wire guarantee 20). It asks no
   daemon for them: the list a changed widget brings is its one source, so a write shows after the daemon's next look and one list.
   `WidgetsPane` owns the tiles as the last frame had them, the mark, the scroll and the pictures; nothing of it is kept per session.
   The wall is `LayoutHelp`'s (`wall`, below).
@@ -1256,13 +1269,9 @@ The remaining concepts below still reach shared fields through `impl State` bloc
     that is gone. It begins at the first when the drawer turns to another session or to the wall. The marked tile's edge is wider and blue.
   - A widget's words are 1.5 times as large where its tile has them whole (`large_words.rs`, buffers of the frame's text pass, each
     text shaped once): in the drawer, and on the wall those of a text, which has nothing else.
-  - The time a running bar has left (`time_left.rs`, pure) is worked out from its moves in the lists as they came, whether or not the
-    drawer shows (`WidgetsPane::see`, from `on_workspaces`): a move is a value above the last one, at the time its file was written. The value a
-    bar is first seen at is no move, since it may have stood there for long. The pace is that of the last ten minutes, or of the last five
-    moves where those take longer, and the time since the last move is taken off. There is none before two moves 60 s apart, where the bar
-    stands still for three times its longest wait in them (60 s at least), and once its time is over; a bar that goes back or has another
-    whole starts anew, and one that ended or is listed no more is forgotten. It is in memory alone, and its row is kept free under the bar
-    of every job that has not ended. Tests: `time_left_tests.rs`. Limit: it takes the pace to stay as it is.
+  - The time a running bar has left is its daemon's to say (`Widget.ends`, rows' contract); the drawing makes the words of it (`body::time_left`), no more exact than a pace is, and keeps its row free under the bar
+    of every job that has not ended. The page says the same words (`Forms.left`).
+  - A `page` widget says that this window cannot show it.
   - Bars and lines are the pass's solid rectangles (`figures.rs`, pure), painted under the text with the tiles' grounds and
     cut to the drawer. A line has a rectangle for each step across, from the lowest to the highest it comes to there, so a
     peak between two steps shows.
@@ -2745,7 +2754,7 @@ with its test:
   page's; each kept to one `PaneView`). The page: at each hello of the hub (`State::hub_host`), where the home page's grant is asked, the window
   sends the hub `projects.page` (`ask_overview_page`), another computer nothing, and only where a view can be made (`PaneView::available`);
   it depends on no setting. The answer (`IncomingEvt::ProjectsPage`, `on_projects_page`) is read from the hub alone, goes through the page
-  proxy as any served page does, and is held by `Overview` in a private field (`overview::Page`): `Awaited` (not asked, or not answered),
+  proxy as any served page does, and is held by `Overview` in a `ReleasePage` (`release_page.rs`, as the Widgets drawer holds its page; `release_page::Page`): `Awaited` (not asked, or not answered),
   `Granted` with the address, `Older`, `Refused` with words, or `Ended` with the address and the engine's words where the view on it ended or could not be made. An ask keeps a page already granted until the answer, so a reconnect touches
   nothing, and makes any other answer `Awaited` again. The same address again changes nothing; another one (the hub's daemon was started
   again, which ends every grant) sends the view that holds a page there at once, shown or hidden, with the fragment last given. Nothing of the
@@ -2764,7 +2773,7 @@ with its test:
   hello, and between the ask and its answer, nothing is said of the page (`Lack::Unanswered`; the root row says that the hub is not connected); a second cause in one entry is
   said too, and the words leave the status line when an overview can show, after which the same cause is said again if it comes back.
   The shown session's row is its row under its project's `Chats` as in the Sandbox, at each place its project is listed.
-  Rule 2, one view at a time: the home base's page, the preview's page and the overview never show together, and each show hides
+  Rule 2, one view at a time: the home base's page, the preview's page and the overview never show together (the Widgets drawer's page stands beside the preview's, in a pane of its own), and each show hides
   the other two first (`State::place_views` is the one place any of them is placed; the home key hides the other two before the
   owner decides). Rule 3, the view's life: it is made at the first frame that needs it, at the page's granted address and the
   cursor row's fragment, never at the window's start; leaving the mode hides it and leaves its page as it is, as a hidden

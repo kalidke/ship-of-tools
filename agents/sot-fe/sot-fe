@@ -290,10 +290,12 @@
 #              fails with 2 only. agents/CLAUDE.md says the rules.
 #   widget   - shows how a job is going, by writing `.sot-widgets/<name>.json` in the session's project folder, or in the folder it
 #              is run in outside a session: one `value` (a text of at most 40 characters and an optional unit), one `progress`
-#              (a number of a whole), a `series` of numbers (a line of the last 500) or one `image` (a PNG, a JPEG or an SVG in the
-#              project's folder), each under a label of at most 60 characters. No daemon is asked, so it works on any computer
+#              (a number of a whole), a `series` of numbers (a line of the last 500), one `image` (a PNG, a JPEG or an SVG in the
+#              project's folder) or one live web `page` (an HTML file there, or the bare name of one that comes with the release:
+#              training, computers, control) with its data, one JSON object from --data <file> or --stdin, and its --size s, m or l;
+#              with neither, a page keeps the data and the size its file had. Each has a label of at most 60 characters. No daemon is asked, so it works on any computer
 #              that has the folder; the folder's session shows 8 of its widgets, those of the last 15 minutes first. The name is
-#              --name, else the label's letters, digits, `-`, `_` and `.` (a label with none needs a --name), else `main`;
+#              --name, else the label's letters, digits, `-`, `_` and `.` (a label with none needs a --name), else a page's own, else `main`;
 #              writing a name again updates it. A `series` adds its numbers to
 #              those its file has under the same label and unit, unless that series had ended; --state done or failed says how the
 #              job ended, and for a `series` needs no number. `clear` takes one name's widget away, or with no --name every one of
@@ -303,7 +305,7 @@
 #              missing argument); everything else is exit 0, so a job under `set -e` is never ended by what it measured: a word that
 #              is not a finite number (`nan`, `inf`) is left out of a series, a progress with one is not kept, an empty text is not
 #              kept, and a `value` takes any text. It prints nothing when the widget was kept, and one line on standard error
-#              when it was not (the folder cannot be written, a file that is no picture of the project) or when a series left
+#              when it was not (the folder cannot be written, a file that is no picture or page of the project, data that is no JSON object or past 1 MB) or when a series left
 #              words out.
 #   version  — what build the daemon at --endpoint is, plus every attached
 #              frontend and every capsule row's own PHASE, verbatim (ADR

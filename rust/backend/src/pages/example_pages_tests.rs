@@ -305,3 +305,36 @@ fn the_pages_worked_cases_pass() {
     assert!(failed.is_empty(), "{}", failed.join("\n"));
     assert!(run.status.success() && run.stdout.lines().any(|line| line.contains(" passed, 0 failed, ") && !line.starts_with("0 ")), "{run}");
 }
+
+/// Where the Widgets page lies, with the pages a widget may name in `ready/`.
+const WIDGETS: &str = "rust/backend/pages/widgets/";
+
+/// The Widgets page answers every session, and frames the pages of others from its own origin, each a closed room of its own
+/// (`site/tests.rs`): so it takes nothing from elsewhere either, and its content policy comes before its first load. A page that a widget
+/// may name loads what lies beside it, and has an example of its data that a session can take as it is.
+#[test]
+fn the_widgets_page_and_the_pages_a_widget_may_name_load_only_what_ships_with_them() {
+    let tracked = tracked();
+    let files: Vec<&String> = tracked.iter().filter(|path| path.starts_with(WIDGETS) && !path.ends_with(".woff2")).collect();
+    let mut bad = Vec::new();
+    for path in &files {
+        let text = std::fs::read_to_string(repo().join(path)).unwrap();
+        let html = if path.ends_with(".css") { format!("<style>{text}</style>") } else { text.clone() };
+        if path.ends_with(".css") || path.ends_with(".html") { bad.extend(problems(path, &html, &tracked)); }
+        // the name of SVG's own namespace is no address that is loaded
+        let named = text.replace("http://www.w3.org/2000/svg", "");
+        if !path.ends_with(".txt") { bad.extend(addresses(&named).into_iter().map(|address| format!("{path} holds the internet address {address}"))); }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+    let index = std::fs::read_to_string(repo().join(WIDGETS).join("index.html")).unwrap();
+    let policy = index.find("http-equiv=\"Content-Security-Policy\" content=\"default-src 'self'; script-src 'self'; style-src 'self';").expect("the content policy");
+    assert!(policy < index.find("<link").unwrap() && !index.contains("unsafe"), "{index}");
+    let ready: Vec<&str> = files.iter().filter_map(|path| path.strip_prefix(WIDGETS)?.strip_prefix("ready/")?.strip_suffix(".html")).collect();
+    assert!(ready.len() >= 3, "{ready:?}");
+    for name in ready {
+        assert!(sot_protocol::is_ready_page(name), "{name}");
+        let example = std::fs::read(repo().join(WIDGETS).join(format!("ready/{name}.json"))).unwrap_or_else(|e| panic!("{name} has no example: {e}"));
+        let json: serde_json::Value = serde_json::from_slice(&example).unwrap_or_else(|e| panic!("{name}.json: {e}"));
+        assert!(json.is_object() && example.len() < 1024 * 1024, "{name}.json is no object a widget's file could hold");
+    }
+}

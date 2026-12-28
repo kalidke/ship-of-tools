@@ -2,7 +2,7 @@
 
 The overview shown beside the window's tree of projects: the projects of the shared workspace as cards, with their goals,
 tasks and sessions, and the Queue of questions that wait on the person. It is a plain web page, with no build step and no
-library. `projects/` is served; `tests/` is not.
+library. `projects/` is served; `tests/` is not. The other page here, `widgets/`, has its own part at the end.
 
 | file in `projects/` | what it holds |
 |---|---|
@@ -234,3 +234,29 @@ A change of a rule comes with its case in `tests/cases/`. A change of what the p
 `page-check.mjs`. The worked cases run in the local gate, which runs no test that needs a display, so a landing that changes the
 page also runs by hand the window's own test of it in its web view,
 `the_shipped_page_runs_in_the_overview_through_the_helper_under_x11`.
+
+# The Widgets page
+
+What the window's Widgets drawer shows (fe-ui's contract, the Widgets drawer): the widgets of one session, or of every session on a wall. Rows owns
+what a widget is and what the hub says of it, wire its form (guarantee 20), and pages the grant, the verbs and the closed rooms (`rust/backend/src/pages/CLAUDE.md`).
+
+| file in `widgets/` | what it holds |
+|---|---|
+| `index.html`, `widgets.css` | the content policy (its own origin alone), and the look |
+| `widgets.js` | what is shown, the tiles and their places, the frames, the keys, the answer bar |
+| `forms.js` | the four small forms drawn: a text, a ring, a line, a picture; and the words for the time left |
+| `fonts/` | the letters, for this page and the ready-made ones |
+| `ready/<name>.html` | the pages a widget may name with no file of its own, with `kit.js` and `kit.css`, which they share, and `<name>.json`, an example of each one's data. The comment at a page's top says what it takes |
+
+- **The fragment is the window's word** and the page never sets it: `#session=<id>`, `#all&order=<ids>`, `#closed`, and `&keys`; the comment at the top of `widgets.js` has the grammar. Closed, no frame lives and nothing is asked. Else it asks `widgets` every 2 s.
+- **A frame costs only while it is seen.** A widget is asked for whole (`widget`) while its tile is in view and when its stamp moved (`made`, else `at`), at most three at a time. At most 12 pages live, those nearest the middle of what is in view, and one that is
+  out of view ends. A page of another address (written again) is loaded anew, and else the new data goes to the page that runs. One that has not loaded after 5 s, one that is missing, and a form the page does not know say so in the tile, and are tried again.
+- **What a widget's page may do.** Its frame has the sandbox `allow-scripts` alone. It is given `{widget: data}`, `{large}` and `{sent}`, and three things are heard from it: `{open: true}`, `{close: true}` and `{answer: text}`. An answer is shown in the
+  page's own words around it, with the session's name, at most 400 characters, and is sent (`reply`) only by a person's trusted press on a button that is not in the frame and that takes no press in its first 0.7 s, so words that change under a hand are not sent. `{sent}` then says whether it went.
+- **The tiles.** The wall has the parts failed, running, done and quiet (not written for 15 minutes), and in each the window's order, on one grid where a page takes the cells its size names (`s` 1 by 1, `m` 2 by 1, `l` 2 by 2). The drawer has its session's in the order of the list, in rows chosen so that the tiles
+  fill the most and are bent the least; small ones that follow one another are stacked. A page's tile is never lower than 230 pixels. A tile is never moved in the document, which would load its frame again.
+- **The keys** are told in the address (input's contract). The title says `Widgets (keys: back)` while a widget is large or its page has the keys, which leaves Escape to this page.
+- A ready-made page holds nothing of its example, draws only what its data holds, and stands still when nothing changes; it takes data that is missing, empty or of the wrong kind without a failure.
+
+Tests: `node tests/widgets-check.mjs [folder for pictures]`, by hand, in headless Chrome over an invented hub: what lives and when, what a page is given, the answer, the words where nothing can be shown, the order, the keys. The rule of the folder's files runs in
+the daemon's unit tests (`example_pages_tests.rs`), and the drawer's side in the window's State fixture. Limits: a page and a picture of a session of another computer than the hub are words; a change shows after the daemon's look and this page's next ask, about 5 s at most.

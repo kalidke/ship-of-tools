@@ -286,7 +286,7 @@ or a computer that runs your sessions, on a release older than this answers that
 
 A job shows how it is going with a [widget](widgets.md), a small file in its project's folder. A page that reads `states`
 (see [A page that acts](#A-page-that-acts)) finds the widgets of a running session's folder on the session's entry, and
-draws them itself: `widgets`, a list by name, and `widget`, for a page that draws one: of those that are no image and
+draws them itself: `widgets`, a list by name, and `widget`, for a page that draws one: of those that are no image and no page and
 were written within 15 minutes of the last one written, the first by name. A widget has a `name`, a `label` (empty when none was given), the time of its last write as `at` in Unix seconds, a
 `state` (`done` or `failed`) once its job has ended, a `form`, and the members of its form:
 
@@ -296,6 +296,7 @@ were written within 15 minutes of the last one written, the first by name. A wid
 | `progress` | `value` and `of`, both numbers | how far a job is; `of` may be 0, so a page divides with care |
 | `series` | `points`, and `unit` when one was given | the last numbers in the order they came, at most 500 |
 | `image` | `file` | a PNG, a JPEG or an SVG, by its path from the session's project folder |
+| `page` | `page` and `size` | a live web page, which only the Widgets drawer shows: its data is not in the entry |
 
 For example `{"form": "progress", "name": "epoch", "label": "epoch", "at": 1767225600, "value": 3, "of": 10}`. A later release may add a
 form: draw the forms you know and skip a widget whose `form` you do not. An entry has neither key when there is no widget.

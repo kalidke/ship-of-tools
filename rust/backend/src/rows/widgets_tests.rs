@@ -250,26 +250,27 @@ fn a_link_out_of_the_project_is_not_read() {
     assert_eq!(project.read(&[]), []);
 }
 
-/// A page is an HTML file of the project's folder by an image's rule, or one of the release's by a bare name. The daemon says when its
-/// file was last written, whatever the widget's file says of it, so a page written again is another one to the window.
+/// A page is an HTML file of the project's folder by an image's rule, or one of the release's by a bare name. The daemon says when it or
+/// its data was last written, to the millisecond and whatever the widget's file says of it, so a page written again is asked for again, and
+/// so is the last of two writes of its data in one second.
 #[test]
 fn a_pages_file_is_in_the_project_and_its_last_write_is_told() {
     let project = Project::new();
     std::fs::write(project.dir.path().join("run.html"), "<p>1</p>").unwrap();
     let page = |page: &str| project.write("run", json!({"form": "page", "page": page, "size": "l", "made": 5, "data": {"a": 1}}).to_string());
-    let read = || project.one().map(|widget| match widget.form { WidgetForm::Page { page, made, .. } => (page, made), other => panic!("{other:?}") });
+    let read = || project.one().map(|widget| match widget.form { WidgetForm::Page { page, made, .. } => (page, made.unwrap()), other => panic!("{other:?}") });
+    let now = unix(SystemTime::now()) * 1000;
+    let written = |path: PathBuf, at: u64| std::fs::File::options().write(true).open(path).unwrap().set_modified(UNIX_EPOCH + Duration::from_millis(at)).unwrap();
     page("./run.html");
-    let written = |at: u64| std::fs::File::options().write(true).open(project.dir.path().join("run.html")).unwrap().set_modified(UNIX_EPOCH + Duration::from_millis(at)).unwrap();
-    for at in [1_767_225_600_123, 1_767_225_600_456] {
-        written(at);
-        assert_eq!(read(), Some(("run.html".into(), Some(at))));
+    for (html, data, made) in [(1, 0, 1), (456, 0, 456), (456, 700, 700), (456, 900, 900)] {
+        written(project.dir.path().join("run.html"), now + html);
+        written(project.path("run"), now + data);
+        assert_eq!(read(), Some(("run.html".into(), now + made)));
     }
-    for (named, reads) in [
-        ("later.html", Some(("later.html".to_string(), None))), ("training", Some(("training".to_string(), None))),
-        ("run.txt", None), ("../run.html", None), ("/etc/run.html", None),
-    ] {
+    for (named, reads) in [("later.html", true), ("training", true), ("run.txt", false), ("../run.html", false), ("/etc/run.html", false)] {
         page(named);
-        assert_eq!(read(), reads, "{named}");
+        written(project.path("run"), now + 7);
+        assert_eq!(read(), reads.then(|| (named.to_string(), now + 7)), "{named}");
     }
 }
 

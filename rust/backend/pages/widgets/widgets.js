@@ -83,7 +83,7 @@ class Tile {
     if (s.host !== hub) return this.words(w.form === 'page' ? `a web page on ${s.host}: only those of ${hub}'s own sessions can be shown here` : `a picture on ${s.host}: ${KEYS['widgets.open'][0] || 'a go to it'} opens it in the preview`);
     if (this.form !== w.form) { this.unframe(); this.view.replaceChildren(); this.shown = null; this.form = w.form; this.asked = null; }
     if (!inView) { if (this.frame) { this.unframe(); this.view.replaceChildren(); this.shown = null; this.asked = null; } return; }
-    const at = `${w.at} ${w.made ?? ''}`; if (this.asked === at && !(this.again && Date.now() > this.again) || this.out || asking >= ASKS) return;
+    const at = w.made ?? w.at; if (this.asked === at && !(this.again && Date.now() > this.again) || this.out || asking >= ASKS) return;
     this.out = true; this.again = 0; asking++;
     post({ verb: 'widget', row: s.row, name: w.name }, 8000).then((r) => { if (r.status === 503) { this.again = Date.now() + 1000; return; } this.asked = at; if (!tiles.has(this.key)) return;
       if (r.ok && r.a.url) this.come(r.a); else { this.again = Date.now() + AGAIN; this.words(`${w.page || w.file}: ${r.a.refused || r.a.error || 'it cannot be shown'}`); } })
@@ -115,7 +115,8 @@ class Tile {
     const bar = this.ask, done = (sent) => { bar.remove(); if (this.ask === bar) this.ask = null; this.tell({ sent }); }; no.onclick = () => done(false);
     send.onclick = async (e) => { if (!e.isTrusted) return; send.disabled = no.disabled = true;
       const r = await post({ verb: 'reply', handle: s.handle, text: words, request_id: crypto.randomUUID?.() || `w-${Date.now()}-${Math.floor(Math.random() * 1e9)}` }, 16000).catch(() => null), got = r?.a.receipt?.outcome;
-      done(got === 'sent' || got === 'held'); say(got === 'sent' ? `Sent to ${s.name}` : got === 'held' ? `${s.name} gets it when its prompt is free` : r ? `Not sent: ${r.a.receipt?.detail || r.a.error || 'the session did not take it'}` : 'It is not known whether it was sent'); };
+      done(got === 'sent' || got === 'held'); say(got === 'sent' ? `Sent to ${s.name}` : got === 'held' ? `${s.name} gets it when its prompt is free` : got === 'typed_not_sent' ? `Typed into ${s.name} and not entered: go there and press Enter`
+        : r && got !== 'unknown' ? `Not sent: ${r.a.receipt?.detail || r.a.error || 'the session did not take it'}` : `It is not known whether it was sent: look in ${s.name}`); };
     this.el.insertBefore(bar, this.foot);
   }
   gone() { this.unframe(); this.el.remove(); }
@@ -132,15 +133,16 @@ function pack(list, cols) {
     for (let r = 0, found = false; !found; r++) for (let c = 0; c + m <= cols; c++) if (cells(r, c).every((k) => !taken.has(k))) { cells(r, c).forEach((k) => taken.add(k)); at.push({ t, r, c, n, m }); rows = Math.max(rows, r + n); found = true; break; } }
   return { at, rows };
 }
-// In the drawer, rows of tiles in the order they have: a page or a picture as high as its row and near its own shape, and the small ones
-// stacked, each stack where its first one stands. Tried with each number of rows and of small ones in a stack; the best is the one whose tiles fill the most and are bent the least.
+// In the drawer, rows of tiles in the order they have: a page or a picture as high as its row and near its own shape, and small ones that
+// follow one another stacked. Tried with each number of rows and of small ones in a stack; the best is the one whose tiles fill the most
+// and are bent the least.
 const SHAPES = { s: 1.25, m: 2.9, l: 1.45 }, shapeOf = (w) => w.form === 'page' ? SHAPES[w.size] || SHAPES.m : w.form === 'image' ? 1.6 : 0;
 const split = (list, n) => n <= 1 ? [[list]] : Array.from({ length: Math.max(0, list.length - n + 1) }, (_, i) => split(list.slice(i + 1), n - 1).map((rest) => [list.slice(0, i + 1), ...rest])).flat();
 function shelves(list, W, H) {
   const small = list.filter((t) => !shapeOf(t.widget)).length, least = list.some((t) => t.widget.form === 'page') ? LOWEST : 130; let best = null;
   for (let rows = 1; rows <= list.length; rows++) for (const deep of small ? [1, 2, 3] : [1]) {
     const h = Math.max(least, (H + GAP) / rows - GAP), each = (h + GAP) / deep - GAP; if (deep > 1 && each < 100) continue;
-    const units = []; let stack = null; for (const t of list) { const shape = shapeOf(t.widget); if (shape) units.push({ w: shape * h, tiles: [t] });
+    const units = []; let stack = null; for (const t of list) { const shape = shapeOf(t.widget); if (shape) { stack = null; units.push({ w: shape * h, tiles: [t] }); }
       else if (stack && stack.tiles.length < deep) stack.tiles.push(t); else units.push(stack = { w: clamp(each * 1.65, 180, 440), tiles: [t] }); }
     if (rows > units.length) continue; const tall = rows * (h + GAP) - GAP;
     for (const cut of split(units, rows)) { let score = 0; const bend = cut.map((row) => { const w = row.reduce((s, u) => s + u.w, 0), f = Math.min(1.3, (W - (row.length - 1) * GAP) / w); score += w * f * h * (f < 1 ? f : 1 / Math.sqrt(f)); return f; });

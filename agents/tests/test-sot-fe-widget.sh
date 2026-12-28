@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-sot-fe-widget.sh: hermetic suite for `sot-fe widget`, which shows how a job is going by writing the widget's file,
-# `.sot-widgets/<name>.json` in the project's folder (value, progress, series, image), or takes widgets away (clear). The verb
+# `.sot-widgets/<name>.json` in the project's folder (value, progress, series, image, page), or takes widgets away (clear). The verb
 # prints nothing and exits 0 whenever its arguments were well formed, also when no widget was kept, and then says why in one
 # line on standard error; it exits 2 with the usage for arguments it cannot read and writes nothing. It asks no daemon.
 #
@@ -158,6 +158,14 @@ series
 image
 image a.png b.png
 image a.png --unit GB
+page
+page a.html b.html
+page a.html --unit GB
+page a.html --size xl
+page a.html --data d.json --stdin
+value ok --size s
+image a.png --data d.json
+clear --stdin
 clear now
 clear --state done
 frobnicate 1
@@ -276,6 +284,41 @@ case_an_image_is_a_file_of_the_project() {
     [ "$bad" = 0 ]
 }
 
+# A page is an HTML file of the project's folder, named from there, or the bare name of one of the release's; its name is its own where no
+# label says another. Its data is one JSON object, from a file or standard input; with none given, the data and the size its file had
+# stay. What cannot be a page, or its data, is not kept, and the widget that was there stands.
+case_a_page_keeps_its_data_until_it_is_given_other() {
+    local bad=0 c args want
+    mkdir "$ROOT/w"; : > "$ROOT/w/run.html"; : > "$ROOT/a.txt"; : > "$WORK/out.html"
+    echo '{"loss": [1, 2]}' > "$WORK/one.json"; echo '[1]' > "$WORK/list.json"; printf '{"loss":' > "$WORK/half.json"; : > "$WORK/empty.json"
+    local steps=(
+        "page $ROOT/w/run.html"'|run|{"form":"page","page":"w/run.html"}'
+        "page $ROOT/w/run.html --data $WORK/one.json --size l"'|run|{"data":{"loss":[1,2]},"form":"page","page":"w/run.html","size":"l"}'
+        "page $ROOT/w/run.html --state done"'|run|{"data":{"loss":[1,2]},"form":"page","page":"w/run.html","size":"l","state":"done"}'
+        "page training --data $WORK/one.json --label net"'|net|{"data":{"loss":[1,2]},"form":"page","label":"net","page":"training"}'
+    )
+    for c in "${steps[@]}"; do
+        args="${c%%|*}"; c="${c#*|}"; want="${c#*|}"
+        # shellcheck disable=SC2086
+        widget -- $args
+        quiet && [ "$(file_of "${c%%|*}")" = "$want" ] || { echo "$args: $(said) $(file_of "${c%%|*}")"; bad=1; }
+    done
+    SH_OUT="$(cd "$WORK" && echo '{"loss": [3]}' | SOT_WORKSPACE_ROOT="$ROOT" "$SOT_FE" widget page "$ROOT/w/run.html" --stdin 2>"$WORK/stderr")"; SH_RC=$?; SH_ERR="$(cat "$WORK/stderr")"
+    quiet && [ "$(file_of run)" = '{"data":{"loss":[3]},"form":"page","page":"w/run.html"}' ] || { echo "stdin: $(said) $(file_of run)"; bad=1; }
+    want="$(file_of run)"
+    for args in "$WORK/out.html" "$ROOT/a.txt" "$ROOT/w/none.html" "../run" "$ROOT/w/run.html --data $WORK/list.json" "$ROOT/w/run.html --data $WORK/half.json" \
+                "$ROOT/w/run.html --data $WORK/empty.json" "$ROOT/w/run.html --data $WORK/none.json"; do
+        # shellcheck disable=SC2086
+        widget -- page $args --name run
+        [ "$SH_RC" = 0 ] && [ -z "$SH_OUT" ] && [ "$(printf '%s\n' "$SH_ERR" | wc -l | tr -d ' ')" = 1 ] && contains "$SH_ERR" "widget not kept: " && [ "$(file_of run)" = "$want" ] \
+            || { echo "$args: $(said) $(file_of run)"; bad=1; }
+    done
+    { printf '{"a":"'; head -c 1000100 /dev/zero | tr '\0' x; printf '"}'; } > "$WORK/large.json"
+    widget -- page "$ROOT/w/run.html" --data "$WORK/large.json"
+    [ "$SH_RC" = 0 ] && contains "$SH_ERR" "larger than 1 MB" && [ "$(file_of run)" = "$want" ] || { echo "large: rc=$SH_RC $SH_ERR"; bad=1; }
+    [ "$bad" = 0 ]
+}
+
 # clear takes one widget away by its name, or every one of the folder, and nothing else there; none there is no error.
 case_clear_takes_one_or_all() {
     widget -- clear; quiet || { said; return 1; }
@@ -337,6 +380,7 @@ check "what a job measured never ends it"                                       
 check "a series goes on until it ends"                                           case_a_series_goes_on_until_it_ends
 check "many numbers cost one jq process and the last 500 are kept"               case_many_numbers_cost_one_jq_process
 check "an image is a file of the project"                                        case_an_image_is_a_file_of_the_project
+check "a page keeps its data until it is given other"                             case_a_page_keeps_its_data_until_it_is_given_other
 check "clear takes one or all"                                                   case_clear_takes_one_or_all
 check "a write replaces the file whole"                                          case_a_write_replaces_the_file_whole
 check "a folder that cannot be written is one true line"                         case_a_folder_that_cannot_be_written_is_one_true_line

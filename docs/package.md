@@ -230,13 +230,13 @@ nothing loads; faults are in `docs/defects.md`.
   - see the shared workspace's projects, goals and tasks with their sessions as a tree (Projects mode, `Primary+p`);
   - start several chats in a project, open an ended one again, and open the project's places as files;
   - answer the questions that wait on them from any pane, the decision page beside each (the Queue, `Ctrl+q`);
-  - see how far long jobs are, of the shown session or of all (widgets, `Ctrl+w`);
+  - see how far long jobs are, of the shown session or of all (widgets, `Ctrl+w`), as numbers, pictures and live web pages, three of them ready made, and answer a question a job asks there;
   - clear the count of new posts by reading them in Slack, and see in the Chat panel which posts are new;
   - get a killed Claude agent back in its conversation, and narrow a terminal without losing the ends of its lines;
   - switch sessions by key while a file is open in edit mode or a web page in the preview has the keys.
 - Half built:
   - mods: the host, the agent record and the Mods mode are unbuilt (ADR 0051, `julia/mods/AgentsView/CLAUDE.md`);
-  - widgets: showing them to every member of a shared project is unbuilt (`rust/protocol/CLAUDE.md`, guarantee 20);
+  - widgets: showing them to every member of a shared project is unbuilt (`rust/protocol/CLAUDE.md`, guarantee 20), and so are a live page and a picture of a session of another computer than the hub in the drawer's page;
   - Codex on Windows: its tests use a stand-in, and `docs/src/guide/codex-windows.md` names what needs a live check;
   - Codex: a question to the person is not shown as a Claude session's is (CODEX-QUESTION-NOT-SHOWN);
   - the installer's observation rebuild, on the branch `pass/install-observe` (INSTALL-OBSERVE-071).
