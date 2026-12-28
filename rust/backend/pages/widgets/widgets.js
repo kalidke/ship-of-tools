@@ -150,13 +150,13 @@ class Tile {
   hears(port) {
     const frame = this.frame; if (!port || frame.room) return; frame.room = port;
     port.onmessage = ({ data: what }) => { if (this.frame !== frame || frame.room !== port) return;
-      if (what === 'press') { this.ask?.rest(); entersPage(this); } else if (what === 'keys') { if (!atWall) entersPage(this); } else if (what === 'open') { if (inside() === this) setLarge(this.key); } else if (what === 'left') frame.room = null;
-      else if (holder !== this) return; else if (what === 'tab') { holder = null; hushed = 0; } else { gone = true; keysBack(); } };
+      if (what === 'press') { this.ask?.rest(); entersPage(this); } else if (what === 'keys') { if (!atWall) entersPage(this); } else if (what === 'open') { if (inside() === this) setLarge(this.key); } else {
+        if (what === 'left') frame.room = null; if (holder !== this) return; if (what === 'tab') { holder = null; sayKeys(); } else { gone = true; keysBack(); } } };
   }
   tell(what) { if (this.frame?.come) this.frame.el.contentWindow.postMessage(what, '*'); }
   // The person is in its page: they pressed in it last, or it has the keys.
   held() { return !!this.frame && (holder === this || inside() === this); }
-  unframe() { this.next = null; if (this.frame) { if (this.held()) hush(); clearTimeout(this.frame.late); this.frame.el.remove(); this.frame = null; this.shown = null; } }
+  unframe() { this.next = null; if (this.frame) { if (this.held()) hush(); clearTimeout(this.frame.late); this.frame.el.remove(); this.frame = null; this.shown = null; if (holder === this) leaves(); } }
   // What the widget's page would say to its session: the words whole, as they are sent, whose they are, and a button that is not the page's.
   // The bar stands as it came until the person says No or Send; what the page answers meanwhile is told to be not sent then. Its Send takes a
   // press once the words have been seen to their end, and nothing was pressed for a moment on the wall or in the page, nor did the tile change
@@ -244,9 +244,9 @@ function draw() {
 // The tile whose page has the keys. While one has, or one is large, the title has the window tell of the key that would leave the drawer, and the
 // page comes back to its tiles with it (goBack).
 const inside = () => [...tiles.values()].find((t) => t.frame && t.frame.el === document.activeElement);
-function sayKeys() { const title = large || inside() ? 'Widgets (keys: back)' : 'Widgets'; if (document.title !== title) document.title = title; }
+function sayKeys() { const title = large || holder || inside() ? 'Widgets (keys: back)' : 'Widgets'; if (document.title !== title) document.title = title; }
 function goBack() { setLarge(''); out(); }
-function leaves() { holder = null; atWall = true; }
+function leaves() { holder = null; atWall = true; sayKeys(); }
 function out() { leaves(); if (inside()) { document.activeElement.blur(); window.focus(); } sayKeys(); }
 // At most FRAMES pages live, of those in view, the nearest to its middle first.
 function frames() {
@@ -281,12 +281,12 @@ const DO = { 'widgets.next': () => step(1, 0), 'widgets.prev': () => step(-1, 0)
 const KEYS = { 'widgets.next': ['ArrowRight'], 'widgets.prev': ['ArrowLeft'], 'widgets.down': ['ArrowDown'], 'widgets.up': ['ArrowUp'], 'widgets.open': ['Enter'], 'widgets.large': ['Space'], 'view.page_down': ['PageDown'], 'view.page_up': ['PageUp'] };
 try { const told = JSON.parse(new URLSearchParams(location.search).get('bindings') || '{}'); for (const name of Object.keys(KEYS)) if (Array.isArray(told[name])) KEYS[name] = told[name]; } catch (_) { /* the keys as they come */ }
 const spelled = (e) => { const letter = e.key.toLowerCase() !== e.key.toUpperCase() && [...e.key].length === 1, named = [...e.key].length > 1 || e.key === ' '; return (e.ctrlKey ? 'Ctrl+' : '') + (e.altKey ? 'Alt+' : '') + (e.shiftKey && (letter || named) ? 'Shift+' : '') + (e.metaKey ? 'Super+' : '') + (e.key === ' ' ? 'Space' : letter ? e.key.toLowerCase() : e.key); };
-// What a person types in a page is not the wall's, also where the page lets go of the keys or goes: the wall takes no key then until for a
-// second none has come.
+// What a person types in a page is not the wall's, also where the page lets go of the keys or goes: the wall takes no key while a page has the
+// person, and once that page is gone none until for a second none has come.
 function hush() { hushed = performance.now() + HUSH; }
 addEventListener('keydown', (e) => {
-  const tab = e.key === 'Tab', rest = performance.now() < hushed; if (!rest) leaves(); if (tab) atWall = false; // it may lead into a page
-  if (rest) { hush(); if (!tab) e.preventDefault(); return; }
+  const tab = e.key === 'Tab', typing = holder || performance.now() < hushed; if (!typing || tab) atWall = !tab; // a Tab may lead into a page
+  if (typing) { if (!holder) hush(); if (!tab) e.preventDefault(); return; }
   if (e.target.closest?.('.ask') && ['Enter', 'Space'].includes(spelled(e))) return;
   const name = Object.keys(KEYS).find((n) => KEYS[n].includes(spelled(e))); if (!name || e.repeat && ['widgets.open', 'widgets.large'].includes(name)) return; e.preventDefault(); DO[name]();
 });
@@ -296,14 +296,15 @@ addEventListener('message', (e) => { const t = e.source && [...tiles.values()].f
 const pressed = (e) => { if (e.type === 'pointerdown') leaves(); for (const { ask } of tiles.values()) if (ask && !ask.open?.contains(e.target)) ask.rest(); }; addEventListener('pointerdown', pressed, true); addEventListener('keydown', pressed, true);
 // The engine alone gives the keys to a page, at a person's press or Tab, and the wall moves none then: a second hand in it takes them away again
 // for a moment, and what is typed in that moment is lost. It keeps the page the person is in (holder), by that page's word: at a press, and where
-// the keys came once the person had left the wall. It gives the keys back in one case, once that page says that they went by nothing a person did
-// there (parent.focus()) and they are here: the rest of a sentence and its Enter would be the wall's.
+// the keys came once the person had left the wall. It gives the keys back in one case, once they are here and that page said that they went by
+// nothing a person did there (parent.focus()), or that its document is left for another, as at a reload, where Chrome gives them to the wall: the
+// rest of a sentence and its Enter would be the wall's. A page with none of the hub's script says nothing, and is left as the keys come here.
 // The page's window is given them too: an engine may call a frame the active element still while another has the keys, and then its focus() does nothing.
 function give(t) { t.frame.el.focus(); t.frame.el.contentWindow.focus(); }
 function entersPage(t) { entered = performance.now(); holder = t; atWall = gone = false; setMark(t.key); sayKeys(); }
-function keysBack() { if (here && gone && holder?.frame && (inside() || holder) === holder) { gone = false; give(holder); } }
+function keysBack() { if (here && gone && holder && (inside() || holder) === holder) { gone = false; give(holder); } }
 addEventListener('blur', () => { here = false; const t = inside(); if (t && !t.frame.room) entersPage(t); sayKeys(); });
-addEventListener('focus', () => { here = true; if (holder) hush(); setTimeout(keysBack); sayKeys(); }); // not from within the event: Chrome ends its own change of the focus after it
+addEventListener('focus', () => { here = true; if (holder && !holder.frame.room && !gone) { leaves(); hush(); } setTimeout(keysBack); sayKeys(); }); // not from within the event: Chrome ends its own change of the focus after it
 room.addEventListener('scroll', () => frames(), { passive: true });
 new ResizeObserver(() => draw()).observe(room); document.fonts.ready.then(() => { for (const t of tiles.values()) t.fit(); });
 

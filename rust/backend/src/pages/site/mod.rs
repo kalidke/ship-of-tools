@@ -737,29 +737,31 @@ addEventListener("message", (e) => {
 /// page around it what a person does here through a port that no other script gets.
 ///
 /// A message is heard from the page around it, or from itself, and from no other widget's page, each of which can reach every other through
-/// that page. The keys are the page's as the engine gives them, by a person's press or Tab, and nobody asks after that: what is told is that they
-/// came, and how they went, by a Tab or by nothing a person did here. An engine lets a script take them from another page; here a call that would
-/// (`guard`) takes none while the page has not got them: `focus()` is kept for when they come, and the others find nothing that can have the focus,
-/// as all is `inert` for the call, the dialog by itself, since a modal one is not under the document's. Told besides are a press, a double click and
-/// that the document is left for another. An engine lets go of the box that was typed in when another page gets the keys: it has them again as
-/// they come back.
+/// that page. The keys are the page's by a person's press or Tab, and nobody asks after that. At a press the page takes them itself, before any
+/// other script hears of it: one that cancels the press, works long at it or is dragged by touch would not get them from the engine, which finds
+/// them there else and asks no second time. What is told is that they came, and how they went, by a Tab or by nothing a person did here. An
+/// engine lets a script take them from another page; here a call that would (`guard`) takes none while the page has not got them: `focus()` is
+/// kept for when they come, and the others find nothing that can have the focus, as the document and the element are `inert` for the call, by a
+/// value of its own, so that what the page itself makes of `inert` meanwhile stays. A call that is not in the list takes them still, and what is
+/// typed next goes to that page. Told besides are a press, a double click and that the document is left for another. An engine lets go of the box
+/// that was typed in when another page gets the keys: it has them again as they come back.
 const ROOM_SCRIPT: &str = r#"<script>(() => {
 const { port1: port, port2: theirs } = new MessageChannel(), tell = port.postMessage.bind(port); let mine = false, tab = false, last = null;
 const on = (names, hear) => { for (const name of names.split(" ")) addEventListener(name, (e) => { if (e.isTrusted) hear(e); }, true); };
 parent.postMessage({ room: true }, "*", [theirs]);
 on("message", (e) => { if (e.source !== parent && e.source !== window) e.stopImmediatePropagation(); });
-on("pointerdown", () => { mine = true; last = null; tell("press"); });
+const take = window.focus.bind(window); on("pointerdown", () => { mine = true; last = null; tell("press"); if (!document.hasFocus()) take(); });
 on("focusout", (e) => { last = e.target; setTimeout(() => { if (mine) last = null; }); });
 on("blur", (e) => { if (e.target === window) { mine = false; tell(tab ? "tab" : "gone"); } });
-on("focus keydown", (e) => { if (!mine || e.type === "focus") { mine = true; tell("keys"); } tab = e.key === "Tab"; });
+on("focus keydown", (e) => { if (!mine || e.target === window) { mine = true; tell("keys"); } tab = e.key === "Tab"; });
 on("focus", (e) => { if (e.target !== window) return; if (document.activeElement === document.body) last?.focus({ preventScroll: true }); last = null; });
 on("pagehide", () => tell("left")); addEventListener("dblclick", (e) => { if (e.isTrusted) tell("open"); });
 const guard = (own, names) => { for (const name of names.split(" ")) { const real = own[name]; if (real) own[name] = function (...how) {
   if (mine || document.hasFocus()) return real.apply(this, how); if (name === "focus") { last = this; return; }
-  const still = [document.documentElement, this], was = still.map((e) => e.inert); for (const e of still) e.inert = true;
-  try { return real.apply(this, how); } finally { still.forEach((e, i) => { e.inert = was[i]; }); } }; } };
-guard(window, "focus"); for (const kind of [HTMLElement, SVGElement, MathMLElement]) guard(kind.prototype, "focus showPopover hidePopover togglePopover");
-guard(HTMLDialogElement.prototype, "show showModal close"); guard(HTMLFormElement.prototype, "reportValidity"); for (const kind of [HTMLInputElement, HTMLTextAreaElement]) guard(kind.prototype, "select reportValidity");
+  const still = [document.documentElement, this].filter((e) => !e.inert); for (const e of still) e.setAttribute("inert", "room");
+  try { return real.apply(this, how); } finally { for (const e of still) if (e.getAttribute("inert") === "room") e.inert = false; } }; } };
+guard(window, "focus"); for (const kind of [HTMLElement, SVGElement, MathMLElement]) guard(kind.prototype, "focus showPopover hidePopover togglePopover click");
+guard(HTMLDialogElement.prototype, "show showModal close requestClose"); guard(HTMLFormElement.prototype, "reportValidity"); for (const kind of [HTMLInputElement, HTMLTextAreaElement, HTMLSelectElement]) guard(kind.prototype, "select reportValidity");
 })()</script>"#;
 
 /// The script a framed document is served with and the byte of the file it stands at: none for what is no HTML, nor for a page saved in

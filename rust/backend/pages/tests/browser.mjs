@@ -10,7 +10,7 @@
 //                                                        folder, served in the sandbox Ship of Tools serves a framed page in
 //                                                        first: a script run in each page before any of its own
 //                                                        flags: more of Chrome's own
-//   await P.evaluate(expression)   P.click(selector)   P.over(selector)   P.mouse(event)   P.type(text)   P.key(name, { shift, ctrl, alt, meta, repeat, held })   held: repeats before the release   P.shot(file)
+//   await P.evaluate(expression)   P.click(selector)   P.over(selector)   P.mouse(event)   P.touch(type, [points])   P.type(text)   P.key(name, { shift, ctrl, alt, meta, repeat, held })   held: repeats before the release   P.shot(file)
 //   P.requests   P.opened   P.log   P.close()
 // Needs node 22 and chrome-headless-shell (the one under ~/.cache/puppeteer, or CHROME).
 import http from 'node:http'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { spawn } from 'node:child_process';
@@ -91,6 +91,7 @@ export async function open({ dir, file = 'index.html', sandbox = false, size = [
     await pause(60);
   }
   const mouse = async (event) => { await raw('Input.dispatchMouseEvent', event); };
+  const touch = async (type, touchPoints = []) => { await raw('Input.dispatchTouchEvent', { type, touchPoints }); };
   const type = async (text) => { await raw('Input.insertText', { text }); await pause(30); };
   const KEYS = { Enter: [13, '\r'], Escape: [27, ''], Tab: [9, ''], ' ': [32, ' '], ArrowLeft: [37, ''], ArrowUp: [38, ''], ArrowRight: [39, ''], ArrowDown: [40, ''], PageUp: [33, ''], PageDown: [34, ''], Insert: [45, ''], Delete: [46, ''], ...Object.fromEntries([...Array(12)].map((_, i) => ['F' + (i + 1), [112 + i, '']])) };
   // a key as a person presses it: with Shift, Ctrl, Alt or Cmd held, or as a key held down repeats
@@ -114,5 +115,5 @@ export async function open({ dir, file = 'index.html', sandbox = false, size = [
     try { ws.close(); } catch (_) {} stop(proc); server.close(); await ended;
     for (let i = 0; i < 100; i++) { try { fs.rmSync(profile, { recursive: true, force: true }); return; } catch (_) { await pause(20); } }
   }
-  return { origin, evaluate, click, over, mouse, type, key, cookies, shot, close, requests, opened, storage, served, missing, posted, log, pause };
+  return { origin, evaluate, click, over, mouse, touch, type, key, cookies, shot, close, requests, opened, storage, served, missing, posted, log, pause };
 }
