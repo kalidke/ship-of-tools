@@ -441,6 +441,9 @@ async fn a_folder_that_does_not_answer_holds_up_its_own_widgets_alone() {
     assert!(started.elapsed() < ANSWER, "the folder that is out is not waited for again: {:?}", started.elapsed());
     assert_eq!((said(&held), said(&free)), ("1".into(), "2".into()));
     let one = |row: &Workspace| whole(&rows.list(), &row.workspace_id, "w").map(|of| of.widget.name);
+    // out is a folder whose own read is that old, and that read began a little after the look that waited for it
+    let out = held.held_widgets().asked.expect("the read is held").elapsed();
+    tokio::time::sleep(ANSWER.saturating_sub(out) + Duration::from_millis(1)).await;
     assert_eq!((one(&held), one(&free)), (Err(NoWidget::FolderOut), Ok("w".into())), "nor is it asked for one of its widgets");
     arm.release(0);
     let until = std::time::Instant::now() + Duration::from_secs(20);
