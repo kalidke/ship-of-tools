@@ -18,11 +18,11 @@
 (() => {
 'use strict';
 const { el, svg, clamp, left } = Forms, $ = (id) => document.getElementById(id), room = $('room'), field = $('field'), none = $('none'), said = $('said');
-const EVERY = 2000, RUNS = 15 * 60, FRAMES = 12, LOADS = 5000, ASKS = 3, AGAIN = 10000, ANSWER = 400, REST = 700, STEP = 150, PAD = 14, GAP = 12, LOWEST = 230;
+const EVERY = 2000, RUNS = 15 * 60, FRAMES = 12, LOADS = 5000, ASKS = 3, AGAIN = 10000, ANSWER = 400, REST = 700, STEP = 150, HUSH = 1000, PAD = 14, GAP = 12, LOWEST = 230;
 const PARTS = [['failed', 'failed'], ['running', 'running'], ['done', 'done'], ['quiet', 'not written for 15 minutes']];
 const HINT = 'Escape: back to the tiles', HINT_PAGE = `${HINT}. A click here: the keys back from the page`;
 const view = { kind: '', id: '', keys: false, order: [], back: '' }, tiles = new Map(), headings = new Map();
-let sessions = null, hub = '', lost = '', mark = '', markAt = 0, large = '', order = [], timer = 0, asking = 0, entered = 0, holder = null, tabbed = -1e9;
+let sessions = null, hub = '', lost = '', mark = '', markAt = 0, large = '', order = [], timer = 0, asking = 0, entered = 0, holder = null, tabbed = -1e9, hushed = 0;
 
 // ---- The hub ----
 async function post(body, ms) {
@@ -75,7 +75,8 @@ class Tile {
     const isLarge = large === this.key, c = `tile ${this.part}${mark === this.key ? ' mark' : ''}${isLarge ? ' large' : ''}`; if (this.el.className !== c) this.el.className = c;
     if (isLarge !== this.wasLarge) { this.wasLarge = isLarge; this.big.replaceChildren(arrows(isLarge)); this.big.title = isLarge ? 'Back' : 'Large'; this.hint.textContent = !isLarge ? '' : this.widget.form === 'page' ? HINT_PAGE : HINT; this.tell({ large: isLarge }); }
     this.box = box; const b = isLarge ? { x: 10, y: 10, w: innerWidth - 20, h: innerHeight - 20 } : box;
-    for (const [k, v] of [['left', b.x], ['top', b.y], ['width', b.w], ['height', b.h]]) { const px = `${Math.round(v)}px`; if (this.el.style[k] !== px) this.el.style[k] = px; }
+    let moved = false; for (const [k, v] of [['left', b.x], ['top', b.y], ['width', b.w], ['height', b.h]]) { const px = `${Math.round(v)}px`; if (this.el.style[k] !== px) { this.el.style[k] = px; moved = true; } }
+    if (moved) this.ask?.moved();
   }
   words(text) { this.unframe(); if (this.shown?.className !== 'words') this.view.replaceChildren(this.shown = el('div', 'words')); this.shown.textContent = text; }
   // The four small forms are drawn from the list; a picture and a page are first asked for whole, for their address and data.
@@ -125,20 +126,21 @@ class Tile {
       else if (holder === this || performance.now() - tabbed < STEP) { entersPage(this); port.postMessage(what); } else keysBack(); }; // the focus, by no press
   }
   tell(what) { if (this.frame?.come) this.frame.el.contentWindow.postMessage(what, '*'); }
-  unframe() { if (this.frame) { clearTimeout(this.frame.late); this.frame.el.remove(); this.frame = null; this.shown = null; } }
+  unframe() { if (this.frame) { if (holder === this || inside() === this) hush(); clearTimeout(this.frame.late); this.frame.el.remove(); this.frame = null; this.shown = null; } }
   // What the widget's page would say to its session: the words whole, as they are sent, whose they are, and a button that is not the page's.
   // The bar stands as it came until the person says No or Send; what the page answers meanwhile is told to be not sent then. Its Send takes a
-  // press once the words have been seen to their end, and nothing was pressed for a moment on the wall or in the page: a hand that is on its
-  // way, or at a game of quick clicks, does not send.
+  // press once the words have been seen to their end, and nothing was pressed for a moment on the wall or in the page, nor did the tile change
+  // its place: a hand that is on its way, or at a game of quick clicks, does not send. The end stays in view as the button or the tile changes.
   answer(text) {
     const words = [...readable(text)].slice(0, ANSWER).join(''); if (!words || this.ask?.words === words) return; if (this.ask) { this.ask.missed = words; return; }
     const { session: s } = this, bar = this.ask = el('div', 'ask'), send = el('button', 'send'), no = el('button', '', 'No'), span = el('span'); let rests = 0, seen = false; bar.words = words; send.type = no.type = 'button';
     span.append(el('em', '', s.handle ? 'This widget would tell the session: ' : 'This session has no agent to tell: '), words); bar.append(span, no); if (s.handle) bar.append(send); this.el.insertBefore(bar, this.foot);
-    const ready = () => { seen ||= span.scrollTop + span.clientHeight >= span.scrollHeight - 2; bar.open = seen && !rests ? send : null; send.textContent = seen ? `Send to ${s.name}` : 'Read on'; send.classList.toggle('wait', seen && !bar.open); };
-    bar.rest = () => { clearTimeout(rests); rests = setTimeout(() => { rests = 0; ready(); }, REST); ready(); }; bar.rest(); span.addEventListener('scroll', ready);
+    const end = () => { if (seen) span.scrollTop = span.scrollHeight; }, ready = () => { seen ||= span.scrollTop + span.clientHeight >= span.scrollHeight - 2; bar.open = seen && !rests ? send : null;
+      const does = seen ? `Send to ${s.name}` : 'Read on'; if (send.textContent !== does) { send.textContent = does; end(); } send.classList.toggle('wait', seen && !bar.open); };
+    bar.rest = () => { clearTimeout(rests); rests = setTimeout(() => { rests = 0; ready(); }, REST); ready(); }; bar.moved = () => { end(); bar.rest(); }; bar.rest(); span.addEventListener('scroll', ready);
     const done = (sent) => { bar.remove(); clearTimeout(rests); this.ask = null; if (bar.missed) this.tell({ sent: false, answer: bar.missed }); this.tell({ sent, answer: words }); }; no.onclick = () => done(false);
     send.onclick = async (e) => { if (!e.isTrusted) return; if (!seen) return span.scrollBy({ top: span.clientHeight - 20, behavior: 'smooth' }); if (!bar.open) return;
-      bar.rest = () => {}; bar.open = null; send.classList.add('wait'); no.disabled = true;
+      bar.rest = bar.moved = () => {}; bar.open = null; send.classList.add('wait'); no.disabled = true;
       const r = await post({ verb: 'reply', handle: s.handle, text: words, request_id: crypto.randomUUID?.() || `w-${Date.now()}-${Math.floor(Math.random() * 1e9)}` }, 16000).catch(() => null), told = r?.a.receipt;
       // words that were typed and not entered come as a refusal whose reason begins so: they lie in the prompt, and the next Enter there sends them
       const got = told?.outcome === 'refused' && told.detail?.startsWith('typed_not_sent') ? 'typed_not_sent' : told?.outcome;
@@ -240,7 +242,11 @@ const DO = { 'widgets.next': () => step(1, 0), 'widgets.prev': () => step(-1, 0)
 const KEYS = { 'widgets.next': ['ArrowRight'], 'widgets.prev': ['ArrowLeft'], 'widgets.down': ['ArrowDown'], 'widgets.up': ['ArrowUp'], 'widgets.open': ['Enter'], 'widgets.large': ['Space'], 'view.page_down': ['PageDown'], 'view.page_up': ['PageUp'] };
 try { const told = JSON.parse(new URLSearchParams(location.search).get('bindings') || '{}'); for (const name of Object.keys(KEYS)) if (Array.isArray(told[name])) KEYS[name] = told[name]; } catch (_) { /* the keys as they come */ }
 const spelled = (e) => { const letter = e.key.toLowerCase() !== e.key.toUpperCase() && [...e.key].length === 1, named = [...e.key].length > 1 || e.key === ' '; return (e.ctrlKey ? 'Ctrl+' : '') + (e.altKey ? 'Alt+' : '') + (e.shiftKey && (letter || named) ? 'Shift+' : '') + (e.metaKey ? 'Super+' : '') + (e.key === ' ' ? 'Space' : letter ? e.key.toLowerCase() : e.key); };
+// What a person types in a page is not the wall's, also where the page lets go of the keys or goes: the wall takes no key then until for a
+// second none has come.
+function hush() { hushed = performance.now() + HUSH; }
 addEventListener('keydown', (e) => {
+  if (performance.now() < hushed) { hush(); if (e.key !== 'Tab') e.preventDefault(); return; }
   if (e.target.closest?.('.ask') && ['Enter', 'Space'].includes(spelled(e))) return;
   const name = Object.keys(KEYS).find((n) => KEYS[n].includes(spelled(e))); if (!name || e.repeat && ['widgets.open', 'widgets.large'].includes(name)) return; e.preventDefault(); DO[name]();
 });
@@ -256,7 +262,8 @@ function give(t) { t.frame.el.focus(); t.frame.el.contentWindow.focus(); }
 function entersPage(t) { entered = performance.now(); holder = t; if (inside() !== t) give(t); setMark(t.key); }
 function keysBack() { if (holder?.frame) give(holder); else out(); }
 addEventListener('blur', () => { const t = inside(); if (t && !t.frame.room) entersPage(t); sayKeys(); });
-addEventListener('focus', () => { setTimeout(() => { if (holder?.frame && (inside() || document.activeElement === document.body)) keysBack(); sayKeys(); }); sayKeys(); });
+addEventListener('focus', () => { if (holder) hush(); sayKeys();
+  setTimeout(() => { if (performance.now() - tabbed < STEP) { holder = null; hushed = 0; } else if (holder?.frame && (inside() || document.activeElement === document.body)) keysBack(); sayKeys(); }); });
 room.addEventListener('scroll', () => frames(), { passive: true });
 new ResizeObserver(() => draw()).observe(room);
 
