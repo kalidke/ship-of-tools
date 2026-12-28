@@ -111,7 +111,7 @@ example of its data. A name that is no ready-made page says in its tile which th
 - What the job does, how far it is and how old that is stand in the line above the page, which the page can neither change nor leave out. It is told the same, as `{status: {now, value, of,
   left, read, every, state, old}}`, where `old` says that nothing was heard for too long.
 - It is told `{large: true}` when it is shown alone, and `{large: false}` when it is back among the others.
-- It has the keys when you press in it or go to it with `Tab`, and not by a script of its own: one that calls `focus()` while you type in another page hears nothing, and you go on where you were. Then it has every key you press but Ship of Tools' own chords and `Escape`, which always gives the keys back; so a page cannot use `Escape` for
+- It has the keys when you press in it or go to it with `Tab`, and not by a script of its own: one that calls `focus()`, or opens a dialog, while you type in another page takes nothing from you. Then it has every key you press but Ship of Tools' own chords and `Escape`, which always gives the keys back; so a page cannot use `Escape` for
   anything of its own.
 - It may ask you something: `parent.postMessage({answer: 'gain 300'}, '*')` shows the words in its tile with a button that names the session. Only your press on
   that button sends them, as a line in the session's agent pane that starts with `[sot-page]`. The button waits a moment after your last press, and says `Read on` until you have

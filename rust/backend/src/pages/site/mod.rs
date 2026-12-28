@@ -737,22 +737,29 @@ addEventListener("message", (e) => {
 /// page around it what a person does here through a port that no other script gets.
 ///
 /// A message is heard from the page around it, or from itself, and from no other widget's page, each of which can reach every other through
-/// that page. A key is heard while the keys are the page's by a press in it, or by the word of the page around it, which gives it for a
-/// focus that came by Tab or came back: a script's own `focus()` gets it none, though an engine lets it take them from another page. What is
-/// told is a press, a double click, a Tab, that the document is left for another, and the focus where it came by no press, as a number that
-/// the word for it repeats: the word for an earlier one is late, and gives nothing. An engine lets go of the box that was typed in when
-/// another page's gets the keys, so it is given them again with the word.
+/// that page. The keys are the page's as the engine gives them, by a person's press or Tab, and nobody asks after that: what is told is that they
+/// came, and how they went, by a Tab or by nothing a person did here. An engine lets a script take them from another page; here a call that would
+/// (`guard`) takes none while the page has not got them: `focus()` is kept for when they come, and the others find nothing that can have the focus,
+/// as all is `inert` for the call, the dialog by itself, since a modal one is not under the document's. Told besides are a press, a double click and
+/// that the document is left for another. An engine lets go of the box that was typed in when another page gets the keys: it has them again as
+/// they come back.
 const ROOM_SCRIPT: &str = r#"<script>(() => {
-const { port1: port, port2: theirs } = new MessageChannel(), tell = port.postMessage.bind(port); let mine = false, turn = 0, last = null;
+const { port1: port, port2: theirs } = new MessageChannel(), tell = port.postMessage.bind(port); let mine = false, tab = false, last = null;
 const on = (names, hear) => { for (const name of names.split(" ")) addEventListener(name, (e) => { if (e.isTrusted) hear(e); }, true); };
 parent.postMessage({ room: true }, "*", [theirs]);
-port.onmessage = (e) => { if (e.data !== turn) return; mine = true; if (document.activeElement === document.body) last?.focus(); last = null; };
 on("message", (e) => { if (e.source !== parent && e.source !== window) e.stopImmediatePropagation(); });
 on("pointerdown", () => { mine = true; last = null; tell("press"); });
 on("focusout", (e) => { last = e.target; setTimeout(() => { if (mine) last = null; }); });
-on("focus blur", (e) => { if (e.target === window) { if (e.type === "blur") { mine = false; turn++; } else if (!mine) tell(turn); } });
-on("keydown keypress keyup beforeinput", (e) => { if (!mine) { e.preventDefault(); e.stopImmediatePropagation(); } else if (e.key === "Tab") tell("tab"); });
+on("blur", (e) => { if (e.target === window) { mine = false; tell(tab ? "tab" : "gone"); } });
+on("focus keydown", (e) => { if (!mine || e.type === "focus") { mine = true; tell("keys"); } tab = e.key === "Tab"; });
+on("focus", (e) => { if (e.target !== window) return; if (document.activeElement === document.body) last?.focus({ preventScroll: true }); last = null; });
 on("pagehide", () => tell("left")); addEventListener("dblclick", (e) => { if (e.isTrusted) tell("open"); });
+const guard = (own, names) => { for (const name of names.split(" ")) { const real = own[name]; if (real) own[name] = function (...how) {
+  if (mine || document.hasFocus()) return real.apply(this, how); if (name === "focus") { last = this; return; }
+  const still = [document.documentElement, this], was = still.map((e) => e.inert); for (const e of still) e.inert = true;
+  try { return real.apply(this, how); } finally { still.forEach((e, i) => { e.inert = was[i]; }); } }; } };
+guard(window, "focus"); for (const kind of [HTMLElement, SVGElement, MathMLElement]) guard(kind.prototype, "focus showPopover hidePopover togglePopover");
+guard(HTMLDialogElement.prototype, "show showModal close"); guard(HTMLFormElement.prototype, "reportValidity"); for (const kind of [HTMLInputElement, HTMLTextAreaElement]) guard(kind.prototype, "select reportValidity");
 })()</script>"#;
 
 /// The script a framed document is served with and the byte of the file it stands at: none for what is no HTML, nor for a page saved in

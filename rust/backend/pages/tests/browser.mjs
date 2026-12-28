@@ -9,6 +9,7 @@
 //                                                        pages: (path) => a web page's text or null, for pages outside the
 //                                                        folder, served in the sandbox Ship of Tools serves a framed page in
 //                                                        first: a script run in each page before any of its own
+//                                                        flags: more of Chrome's own
 //   await P.evaluate(expression)   P.click(selector)   P.over(selector)   P.mouse(event)   P.type(text)   P.key(name, { shift, ctrl, alt, meta, repeat, held })   held: repeats before the release   P.shot(file)
 //   P.requests   P.opened   P.log   P.close()
 // Needs node 22 and chrome-headless-shell (the one under ~/.cache/puppeteer, or CHROME).
@@ -23,7 +24,7 @@ const stopAll = () => { for (const [p, profile] of live) { stop(p); try { fs.rmS
 process.once('exit', stopAll);
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(signal, () => { stopAll(); process.exit(1); });
 
-export async function open({ dir, file = 'index.html', sandbox = false, size = [1400, 1000], channel = null, pages = () => null, first = '' }) {
+export async function open({ dir, file = 'index.html', sandbox = false, size = [1400, 1000], channel = null, pages = () => null, first = '', flags = [] }) {
   const served = [], missing = [], posted = [], page = '/' + file.split('?')[0];
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://x'), f = path.join(dir, decodeURIComponent(url.pathname));
@@ -45,7 +46,7 @@ export async function open({ dir, file = 'index.html', sandbox = false, size = [
   const chrome = process.env.CHROME || shells.sort().at(-1);
   if (!chrome) throw new Error('Set CHROME to a Chrome executable.');
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'projects-page-'));
-  const proc = spawn(chrome, ['--headless', '--no-first-run', `--user-data-dir=${profile}`, '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1', `--window-size=${size[0]},${size[1]}`, 'about:blank'], { stdio: 'ignore', detached: GROUP });
+  const proc = spawn(chrome, ['--headless', '--no-first-run', `--user-data-dir=${profile}`, '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1', `--window-size=${size[0]},${size[1]}`, ...flags, 'about:blank'], { stdio: 'ignore', detached: GROUP });
   live.set(proc, profile);
   let port = null;
   for (let i = 0; i < 3000 && !port; i++) { await pause(10); try { port = fs.readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0]; } catch (_) {} }
