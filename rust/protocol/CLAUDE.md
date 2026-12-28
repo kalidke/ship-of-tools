@@ -509,13 +509,18 @@ name is in this crate's one op table.
 20. **A session's project and the widgets of its folder are defaulted fields of a declared session, each type with its one bound function.**
     `ops/project_widget.rs`. `ProjectRef {workspace, node}` names a project of a shared workspace by the workspace's id
     and the node's id, both text, so a project of a workspace a hub no longer holds reads as unknown and never as another
-    workspace's project. `Widget {name, label, at, state?, form}` is one widget: the file `.sot-widgets/<name>.json` of the
+    workspace's project. `Widget {name, label, at, state?, now?, read?, every?, form, value?, of?}` is one widget: the file `.sot-widgets/<name>.json` of the
     session's folder (rows' contract, Widgets), `at` the Unix second of its last write, `state` `done` or `failed` once its job
     has ended, with the form's own members beside them on the wire: `{"form":"value","text":..,"unit"?:..}`,
     `{"form":"progress","value":..,"of":..}`, `{"form":"series","points":[..],"unit"?:..}`, `{"form":"image","file":..}`, the path
     of a picture from the folder, and `{"form":"page","page":..,"size":..,"made":..}`, a web page drawn live: `page` is the path of an HTML file from
     the folder, or a name with no `.html` for one that comes with the release (`is_ready_page`), and `size` is `s`, `m` or `l`, `m` where none or an unknown one is
     said. What such a page draws, the file's `data`, is no member of the type, so no list, no declaration and no `states` carries it (rows gives it for one widget at a time).
+    Whatever its form, a widget says of its job `now`, what runs, `value` and `of`, how far it is (a progress has them as its own, once: `Widget::far`), `read`, the Unix second at which the
+    job's state was read, by the reader's clock, and `every`, the seconds between two readings; one that is none or of another type is none, and never makes the widget none. Three
+    rules follow from them, the wire's so that the window and the daemon count alike, and the Widgets page has the same (its check reads the numbers from here): its age is by `read`, else by `at`
+    (`read_at`); a job with no `state` has stopped being updated after three times `every` and never before a minute, or after `WIDGET_RUNS_SECS` (15 minutes) without one (`stopped`); and a
+    widget is of earlier `WIDGET_EARLIER_SECS` (an hour) after its last write, or ten times `every` for one with no `state`, but never one that failed (`earlier`).
     Two members are the daemon's alone, never read from the file: `ends`, the Unix second at which a running bar will be full, and a page's `made`,
     the last write of the page or of its data in Unix milliseconds. This is the one definition of a widget. It is one object that holds all of itself, of one shape in its
     file and on the wire; the file leaves out `name` and `at`, which the reader takes from the file itself. Nothing in it but an image's `file` needs the
@@ -524,7 +529,7 @@ name is in this crate's one op table.
     to the shared workspace for every member of the project, an image as its small copy (fe-ui's contract, the Widgets
     drawer) and never as its path. `Widget::bounded` is the one function of its bounds, which the reader of the file and every
     reader of a peer's widget apply: a label is cut to `MAX_WIDGET_LABEL` (60) characters, a
-    text to `MAX_WIDGET_TEXT` (40), a unit to `MAX_WIDGET_UNIT` (16, an empty one is none), a series keeps its last
+    text to `MAX_WIDGET_TEXT` (40), a `now` to `MAX_WIDGET_NOW` (60), a unit to `MAX_WIDGET_UNIT` (16, an empty one is none), a series keeps its last
     `MAX_WIDGET_POINTS` (500) points; a cut is on a character boundary and never a refusal. A number JSON cannot carry (not
     finite) never reaches the wire: a series drops that point, before it keeps its last ones. What cannot be cut is no widget: a
     progress with such a number, an image or a page whose path is empty or past `MAX_WIDGET_FILE` (512), a page's name with anything but letters, digits, `-` and `_`, and a name past `MAX_WIDGET_NAME`
@@ -550,7 +555,7 @@ name is in this crate's one op table.
     project is set by `workspace.create` and `workspace.place` (guarantee 22), and the daemon's list entry and
     `states` give it from the session's row; every other place that builds a declared session gives none. A widget is set by its
     file alone: no op sets one. `fe.widgets` (`FeWidgetsReq {sessions}`, the ack `FePresenceRes`) is how the hub's Widgets page has the sessions of the other
-    computers a window is connected to: a `SessionWidgets {host, row, handle, name, widgets}` for each, named by its computer and its row's id there, its widgets read
+    computers a window is connected to: a `SessionWidgets {host, row, handle, name, state, widgets}` for each, named by its computer and its row's id there, with the session's own work state by the registry's word, its widgets read
     leniently and cut together by the window as a list's are. The window sends the whole again at each change while that page draws its drawer, and to no
     other daemon; an older daemon answers it as an unknown op, and has no such page. Tests `ops/project_widget_tests.rs`:
     `a_declared_session_with_neither_field_reads_as_none_and_one_with_both_round_trips`,
@@ -558,6 +563,7 @@ name is in this crate's one op table.
     `a_list_of_widgets_leaves_out_what_it_cannot_read_and_keeps_eight`, `a_number_is_read_as_its_text_and_a_null_label_as_none`, `the_one_widget_stays_the_same_while_a_job_writes_several`,
     `the_widgets_of_an_answer_are_cut_to_their_bound_together`,
     `a_widget_form_this_build_does_not_know_reads_as_no_widget_and_its_neighbors_are_read`,
+    `every_form_says_what_runs_how_far_it_is_and_when_that_was_read`, `a_reading_that_stopped_and_what_is_earlier_are_told_by_the_time`,
     `a_page_is_named_with_its_size_and_its_data_travels_in_no_list`, `a_window_tells_other_computers_sessions_and_an_unknown_widget_among_them_is_left_out`,
     `a_list_entry_with_neither_field_reads_as_none_and_one_with_both_round_trips` and
     `a_project_this_build_cannot_read_reads_as_none_and_its_neighbors_are_read` (a declared list, a client's record and a

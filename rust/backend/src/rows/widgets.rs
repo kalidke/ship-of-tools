@@ -154,6 +154,11 @@ fn widget_of(name: &str, stamp: Stamp, json: Value) -> Option<Widget> {
     members.insert("at".into(), (stamp.written / 1000).into());
     // what the daemon alone says of a widget
     for own in ["ends", "made"] { members.remove(own); }
+    // the ready-made page `training` says how far it is in its data
+    if members.get("page").is_some_and(|page| page == "training") && !members.contains_key("value") {
+        let said: Vec<_> = [("value", "epoch"), ("of", "epochs")].into_iter().filter_map(|(to, from)| Some((to.to_string(), members.get("data")?.get(from)?.clone()))).collect();
+        members.extend(said);
+    }
     let mut widget = serde_json::from_value::<Widget>(Value::Object(members)).ok()?.bounded()?;
     if let WidgetForm::Page { made, .. } = &mut widget.form {
         *made = Some(stamp.changed);
@@ -188,10 +193,11 @@ fn inside(files: &FilesMode, file: &str, kinds: &[&str]) -> Option<String> {
 
 /// The sessions that have widgets, for the release's Widgets page: the running rows of this daemon, whose computer is `host`, in the order
 /// of their slugs, then `others`, those of other computers as the page's window told them.
-pub(crate) fn sessions(rows: &[Arc<Workspace>], host: &str, others: Vec<SessionWidgets>) -> Vec<SessionWidgets> {
+/// `agents` is the registry's, for each session's own work state.
+pub(crate) fn sessions(rows: &[Arc<Workspace>], agents: Option<&Value>, host: &str, others: Vec<SessionWidgets>) -> Vec<SessionWidgets> {
     let own = rows.iter().map(|row| SessionWidgets {
         host: host.into(), row: row.workspace_id.clone(), handle: super::handle::bound_handle(row, rows),
-        name: if row.label.is_empty() { row.slug.clone() } else { row.label.clone() }, widgets: row.widgets(),
+        name: if row.label.is_empty() { row.slug.clone() } else { row.label.clone() }, state: super::work_state::shown_of(row, rows, agents, host).state, widgets: row.widgets(),
     });
     let mut out: Vec<SessionWidgets> = own.chain(others.into_iter().filter(|other| other.host != host)).filter(|row| !row.widgets.is_empty()).collect();
     sot_protocol::fit_widgets(&mut out.iter_mut().map(|row| &mut row.widgets).collect::<Vec<_>>());
@@ -212,8 +218,8 @@ pub(crate) fn whole(rows: &[Arc<Workspace>], row: &str, name: &str) -> Result<Wi
     given(row, &files, name, stamp, json).ok_or(NoWidget::NotShown)
 }
 
-fn given(row: &Workspace, files: &FilesMode, name: &str, stamp: Stamp, mut json: Value) -> Option<WidgetFile> {
-    let data = json.get_mut("data").map(Value::take).filter(Value::is_object).unwrap_or_else(|| serde_json::json!({}));
+fn given(row: &Workspace, files: &FilesMode, name: &str, stamp: Stamp, json: Value) -> Option<WidgetFile> {
+    let data = json.get("data").filter(|data| data.is_object()).cloned().unwrap_or_else(|| serde_json::json!({}));
     let widget = placed(files, widget_of(name, stamp, json)?)?;
     let named = match &widget.form {
         WidgetForm::Image { file } => Some(file),

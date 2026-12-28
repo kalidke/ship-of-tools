@@ -10,7 +10,7 @@ use sot_protocol::Widget;
 const FAR: &str = "<host-far>";
 
 fn widget(name: &str, form: WidgetForm) -> Widget {
-    Widget { name: name.into(), label: String::new(), at: unix_now(), state: None, ends: None, form }
+    Widget::new(name, unix_now(), form)
 }
 
 fn row(slug: &str, widgets: Vec<Widget>) -> crate::net::transport::WorkspaceInfo {
@@ -209,7 +209,7 @@ impl State {
             view.probe.calls().into_iter().rev().find_map(|call| if let Call::Navigate(url) = call { Some(url) } else { None }).unwrap_or_else(|| view.url.clone())
         };
         let session = |text: &str| sot_protocol::SessionWidgets {
-            host: FAR.into(), row: "id-distant".into(), handle: String::new(), name: "distant".into(), widgets: vec![stage(text)],
+            host: FAR.into(), row: "id-distant".into(), handle: String::new(), name: "distant".into(), state: String::new(), widgets: vec![stage(text)],
         };
         let known = |told: Vec<Vec<sot_protocol::SessionWidgets>>| -> Vec<Vec<sot_protocol::SessionWidgets>> {
             told.into_iter().map(|of| of.into_iter().map(|mut s| { for w in &mut s.widgets { w.at = 0; } s }).collect()).collect()

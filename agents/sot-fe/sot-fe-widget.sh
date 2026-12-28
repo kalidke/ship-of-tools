@@ -15,6 +15,7 @@ _widget_usage() {
         echo "       sot-fe widget image <file>"
         echo "       sot-fe widget page <file.html | name of a ready-made page> [--data <file.json> | --stdin] [--size s|m|l]"
         echo "       each also takes --label <l>, --name <n> and --state done|failed; a text that starts with '-' follows --"
+        echo "       and says of its job: --now <what runs>, --value <n> and --of <n> (how far), --read <Unix second>, --every <seconds>"
         echo "       sot-fe widget clear [--name <n>]"
     } >&2
     exit 2
@@ -42,6 +43,7 @@ _widget_file() {
 # `sot-fe widget <form> ...`: $@ is the verb's whole argument list after `widget`.
 set_widget() {
     local form="" label="" unit="" name="" state="" size="" data="" flags_done=false arg n
+    local now="" value="" of="" read="" every="" facts_out=""
     local args=() good=() left_out=0 first_left=""
     local re='^-?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?$'
     while [ $# -gt 0 ]; do
@@ -53,11 +55,17 @@ set_widget() {
             --) flags_done=true; shift ;;
             -h|--help) usage 0 ;;
             --stdin) [ -z "$data" ] || _widget_usage "the data comes from one place"; data=-; shift ;;
-            --unit|--label|--name|--state|--size|--data)
+            --unit|--label|--name|--state|--size|--data|--now|--value|--of|--read|--every)
                 [ $# -ge 2 ] || _widget_usage "$arg needs a value"
                 case "$arg" in
                     --unit) unit="$2" ;;
                     --label) label="$2" ;;
+                    --now) now="$2" ;;
+                    # what a job measured is content here too: a word that is no number is left out
+                    --value|--of|--read|--every)
+                        if [[ "$2" =~ $re ]]; then
+                            case "$arg" in --value) value="$2" ;; --of) of="$2" ;; --read) read="$2" ;; *) every="$2" ;; esac
+                        else facts_out="$facts_out, $arg"; fi ;;
                     --size) case "$2" in s|m|l) size="$2" ;; *) _widget_usage "a size is s, m or l" ;; esac ;;
                     --data) [ -z "$data" ] || _widget_usage "the data comes from one place"; data="$2" ;;
                     --name)
@@ -85,11 +93,12 @@ set_widget() {
         page) [ "${#args[@]}" -eq 2 ] || _widget_usage "page takes one file or the name of a ready-made page" ;;
         clear)
             [ "${#args[@]}" -eq 1 ] || _widget_usage "clear takes no argument"
-            [ -z "$unit$label$state$size$data" ] || _widget_usage "clear takes --name alone" ;;
+            [ -z "$unit$label$state$size$data$now$value$of$read$every$facts_out" ] || _widget_usage "clear takes --name alone" ;;
         '') _widget_usage "name a form" ;;
         *) _widget_usage "unknown form '$form'" ;;
     esac
     case "$form" in progress|image|page) [ -z "$unit" ] || _widget_usage "$form takes no --unit" ;; esac
+    [ "$form" != progress ] || [ -z "$value$of" ] || _widget_usage "progress has its value and its whole as its two numbers"
     [ "$form" = page ] || [ -z "$size$data" ] || _widget_usage "$form takes no --size, --data or --stdin"
 
     local root="${SOT_WORKSPACE_ROOT:-}"
@@ -154,20 +163,25 @@ set_widget() {
     fi
     local file="$dir/$name.json" numbers="[]" json
 
-    # One jq process makes the file. The text, the unit and the label are free text and reach it on stdin, as JSON
+    # What a job says of itself was read now, unless the caller says when.
+    if [ -n "$now$value" ] || [ "$form" = progress ]; then [ -n "$read" ] || read="$(date +%s)"; fi
+
+    # One jq process makes the file. The text, the unit, the label and what runs are free text and reach it on stdin, as JSON
     # strings (comm-lib-base.sh, free text and jq); the numbers are words the pattern above holds to digits, signs, a point
     # and an exponent, so they go in as a JSON list of strings and jq reads them as numbers (a number outside the range of a
     # double is not finite, and is left out as the reader leaves it). A series goes on with the points of the file it had, last on
     # stdin, unless that is another series (another label or unit) or one that had ended. A page's data comes last too: one JSON object,
-    # or, where none is given, the one its file had, with its size.
+    # or, where none is given, the one its file had, with its size. And a job that ends with nothing more to say keeps what its file last said.
     if [ "${#good[@]}" -gt 0 ]; then
         numbers="$(printf '"%s",' "${good[@]}")"
         numbers="[${numbers%,}]"
     fi
-    json="$({ sot_json_escape "$label"; sot_json_escape "$unit"; sot_json_escape "${args[1]:-}"; printf '%s\n' "$numbers"
+    json="$({ sot_json_escape "$label"; sot_json_escape "$unit"; sot_json_escape "${args[1]:-}"; sot_json_escape "$now"; printf '%s\n' "$numbers"
               if [ "$data" = - ]; then cat; elif [ -n "$data" ]; then cat -- "$data"
-              elif { [ "$form" = series ] || [ "$form" = page ]; } && [ -f "$file" ]; then cat -- "$file" 2>/dev/null || true; fi; } \
-        | jq -cn --arg form "$form" --arg state "$state" --arg size "$size" --arg data "$data" 'input as $lab | input as $unit | input as $text | input as $words | (try input catch null) as $had
+              elif { [ "$form" = series ] || [ "$form" = page ] || [ -n "$state" ]; } && [ -f "$file" ]; then cat -- "$file" 2>/dev/null || true; fi; } \
+        | jq -cn --arg form "$form" --arg state "$state" --arg size "$size" --arg data "$data" \
+            --arg value "$value" --arg of "$of" --arg read "$read" --arg every "$every" 'def finite: if . == "" then null else (tonumber | . + 0 | select(isinfinite | not)) // null end;
+            input as $lab | input as $unit | input as $text | input as $now | input as $words | (try input catch null) as $had
             | ($words | map(tonumber | . + 0 | select(isinfinite | not))) as $nums
             | (if ($had | type) == "object" and $had.form == "series" and ($had.label // "") == $lab and ($had.unit // "") == $unit
                   and ($nums == [] or ($had.state // "") == "") then [$had.points[]? | numbers | select(isnan or isinfinite | not)] else [] end) as $before
@@ -175,6 +189,8 @@ set_widget() {
             | (if $size == "" and $form == "page" and $data == "" and ($had | type) == "object" and $had.form == "page" then $had.size // "" else $size end) as $size
             | if $form == "page" and $data != "" and ($drawn | type) != "object" then empty elif $form == "progress" and ($nums | length) != 2 or $form == "series" and $before + $nums == [] then empty else
               {form:$form} + (if $lab == "" then {} else {label:$lab} end)
+              + (if $state != "" and $data == "" and $now + $value == "" and ($had | type) == "object" then $had | {now, value, of} else {now:(if $now == "" then null else $now end), value:($value | finite), of:($of | finite)} end
+                 | . + {read:($read | finite), every:($every | finite)} | with_entries(select(.value != null)))
               + (if $form == "value" then {text:$text} elif $form == "progress" then {value:$nums[0], of:$nums[1]}
                  elif $form == "image" then {file:$text}
                  elif $form == "page" then {page:$text} + (if $size == "" then {} else {size:$size} end) + (if $drawn == null then {} else {data:$drawn} end) else {points:(($before + $nums)[-500:])} end)
@@ -200,5 +216,6 @@ set_widget() {
     if [ "$left_out" -gt 0 ]; then
         echo "widget kept without $left_out word(s) that are not finite numbers (the first is '$first_left')." >&2
     fi
+    [ -z "$facts_out" ] || echo "widget kept without ${facts_out#, }: that takes a finite number." >&2
     exit 0
 }

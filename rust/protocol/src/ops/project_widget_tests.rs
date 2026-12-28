@@ -13,7 +13,7 @@ fn atlas() -> ProjectRef {
 
 /// A widget of a running job, with no name.
 fn widget(label: &str, at: u64, form: WidgetForm) -> Widget {
-    Widget { name: String::new(), label: label.into(), at, state: None, ends: None, form }
+    Widget { label: label.into(), ..Widget::new("", at, form) }
 }
 
 /// Rule 3: each field is defaulted and left out when none, so an older peer's declaration (no such keys) is read and
@@ -437,4 +437,59 @@ fn a_window_tells_other_computers_sessions_and_an_unknown_widget_among_them_is_l
     assert_eq!(wire["sessions"][0], json!({"host": "host-b", "row": "ws-a-1", "handle": "a@host-b", "name": "a", "widgets": [bar]}));
     assert_eq!(serde_json::from_value::<FeWidgetsReq>(wire).unwrap(), read);
     assert!(crate::op::ALL.contains(&crate::op::FE_WIDGETS));
+}
+
+/// Whatever its form, a widget says of its job what runs, how far it is, when that was read and how often: read leniently, bounded, and left
+/// out where it is none. A progress has the two numbers as its own, once.
+#[test]
+fn every_form_says_what_runs_how_far_it_is_and_when_that_was_read() {
+    let facts = json!({"now": "fitting block 4", "value": 4, "of": 12, "read": 1_798_430_400.7, "every": 0.5});
+    for form in [json!({"form": "value", "text": "x"}), json!({"form": "series", "points": [1.0]}), json!({"form": "image", "file": "a.png"}), json!({"form": "page", "page": "a.html"}), json!({"form": "progress"})] {
+        let mut file = json!({"at": 7});
+        for of in [&facts, &form] { file.as_object_mut().unwrap().extend(of.as_object().unwrap().clone()); }
+        let read = read_widget(file).unwrap_or_else(|| panic!("{form}"));
+        assert_eq!((read.now.as_str(), read.far(), read.read, read.every), ("fitting block 4", Some((4.0, Some(12.0))), Some(1_798_430_400), Some(1)), "{form}");
+        assert_eq!(read.how_far == HowFar::default(), form["form"] == "progress");
+        let text = serde_json::to_string(&read).unwrap();
+        assert_eq!((text.matches("\"value\":").count(), text.matches("\"of\":").count()), (1, 1), "{text}");
+        assert_eq!(read_widget(serde_json::from_str(&text).unwrap()), Some(read), "{text}");
+    }
+    let of = |facts: serde_json::Value| {
+        let mut file = json!({"form": "value", "text": "x", "at": 7});
+        file.as_object_mut().unwrap().extend(facts.as_object().unwrap().clone());
+        read_widget(file).expect("a widget")
+    };
+    let odd = of(json!({"now": null, "value": "4", "of": [], "read": "noon", "every": -1}));
+    assert_eq!(odd, of(json!({})), "what is no fact is none, and the widget stands");
+    assert!(["now", "value", "of", "read", "every"].iter().all(|key| serde_json::to_value(&odd).unwrap().get(key).is_none()));
+    assert_eq!(of(json!({"now": "é".repeat(MAX_WIDGET_NOW + 1)})).now, "é".repeat(MAX_WIDGET_NOW));
+    assert_eq!(of(json!({"value": 3})).far(), Some((3.0, None)));
+    let infinite = Widget { how_far: HowFar { value: Some(f64::INFINITY), of: Some(f64::NAN) }, every: Some(0), ..widget("l", 7, WidgetForm::Value { text: "x".into(), unit: None }) };
+    assert_eq!(infinite.bounded().map(|w| (w.how_far, w.every)), Some((HowFar::default(), None)), "what JSON cannot carry");
+}
+
+/// A job that runs has stopped being read after three times what lies between two readings and never before a minute, or after 15 minutes where
+/// it does not say; one that ended, or was not written, for an hour, or for ten times that long, is one of earlier, but for one that failed.
+#[test]
+fn a_reading_that_stopped_and_what_is_earlier_are_told_by_the_time() {
+    const NOW: u64 = 1_000_000;
+    let of = |written: u64, read: Option<u64>, every: Option<u64>, state: Option<WidgetState>| {
+        let w = Widget { read: read.map(|ago| NOW - ago), every, state, ..widget("l", NOW - written, WidgetForm::Value { text: "x".into(), unit: None }) };
+        (w.stopped(NOW), w.earlier(NOW))
+    };
+    use WidgetState::{Done, Failed};
+    for (written, read, every, state, want) in [
+        (900, None, None, None, (false, false)), (901, None, None, None, (true, false)),
+        (0, Some(900), None, None, (false, false)), (0, Some(901), None, None, (true, false)),
+        (0, Some(60), Some(2), None, (false, false)), (0, Some(61), Some(2), None, (true, false)),
+        (0, Some(1800), Some(600), None, (false, false)), (0, Some(1801), Some(600), None, (true, false)),
+        (3600, None, None, None, (true, false)), (3601, None, None, None, (true, true)),
+        (6000, None, Some(600), None, (true, false)), (6001, None, Some(600), None, (true, true)),
+        (3600, None, None, Some(Done), (false, false)), (3601, None, Some(600), Some(Done), (false, true)),
+        (80_000, None, None, Some(Failed), (false, false)),
+    ] {
+        assert_eq!(of(written, read, every, state), want, "written {written} s ago, read {read:?}, every {every:?}, {state:?}");
+    }
+    let ahead = Widget { read: Some(NOW + 50), ..widget("l", NOW, WidgetForm::Value { text: "x".into(), unit: None }) };
+    assert!(!ahead.stopped(NOW), "another computer's clock is ahead");
 }

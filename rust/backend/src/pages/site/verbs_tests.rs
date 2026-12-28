@@ -888,7 +888,7 @@ async fn the_widgets_verbs_are_the_widgets_pages_alone_and_name_the_calling_page
     let (fe, mut commands) = tokio::sync::broadcast::channel(16);
     let page = |name: &str, page: &str| serde_json::from_value::<sot_protocol::Widget>(json!({"form": "page", "name": name, "label": "", "at": 5, "page": page})).unwrap();
     let session = move |host: &str, row: &str| sot_protocol::SessionWidgets {
-        host: host.into(), row: row.into(), handle: String::new(), name: "a".into(), widgets: vec![page("run", "run.html"), page("gone", "gone.html"), page("odd", "no-such")],
+        host: host.into(), row: row.into(), handle: String::new(), name: "a".into(), state: "working".into(), widgets: vec![page("run", "run.html"), page("gone", "gone.html"), page("odd", "no-such")],
     };
     let folder = project.path().to_path_buf();
     let verbs = Arc::new(PageVerbs::new(

@@ -852,9 +852,10 @@ wilt and the window's state order read it, never the new time.
   - The file's `data` is in no list. `widgets::whole` gives one widget of a running row that a look has seen, read from its file at the ask, with its `data` (an
     object, else an empty one) and the path in the folder, every link followed, of the picture or page it names; it may block, and pages asks it under slots of their own. It says why it gives none (`NoWidget`): none is shown, its file is caught in a write,
     or the look at its folder has been out for more than 1 s, in which case the folder is not asked again.
-    `widgets::sessions` gives pages every session with widgets: this daemon's running rows, then those of other computers as the page's own window told them (`fe.widgets`), cut together
+    `widgets::sessions` gives pages every session with widgets, each with its own work state (`work_state::shown_of`): this daemon's running rows, then those of other computers as the page's own window told them (`fe.widgets`), cut together
     as a list is (`fit_widgets`).
-  - The time a running bar has left is the daemon's to say (`widgets/ends.rs`, `Ends`, held with the row's widgets): `ends`, the Unix second it will be full, from its moves as the looks
+  - What a widget says of its job (wire guarantee 20) is the file's own. One thing is taken from the `data`: the ready-made page `training` with no `value` of its own has the `epoch` and `epochs` of its data for `value` and `of`.
+  - The time a job that runs has left, of whatever form that says how far it is, is the daemon's to say (`widgets/ends.rs`, `Ends`, held with the row's widgets): `ends`, the Unix second it will be full, from its moves as the looks
     saw them. A move is a value above the last one, at the time its file was written. The value a bar is first seen at is no move, since it may have stood there for long. The pace is that
     of the last ten minutes, or of the last five moves where those take longer, and the time since the last move is taken off. There is none before two moves 60 s apart, where the bar
     stands still for three times its longest wait in them (60 s at least), and once its time is over; a bar that goes back or has another whole starts anew, and one that ended or is
@@ -878,10 +879,10 @@ wilt and the window's state order read it, never the new time.
   `the_states_answer_is_cut_as_the_list_is`, `a_folder_that_does_not_answer_holds_up_its_own_widgets_alone`,
   `a_change_is_told_within_a_look_and_at_most_once_in_three_seconds`; and the `workspace.list` entry by `ops/list.rs`'s
   `agent_str_host_filter_tests::the_list_entry_carries_the_widgets_of_a_running_sessions_folder`; `a_pages_file_is_in_the_project_and_its_last_write_is_told`,
-  `a_page_replaced_by_an_older_file_is_another`, `a_file_that_has_not_changed_is_not_read_again`, `one_widget_is_given_whole_with_its_data`, `the_page_is_given_every_computers_sessions_with_widgets`, and `widgets/ends_tests.rs`. Limits: a file that is no widget says so nowhere; a file
+  `a_page_replaced_by_an_older_file_is_another`, `a_file_that_has_not_changed_is_not_read_again`, `one_widget_is_given_whole_with_its_data`, `the_page_is_given_every_computers_sessions_with_widgets`, `a_learning_networks_line_says_the_epochs_of_its_data`, and `widgets/ends_tests.rs`. Limits: a file that is no widget says so nowhere; a file
   that never becomes JSON shows its last widget until that is a day old; two writes of an image's widget within one second, with a look between them, are one; on Windows a page replaced by an older file shows at the next write of its data; a row that passes
   through a phase other than Ready (the supervisor unreachable for a moment) shows none for that time; the time is the file
-  server's clock, so one ahead of the reader's makes a widget younger than it is, and one more than 15 minutes behind draws a widget dim while its job runs.
+  server's clock, so one ahead of the reader's makes a widget younger than it is, and one behind it by more than the time a reading may be old says of a job that runs that it stopped updating, as does the clock of a job's computer in its `read`.
 - Limits: a row whose supervisor was started by an install older than the capsule's field reports no input time and is
   placed by its creation and stamp until its supervisor next starts (a reset of its agent keeps the supervisor, so
   it does not count); a reboot, and the last window's `Close` (lifecycle's guarantee 3), end the capsules, so every

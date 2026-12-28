@@ -406,7 +406,7 @@ fn a_session_another_computer_declared_reaches_states_with_no_row() {
 fn a_declared_sessions_project_and_widgets_are_on_its_states_entry_and_the_keys_are_absent_when_none() {
     let project = sot_protocol::ProjectRef { workspace: "ws-1".into(), node: "Atlas".into() };
     let widget = sot_protocol::Widget {
-        name: String::new(), label: "epoch".into(), at: 1_767_225_600, state: None, ends: None, form: sot_protocol::WidgetForm::Progress { value: 3.0, of: 10.0 },
+        label: "epoch".into(), ..sot_protocol::Widget::new("", 1_767_225_600, sot_protocol::WidgetForm::Progress { value: 3.0, of: 10.0 })
     };
     let session = |handle: &str, project: Option<sot_protocol::ProjectRef>, widget: Option<sot_protocol::Widget>| {
         ("host-b".to_string(), sot_protocol::DeclaredSession {

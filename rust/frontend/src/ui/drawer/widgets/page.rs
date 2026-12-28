@@ -162,7 +162,7 @@ impl State {
             let row = self.row_directory.rows(host)?.iter().find(|row| row.slug == *slug)?;
             Some(sot_protocol::SessionWidgets {
                 host: host_label(&self.hosts.declared_host, host).to_string(), row: row.workspace_id.clone(), handle: row.agent_handle.clone(),
-                name: group.name, widgets: group.widgets,
+                name: group.name, state: group.state, widgets: group.widgets,
             })
         };
         let mut others: Vec<_> = self.widget_groups(true).into_iter().filter(|group| group.key.0 != hub).filter_map(of).collect();

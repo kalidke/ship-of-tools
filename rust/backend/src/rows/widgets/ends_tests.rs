@@ -1,12 +1,12 @@
 //! Tests of when a running bar will be full.
 
 use super::*;
-use sot_protocol::WidgetState;
+use sot_protocol::{HowFar, WidgetForm, WidgetState};
 
 const T: u64 = 1_000_000;
 
 fn bar(at: u64, value: f64, of: f64) -> Widget {
-    Widget { name: "epoch".into(), label: String::new(), at: T + at, state: None, ends: None, form: WidgetForm::Progress { value, of } }
+    Widget::new("epoch", T + at, WidgetForm::Progress { value, of })
 }
 
 /// The bar as looks saw it, each with the second of its write, its value and its whole.
@@ -60,6 +60,10 @@ fn the_end_is_gone_where_the_pace_does_not_hold() {
     let mut look = [Widget { state: Some(WidgetState::Failed), ends: Some(9), ..bar(310, 4.0, 100.0) }];
     ends.tell(&mut look, T + 310);
     assert_eq!((look[0].ends, ends.0.len()), (None, 0), "it failed");
+    let mut ends = after(&[]);
+    let mut look = [Widget { how_far: HowFar { value: Some(5.0), of: Some(100.0) }, ..Widget::new("epoch", T + 400, WidgetForm::Value { text: "fitting".into(), unit: None }) }];
+    ends.tell(&mut look, T + 400);
+    assert_eq!(look[0].ends, Some(T + 9900), "a widget of another form says how far it is beside it");
     let mut ends = after(&[]);
     ends.tell(&mut [], T + 310);
     assert!(ends.0.is_empty(), "its widget is gone");

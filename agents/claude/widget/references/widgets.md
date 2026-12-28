@@ -2,18 +2,19 @@
 
 `sot-fe widget page <name> --data <file.json> --size <size>`, or `--stdin` for the data; or the file itself,
 `{"form": "page", "label": "...", "page": "<name>", "size": "<size>", "data": {...}}`. The data is one JSON object, whole each time, under
-1 MiB. What is not needed may be left out, and is then not drawn. A picture in the data is a `data:` address of a PNG or a JPEG.
+1 MiB. What is not needed may be left out, and is then not drawn. A picture in the data is a `data:` address of a PNG or a JPEG. What runs, how far
+it is and how old that is stand in the line above the page and are given with the widget (`--now`, `--value`, `--of`, `--read`, `--every`), not in the data.
 
 ## training (size l)
 
 ```json
 {"epoch": 47, "epochs": 120, "loss": [0.86, 0.71, 0.55], "validation": [0.9, 0.74, 0.6], "earlier": [{"name": "wider", "loss": [0.95, 0.8]}],
- "learning_rate": 0.001, "seconds": 2400, "pictures": [{"label": "its answer", "image": "data:image/png;base64,..."}]}
+ "learning_rate": 0.001, "pictures": [{"label": "its answer", "image": "data:image/png;base64,..."}]}
 ```
 
 - `loss`, needed: the training loss from the start, one number an epoch or one a batch. `null` is a gap, and in any list a number may be
   `[epoch, value]`.
-- `epoch`, `epochs`: how many are trained and planned. With `seconds`, the time it has trained so far, they give the time left.
+- `epoch`, `epochs`: how many are trained and planned. The line above says them, with the time left, where the widget gives no `--value` of its own.
 - `validation`: as `loss`; the words then speak of it. `earlier`: runs to compare with, the same kind of loss; they say ahead or behind.
 - `learning_rate`: a number now, or a list. `pictures`: up to 24; labels that repeat make rows.
 
@@ -28,6 +29,8 @@
   up to 12 cards in all. Add one at each look and send the whole list.
 - `used` and `total` are memory in GB, `busy` and `processors` percent, `temperature` degrees C. `jobs`: who holds the card, with what, and how
   much of it. `hot`: from which temperature a card is called too hot. `hours`: how far back to show.
+
+Say in `--now` what watches them, such as `watching 4 computers`, and in `--every` how often it looks.
 
 ## control (size s, or m with a picture)
 

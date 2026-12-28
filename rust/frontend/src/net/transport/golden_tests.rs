@@ -170,13 +170,15 @@ fn every_request_kind(download_dest: &std::path::Path) -> Vec<OutgoingReq> {
             row: s("fw.row"),
             handle: s("fw.handle"),
             name: s("fw.name"),
+            state: s("fw.state"),
             widgets: vec![sot_protocol::Widget {
-                name: s("fww.name"),
                 label: s("fww.label"),
-                at: 121,
-                state: None,
                 ends: Some(122),
-                form: sot_protocol::WidgetForm::Page { page: s("fww.html"), size: sot_protocol::WidgetSize::S, made: Some(123) },
+                now: s("fww.now"),
+                read: Some(124),
+                every: Some(125),
+                how_far: sot_protocol::HowFar { value: Some(126.0), of: Some(127.0) },
+                ..sot_protocol::Widget::new(s("fww.name"), 121, sot_protocol::WidgetForm::Page { page: s("fww.html"), size: sot_protocol::WidgetSize::S, made: Some(123) })
             }],
         }]),
     ]

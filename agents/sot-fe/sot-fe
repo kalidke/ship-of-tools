@@ -47,6 +47,7 @@
 #   sot-fe widget series <number>... [--unit <u>] [--label <l>] [--name <n>] [--state done|failed]
 #   sot-fe widget image <file> [--label <l>] [--name <n>] [--state done|failed]
 #   sot-fe widget page <file.html | ready-made name> [--data <file.json> | --stdin] [--size s|m|l] [--label <l>] [--name <n>] [--state done|failed]
+#     each also: [--now <what runs>] [--value <n>] [--of <n>] [--read <Unix second>] [--every <seconds>]
 #   sot-fe widget clear [--name <n>]
 #
 #   preview  — preview <path> and expand the file tree to it. If the FE is
@@ -293,7 +294,11 @@
 #              (a number of a whole), a `series` of numbers (a line of the last 500), one `image` (a PNG, a JPEG or an SVG in the
 #              project's folder) or one live web `page` (an HTML file there, or the bare name of one that comes with the release:
 #              training, computers, control) with its data, one JSON object from --data <file> or --stdin, and its --size s, m or l;
-#              with neither, a page keeps the data and the size its file had. Each has a label of at most 60 characters. No daemon is asked, so it works on any computer
+#              with neither, a page keeps the data and the size its file had. Each has a label of at most 60 characters, and says of
+#              its job what the line over every widget shows: --now, what runs (at most 60 characters), --value and --of, how far it is
+#              (a progress has them as its two numbers), --read, the Unix second at which the job's own state was read (the time of the
+#              call where --now or a value is given and no --read), and --every, the seconds between two readings, so that one that
+#              stopped is seen. --state done or failed with none of them keeps what the file last said. No daemon is asked, so it works on any computer
 #              that has the folder; the folder's session shows 8 of its widgets, those of the last 15 minutes first. The name is
 #              --name, else the label's letters, digits, `-`, `_` and `.` (a label with none needs a --name), else a page's own, else `main`;
 #              writing a name again updates it. A `series` adds its numbers to
@@ -413,7 +418,7 @@ FORCE=false    # repl interrupt: force the interrupt into code with no safepoint
 FRESH=false    # repl run: restart the persistent REPL first
 ENTER=false    # type: append Enter after the literal text (the daemon types a CR on the capsule row)
 POS=()         # positional args for the subcommand
-# widget takes flags of its own (--unit, --label, --name, --state, --size, --data, --stdin), reads a negative number as an argument and exits 2 for arguments it
+# widget takes flags of its own (--unit, --label, --name, --state, --size, --data, --stdin, --now, --value, --of, --read, --every), reads a negative number as an argument and exits 2 for arguments it
 # cannot read, so it keeps its own arguments (sot-fe-widget.sh reads them) and the loop below sees none.
 WIDGET_ARGS=()
 if [ "$CMD" = widget ]; then WIDGET_ARGS=("$@"); set --; fi

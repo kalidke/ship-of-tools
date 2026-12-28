@@ -28,6 +28,22 @@ The file `.sot-widgets/epoch.json` is the widget named `epoch`. It holds one JSO
   `null` or as `NaN`. A `progress` with one is not shown.
 - `page` and its `data` are described under [Live pages](#Live-pages).
 
+Every form may also say how the job stands. The window draws it in one line over the tile, the same on every one, so that the view of all sessions says at a glance what
+runs, how far it is and how old that is:
+
+```json
+{"form": "series", "label": "loss", "points": [0.91, 0.84], "now": "training network 2", "value": 255, "of": 700, "read": 1798430400, "every": 60}
+```
+
+| Member | What it says |
+|--------|--------------|
+| `now` | what runs, in at most 60 characters |
+| `value`, `of` | how far the job is; the time left comes from how they move. A `progress` has them already |
+| `read` | the second, counted as Unix does, at which the job's own state was read. Without it the time of the file's last write counts |
+| `every` | how many seconds lie between two readings, so that one that has stopped is seen |
+
+A widget of a running job with neither `now` nor `value` says `does not say what runs`.
+
 ## One line for the job
 
 In Julia, run in the project's folder:
@@ -53,6 +69,7 @@ sot-fe widget progress 3 10 --label epoch
 sot-fe widget value "fitting" --label stage
 sot-fe widget series 0.91 0.84 --label loss
 sot-fe widget image dev/output/fit.png --label "latest fit"
+sot-fe widget series 0.80 --label loss --now "training network 2" --value 255 --of 700 --every 60
 ```
 
 The file belongs in the project's folder, the one the session runs in. The Julia and Python lines write in the folder the
@@ -73,7 +90,7 @@ being read, the path of the drift, or the sample as it is at this moment.
 
 | `page` | `size` | What it draws | Its data, at the least |
 |--------|--------|---------------|------------------------|
-| `training` | `l` | a network learning: the loss, ahead of or behind earlier runs, the time left, its pictures | `{"loss": [0.91, 0.62]}` |
+| `training` | `l` | a network learning: the loss, ahead of or behind earlier runs, its pictures | `{"loss": [0.91, 0.62]}` |
 | `computers` | `m` | graphics cards, processors and memory of up to 8 computers, now and back in time, and which card is free | `{"samples": [...]}` |
 | `control` | `s` | a question of the job, which you answer with a number on a scale or one of a few choices, and what the number would do | `{"question": "...", "from": 0, "to": 1}` |
 
@@ -91,6 +108,8 @@ example of its data. A name that is no ready-made page says in its tile which th
   address on the network, keeps nothing, and cannot act in Ship of Tools, see another widget or send it a message. Put into it all it needs.
 - `size` says the tile: `s` is one, `m` two wide, `l` two wide and two high; `m` when it is left out. On a wide window the page of an `s`
   has about 360 by 200 pixels.
+- What the job does, how far it is and how old that is stand in the line above the page, which the page can neither change nor leave out. It is told the same, as `{status: {now, value, of,
+  left, read, every, state, old}}`, where `old` says that nothing was heard for too long.
 - It is told `{large: true}` when it is shown alone, and `{large: false}` when it is back among the others.
 - It has the keys when you press in it or go to it with `Tab`, and not by a script of its own: one that calls `focus()` while you type in another page hears nothing, and you go on where you were. Then it has every key you press but Ship of Tools' own chords and `Escape`, which always gives the keys back; so a page cannot use `Escape` for
   anything of its own.
@@ -112,16 +131,28 @@ go to another session the drawer shows that one's. Pressed again, `Ctrl+w` shows
 computer the window is connected to, over the whole window; the strip of sessions stays below them. A third press closes
 them, and the keys are back in the pane that had them. A change shows within about 5 seconds of the job's write.
 
-Each widget has a tile: a text with its unit, a ring with `3 of 10`, a line with its last number, a picture or a live page, and at the
-tile's foot its label, its session's name, and how long ago it was written. One that is done has a check mark, and one that failed is red and says so.
+Each widget has a tile: a text with its unit, a ring, a line with its last number, a picture or a live page. The line at its top says what the job does:
 
-By the bar of a job that runs stands about how long it has left, such as `about 40 min left`. The daemon of the session's computer works it out from
-the last moves of the bar that it saw while a window was connected, so it comes after two moves that are at least a minute apart. It says none when the bar goes back, when it stands still for three times its longest recent wait, and when the time is
+| The line | What it means |
+|----------|---------------|
+| `training network 2`, `255 of 700`, `about 6 h left`, with a thin bar below | the job runs, and this is how far it is. In a narrow tile the time left is left out first, then the numbers |
+| `no update since 9:11 PM`, in amber, with what was last said behind it | the job may run or not: nothing was heard of it for three times its `every` and at least a minute, or for 15 minutes where it says no `every` |
+| `done 9:08 PM`, `failed 9:08 PM` | it ended, and what it was |
+| `does not say what runs` | the job runs and its file does not say what it does |
+
+The tile's foot has its label, its session's name, what that session does (`working`, `waiting`, `asks you`, `at rest`, in the colors of the session strip), and how old
+the widget is: `updated 2 min ago` by the job's own reading, or `written 2 min ago` by its file. In a narrow tile only the color says what the session does, but for `asks you`.
+
+The time left, such as `about 40 min left`, is no guess of the job's. The daemon of the session's computer works it out from
+the last moves of the bar that it saw while a window was connected, so it comes after two moves that are at least a minute apart. There is none when the bar goes back, when it stands still for three times its longest recent wait, and when the time is
 over and the bar is not full. A job whose steps get slower takes longer than it says.
 
-A session of another computer than the hub has that computer's name behind its own. Over the whole window the tiles are in up to four parts: those that failed, those that run, those that are done, and last, dim, those that
-were not written for 15 minutes and say neither. In a part they are in the order of the session strip, so a tile stays in its
-place while its job runs. The title counts them. In the drawer they are in the order of their names.
+A session of another computer than the hub has that computer's name behind its own. Over the whole window the tiles are in parts, what needs you first: those that failed, those that stopped updating, those whose session asks you something, those that run, and those that are done.
+Small parts stand side by side. In a part they are in the order of the session strip, so a tile stays in its
+place while its job runs. The title counts them, such as `1 failed · 1 stopped updating · 2 ask you · 4 running · 3 done`. In the drawer they are in the order of their names.
+
+What goes on no more is no tile but a short line under `Earlier`, last: a job that was done an hour ago, and one that says no end and was not written for an hour, or for ten times its `every`. `Enter`
+goes to its session, and `Space` shows it large. One that failed stays a tile until it is written again or its file is deleted.
 
 | Key | What it does |
 |-----|--------------|
@@ -142,7 +173,7 @@ What is not shown there:
 
 - A live page and a picture of a session on another computer than the hub: the tile says so in words. `Enter` opens the picture in the preview.
 - On a Mac, under Wayland, and with a hub older than the window, no web page can be shown in the drawer. The window then draws the texts, bars, lines and
-  pictures itself, on every computer, without the ring and the large view, and a live page says that this window cannot show it.
+  pictures itself, on every computer, in the same parts, with when each ended or was last updated, but without what runs, what its session does, the ring and the large view, and a live page says that this window cannot show it.
 
 ## What is shown, and for how long
 
@@ -151,9 +182,9 @@ as a window is connected.
 
 - A folder shows 8 widgets: first those written in the last 15 minutes, by name, then the others, by name. So with more
   than 8 jobs in a folder the same 8 stay while they run; delete the files of those you are done with to see others.
-- A widget is as old as the last write of its file. After 15 minutes without a write it is drawn dim. After a day it is
-  not shown; its file stays, and the next write brings it back. The time is that of the computer that keeps the folder,
-  so where its clock is more than 15 minutes behind yours, a widget is dim while its job runs.
+- A widget is as old as its `read` says, else as the last write of its file. A day after the last write it is
+  not shown; its file stays, and the next write brings it back. The times are those of the computer the job runs on and of the one that keeps the folder,
+  so where such a clock is behind yours, a widget says too early that it stopped updating.
 - A file that cannot be read as JSON, as when the look falls in the middle of a write, leaves the widget as it last was.
   A file that is JSON and none of the five forms is no widget. Neither says anything, so when a widget does not appear,
   check the file with `jq . .sot-widgets/epoch.json`.

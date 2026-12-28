@@ -1,4 +1,4 @@
-// How the four small forms of a widget are drawn: a text, how far a job is, a line of numbers, a picture. Each is given the element it
+// How the four small forms of a widget are drawn: a text, a ring, a line of numbers, a picture. Each is given the element it
 // fills, the widget, the element's size in pixels and whether it is shown large, and draws it whole; nothing is kept between two draws.
 (() => {
 'use strict';
@@ -31,22 +31,15 @@ function value(at, w, { width, height }) {
 }
 
 function progress(at, w, { width, height }) {
-  const part = w.of > 0 ? clamp(w.value / w.of, 0, 1) : 0, of = `${number(w.value)} of ${number(w.of)}`, percent = `${Math.floor(part * 100)}%`;
-  const then = w.state === 'done' ? 'finished' : w.state === 'failed' ? 'stopped' : w.left || '';
-  const say = el('div', 'say'), d = Math.min(height - 28, width * .4, 260);
-  if (d < 74) {   // no room for a ring
-    at.className = 'progress bar'; say.append(size(el('b', '', percent), clamp(height * .22, 16, 26)), el('span', '', then || of));
-    const bar = el('i'); bar.style.setProperty('--done', `${part * 100}%`); at.replaceChildren(say, bar); return;
-  }
+  const part = w.of > 0 ? clamp(w.value / w.of, 0, 1) : 0, percent = `${Math.floor(part * 100)}%`, d = Math.min(height - 24, width - 36, 260);
+  if (d < 60) return value(at, { text: percent }, { width, height });   // no room for a ring
   const id = `tone${++made}`, line = Math.max(6, d * .085), r = (d - line) / 2, round = 2 * Math.PI * r, mid = d / 2;
   const stops = ['--tone', '--tone2'].map((name, i) => { const s = svg('stop', { offset: i }); s.style.stopColor = `var(${name})`; return s; });
   const arc = svg('circle', { class: 'arc', cx: mid, cy: mid, r, 'stroke-width': line, 'stroke-dasharray': round, 'stroke-dashoffset': round * (1 - part), transform: `rotate(-90 ${mid} ${mid})` });
   arc.style.stroke = `url(#${id})`; if (!part) arc.style.stroke = 'none';
   const words = svg('text', { class: 'part-of', x: mid, y: mid + d * .083, 'font-size': d * .24 }, percent);
   at.className = 'progress';
-  at.replaceChildren(svg('svg', { width: d, height: d, viewBox: `0 0 ${d} ${d}` }, svg('defs', {}, svg('linearGradient', { id, x1: 0, y1: 0, x2: 1, y2: 1 }, ...stops)), svg('circle', { class: 'round', cx: mid, cy: mid, r, 'stroke-width': line }), arc, words), say);
-  const room = width - 40 - 20 - d;
-  say.append(size(el('b', '', of), clamp(room / Math.max(6, of.length) / .56, 14, Math.min(34, d * .2)))); if (then) say.append(size(el('span', '', then), clamp(d * .1, 13, 18)));
+  at.replaceChildren(svg('svg', { width: d, height: d, viewBox: `0 0 ${d} ${d}` }, svg('defs', {}, svg('linearGradient', { id, x1: 0, y1: 0, x2: 1, y2: 1 }, ...stops)), svg('circle', { class: 'round', cx: mid, cy: mid, r, 'stroke-width': line }), arc, words));
 }
 
 function series(at, w, { width, height }) {

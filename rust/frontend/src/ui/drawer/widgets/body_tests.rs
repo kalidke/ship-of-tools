@@ -5,7 +5,7 @@ use super::*;
 const NOW: u64 = 1_000_000;
 
 fn widget(name: &str, form: WidgetForm) -> Widget {
-    Widget { name: name.into(), label: String::new(), at: NOW, state: None, ends: None, form }
+    Widget::new(name, NOW, form)
 }
 
 fn value(name: &str) -> Widget {
@@ -33,7 +33,12 @@ fn aged(secs: u64, widget: Widget) -> Widget {
 }
 
 fn group(name: &str, computer: Option<&str>, widgets: Vec<Widget>) -> Group {
-    Group { key: ("hub".into(), name.into()), name: name.into(), computer: computer.map(str::to_owned), widgets }
+    Group { key: ("hub".into(), name.into()), name: name.into(), computer: computer.map(str::to_owned), state: "working".into(), widgets }
+}
+
+/// Of a session that asks its person something.
+fn asks(group: Group) -> Group {
+    Group { state: "blocked".into(), ..group }
 }
 
 /// The drawer of one session.
@@ -96,29 +101,32 @@ fn a_few_tiles_are_larger_and_words_larger_only_where_they_fit() {
     assert_eq!((shown(&body, (60, 9))[1].trim(), body.figures((60, 9)).len()), (long, 1));
 }
 
-/// The wall is in parts, what failed first and what has not been written for 15 minutes last, each left out where it is empty; in a
-/// part the tiles are in the sessions' order, and each says whose it is, on which computer, and how long ago it was written.
+/// The wall is in parts: what failed first, then what is updated no more, then those whose session asks, those that run, those that are done
+/// and those of earlier, each left out where it is empty. In a part the tiles are in the sessions' order, and each says whose it is, on
+/// which computer, and how old what it says is.
 #[test]
 fn the_wall_is_in_parts_and_its_title_counts_them() {
     use WidgetState::{Done, Failed};
     let body = wall(vec![
-        group("alpha", None, vec![bar("a1", 1.0, 2.0), ended(Done, aged(7200, bar("a2", 2.0, 2.0))), aged(15 * 60, value("a3"))]),
-        group("beta", Some("box-b"), vec![ended(Failed, aged(16 * 60, value("b1"))), aged(15 * 60 - 1, bar("b2", 1.0, 4.0))]),
+        group("alpha", None, vec![bar("a1", 1.0, 2.0), ended(Done, aged(7200, bar("a2", 2.0, 2.0))), aged(15 * 60 + 1, value("a3")), ended(Done, bar("a4", 2.0, 2.0))]),
+        group("beta", Some("box-b"), vec![ended(Failed, aged(16 * 60, value("b1"))), Widget { read: Some(NOW - 15 * 60), ..bar("b2", 1.0, 4.0) }]),
+        asks(group("gamma", None, vec![value("c1"), ended(Done, value("c2"))])),
     ]);
-    assert_eq!(body.title(), "every session · 1 failed · 2 running · 1 done · 1 quiet");
-    let size = (58, 30);
+    assert_eq!(body.title(), "every session · 1 failed · 1 stopped updating · 2 ask you · 2 running · 1 done · 1 earlier");
+    let size = (58, 40);
     let lines = shown(&body, size);
     let at = |what: &str| lines.iter().position(|line| line.contains(what)).unwrap_or_else(|| panic!("no {what:?} in {lines:#?}"));
-    assert_eq!((lines[0].as_str(), lines[6].as_str(), lines[13].as_str(), lines[19].as_str()), ("failed", "running", "done", "not written for 15 minutes"));
+    assert_eq!([0, 6, 12, 18, 25, 31].map(|row| lines[row].as_str()), ["failed", "stopped updating", "ask you", "running", "done", "earlier"]);
     assert_eq!(lines[1], format!(" beta box-b{}16 min ago", " ".repeat(6)));
-    assert_eq!(lines[2], format!(" b1{}failed", " ".repeat(18)));
-    assert_eq!(lines[7], format!(" alpha{}now   beta box-b{}14 min ago", " ".repeat(18), " ".repeat(6)));
-    assert_eq!((lines[9].as_str(), at("✓ done"), at("15 min ago")), (" 1 of 2                       1 of 4", 15, 20));
-    assert!(lines[14].ends_with("2 h ago"));
-    let ground = |failed| CellSpan { x: 0, y: if failed { 1 } else { 7 }, w: 28, h: if failed { 4 } else { 5 } };
+    assert!(lines[2].starts_with(" b1 ") && lines[2].ends_with(&format!("failed {}", clock(NOW - 16 * 60))), "{:?}", lines[2]);
+    assert!(lines[8].starts_with(" a3 ") && lines[8].ends_with(&format!(" since {}", clock(NOW - 15 * 60 - 1))), "{:?}", lines[8]);
+    assert_eq!(lines[19], format!(" alpha{}now   beta box-b{}15 min ago", " ".repeat(18), " ".repeat(6)));
+    assert_eq!((lines[21].as_str(), at("c1"), at("a4"), at("a2")), (" 1 of 2                       1 of 4", 14, 27, 33));
+    assert!(lines[32].ends_with("2 h ago"));
+    let ground = |failed| CellSpan { x: 0, y: if failed { 1 } else { 19 }, w: 28, h: if failed { 4 } else { 5 } };
     let figures = body.figures(size);
     assert_eq!(figures[0], (Figure::Ground { marked: true, failed: true }, ground(true), (0xF1, 0x4C, 0x4C)));
-    assert_eq!(figures[2], (Figure::Ground { marked: false, failed: false }, ground(false), (0x3B, 0x8E, 0xEA)));
+    assert!(figures.contains(&(Figure::Ground { marked: false, failed: false }, ground(false), (0x3B, 0x8E, 0xEA))));
     let one = wall(vec![group("alpha", None, vec![value("v")])]);
     assert_eq!((one.title().as_str(), shown(&one, size)[0].as_str()), ("every session · 1 running", "running"));
 }
@@ -142,8 +150,8 @@ fn a_tile_moves_only_when_its_part_changes() {
     assert_eq!(place(&done, "a1"), place(&first, "a1"));
 }
 
-/// A failed widget is red and a done one green, however old; one that says neither is dim after 15 minutes, its figure too, and
-/// in the drawer it says how long ago.
+/// A failed widget is red and a done one green, each with the time it ended; one that says neither is dim once it is updated no more, its figure
+/// too, and says since when.
 #[test]
 fn a_tile_says_how_its_job_ended_or_how_old_it_is() {
     use WidgetState::{Done, Failed};
@@ -154,12 +162,14 @@ fn a_tile_says_how_its_job_ended_or_how_old_it_is() {
         (said, body.figures((40, 6)).iter().find(|(f, ..)| matches!(f, Figure::Bar(_))).unwrap().2)
     };
     let epoch = || bar("epoch", 3.0, 10.0);
-    assert_eq!(of(aged(15 * 60 - 1, epoch())), (String::new(), runs));
-    assert_eq!(of(aged(15 * 60, epoch())), ("15 min ago".into(), dim));
-    assert_eq!(of(aged(3 * 3600 + 5, epoch())), ("3 h ago".into(), dim));
+    assert_eq!(of(aged(15 * 60, epoch())), (String::new(), runs));
+    for secs in [15 * 60 + 1, 3 * 3600] {
+        assert_eq!(of(aged(secs, epoch())), (format!("no update since {}", clock(NOW - secs)), dim));
+    }
+    assert_eq!(of(Widget { read: Some(NOW - 61), every: Some(5), ..epoch() }), (format!("no update since {}", clock(NOW - 61)), dim), "by what it says of its readings");
     for secs in [0, 3600] {
-        assert_eq!(of(aged(secs, ended(Done, epoch()))), ("✓ done".into(), done));
-        assert_eq!(of(aged(secs, ended(Failed, epoch()))), ("failed".into(), failed));
+        assert_eq!(of(aged(secs, ended(Done, epoch()))), (format!("done {}", clock(NOW - secs)), done));
+        assert_eq!(of(aged(secs, ended(Failed, epoch()))), (format!("failed {}", clock(NOW - secs)), failed));
     }
 }
 

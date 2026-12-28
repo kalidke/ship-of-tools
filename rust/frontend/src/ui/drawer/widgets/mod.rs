@@ -94,6 +94,7 @@ impl State {
                     key: key.clone(),
                     name: self.row_presentation.label(host, slug).unwrap_or(slug).to_string(),
                     computer: (*host != hub).then(|| host_label(&self.hosts.declared_host, host).to_string()),
+                    state: self.row_presentation.state(host, slug).map(|(state, _)| state.to_string()).unwrap_or_default(),
                     widgets: row.widgets.clone(),
                 })
             })

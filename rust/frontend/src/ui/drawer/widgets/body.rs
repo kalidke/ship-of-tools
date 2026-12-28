@@ -38,6 +38,8 @@ pub(in crate::ui) struct Group {
     pub(in crate::ui) name: String,
     /// The computer it runs on, where that is not the hub.
     pub(in crate::ui) computer: Option<String>,
+    /// The session's own work state, by the registry's word.
+    pub(in crate::ui) state: String,
     pub(in crate::ui) widgets: Vec<Widget>,
 }
 
@@ -46,27 +48,34 @@ pub(in crate::ui) type WidgetKey = (WsKey, String);
 /// The drawer's cells, across and down.
 pub(in crate::ui) type Size = (usize, usize);
 
-/// The parts of the wall, in their order: what needs a person first, and last what has said nothing for a while.
+/// The parts of the wall, in their order: what needs a person first, and last what goes on no more. The Widgets page has the same
+/// (`partOf` in `widgets.js`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(in crate::ui) enum Part { Failed, Running, Done, Quiet }
+pub(in crate::ui) enum Part { Failed, Stopped, Asks, Running, Done, Earlier }
 
 impl Part {
-    fn of(widget: &Widget, now: u64) -> Part {
+    /// The part of `widget`, whose session's own work state is `state`.
+    fn of(widget: &Widget, state: &str, now: u64) -> Part {
         match widget.state {
             Some(WidgetState::Failed) => Part::Failed,
+            _ if widget.earlier(now) => Part::Earlier,
+            _ if widget.stopped(now) => Part::Stopped,
+            _ if state == "blocked" => Part::Asks,
             Some(WidgetState::Done) => Part::Done,
-            None if now.saturating_sub(widget.at) < sot_protocol::WIDGET_RUNS_SECS => Part::Running,
-            None => Part::Quiet,
+            None => Part::Running,
         }
     }
 
-    /// The part's line on the wall, and its word in the title's count.
-    fn words(self) -> (&'static str, &'static str) {
+    /// The part's word after a count of `n`, in the title and on the wall.
+    fn words(self, n: usize) -> &'static str {
         match self {
-            Part::Failed => ("failed", "failed"),
-            Part::Running => ("running", "running"),
-            Part::Done => ("done", "done"),
-            Part::Quiet => ("not written for 15 minutes", "quiet"),
+            Part::Failed => "failed",
+            Part::Stopped => "stopped updating",
+            Part::Asks if n == 1 => "asks you",
+            Part::Asks => "ask you",
+            Part::Running => "running",
+            Part::Done => "done",
+            Part::Earlier => "earlier",
         }
     }
 
@@ -74,9 +83,9 @@ impl Part {
     fn ink(self) -> (Color, (u8, u8, u8)) {
         match self {
             Part::Failed => (Color::LightRed, (0xF1, 0x4C, 0x4C)),
-            Part::Running => (Color::White, (0x3B, 0x8E, 0xEA)),
+            Part::Running | Part::Asks => (Color::White, (0x3B, 0x8E, 0xEA)),
             Part::Done => (Color::White, (0x2B, 0xC0, 0x7E)),
-            Part::Quiet => (Color::DarkGray, (0x50, 0x56, 0x5E)),
+            Part::Stopped | Part::Earlier => (Color::DarkGray, (0x50, 0x56, 0x5E)),
         }
     }
 }
@@ -146,6 +155,11 @@ fn number(n: f64) -> String {
     if text.contains('.') { text.trim_end_matches('0').trim_end_matches('.').to_string() } else { text }
 }
 
+/// The time of day of a Unix second on this computer.
+fn clock(at: u64) -> String {
+    chrono::DateTime::from_timestamp(at as i64, 0).map_or_else(String::new, |at| at.with_timezone(&chrono::Local).format("%-I:%M %p").to_string())
+}
+
 fn with_unit(text: String, unit: &Option<String>) -> String {
     match unit {
         Some(unit) => format!("{text} {unit}"),
@@ -190,9 +204,9 @@ impl Body {
         if (self.wall, &self.of) != (wall, &of) {
             (self.wall, self.of, self.mark, self.at, self.top) = (wall, of, None, 0, 0);
         }
-        self.tiles = groups.into_iter().flat_map(|Group { key, name, computer, widgets }| {
+        self.tiles = groups.into_iter().flat_map(|Group { key, name, computer, state, widgets }| {
             widgets.into_iter().map(move |widget| Tile {
-                key: (key.clone(), widget.name.clone()), session: name.clone(), computer: computer.clone(), part: Part::of(&widget, now), widget,
+                key: (key.clone(), widget.name.clone()), session: name.clone(), computer: computer.clone(), part: Part::of(&widget, &state, now), widget,
             })
         }).collect();
         self.tiles.sort_by_key(|tile| tile.part);
@@ -215,7 +229,8 @@ impl Body {
             return self.of.clone();
         }
         let count = |part| self.tiles.iter().filter(|tile| tile.part == part).count();
-        let counts = [Part::Failed, Part::Running, Part::Done, Part::Quiet].into_iter().map(|part| (count(part), part.words().1)).filter(|(n, _)| *n > 0);
+        let counts = [Part::Failed, Part::Stopped, Part::Asks, Part::Running, Part::Done, Part::Earlier].into_iter()
+            .map(|part| (count(part), part)).filter(|(n, _)| *n > 0).map(|(n, part)| (n, part.words(n)));
         std::iter::once("every session".to_string()).chain(counts.map(|(n, word)| format!("{n} {word}"))).collect::<Vec<_>>().join(" · ")
     }
 
@@ -313,7 +328,8 @@ impl Body {
         let (placed, parts) = self.placed(size);
         let mut rows = Rows { first: self.first_row(size), rows: vec![BTreeMap::new(); size.1] };
         for (top, part) in parts {
-            rows.put(top, 0, size.0, part.words().0, Style::default().fg(Color::Gray));
+            let n = self.tiles.iter().filter(|tile| tile.part == part).count();
+            rows.put(top, 0, size.0, part.words(n), Style::default().fg(Color::Gray));
         }
         for at in &placed {
             self.tile_text(&mut rows, at, now, &refused);
@@ -325,25 +341,27 @@ impl Body {
         let Tile { key, session, computer, widget, part } = &self.tiles[at.tile];
         let (x, w, ink) = (at.x + 1, at.w.saturating_sub(2), part.ink().0);
         let plain = |color| Style::default().fg(color);
-        let muted = if *part == Part::Quiet { Color::DarkGray } else { Color::Gray };
-        let age = ago(now.saturating_sub(widget.at));
+        let old = matches!(part, Part::Stopped | Part::Earlier);
+        let muted = if old { Color::DarkGray } else { Color::Gray };
+        let age = ago(now.saturating_sub(widget.read_at()));
         let mut row = at.top;
         if self.wall {
             let room = rows.put_right(row, x, w, &age, plain(Color::DarkGray));
-            let name = if *part == Part::Quiet { Color::DarkGray } else { Color::LightCyan };
+            let name = if old { Color::DarkGray } else { Color::LightCyan };
             let used = rows.put(row, x, room, session, plain(name).add_modifier(Modifier::BOLD));
             if let Some(computer) = computer {
                 rows.put(row, x + used + 1, room.saturating_sub(used + 1), computer, plain(muted));
             }
             row += 1;
         }
-        let (said, said_ink) = match part {
-            Part::Failed => ("failed", Color::LightRed),
-            Part::Done => ("✓ done", Color::LightGreen),
-            Part::Quiet if !self.wall => (age.as_str(), Color::DarkGray),
-            _ => ("", Color::DarkGray),
+        let (said, said_ink) = match widget.state {
+            Some(WidgetState::Failed) => (format!("failed {}", clock(widget.at)), Color::LightRed),
+            Some(WidgetState::Done) => (format!("done {}", clock(widget.at)), Color::LightGreen),
+            // on the wall the part's line says the rest
+            None if widget.stopped(now) => (format!("{}since {}", if self.wall { "" } else { "no update " }, clock(widget.read_at())), Color::Yellow),
+            None => (String::new(), Color::DarkGray),
         };
-        let room = rows.put_right(row, x, w, said, plain(said_ink));
+        let room = rows.put_right(row, x, w, &said, plain(said_ink));
         rows.put(row, x, room, if widget.label.is_empty() { &widget.name } else { &widget.label }, plain(muted));
         row += 1;
         if let WidgetForm::Image { file } = &widget.form {

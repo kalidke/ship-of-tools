@@ -357,16 +357,14 @@ async fn the_page_is_given_every_computers_sessions_with_widgets() {
     row(&rows, "b", empty.dir.path(), Phase::Ready);
     Looks::default().look(&rows.list()).await;
     let told = |host: &str, points: usize| SessionWidgets {
-        host: host.into(), row: "ws-far-1".into(), handle: String::new(), name: "far".into(),
-        widgets: vec![Widget {
-            name: "loss".into(), label: String::new(), at: 1, state: None, ends: None,
-            form: WidgetForm::Series { points: vec![0.123_456_789_012_345_6; points], unit: None },
-        }],
+        host: host.into(), row: "ws-far-1".into(), handle: String::new(), name: "far".into(), state: "waiting".into(),
+        widgets: vec![Widget::new("loss", 1, WidgetForm::Series { points: vec![0.123_456_789_012_345_6; points], unit: None })],
     };
-    let given = sessions(&rows.list(), "host-a", vec![told("host-b", 3), told("host-a", 3), SessionWidgets { widgets: Vec::new(), ..told("host-c", 0) }]);
-    let named: Vec<_> = given.iter().map(|s| (s.host.as_str(), s.row.as_str(), s.name.as_str())).collect();
-    assert_eq!(named, [("host-a", own.workspace_id.as_str(), "a"), ("host-b", "ws-far-1", "far")]);
-    let many = sessions(&[], "host-a", (0..200).map(|_| told("host-b", MAX_WIDGET_POINTS)).collect());
+    let agents = json!({own.agent_name(): {"host": "host-a", "state": "blocked"}});
+    let given = sessions(&rows.list(), Some(&agents), "host-a", vec![told("host-b", 3), told("host-a", 3), SessionWidgets { widgets: Vec::new(), ..told("host-c", 0) }]);
+    let named: Vec<_> = given.iter().map(|s| (s.host.as_str(), s.row.as_str(), s.name.as_str(), s.state.as_str())).collect();
+    assert_eq!(named, [("host-a", own.workspace_id.as_str(), "a", "blocked"), ("host-b", "ws-far-1", "far", "waiting")]);
+    let many = sessions(&[], None, "host-a", (0..200).map(|_| told("host-b", MAX_WIDGET_POINTS)).collect());
     let bytes: usize = many.iter().map(|session| serde_json::to_vec(&session.widgets).unwrap().len()).sum();
     assert!(many.len() == 200 && bytes <= sot_protocol::MAX_WIDGETS_BYTES, "{bytes}");
 }
@@ -403,10 +401,7 @@ async fn the_sessions_of_a_folder_show_its_widgets_while_they_run() {
 /// one widget beside each list is of the list.
 #[test]
 fn the_states_answer_is_cut_as_the_list_is() {
-    let series = |name: &str| Widget {
-        name: name.into(), label: String::new(), at: 1, state: None, ends: None,
-        form: WidgetForm::Series { points: vec![0.123_456_789_012_345_6; MAX_WIDGET_POINTS], unit: None },
-    };
+    let series = |name: &str| Widget::new(name, 1, WidgetForm::Series { points: vec![0.123_456_789_012_345_6; MAX_WIDGET_POINTS], unit: None });
     let session = |n: usize| -> sot_protocol::DeclaredSession {
         let session = json!({"handle": format!("s{n}"), "state": "working", "summary": "", "status_at": "", "widgets": [series("a"), series("b")]});
         serde_json::from_value(session).unwrap()
@@ -416,6 +411,26 @@ fn the_states_answer_is_cut_as_the_list_is() {
     let bytes = serde_json::to_vec(&rows).unwrap().len();
     assert!(bytes < 2 * sot_protocol::MAX_WIDGETS_BYTES, "{bytes}");
     assert!(rows.len() == 60 && rows.iter().all(|row| row.widgets.len() == 2 && row.widget.as_ref() == row.widgets.first()));
+}
+
+/// The ready-made page `training` says how far it is in its data, so its line does; numbers of the widget's own come first, and no other page's
+/// data is read for it.
+#[tokio::test]
+async fn a_learning_networks_line_says_the_epochs_of_its_data() {
+    let project = Project::new();
+    let data = json!({"epoch": 47.5, "epochs": 120, "loss": [1.0]});
+    project.write("a", json!({"form": "page", "page": "training", "data": data}).to_string());
+    project.write("b", json!({"form": "page", "page": "training", "value": 2, "of": 9, "data": data}).to_string());
+    project.write("c", json!({"form": "page", "page": "computers", "data": data}).to_string());
+    project.write("d", json!({"form": "page", "page": "training", "now": "network 2", "read": 5, "every": 60}).to_string());
+    let rows = Workspaces::new();
+    let session = row(&rows, "a", project.dir.path(), Phase::Ready);
+    Looks::default().look(&rows.list()).await;
+    assert_eq!(session.widgets().iter().map(|w| w.far()).collect::<Vec<_>>(), [Some((47.5, Some(120.0))), Some((2.0, Some(9.0))), None, None]);
+    let said = &session.widgets()[3];
+    assert_eq!((said.now.as_str(), said.read, said.every), ("network 2", Some(5), Some(60)));
+    let whole = whole(&rows.list(), &session.workspace_id, "a").expect("the widget");
+    assert_eq!((whole.widget.far(), whole.data), (Some((47.5, Some(120.0))), data), "asked for whole it says the same, with its data");
 }
 
 /// A folder that does not answer holds a thread and its own widgets, which stay as they were; the next look reads the others.

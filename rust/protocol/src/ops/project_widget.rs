@@ -13,14 +13,22 @@ pub const MAX_WIDGET_LABEL: usize = 60;
 pub const MAX_WIDGET_NAME: usize = 255;
 /// The longest text of a `value` widget, in characters.
 pub const MAX_WIDGET_TEXT: usize = 40;
+/// The longest `now` of a widget, in characters.
+pub const MAX_WIDGET_NOW: usize = 60;
 /// The longest unit of a `value` or `series` widget, in characters.
 pub const MAX_WIDGET_UNIT: usize = 16;
 /// The most points a `series` widget keeps: its last ones.
 pub const MAX_WIDGET_POINTS: usize = 500;
 /// The most widgets a folder shows.
 pub const MAX_WIDGETS: usize = 8;
-/// A widget whose file was not written for this many seconds is taken for one of a job that does not run.
+/// A widget that says nothing of how often it is read has stopped being read after this many seconds.
 pub const WIDGET_RUNS_SECS: u64 = 15 * 60;
+/// And one that says it, after this many times that long, and never before a minute.
+const MISSED: u64 = 3;
+const LEAST_SECS: u64 = 60;
+/// One that ended, or was not written, this many seconds ago is one of earlier; where it is written seldom, after ten times that long.
+pub const WIDGET_EARLIER_SECS: u64 = 3600;
+const SELDOM: u64 = 10;
 /// The longest path of an `image` widget's file or of a `page` widget's page, in characters: a longer one is no widget, since a
 /// cut path names another file.
 pub const MAX_WIDGET_FILE: usize = 512;
@@ -116,9 +124,19 @@ pub enum WidgetState {
     Failed,
 }
 
+/// How far a job is. A member that is no number is none.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
+pub struct HowFar {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub of: Option<f64>,
+}
+
 /// One widget of a session's folder: the file `.sot-widgets/<name>.json` there, and `at`, the Unix second of its last write.
 /// On the wire the form's own members sit beside the others, for example
-/// `{"form":"progress","name":"epoch","label":"epoch","at":1767225600,"value":3,"of":10}`.
+/// `{"form":"progress","name":"epoch","label":"epoch","at":1767225600,"value":3,"of":10}`. What every widget may say of its job, whatever
+/// its form, is `now`, `value` and `of`, `read` and `every`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Widget {
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -134,8 +152,20 @@ pub struct Widget {
     /// none where that is not known, and never from the file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ends: Option<u64>,
+    /// What runs now, in a few words.
+    #[serde(default, skip_serializing_if = "String::is_empty", deserialize_with = "text_or_none")]
+    pub now: String,
+    /// The Unix second at which the job's own state was read, by the clock of who read it.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "lenient_seconds")]
+    pub read: Option<u64>,
+    /// How many seconds lie between two readings.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "lenient_seconds_up")]
+    pub every: Option<u64>,
     #[serde(flatten)]
     pub form: WidgetForm,
+    /// Of every form but `progress`, whose own members these two are ([`Widget::far`]): of one it is none.
+    #[serde(flatten, deserialize_with = "how_far_beside")]
+    pub how_far: HowFar,
 }
 
 /// The first `max` characters of `s`: a cut is on a character boundary.
@@ -147,6 +177,11 @@ fn cut(s: String, max: usize) -> String {
 }
 
 impl Widget {
+    /// The widget of a job that runs and says nothing of itself but its form.
+    pub fn new(name: impl Into<String>, at: u64, form: WidgetForm) -> Self {
+        Widget { name: name.into(), label: String::new(), at, state: None, ends: None, now: String::new(), read: None, every: None, form, how_far: HowFar::default() }
+    }
+
     /// The widget as the wire may carry it: the one function of its bounds, which the reader of a widget's file and every
     /// reader of a peer's widget applies. A label is cut to `MAX_WIDGET_LABEL` characters, a text to `MAX_WIDGET_TEXT`, a unit to `MAX_WIDGET_UNIT` (an empty one is none), and a series keeps its last
     /// `MAX_WIDGET_POINTS` points; a cut is never a refusal. A number JSON cannot carry (not finite) never reaches the wire:
@@ -173,9 +208,37 @@ impl Widget {
                     && (!is_ready_page(&page) || page.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))) => WidgetForm::Page { page, size, made },
             WidgetForm::Image { .. } | WidgetForm::Page { .. } => return None,
         };
+        let finite = |n: Option<f64>| n.filter(|n| n.is_finite());
+        let how_far = HowFar { value: finite(self.how_far.value), of: finite(self.how_far.of) };
         Some(Widget {
-            name: self.name, label: cut(self.label, MAX_WIDGET_LABEL), at: self.at, state: self.state, ends: self.ends, form,
+            name: self.name, label: cut(self.label, MAX_WIDGET_LABEL), at: self.at, state: self.state, ends: self.ends, now: cut(self.now, MAX_WIDGET_NOW),
+            read: self.read, every: self.every.filter(|secs| *secs > 0), form, how_far,
         })
+    }
+
+    /// How far its job is, as its form says or as is said beside it: the value, and of how many.
+    pub fn far(&self) -> Option<(f64, Option<f64>)> {
+        match self.form {
+            WidgetForm::Progress { value, of } => Some((value, Some(of))),
+            _ => self.how_far.value.map(|value| (value, self.how_far.of)),
+        }
+    }
+
+    /// The Unix second its job was last read: as it says, or that of its file's last write.
+    pub fn read_at(&self) -> u64 {
+        self.read.unwrap_or(self.at)
+    }
+
+    /// Whether its job runs and is read no more, at the Unix second `now`: what it says is old and says nothing of now.
+    pub fn stopped(&self, now: u64) -> bool {
+        let bound = self.every.map_or(WIDGET_RUNS_SECS, |secs| secs.saturating_mul(MISSED).max(LEAST_SECS));
+        self.state.is_none() && now.saturating_sub(self.read_at()) > bound
+    }
+
+    /// Whether it is one of earlier at the Unix second `now`. One that failed is not, until it is written again or taken away.
+    pub fn earlier(&self, now: u64) -> bool {
+        let seldom = self.every.filter(|_| self.state.is_none()).unwrap_or(0).saturating_mul(SELDOM);
+        self.state != Some(WidgetState::Failed) && now.saturating_sub(self.at) > WIDGET_EARLIER_SECS.max(seldom)
     }
 }
 
@@ -205,6 +268,9 @@ pub struct SessionWidgets {
     /// What the window's session strip calls it.
     #[serde(default)]
     pub name: String,
+    /// The session's own work state, by the registry's word (`working`, `waiting`, `blocked`, `done`, `idle`); empty where none is known.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub state: String,
     #[serde(default, deserialize_with = "lenient_widgets")]
     pub widgets: Vec<Widget>,
 }
@@ -258,6 +324,34 @@ fn finite_points<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<f64>, D::Error> 
 /// `deserialize_with` for a widget's state: one this build does not know, or of another type, is none.
 fn lenient_state<'de, D: Deserializer<'de>>(d: D) -> Result<Option<WidgetState>, D::Error> {
     Ok(serde_json::from_value(serde_json::Value::deserialize(d)?).unwrap_or(None))
+}
+
+/// `deserialize_with` for a number: anything else is none.
+fn lenient_number<'de, D: Deserializer<'de>>(d: D) -> Result<Option<f64>, D::Error> {
+    Ok(serde_json::Value::deserialize(d)?.as_f64())
+}
+
+/// `deserialize_with` for how far a job is: none beside a form that says it itself.
+fn how_far_beside<'de, D: Deserializer<'de>>(d: D) -> Result<HowFar, D::Error> {
+    #[derive(Deserialize)]
+    struct Beside {
+        form: String,
+        #[serde(default, deserialize_with = "lenient_number")]
+        value: Option<f64>,
+        #[serde(default, deserialize_with = "lenient_number")]
+        of: Option<f64>,
+    }
+    let Beside { form, value, of } = Beside::deserialize(d)?;
+    Ok(if form == "progress" { HowFar::default() } else { HowFar { value, of } })
+}
+
+/// `deserialize_with` for whole seconds: a fraction is dropped, or, of a time between two readings, made whole; anything else is none.
+fn lenient_seconds<'de, D: Deserializer<'de>>(d: D) -> Result<Option<u64>, D::Error> {
+    Ok(lenient_number(d)?.filter(|secs| *secs >= 0.0).map(|secs| secs as u64))
+}
+
+fn lenient_seconds_up<'de, D: Deserializer<'de>>(d: D) -> Result<Option<u64>, D::Error> {
+    Ok(lenient_number(d)?.filter(|secs| *secs > 0.0).map(|secs| secs.ceil() as u64))
 }
 
 /// `deserialize_with` for a page's size, read as a widget's state is.

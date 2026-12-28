@@ -840,7 +840,7 @@ of each.
   `sot-capsule` started, found through the session's own process ancestors, since a session's shell has no
   `/dev/tty` and its output is captured. Linux and macOS only; the window's half, the copy to the clipboard of the
   session on screen, is the agent pane's (fe-ui). No test here: the skill's command reads the live process tree.
-- The skill `widget` (`claude/widget/`, and the row plugin's list `codex/shared-skills.txt`) tells a session to give a long job a live widget: the one-line forms, the ready-made pages and what each takes
+- The skill `widget` (`claude/widget/`, and the row plugin's list `codex/shared-skills.txt`) tells a session to give a long job a live widget: the three answers its file gives and a program reads from the job (what runs, how far, how old), pictures of the task that goes on, the one-line forms, the ready-made pages and what each takes
   (`references/widgets.md`), and a page of its own by one whole example, a page and the job that feeds it. It says that a live page shows only for a session on the hub, and that a session looks at its page once itself, drawn by a browser of this
   computer, or says that it has not seen it. `show-result` only points there. The example, the job and the look were run as they stand in the text (2026-12-27); no test runs them. On Windows the Codex plugin leaves the skill out, since its commands
   were not checked from PowerShell. The format and the page are rows', wire's and pages' (`rust/backend/pages/CLAUDE.md`).
@@ -888,19 +888,21 @@ of each.
   there is. An image is a PNG, a JPEG or an SVG by its name, in the project's folder with every folder on the way resolved, and is written
   as its path from there. A page is an HTML file by the same rule, or the bare name of one that comes with the release, which is not checked here (the tile says which there are); its data is one JSON object, from `--data <file>` or `--stdin`, and
   its size `--size s|m|l`. With neither data nor size given it keeps those its file had, so a state alone ends it; data that is no object, or that makes the file more than 1 MB, is not kept. `clear` removes one name's file, or with no name every widget's file of the folder and nothing else.
-  It reads its own arguments before the dispatcher's flag loop (`--unit`, `--label`, `--name`, `--state`, `--size`, `--data`, `--stdin`, `--`; a negative
+  Every form also takes what the line over a widget says (wire guarantee 20): `--now`, `--value` and `--of` (a progress has them as its two numbers), `--read` and `--every`. The time of the call is the reading where what runs or a value is given and no
+  `--read`. A job that ends (`--state`) with no `--now`, no `--value` and no data given keeps what its file last said of them.
+  It reads its own arguments before the dispatcher's flag loop (those, `--unit`, `--label`, `--name`, `--state`, `--size`, `--data`, `--stdin`, `--`; a negative
   number, `-inf` and `-nan` are arguments, a text that starts with `-` follows `--`). Exit 2 with the usage on standard error and nothing written is for a
   command line it cannot read and nothing else: an unknown form or flag, a missing or extra argument, a flag a form does not
   take, a name or a state that is none. What a job measured is content and never ends it (a job runs this under `set -e`): a number is a plain decimal with an
   optional exponent, and any other word, `nan` and `inf` among them, is not one; a series leaves such a word out and says so in
-  one line after it is kept; a progress with one is not kept; a
+  one line after it is kept, as do the four options that take a number; a progress with one is not kept; a
   `value` takes any text, and an empty text is not kept; a number outside the range of a double is left out the same way. The
   numbers are read by one jq process however many there are. The jq program uses no name jq 1.6 reserves
   (`comm/tests/test-status-floor.sh` scans the staged scripts for them). It prints nothing when the widget was kept, and exits 0
   whenever the command line was readable, so a job may call it in its loop and go on; when no widget was kept it says why in
   exactly one line of standard error, `widget not kept: ...`. Limit: a picture that is itself a link out of the folder is kept and
   shown nowhere. Bash 3.2 and Git Bash safe (a number's regex is held in a variable, no empty array is expanded).
-  `tests/test-sot-fe-widget.sh` covers each form's file, the names, the folder and git, a series' life, free text, the exit-2
+  `tests/test-sot-fe-widget.sh` covers each form's file, what each says of its job, the names, the folder and git, a series' life, free text, the exit-2
   cases, what a job measured, images in and out of the folder, a page and its data, `clear`, the rename, a folder that cannot be written and a native
   jq's line endings; it is in the hermetic agents step of the Linux slow-checks job of `release-gate.yml`, and no hosted Windows job
   runs it.

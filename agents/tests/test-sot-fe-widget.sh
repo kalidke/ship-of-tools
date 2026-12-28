@@ -59,8 +59,8 @@ widget() {
 }
 quiet() { [ "$SH_RC" = 0 ] && [ -z "$SH_OUT" ] && [ -z "$SH_ERR" ]; }
 said() { echo "rc=$SH_RC out=$SH_OUT err=$SH_ERR"; }
-# the file of the widget $1 as sorted compact JSON
-file_of() { jq -S -c . "$DIR/$1.json" 2>/dev/null; }
+# the file of the widget $1 as sorted compact JSON, without the time of a reading, which a case of its own checks
+file_of() { jq -S -c 'del(.read)' "$DIR/$1.json" 2>/dev/null; }
 points() { jq -c .points "$DIR/$1.json" 2>/dev/null; }
 
 # --- cases -----------------------------------------------------------------
@@ -168,6 +168,11 @@ image a.png --data d.json
 clear --stdin
 clear now
 clear --state done
+clear --now fitting
+progress 1 2 --value 3
+progress 1 2 --of 3
+value ok --now
+value ok --every
 frobnicate 1
 --unit nm
 value ok --color red
@@ -182,6 +187,34 @@ ARGS
     widget -- -h
     [ "$SH_RC" = 0 ] && contains "$SH_OUT$SH_ERR" "sot-fe widget value" || { echo "help: $(said)"; bad=1; }
     [ ! -e "$DIR" ] || { echo "wrote $(ls -a "$DIR")"; bad=1; }
+    [ "$bad" = 0 ]
+}
+
+# What runs, how far it is, when that was read and how often is said beside every form. The reading is the call's own time where what runs or
+# a value is given and no other; a word that is no number is left out and said; and a job that ends with none of it keeps what it last said.
+case_every_form_says_what_runs_and_how_far() {
+    local bad=0 form before after
+    facts() { jq -S -c '{now, value, of, read, every}' "$DIR/$1.json" 2>/dev/null; }
+    : > "$ROOT/fit.png"; : > "$ROOT/own.html"
+    for form in "value ok" "series 1 2" "image $ROOT/fit.png" "page $ROOT/own.html"; do
+        # shellcheck disable=SC2086
+        widget -- $form --name f --now 'fitting "block" 4' --value 4 --of 12 --read 1798430400.5 --every 60
+        quiet && [ "$(facts f)" = '{"every":60,"now":"fitting \"block\" 4","of":12,"read":1798430400.5,"value":4}' ] || { echo "$form: $(said) $(facts f)"; bad=1; }
+    done
+    before="$(date +%s)"
+    widget -- value ok --name a --now fitting; widget -- value ok --name b --value 3; widget -- progress 3 10 --name c
+    after="$(date +%s)"
+    for form in a b c; do
+        jq -e --argjson before "$before" --argjson after "$after" '.read >= $before and .read <= $after' "$DIR/$form.json" > /dev/null || { echo "$form: $(facts "$form")"; bad=1; }
+    done
+    widget -- value ok --name d --every 5
+    [ "$(facts d)" = '{"every":5,"now":null,"of":null,"read":null,"value":null}' ] || { echo "d: $(facts d)"; bad=1; }
+    widget -- value ok --name e --now fitting --value nan --of 3 --read 5
+    [ "$SH_RC" = 0 ] && [ "$SH_ERR" = "widget kept without --value: that takes a finite number." ] && [ "$(facts e)" = '{"every":null,"now":"fitting","of":3,"read":5,"value":null}' ] || { echo "e: $(said) $(facts e)"; bad=1; }
+    widget -- image "$ROOT/fit.png" --name f --now "fitting block 5" --value 5 --of 12; widget -- image "$ROOT/fit.png" --name f --state failed
+    quiet && [ "$(jq -S -c . "$DIR/f.json")" = '{"file":"fit.png","form":"image","now":"fitting block 5","of":12,"state":"failed","value":5}' ] || { echo "ended: $(said) $(cat "$DIR/f.json")"; bad=1; }
+    widget -- value ok --name f --state done --now "all blocks"
+    [ "$(jq -c '[.now, .value, .state]' "$DIR/f.json")" = '["all blocks",null,"done"]' ] || { echo "ended with words: $(cat "$DIR/f.json")"; bad=1; }
     [ "$bad" = 0 ]
 }
 
@@ -377,6 +410,7 @@ check "free text arrives as typed"                                              
 check "a name is made of the label"                                              case_a_name_is_made_of_the_label
 check "arguments it cannot read are exit 2 and write nothing"                    case_arguments_it_cannot_read_are_exit_2_and_write_nothing
 check "what a job measured never ends it"                                        case_what_a_job_measured_never_ends_it
+check "every form says what runs and how far"                                     case_every_form_says_what_runs_and_how_far
 check "a series goes on until it ends"                                           case_a_series_goes_on_until_it_ends
 check "many numbers cost one jq process and the last 500 are kept"               case_many_numbers_cost_one_jq_process
 check "an image is a file of the project"                                        case_an_image_is_a_file_of_the_project

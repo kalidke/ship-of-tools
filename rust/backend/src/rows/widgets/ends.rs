@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, VecDeque};
 
-use sot_protocol::{Widget, WidgetForm};
+use sot_protocol::Widget;
 
 /// The shortest time between the first and the last move that a pace is read from, in seconds.
 const APART: u64 = 60;
@@ -43,8 +43,7 @@ impl Ends {
         let mut running = HashMap::new();
         for widget in widgets {
             widget.ends = None;
-            let (WidgetForm::Progress { value, of }, None) = (&widget.form, widget.state) else { continue };
-            let (value, of) = (*value, *of);
+            let (Some((value, Some(of))), None) = (widget.far(), widget.state) else { continue };
             let mut seen = self.0.remove(&widget.name).unwrap_or_else(|| Seen { value, of, moves: VecDeque::new() });
             if value < seen.value || of != seen.of || seen.moves.back().is_some_and(|(at, _)| widget.at < *at) {
                 seen = Seen { value, of, moves: VecDeque::new() };

@@ -251,7 +251,8 @@ pub async fn run(opts: Opts) -> Result<()> {
     ).with_shared(shared_ws.ops(workspaces.clone())).with_widgets(crate::pages::site::verbs::WidgetOps {
         list: Arc::new(move |page| {
             let host = store::declared_host();
-            (crate::rows::widget_sessions(&widget_rows.list(), &host, widget_windows.declared_widgets(page)), host)
+            let agents = crate::comm::registry::registry::try_read_comm_agents().ok().map(serde_json::Value::Object);
+            (crate::rows::widget_sessions(&widget_rows.list(), agents.as_ref(), &host, widget_windows.declared_widgets(page)), host)
         }),
         one: Arc::new(move |row, name| crate::rows::whole_widget(&whole_rows.list(), row, name)),
     }).with_direct(

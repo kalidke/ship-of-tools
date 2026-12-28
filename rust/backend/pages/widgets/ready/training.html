@@ -2,11 +2,10 @@
 <!-- A network learning. One JSON object, whole each time; `loss` alone is enough, `epoch` and `epochs` make it better. Under 1 MiB: about 100,000 numbers in all.
   loss           needed    the training loss from the start to now: a list of one number an epoch, or one a batch (then it draws every batch and their mean)
   epoch          wanted    epochs trained so far, such as 47 or 47.3; without it each number of `loss` counts as one epoch
-  epochs         wanted    epochs planned, such as 120
+  epochs         wanted    epochs planned, such as 120. The line above the page says both, with the time left, where the widget has no `value` of its own
   validation     optional  the validation loss, a list as `loss`; all words then speak of it
   earlier        optional  earlier runs to compare with: a list of such lists, each may be { "name": "...", "loss": [...] }; the same kind of loss as `validation`, or as `loss` without it
   learning_rate  optional  the rate now, one number; or a list as `loss`; or the whole plan, a list of `epochs` numbers
-  seconds        optional  how long it has trained so far, in seconds; gives the time left
   pictures       optional  [{ "label": "its answer", "image": "data:image/png;base64,..." }], PNG or JPEG, up to 24; labels that repeat make rows
   In any list a number may be [epoch, value]. A list shorter than `epoch` counts as one number every so many whole epochs, a longer one as evenly spread. null is a gap;
   so is what a list made in full at the start (`epochs` numbers) still holds of null or 0 beyond `epoch`. -->
@@ -36,7 +35,7 @@ const means = (p, size) => { const out = []; let b = -1, s = 0, n = 0, x = 0, mo
 const at = (p, x) => { let a = 0, b = p.length - 1; if (x <= p[0][0]) return p[0][1]; if (x >= p[b][0]) return p[b][1]; while (b - a > 1) { const k = (a + b) >> 1; if (p[k][0] <= x) a = k; else b = k; } return kit.lerp(p[a][1], p[b][1], (x - p[a][0]) / (p[b][0] - p[a][0] || 1)); };
 
 function read(raw) {
-  const d = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}, V = { epochs: plus(d.epochs), seconds: plus(d.seconds) }; let epoch = number(d.epoch); if (epoch !== null && epoch < 0) epoch = null;
+  const d = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}, V = { epochs: plus(d.epochs) }; let epoch = number(d.epoch); if (epoch !== null && epoch < 0) epoch = null;
   const L = points(d.loss, epoch, undefined, V.epochs), W = points(d.validation, epoch, undefined, V.epochs), size = epoch >= 12 ? Math.ceil(epoch / 300) : (epoch || 1) / 12, each = L.p.length >= 40 && L.step < .25; // one number a batch
   V.train = each ? means(L.p, size) : L.p; V.dots = []; if (each) { let k = 1; while (L.p.length / k > 12000) k *= 2; V.dots = L.p.filter((_, i) => i % k === 0); }
   V.val = W.p.length > 0; V.hero = V.val ? W.p : V.train; if (V.val && !V.train.length) V.train = []; V.tail = L.tail; V.last = L.p.at(-1)?.[0] ?? 0; if (!V.hero.length) return { ...V, epoch: epoch ?? 0, empty: true };
@@ -62,7 +61,6 @@ function read(raw) {
 const comma = (n) => n.toLocaleString('en-US'), ep = (x) => comma(Math.max(1, Math.ceil(x - 1e-6))), count = (n, s) => `${comma(n)} ${s}${n === 1 ? '' : 's'}`, cut = (s, n) => s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s;
 const num = (v) => { const a = Math.abs(v); return a === 0 ? '0' : a >= 1e6 || a < 1e-4 ? v.toExponential(2).replace('e+', 'e') : a >= 1000 ? comma(Math.round(v)) : v.toFixed(clamp(2 - Math.floor(lg(a)), 0, 6)); };
 const plain = (v) => { const a = Math.abs(v); return a && (a >= 1e6 || a < 9.99e-6) ? Number(v.toPrecision(2)).toExponential().replace('e+', 'e') : a >= 1e4 ? comma(Number(v.toPrecision(3))) : String(Number(v.toPrecision(3))); };
-const long = (s) => s < 90 ? `${Math.max(1, Math.round(s))} s` : s < 5400 ? `${Math.round(s / 60)} min` : s < 172800 ? `${(s / 3600).toFixed(1)} h` : `${(s / 86400).toFixed(1)} days`;
 // The rules. With an earlier run: this run's lowest loss so far against the lowest the best earlier run had by the same epoch, in percent, level under 1%.
 // Without: still improving if the lowest came in the last tenth of the epochs so far (at least the last two), else no better since then; under five numbers only the last one is told.
 function headline(V) {
@@ -81,7 +79,7 @@ function headline(V) {
 
 // ---- Where things are, for this size and these data. ----
 let V = { empty: true, epoch: 0, epochs: null }, L = null, next = null, sent = 0, back, light, front, g, line, dots, fill, halo, most, bufs = {}, mouse = null, busy = 2, slots = [];
-const G = { now: kit.glide(0, 5), xmax: kit.glide(1, 5), lo: kit.glide(0, 5), hi: kit.glide(1, 5), be: kit.glide(0, 6), bv: kit.glide(0, 6), part: kit.glide(0, 5), fade: kit.glide(1, 9) };
+const G = { now: kit.glide(0, 5), xmax: kit.glide(1, 5), lo: kit.glide(0, 5), hi: kit.glide(1, 5), be: kit.glide(0, 6), bv: kit.glide(0, 6), fade: kit.glide(1, 9) };
 const font = (size, weight = 500) => `${weight} ${size}px Sans, system-ui, sans-serif`, wide = (s, size = L.f, weight = 500) => { const c = front.ctx; c.font = font(size, weight); return c.measureText(s).width; };
 const fits = (s, room, size, weight) => { if (wide(s, size, weight) <= room) return s; let a = 0, b = s.length; while (b - a > 1) { const k = (a + b) >> 1; if (wide(s.slice(0, k) + '…', size, weight) <= room) a = k; else b = k; } return a ? s.slice(0, a).trimEnd() + '…' : ''; };
 const nice = (x) => { const p = 10 ** Math.floor(lg(x)), k = x / p; return (k <= 1 ? 1 : k <= 2 ? 2 : k <= 5 ? 5 : 10) * p; };
@@ -95,13 +93,10 @@ function pack(room, tall) {
 }
 function place() {
   const w = back.w, h = back.h, big = large(), f = big ? 15 : 12.5, short = h < 340, thinw = w < 560, pad = big ? 32 : thinw ? 14 : 18, title = big ? (h < 640 ? 40 : 56) : short ? 24 : thinw ? 26 : 34; L = { w, h, big, f, short, thinw, pad };
-  // The head: what is so on the left, how far it is on the right.
-  const top = big ? 28 : short ? 10 : 14, r = big ? 56 : short || thinw ? 19 : 34; L.ring = V.epochs && w >= 380 ? { x: w - pad - r, y: top + r, r } : null; const right = L.ring ? L.ring.x - r - (big ? 16 : 10) : w - pad;
-  const e = V.epoch < 10 && V.epoch % 1 > .05 ? V.epoch.toFixed(1) : comma(Math.floor(V.epoch + 1e-6)), part = V.epochs ? `epoch ${e} of ${comma(V.epochs)}` : V.epoch ? `epoch ${e}` : '', done = V.epochs && V.epoch >= V.epochs, time = done ? 'finished' : V.seconds && V.epoch > 0 ? V.epochs ? `${long(V.seconds / V.epoch * (V.epochs - V.epoch))} left` : `${long(V.seconds)} so far` : '';
-  const s1 = big ? 22 : short || thinw ? 14 : 16, mid = top + r; L.side = time ? [[time, right, mid - (big ? 3 : 2), s1, 600, done ? C.green : C.ink], [part, right, mid + f + (big ? 6 : 3), f, 500, C.dim]] : part ? [[part, right, mid + s1 * .36, s1, 600, C.ink]] : [];
-  const taken = L.side.reduce((a, q) => Math.max(a, wide(q[0], q[3], q[4])), 0), room = right - taken - pad - 14; L.words = V.empty ? null : V.words; L.room = room;
+  // The head: what is so. How far it is and how long it has left stand in the line above the page.
+  const top = big ? 28 : short ? 10 : 14, room = w - 2 * pad; L.words = V.empty ? null : V.words; L.room = room;
   if (L.words) { const icon = L.words.icon ? title * .78 : 0; let size = title; while (size > 14 && wide(L.words.head, size, 600) + icon * size / title > room) size -= 1; L.title = { size, icon: L.words.icon ? size * .78 : 0, x: pad, y: top + title * .82, s: fits(L.words.head, room - (L.words.icon ? size * .78 : 0), size, 600) }; L.line = { s: L.words.lines.find((s) => wide(s) <= room) ?? fits(L.words.lines.at(-1), room, f), y: top + title * .82 + f + (big ? 12 : 7) }; }
-  let y0 = Math.max(top + title * .82 + f + (big ? 12 : 7) + 6, top + 2 * r) + (big ? 26 : short ? 12 : 16); if (V.empty) return;
+  let y0 = top + title * .82 + f + (big ? 12 : 7) + 6 + (big ? 26 : short ? 12 : 16); if (V.empty) return;
   L.dotWords = V.dots.length && !short ? 'each dot: the training loss of one batch' : ''; if (L.dotWords) y0 += f + 2;
   // The pictures: a panel on the right, or a row under the head of a narrow tall frame.
   let edge = w - pad; L.pics = null; if (thinw || (w < 700 && !short)) { if (h >= 460) { const p = pack(w - 2 * pad, Math.min(150, h * .27)); if (p) { L.pics = { ...p, x: pad, y: y0 - (L.dotWords ? f + 8 : 6) }; y0 += p.h + 12; } } }
@@ -164,14 +159,10 @@ function behind() {
 const say = (s, x, y, o = {}) => { const c = front.ctx; c.font = font(o.size ?? L.f, o.weight); c.textAlign = o.align ?? 'left'; c.textBaseline = 'alphabetic'; c.lineJoin = 'round'; c.lineWidth = 4; c.strokeStyle = 'rgba(8,13,25,.82)'; c.strokeText(s, x, y); c.fillStyle = o.color ?? C.ink; c.fillText(s, x, y); };
 function over() {
   const c = front.ctx, f = L.f; c.clearRect(0, 0, L.w, L.h);
-  if (L.ring) { const R = L.ring, n = Math.max(1, Math.min(Math.round(V.epochs), R.r > 50 ? 120 : R.r > 30 ? 90 : 45)), on = G.part.x * n, deep = R.r * .23; const arc = (i, to, hue, out) => { const w = 2 * Math.PI / n, gap = Math.min(w * .3, .05), a = -Math.PI / 2 + i * w; c.strokeStyle = hue; c.lineWidth = deep + out; c.beginPath(); c.arc(R.x, R.y, R.r - (deep + out) / 2, a + gap / 2, a + gap / 2 + (w - gap) * to); c.stroke(); };
-    for (let i = 0; i < n; i++) { const to = clamp(on - i), last = n > 20 && to > 0 && on - i <= 1 + 1e-6 && V.epoch < V.epochs; if (to < 1) arc(i, 1, 'rgba(120,140,180,.22)', 0); if (to > 0) arc(i, last ? 1 : to, last ? C.ink : kit.alpha(C.blue, .95), last ? 2.5 : 0); }
-    if (R.r > 30) { const s = R.r > 50 ? 28 : 16; say(`${Math.floor(clamp(V.epoch / V.epochs) * 100 + 1e-6)}%`, R.x, R.y + s * .36, { size: s, weight: 600, align: 'center' }); } }
-  for (const [s, x, y, size, weight, color] of L.side) say(s, x, y, { size, weight, color, align: 'right' });
   if (V.empty) { const y = Math.max(L.h / 2, 96), s = fits('Waiting for the first loss', L.w - 2 * L.pad, L.big ? 34 : 20, 600); say(s, L.w / 2, y, { size: L.big ? 34 : 20, weight: 600, align: 'center' }); front.el.setAttribute('aria-label', 'Waiting for the first loss'); return; }
   // The one thing to know.
   const T = L.title, W = L.words, i = T.icon, ix = T.x, iy = T.y - T.size * .36; c.fillStyle = c.strokeStyle = W.hue; if (i) { const a = i * .33; c.beginPath(); if (W.icon === 'down') { c.moveTo(ix, iy - a * .8); c.lineTo(ix + 2 * a, iy - a * .8); c.lineTo(ix + a, iy + a); c.fill(); } else if (W.icon === 'up') { c.moveTo(ix, iy + a * .8); c.lineTo(ix + 2 * a, iy + a * .8); c.lineTo(ix + a, iy - a); c.fill(); } else if (W.icon === 'flat') c.fillRect(ix, iy - a * .22, 2 * a, a * .44); else { c.lineWidth = a * .42; c.lineCap = 'round'; c.lineJoin = 'round'; c.moveTo(ix + a * .1, iy + a * .1); c.lineTo(ix + a * .75, iy + a * .75); c.lineTo(ix + a * 1.9, iy - a * .75); c.stroke(); c.lineCap = 'butt'; } }
-  say(T.s, T.x + i, T.y, { size: T.size, weight: 600 }); if (L.line.s) say(L.line.s, L.pad, L.line.y, { color: C.dim }); front.el.setAttribute('aria-label', `${W.head}. ${W.lines[0]}. ${L.side.map((s) => s[0]).join(', ')}`);
+  say(T.s, T.x + i, T.y, { size: T.size, weight: 600 }); if (L.line.s) say(L.line.s, L.pad, L.line.y, { color: C.dim }); front.el.setAttribute('aria-label', `${W.head}. ${W.lines[0]}`);
   if (L.dotWords) { const s = fits(L.dotWords, L.x1 - L.x0, f); say(s, L.x1, L.y0 - 7, { color: C.dim, align: 'right' }); }
   // The front of this run, and the lowest so far.
   const now = G.now.x, hx = X(Math.min(now, V.end[0])), hy = Y(at(V.hero, now)); c.fillStyle = C.amber; c.strokeStyle = 'rgba(8,13,25,.9)'; c.lineWidth = 1.5; c.beginPath(); c.arc(hx, hy, L.big ? 5 : 3.6, 0, 7); c.fill(); c.stroke();
@@ -199,8 +190,8 @@ const wake = (s = 1.6) => { busy = Math.max(busy, s); if (calm && sent) dispatch
 const paint = () => { behind(); if (g) shine(); over(); };
 function layout() { if (!front) return; place(); busy = Math.max(busy, .3); }
 function take(v, snap) {
-  snap ||= calm || V.empty || v.empty || V.log !== v.log; V = v; place(); build(); if (V.empty) { G.part.x = V.epochs ? clamp(V.epoch / V.epochs) : 0; G.part.to(G.part.x); return; }
-  for (const [k, to] of [['now', V.now], ['xmax', V.xmax], ['lo', V.lo], ['hi', V.hi], ['be', V.best[0]], ['bv', V.S(V.best[1])], ['part', V.epochs ? clamp(V.epoch / V.epochs) : 0]]) { G[k].to(to); if (snap) G[k].x = to; }
+  snap ||= calm || V.empty || v.empty || V.log !== v.log; V = v; place(); build(); if (V.empty) return;
+  for (const [k, to] of [['now', V.now], ['xmax', V.xmax], ['lo', V.lo], ['hi', V.hi], ['be', V.best[0]], ['bv', V.S(V.best[1])]]) { G[k].to(to); if (snap) G[k].x = to; }
 }
 function show(list) {
   const P = (Array.isArray(list) ? list : []).map((p) => typeof p === 'string' ? { label: '', image: p } : { label: typeof p?.label === 'string' || number(p?.label) !== null ? String(p.label).trim() : '', image: p?.image }).filter((p) => typeof p.image === 'string' && /^data:image\/(png|jpe?g|gif|webp)[;,]/i.test(p.image)).slice(0, 24); slots.length = Math.min(slots.length, P.length);

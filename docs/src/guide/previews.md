@@ -288,7 +288,7 @@ A job shows how it is going with a [widget](widgets.md), a small file in its pro
 (see [A page that acts](#A-page-that-acts)) finds the widgets of a running session's folder on the session's entry, and
 draws them itself: `widgets`, a list by name, and `widget`, for a page that draws one: of those that are no image and no page and
 were written within 15 minutes of the last one written, the first by name. A widget has a `name`, a `label` (empty when none was given), the time of its last write as `at` in Unix seconds, a
-`state` (`done` or `failed`) once its job has ended, a `form`, and the members of its form:
+`state` (`done` or `failed`) once its job has ended, `now`, `value`, `of`, `read` and `every` where its job says [how it stands](widgets.md#The-file), a `form`, and the members of its form:
 
 | `form` | members | what it is |
 |---|---|---|

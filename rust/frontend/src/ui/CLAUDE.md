@@ -1251,7 +1251,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   - Covered, by the Queue, Help, a dialog, the help's box or the home page, the drawer is not closed: the view is hidden and told nothing (`tell_widgets_page`), so what a person typed in a widget's page is there after.
   - The fragment says what it shows: `session=<id>`, or `all&order=<ids>` with the sessions that have widgets in the strip's order, or `closed`; `&keys` while it has the keys; and `&back=<n>`, another number when it is to come back to its tiles. An id is a session's computer
     and its row's id there (`page_id`). Its go to a widget comes as the command `goto_widget` and is Enter's own (`go_to_widget`).
-  - The hub lists the page its own sessions. Those of the other computers this window is connected to the window tells it (`fe.widgets`, `tell_other_computers_widgets`): all of them, once at each change, while the page draws, and again at the
+  - The hub lists the page its own sessions, each with its work state. Those of the other computers this window is connected to the window tells it (`fe.widgets`, `tell_other_computers_widgets`): all of them, once at each change, while the page draws, and again at the
     hub's next connection. So the page has every session the window's own drawing has, each about as late.
   - The keys: the page is told the drawer's actions and the scroll in its address, and has them all; the window's own chords pass from it as from any page. Those that leave the drawer, Escape among them, come told as named while its title says that a widget is large or its page has the keys
     (input's contract; the view's guarantee 21), and then bring the page back to its tiles (`widgets_page_goes_back`). No widget's page sees them, so none can keep a person in it, nor send them out of it in the middle of a sentence.
@@ -1266,8 +1266,9 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   - `Body` (`body.rs`, pure): one tile for each widget, of the shown session alone or of every session of the connected computers. One
     function places the tiles for the text, the figures, the mark and the scroll, in both views: as many across as fit at 28 cells,
     48 at the widest, those of a row as high as the highest needs. On the wall a tile has its session's name, its computer's where that
-    is not the hub, and how long ago it was written, and the tiles are in parts, an empty one left out: failed, running, done, and
-    those that say neither and were not written for `WIDGET_RUNS_SECS`, dim. In a part they are in the strip's order
+    is not the hub, and how old it is, and the tiles are in parts, an empty one left out: failed, stopped updating (dim), those whose session asks (`blocked`), running, done,
+    and earlier (dim), by the wire's own rules (`Part::of`; wire guarantee 20). The Widgets page has the same parts, and the title counts them for both. A tile says when its job ended, or since when nothing was heard of it; what runs
+    now, how far a job of another form than a bar is and what the session does, the page alone says. In a part they are in the strip's order
     (`RowPresentation::keys`), then by name, so a tile moves only when its part changes, or a widget before it comes or goes. The title says whose they are, and of the
     wall how many are in each part.
   - The mark is a session and a widget's name: it stays on its widget however the list changes, and goes to the one in its place when

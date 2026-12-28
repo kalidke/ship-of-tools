@@ -1,7 +1,7 @@
 // The Widgets page: every widget of the sessions the hub knows of, for the window's Widgets drawer. The window says in the address's
 // fragment what to show, and never sets it for the page to act on:
 //   #session=<id>   the widgets of one session, by its computer and its row's id there (host/row), as large as fit side by side
-//   #all            every session's, in the parts failed, running, done and quiet; &order=<ids> is the order of the sessions in each
+//   #all            every session's, in parts: what needs a person first, and last what goes on no more; &order=<ids> is the order of the sessions in each
 //   #closed         nothing: the drawer is closed, no frame lives and nothing is asked. The window ends a page that does not get there
 //   &keys           the keys are here, so the mark shows
 //   &back=<n>       another number: come back to the tiles, from a large one and from a page that has the keys. The window takes the key for
@@ -11,15 +11,17 @@
 // {row, name} (one of its own whole: { widget, data, url } or { refused }), goto {host, row, name} and reply {handle, text, request_id}.
 //
 // A widget of the form `page` is a page of its session's own making, shown in a frame that is a closed room: the hub serves it with an
-// origin of its own and a policy that lets it load its project's files and nothing else. It is given { widget: data }, { large }, and
+// origin of its own and a policy that lets it load its project's files and nothing else. What its job does, how far it is and how old that is
+// stand above it, drawn here, so no page can leave them out. It is given { widget: data }, { status }, the same facts, { large }, and
 // { sent, answer }: whether what it answered went to the session. It is heard on two things only: { open: true } while it has the keys, and
 // { answer: text }, shown here in words and sent to the session by a press on a button of this page. What a person does in it the hub's own
 // script in it says, through a port of its own (ROOM_SCRIPT in rust/backend/src/pages/site/mod.rs).
 (() => {
 'use strict';
-const { el, svg, clamp, left } = Forms, $ = (id) => document.getElementById(id), room = $('room'), field = $('field'), none = $('none'), said = $('said');
-const EVERY = 2000, RUNS = 15 * 60, FRAMES = 12, LOADS = 5000, ASKS = 3, AGAIN = 10000, ANSWER = 400, REST = 700, STEP = 150, HUSH = 1000, PAD = 14, GAP = 12, LOWEST = 230;
-const PARTS = [['failed', 'failed'], ['running', 'running'], ['done', 'done'], ['quiet', 'not written for 15 minutes']];
+const { el, svg, clamp, left, number } = Forms, $ = (id) => document.getElementById(id), room = $('room'), field = $('field'), none = $('none'), said = $('said');
+const EVERY = 2000, RUNS = 15 * 60, FRAMES = 12, LOADS = 5000, ASKS = 3, AGAIN = 10000, ANSWER = 400, REST = 700, STEP = 150, HUSH = 1000, PAD = 14, GAP = 12, LINE = 34, LOWEST = 230 + LINE, EARLIER = 3600;
+const PARTS = { failed: 'failed', stopped: 'stopped updating', asks: 'ask you', running: 'running', done: 'done', earlier: '' };
+const STATES = { working: 'working', waiting: 'waiting', blocked: 'asks you', done: 'at rest', idle: 'at rest' };   // the session strip's, in its colors
 const HINT = 'Escape: back to the tiles', HINT_PAGE = `${HINT}. A click here: the keys back from the page`;
 const view = { kind: '', id: '', keys: false, order: [], back: '' }, tiles = new Map(), headings = new Map();
 let sessions = null, hub = '', lost = '', mark = '', markAt = 0, large = '', order = [], timer = 0, asking = 0, entered = 0, holder = null, tabbed = -1e9, hushed = 0;
@@ -40,13 +42,17 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) poll
 // ---- What is shown ----
 const now = () => Date.now() / 1000;
 const ago = (s) => s < 60 ? 'now' : s < 3600 ? `${Math.floor(s / 60)} min ago` : `${Math.floor(s / 3600)} h ago`;
-const partOf = (w) => w.state === 'failed' ? 'failed' : w.state === 'done' ? 'done' : now() - w.at < RUNS ? 'running' : 'quiet';
+const clock = (s) => { const at = new Date(s * 1000), time = at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); return at.toDateString() === new Date().toDateString() ? time : `yesterday ${time}`; };
+// When its job was last read; whether that has stopped, so that what it says is old; and the part it stands in (`Part::of` and `Widget` in the
+// window and on the wire say the same).
+const readAt = (w) => w.read ?? w.at, stopped = (w) => !w.state && now() - readAt(w) > (w.every ? Math.max(60, 3 * w.every) : RUNS);
+const partOf = (w, s) => w.state === 'failed' ? 'failed' : now() - w.at > Math.max(EARLIER, w.state ? 0 : 10 * (w.every || 0)) ? 'earlier' : stopped(w) ? 'stopped' : s.state === 'blocked' ? 'asks' : w.state || 'running';
 const idOf = (s) => `${s.host}/${s.row}`;
 function wanted() {
   const all = view.kind === 'all', mine = (sessions || []).filter((s) => all || idOf(s) === view.id);
   const place = (s) => { const i = view.order.indexOf(idOf(s)); return i < 0 ? view.order.length : i; }; if (all) mine.sort((a, b) => place(a) - place(b));
-  const list = mine.flatMap((s) => s.widgets.map(({ ends, ...w }) => ({ key: `${idOf(s)}\n${w.name}`, session: s, widget: ends > now() ? { ...w, left: left(ends - now()) } : w, part: partOf(w) })));
-  return all ? PARTS.flatMap(([part]) => list.filter((t) => t.part === part)) : list;
+  const list = mine.flatMap((s) => s.widgets.map(({ ends, ...w }) => ({ key: `${idOf(s)}\n${w.name}`, session: s, widget: ends > now() ? { ...w, left: left(ends - now()) } : w, part: partOf(w, s) })));
+  return (all ? Object.keys(PARTS) : [null, 'earlier']).flatMap((part) => list.filter((t) => part ? t.part === part : t.part !== 'earlier'));
 }
 
 // A text as it can be read, on one line: without the characters that are drawn as nothing, or turn others round. They are those the hub
@@ -55,9 +61,9 @@ const UNREAD = /[\p{Cc}\p{Cs}\p{Default_Ignorable_Code_Point}\u2028\u2029\u2800\
 
 class Tile {
   constructor(key) {
-    this.key = key; this.el = el('section'); this.view = el('div', 'view'); this.foot = el('div', 'foot');
-    this.name = el('b'); this.who = el('span', 'who'); this.state = el('span', 'state'); this.age = el('span'); this.big = el('button'); this.hint = el('span', 'hint');
-    this.big.type = 'button'; this.big.tabIndex = -1; this.foot.append(this.name, this.who, this.hint, this.state, this.age, this.big); this.el.append(this.view, this.foot);
+    this.key = key; this.el = el('section'); this.line = el('div'); this.view = el('div', 'view'); this.foot = el('div', 'foot');
+    this.name = el('b'); this.who = el('span', 'who'); this.state = el('span', 'state'); this.does = el('span'); this.age = el('span'); this.big = el('button'); this.hint = el('span', 'hint');
+    this.big.type = 'button'; this.big.tabIndex = -1; this.foot.append(this.name, this.who, this.hint, this.state, this.does, this.age, this.big); this.el.append(this.line, this.view, this.foot);
     this.shown = null; this.frame = null; this.asked = null; this.data = null; this.size = ''; this.trouble = '';
     this.el.addEventListener('pointerdown', (e) => { setMark(key); if (!e.target.closest('.ask')) out(); }); this.el.addEventListener('dblclick', (e) => { if (!e.target.closest('button, .ask')) setLarge(large === key ? '' : key); });
     this.big.addEventListener('click', () => setLarge(large === key ? '' : key));
@@ -67,16 +73,32 @@ class Tile {
     this.changed ||= JSON.stringify(widget) !== JSON.stringify(this.widget); Object.assign(this, { session, widget, part });
     const other = session.host !== hub, label = widget.label || widget.name;
     this.name.textContent = label; this.who.textContent = other ? `${session.name} on ${session.host}` : session.name;
-    const late = this.trouble && this.shown?.className !== 'words'; this.state.className = late ? 'state late' : 'state'; this.state.title = late ? this.trouble : '';
-    this.state.textContent = late ? this.trouble : part === 'done' ? '✓ done' : part === 'failed' ? 'failed' : ''; this.age.textContent = ago(now() - widget.at);
+    this.state.textContent = this.state.title = this.shown?.className === 'words' ? '' : this.trouble; this.state.className = 'late';
+    const does = STATES[session.state] || ''; this.does.className = `does ${does && session.state}`; this.does.textContent = does;
+    this.says(widget);
     this.el.setAttribute('aria-label', `${label}, ${this.who.textContent}`);
+  }
+  // The line above every widget: what runs, how far it is and what is left, or that it ended, or since when nothing was heard of it, with what
+  // it last said behind that; and in the foot how old that is. The page inside is told the same.
+  says(w) {
+    const old = stopped(w), when = w.state ? `${w.state} ${clock(w.at)}` : old ? `no update since ${clock(readAt(w))}` : '', far = w.value == null ? '' : w.of == null ? number(w.value) : `${number(w.value)} of ${number(w.of)}`;
+    const age = ago(now() - readAt(w)); this.age.textContent = this.part === 'earlier' ? when : `${w.read ? 'updated' : 'written'} ${age === 'now' ? 'just now' : age}`;
+    const said = [old && 'old', when && 'when', !when && !w.now && !far && 'mute'].filter(Boolean).join(' '), of = w.of > 0 && far ? clamp(w.value / w.of, 0, 1) : null;
+    const words = [[when ? 'when' : 'now', when || w.now || (far ? '' : 'does not say what runs')], ['then', when ? w.now : ''], ['far', far], ['left', when ? '' : w.left]], shown = JSON.stringify([said, words, of]);
+    if (this.line.dataset.shown !== shown) { this.line.dataset.shown = shown; this.line.className = `line ${said}`; this.line.replaceChildren(...words.filter(([, text]) => text).map(([name, text]) => el('span', name, text))); if (of != null) { const bar = el('i'); bar.style.setProperty('--done', `${of * 100}%`); this.line.append(bar); } this.fit(); }
+    const status = { now: w.now || '', value: w.value ?? null, of: w.of ?? null, left: when ? '' : w.left || '', read: readAt(w), every: w.every ?? null, state: w.state || '', old }, told = JSON.stringify(status); if (told !== this.told) { this.told = told; this.status = status; this.tell({ status }); }
+  }
+  // What runs has the room first: where the line is too short the time left goes, then what it last said, then the numbers.
+  fit() {
+    const { line } = this; for (const words of line.children) words.hidden = false;
+    for (const name of ['left', 'then', 'far']) { if (line.scrollWidth <= line.clientWidth) return; const words = line.querySelector(`.${name}`); if (words) words.hidden = true; }
   }
   at(box) {
     const isLarge = large === this.key, c = `tile ${this.part}${mark === this.key ? ' mark' : ''}${isLarge ? ' large' : ''}`; if (this.el.className !== c) this.el.className = c;
     if (isLarge !== this.wasLarge) { this.wasLarge = isLarge; this.big.replaceChildren(arrows(isLarge)); this.big.title = isLarge ? 'Back' : 'Large'; this.hint.textContent = !isLarge ? '' : this.widget.form === 'page' ? HINT_PAGE : HINT; this.tell({ large: isLarge }); }
     this.box = box; const b = isLarge ? { x: 10, y: 10, w: innerWidth - 20, h: innerHeight - 20 } : box;
     let moved = false; for (const [k, v] of [['left', b.x], ['top', b.y], ['width', b.w], ['height', b.h]]) { const px = `${Math.round(v)}px`; if (this.el.style[k] !== px) { this.el.style[k] = px; moved = true; } }
-    if (moved) this.ask?.moved();
+    if (moved) { this.fit(); this.ask?.moved(); }
   }
   words(text) { this.unframe(); if (this.shown?.className !== 'words') this.view.replaceChildren(this.shown = el('div', 'words')); this.shown.textContent = text; }
   // The four small forms are drawn from the list; a picture and a page are first asked for whole, for their address and data.
@@ -115,7 +137,7 @@ class Tile {
     this.data = data; if (this.frame?.url === url) return this.tell({ widget: data });
     this.unframe(); const f = el('iframe'); f.setAttribute('sandbox', 'allow-scripts'); f.referrerPolicy = 'no-referrer'; f.title = this.el.getAttribute('aria-label');
     const frame = this.frame = { el: f, url, come: false, late: setTimeout(() => { this.again = Date.now() + 3 * AGAIN; this.words(`${widget.page} did not load in ${LOADS / 1000} s`); }, LOADS) };
-    f.onload = () => { if (this.frame !== frame || frame.come) return; frame.come = true; clearTimeout(frame.late); f.className = 'come'; this.tell({ large: large === this.key }); this.tell({ widget: this.data }); };
+    f.onload = () => { if (this.frame !== frame || frame.come) return; frame.come = true; clearTimeout(frame.late); f.className = 'come'; this.tell({ large: large === this.key }); this.tell({ status: this.status }); this.tell({ widget: this.data }); };
     f.src = url; this.view.replaceChildren(this.shown = f);
   }
   // What a person does in the page, from the hub's script in it alone: it is first there, and so is its port, until the document is left.
@@ -167,11 +189,11 @@ function pack(list, cols) {
 const SHAPES = { s: 1.25, m: 2.9, l: 1.45 }, shapeOf = (w) => w.form === 'page' ? SHAPES[w.size] || SHAPES.m : w.form === 'image' ? 1.6 : 0;
 const split = (list, n) => n <= 1 ? [[list]] : Array.from({ length: Math.max(0, list.length - n + 1) }, (_, i) => split(list.slice(i + 1), n - 1).map((rest) => [list.slice(0, i + 1), ...rest])).flat();
 function shelves(list, W, H) {
-  const small = list.filter((t) => !shapeOf(t.widget)).length, least = list.some((t) => t.widget.form === 'page') ? LOWEST : 130; let best = null;
+  const small = list.filter((t) => !shapeOf(t.widget)).length, least = list.some((t) => t.widget.form === 'page') ? LOWEST : 130 + LINE; let best = null;
   for (let rows = 1; rows <= list.length; rows++) for (const deep of small ? [1, 2, 3] : [1]) {
-    const h = Math.max(least, (H + GAP) / rows - GAP), each = (h + GAP) / deep - GAP; if (deep > 1 && each < 100) continue;
-    const units = []; let stack = null; for (const t of list) { const shape = shapeOf(t.widget); if (shape) { stack = null; units.push({ w: shape * h, tiles: [t] }); }
-      else if (stack && stack.tiles.length < deep) stack.tiles.push(t); else units.push(stack = { w: clamp(each * 1.65, 180, 440), tiles: [t] }); }
+    const h = Math.max(least, (H + GAP) / rows - GAP), each = (h + GAP) / deep - GAP; if (deep > 1 && each < 100 + LINE) continue;
+    const units = []; let stack = null; for (const t of list) { const shape = shapeOf(t.widget); if (shape) { stack = null; units.push({ w: shape * (h - LINE), tiles: [t] }); }
+      else if (stack && stack.tiles.length < deep) stack.tiles.push(t); else units.push(stack = { w: clamp((each - LINE) * 1.65, 230, 440), tiles: [t] }); }
     if (rows > units.length) continue; const tall = rows * (h + GAP) - GAP;
     for (const cut of split(units, rows)) { let score = 0; const bend = cut.map((row) => { const w = row.reduce((s, u) => s + u.w, 0), f = Math.min(1.3, (W - (row.length - 1) * GAP) / w); score += w * f * h * (f < 1 ? f : 1 / Math.sqrt(f)); return f; });
       score *= (tall > H + 1 ? .6 : 1) / (W * tall); if (!best || score > best.score) best = { score, cut, bend, h }; }
@@ -179,18 +201,26 @@ function shelves(list, W, H) {
   return best;
 }
 function layout(list) {
-  const W = room.clientWidth - 2 * PAD, H = room.clientHeight - 2 * PAD, boxes = new Map(); let top = PAD;
-  if (view.kind === 'all') {
-    const cols = clamp(Math.round(W / 390), 1, 10), w = (W + GAP) / cols - GAP, h = clamp(w * .66, LOWEST, 290);
-    for (const [part, words] of PARTS) { const mine = list.filter((t) => t.part === part), had = headings.get(part); if (!mine.length) { had?.remove(); headings.delete(part); continue; }
-      const head = had || el('h2', `part ${part}`); if (!had) { headings.set(part, head); field.append(head); } head.textContent = `${mine.length} ${words}`; head.style.top = `${top}px`; top += 32;
-      const { at, rows } = pack(mine, cols); for (const { t, r, c, n, m } of at) boxes.set(t.key, { x: PAD + c * (w + GAP), y: top + r * (h + GAP), w: m * (w + GAP) - GAP, h: n * (h + GAP) - GAP }); top += rows * (h + GAP) + 8; }
+  const all = view.kind === 'all', W = room.clientWidth - 2 * PAD, boxes = new Map(), cols = clamp(Math.round(W / 390), 1, 10), w = (W + GAP) / cols - GAP; let top = PAD;
+  const heading = (part, words, x) => { const had = headings.get(part); if (!words) { had?.remove(); headings.delete(part); return; }
+    const head = had || el('h2', `part ${part}`); if (!had) { headings.set(part, head); field.append(head); } head.textContent = words; head.style.top = `${top}px`; head.style.left = `${x}px`; };
+  // What goes on no more is no tile but a line, until it is marked large.
+  const past = list.filter((t) => t.part === 'earlier'), lines = Math.ceil(past.length / cols), H = room.clientHeight - 2 * PAD - (lines && 32 + lines * (LINE + 6)); list = list.filter((t) => t.part !== 'earlier');
+  if (all) {
+    // Each part under its words; one that fits beside those before it, in rows no more than theirs, stands there.
+    const h = clamp(w * .66 + LINE, LOWEST, 290 + LINE); let from = 0, deep = 0; const under = () => { if (deep) top += 32 + deep * (h + GAP) + 8; from = deep = 0; };
+    for (const [part, words] of Object.entries(PARTS)) { const mine = list.filter((t) => t.part === part); if (!mine.length) { if (part !== 'earlier') heading(part); continue; }
+      const beside = from && from + Math.max(...mine.map((t) => cellsOf(t.widget)[0])) <= cols ? pack(mine, cols - from) : null; if (!beside || beside.rows > deep) under();
+      const { at, rows } = from ? beside : pack(mine, cols), x = (c) => PAD + (from + c) * (w + GAP); heading(part, `${mine.length} ${part === 'asks' && mine.length === 1 ? 'asks you' : words}`, x(0));
+      for (const { t, r, c, n, m } of at) boxes.set(t.key, { x: x(c), y: top + 32 + r * (h + GAP), w: m * (w + GAP) - GAP, h: n * (h + GAP) - GAP }); from += Math.max(...at.map(({ c, m }) => c + m)); deep = Math.max(deep, rows); }
+    under();
   } else {
-    headings.forEach((h) => h.remove()); headings.clear();
+    for (const part of headings.keys()) if (part !== 'earlier') heading(part);
     const best = list.length && shelves(list, W, H); if (best) best.cut.forEach((row, i) => { let x = PAD;
       for (const u of row) { const w = u.w * best.bend[i], each = (best.h + GAP) / u.tiles.length - GAP; u.tiles.forEach((t, k) => boxes.set(t.key, { x, y: top + k * (each + GAP), w, h: each })); x += w + GAP; } top += best.h + GAP; });
   }
-  field.style.height = `${Math.max(0, top - GAP + (view.kind === 'all' || top > H + 3 * PAD ? PAD : 0))}px`; return boxes;
+  heading('earlier', past.length && 'Earlier', PAD); if (lines) top += 32; past.forEach((t, i) => boxes.set(t.key, { x: PAD + i % cols * (w + GAP), y: top + Math.floor(i / cols) * (LINE + 6), w, h: LINE })); top += lines && lines * (LINE + 6) + GAP;
+  field.style.height = `${Math.max(0, top - GAP + (all || top > H + 3 * PAD ? PAD : 0))}px`; return boxes;
 }
 
 function draw() {
@@ -212,7 +242,7 @@ function out() { holder = null; if (inside()) { document.activeElement.blur(); w
 // At most FRAMES pages live, of those in view, the nearest to its middle first.
 function frames() {
   const top = room.scrollTop, bottom = top + room.clientHeight, far = (t) => Math.abs(t.box.y + t.box.h / 2 - (top + bottom) / 2);
-  const seen = [...tiles.values()].filter((t) => t.key === large || t.box && t.box.y < bottom + 60 && t.box.y + t.box.h > top - 60);
+  const seen = [...tiles.values()].filter((t) => t.key === large || t.part !== 'earlier' && t.box && t.box.y < bottom + 60 && t.box.y + t.box.h > top - 60);
   const pages = new Set(seen.filter((t) => t.widget.form === 'page').sort((a, b) => (b.key === large) - (a.key === large) || far(a) - far(b)).slice(0, FRAMES));
   for (const t of tiles.values()) t.fill(t.widget.form === 'page' ? pages.has(t) : seen.includes(t));
 }
@@ -265,7 +295,7 @@ addEventListener('blur', () => { const t = inside(); if (t && !t.frame.room) ent
 addEventListener('focus', () => { if (holder) hush(); sayKeys();
   setTimeout(() => { if (performance.now() - tabbed < STEP) { holder = null; hushed = 0; } else if (holder?.frame && (inside() || document.activeElement === document.body)) keysBack(); sayKeys(); }); });
 room.addEventListener('scroll', () => frames(), { passive: true });
-new ResizeObserver(() => draw()).observe(room);
+new ResizeObserver(() => draw()).observe(room); document.fonts.ready.then(() => { for (const t of tiles.values()) t.fit(); });
 
 function told() {
   const [what, ...flags] = location.hash.slice(1).split('&'), [kind, id = ''] = what.split('='), had = `${view.kind} ${view.id}`, keys = view.keys;
@@ -277,5 +307,5 @@ function told() {
   if (had !== `${view.kind} ${view.id}`) { mark = ''; markAt = 0; large = ''; room.scrollTop = 0; draw(); poll(); } else draw();
 }
 addEventListener('hashchange', told); told();
-window.WidgetsPage = { state: () => ({ view: { ...view }, tiles: order.map((k) => ({ key: k, form: tiles.get(k)?.widget.form, frame: !!tiles.get(k)?.frame?.come })), mark, large, lost }), readable };
+window.WidgetsPage = { state: () => ({ view: { ...view }, tiles: order.map((k) => ({ key: k, form: tiles.get(k)?.widget.form, frame: !!tiles.get(k)?.frame?.come })), mark, large, lost }), readable, partOf, stopped };
 })();
