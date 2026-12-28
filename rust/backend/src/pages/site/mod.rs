@@ -758,7 +758,7 @@ on("focus", (e) => { if (e.target !== window) return; if (document.activeElement
 on("pagehide", () => tell("left")); addEventListener("dblclick", (e) => { if (e.isTrusted) tell("open"); });
 const guard = (own, names) => { for (const name of names.split(" ")) { const real = own[name]; if (real) own[name] = function (...how) {
   if (mine || document.hasFocus()) return real.apply(this, how); if (name === "focus") { last = this; return; }
-  const still = [document.documentElement, this].filter((e) => !e.inert); for (const e of still) e.setAttribute("inert", "room");
+  const still = [document.documentElement, this].filter((e) => e.inert === false); for (const e of still) e.setAttribute("inert", "room");
   try { return real.apply(this, how); } finally { for (const e of still) if (e.getAttribute("inert") === "room") e.inert = false; } }; } };
 guard(window, "focus"); for (const kind of [HTMLElement, SVGElement, MathMLElement]) guard(kind.prototype, "focus showPopover hidePopover togglePopover click");
 guard(HTMLDialogElement.prototype, "show showModal close requestClose"); guard(HTMLFormElement.prototype, "reportValidity"); for (const kind of [HTMLInputElement, HTMLTextAreaElement, HTMLSelectElement]) guard(kind.prototype, "select reportValidity");
