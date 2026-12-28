@@ -96,7 +96,7 @@ example of its data. A name that is no ready-made page says in its tile which th
   said no or they did not arrive.
 - A page that was changed is loaded again. One that is missing, or that has not loaded after 5 seconds, says so in its tile.
 
-A session writes such a page for you when you ask for one: its skill for showing results has a whole example that works as it stands.
+A session makes one for you when you ask, with words such as `make a live widget for this run`: its skill `widget` says how, with a whole example that works as it stands.
 
 ## The Widgets drawer
 

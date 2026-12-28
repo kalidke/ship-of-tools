@@ -69,6 +69,9 @@ to the exact text. Windows PowerShell 5.1 can write it without adding either.
 [IO.File]::WriteAllText($path, $text, [Text.UTF8Encoding]::new($false))
 ```
 
+The `widget` skill is not there yet, since its commands have not been checked from PowerShell. [Its page in this manual](widgets.md)
+says the same things, and a job sets a widget by writing its file.
+
 The `worktree` skill remains unavailable. It makes a session handle from the folder
 name. Spaces and accented letters can prevent registration after the checkout is
 created. Git Bash also cannot guarantee that a copied link stays a link. Open an

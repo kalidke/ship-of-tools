@@ -221,7 +221,7 @@ of each.
    A new skill enters that list only when every command works from PowerShell through the row's
    absolute Git Bash. Keep both forms together in the original source. Pass free text by file.
    The [command inventory](../comm/adapters/codex/hooks.README.md#row-skills-on-windows) records each
-   route and the worktree exclusion. `test/codex_publisher.jl` checks the installed PowerShell
+   route and the exclusion of `worktree` and `widget`. `test/codex_publisher.jl` checks the installed PowerShell
    forms on Linux too. Only `sitrep` has no commands. `codex_windows.rs` runs the installed examples
    with recorded daemon replies. Its offline discovery case runs in a separate manual job. The installer
    extends the five work-state commands in `comm/adapters/codex/hooks.json` with binding at SessionStart
@@ -643,7 +643,7 @@ of each.
   mistake, one at a time; the browser's answer by a stand-in and by the computer's own Chrome where there is one),
   `test/protect_tests.jl` ("a person's own decision-page skill stays as it was"). Not run: Windows, macOS.
 - The non-messaging Claude skills (the four onboarding ones global, the rest the layer's; `decision-page`, `julia-repl`, `project-log`, `reauth`, `show-result`, `sitrep`, `sot-chat-pair`, `sot-chat-post`, `sot-gh-auth`, `sot-shared`,
-  `sot-install`, `sot-setup`, `sot-status`, `sot-statusline-setup`, `worktree`) and the Claude launcher `ccb` live in
+  `sot-install`, `sot-setup`, `sot-status`, `sot-statusline-setup`, `widget`, `worktree`) and the Claude launcher `ccb` live in
   `claude/`. The shared install stage takes its three PATH wrappers from `claude/bin/`. The Codex launcher `ccx` lives in `codex/`.
 - The row CLIs `spawn/`, the /worktree scripts `worktree/`, the frontend CLI and nav broadcast `sot-fe/`,
   `sot-gh-auth.sh`, and the suites `tests/`.
@@ -840,6 +840,10 @@ of each.
   `sot-capsule` started, found through the session's own process ancestors, since a session's shell has no
   `/dev/tty` and its output is captured. Linux and macOS only; the window's half, the copy to the clipboard of the
   session on screen, is the agent pane's (fe-ui). No test here: the skill's command reads the live process tree.
+- The skill `widget` (`claude/widget/`, and the row plugin's list `codex/shared-skills.txt`) tells a session to give a long job a live widget: the one-line forms, the ready-made pages and what each takes
+  (`references/widgets.md`), and a page of its own by one whole example, a page and the job that feeds it. It says that a live page shows only for a session on the hub, and that a session looks at its page once itself, drawn by a browser of this
+  computer, or says that it has not seen it. `show-result` only points there. The example, the job and the look were run as they stand in the text (2026-12-27); no test runs them. On Windows the Codex plugin leaves the skill out, since its commands
+  were not checked from PowerShell. The format and the page are rows', wire's and pages' (`rust/backend/pages/CLAUDE.md`).
 - `sot-fe restart <session>` (`sot-fe/sot-fe-row.sh`, `send_workspace_restart`): the words and exit codes of rows' `workspace.restart`,
   which starts a marked Ready Codex session's agent again under this computer's Ship of Tools, in a new conversation (the
   daemon's rules are rows'). `<session>` is as typed, a slug as `sot-fe version` lists it after `row`, or an id. The verb

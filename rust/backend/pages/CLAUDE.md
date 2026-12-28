@@ -258,5 +258,5 @@ what a widget is and what the hub says of it, wire its form (guarantee 20), and 
 - **The keys** are told in the address (input's contract). The title says `Widgets (keys: back)` while a widget is large or its page has the keys, which leaves Escape to this page.
 - A ready-made page holds nothing of its example, draws only what its data holds, and stands still when nothing changes; it takes data that is missing, empty or of the wrong kind without a failure.
 
-Tests: `node tests/widgets-check.mjs [folder for pictures]`, by hand, in headless Chrome over an invented hub: what lives and when, what a page is given, the answer, the words where nothing can be shown, the order, the keys. The rule of the folder's files runs in
+Tests: `node tests/widgets-check.mjs [folder for pictures]`, by hand, in headless Chrome over an invented hub: what lives and when, what a page is given, the answer, the words where nothing can be shown, the order, the keys, and the ready-made pages with their examples. The rule of the folder's files runs in
 the daemon's unit tests (`example_pages_tests.rs`), and the drawer's side in the window's State fixture. Limits: a page and a picture of a session of another computer than the hub are words; a change shows after the daemon's look and this page's next ask, about 5 s at most.

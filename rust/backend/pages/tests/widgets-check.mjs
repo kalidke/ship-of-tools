@@ -1,6 +1,6 @@
 // The Widgets page (../widgets) in headless Chrome over an invented hub. By hand: node tests/widgets-check.mjs [folder for pictures]
 // It needs what page-check.mjs needs. Each check is one rule of the page; a failed one is named, and the exit is 1.
-import path from 'node:path'; import http from 'node:http'; import { fileURLToPath } from 'node:url'; import { open } from './browser.mjs';
+import fs from 'node:fs'; import path from 'node:path'; import http from 'node:http'; import { fileURLToPath } from 'node:url'; import { open } from './browser.mjs';
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'widgets'), pics = process.argv[2];
 const pause = (ms) => new Promise((ok) => setTimeout(ok, ms)), now = () => Math.floor(Date.now() / 1000), same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 let bad = 0; const check = (what, holds, got) => { console.log(`${holds ? 'ok  ' : 'BAD '} ${what}${holds ? '' : `: ${JSON.stringify(got)}`}`); if (!holds) bad++; };
@@ -17,6 +17,7 @@ const channel = (q) => {
   if (q.verb === 'reply') return [200, { ok: true, receipt: { outcome, detail: 'its prompt is not open' } }];
   const widget = sessions.find((s) => s.host === 'hub' && s.row === q.row)?.widgets.find((w) => w.name === q.name); if (!widget) return [409, { error: 'the session shows no widget of this name' }];
   if (widget.name === 'missing') return [200, { ok: true, widget, data: {}, refused: 'no such file' }];
+  if (!widget.page.endsWith('.html')) return [200, { ok: true, widget, data: JSON.parse(fs.readFileSync(path.join(dir, 'ready', `${widget.page}.json`), 'utf8')), url: `/ready/${widget.page}.html` }];
   return [200, { ok: true, widget, data: data[widget.name] || {}, url: `/room/${widget.name}.html?written=${written}` }];
 };
 // One picture that never comes, so its page never finishes loading.
@@ -26,7 +27,8 @@ const room = (at) => !at.startsWith('/room/') ? null : at === '/room/slow.html' 
 let n = 0; addEventListener('message', (e) => { const m = e.data; if (m.widget) { n++; if (m.widget.say) parent.postMessage({ answer: m.widget.say + ', given ' + n }, '*'); } if ('sent' in m) parent.postMessage({ answer: 'heard sent ' + m.sent }, '*'); });
 </script>`;
 
-const P = await open({ dir, file: 'index.html?bindings=%7B%7D#closed', channel, pages: room, size: [1400, 900] });
+const P = await open({ dir, file: 'index.html?bindings=%7B%7D#closed', channel, pages: room, size: [1400, 900],
+  first: `addEventListener('error', (e) => { if (parent !== self && !e.message.startsWith('ResizeObserver loop')) parent.postMessage({ answer: 'a script failed: ' + e.message }, '*'); })` });
 const to = (fragment) => P.evaluate(`location.hash = ${JSON.stringify(fragment)}`), state = () => P.evaluate('WidgetsPage.state()');
 const frames = () => P.evaluate('document.querySelectorAll("iframe").length'), asked = (verb) => P.posted.filter((q) => q.verb === verb);
 const words = (name) => P.evaluate(`[...document.querySelectorAll('.tile')].find((t) => t.querySelector('.foot b').textContent === ${JSON.stringify(name)})?.querySelector('.view').textContent`);
@@ -78,5 +80,13 @@ const read = await P.evaluate(`[...document.querySelectorAll('.tile')].map((t) =
 check('the drawer: that session alone, by its computer too, in the wall\'s order', same(await names(), ['a1', 'a2', 'a3']) && same(read, ['a1', 'a2', 'a3']), [await names(), read]); await shot('drawer');
 const left = await P.evaluate('[20, 570, 1500, 5000, 5400, 100000, 200000].map(Forms.left)');
 check('the time left is said as the window says it', same(left, ['about 1 min left', 'about 10 min left', 'about 25 min left', 'about 85 min left', 'about 2 h left', 'about 28 h left', 'about 2 days left']), left);
+// ---- The ready-made pages, each with its own example ----
+sessions = [session('hub', 'a', [page('training', { page: 'training', size: 'l' }), page('computers', { page: 'computers' }), page('control', { page: 'control', size: 's' })])]; outcome = 'sent';
+await to('all&keys'); await until(async () => (await live()).length === 3); await pause(2500); check('the three ready-made pages run with their examples, and none fails', (await live()).length === 3 && await ask() === '', [await live(), await ask()]); await shot('ready');
+const { x, y, w, h } = await P.evaluate(`(() => { const b = document.querySelector('iframe[src*="control"]').getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }; })()`), before = asked('reply').length;
+for (const type of ['mousePressed', 'mouseReleased']) await P.mouse({ type, x: x + w - 50, y: y + h - 24, button: 'left', buttons: 1, clickCount: 1 });
+await until(async () => await ask() !== ''); const words2 = await ask(), example = JSON.parse(fs.readFileSync(path.join(dir, 'ready/control.json'), 'utf8')); await shot('question');
+if (words2) await press('.ask .send'); await until(() => asked('reply').length > before); const answers = asked('reply').slice(before);
+check('the question\'s own Send asks the person, and only their press sends the answer', words2.includes(example.question) && words2.includes(String(example.suggest)) && answers.length === 1 && words2.endsWith(answers[0].text), [words2, answers]);
 const errors = P.log.filter((line) => line.startsWith('exception')); check('no script of the page failed', errors.length === 0, errors);
 await P.close(); never.closeAllConnections(); never.close(); console.log(bad ? `${bad} failed` : 'all hold'); process.exit(bad ? 1 : 0);

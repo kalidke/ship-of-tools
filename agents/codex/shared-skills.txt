@@ -5,4 +5,5 @@ show-result
 sitrep
 sot-shared
 sot-status
+widget
 worktree
