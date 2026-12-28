@@ -1,0 +1,56 @@
+{ "hot": 84,
+  "samples": [
+    { "time": 1798396400, "computers": [
+      {"name":"Juniper","processors":37,"used":261,"total":512,"cards":[{"used":41.4,"total":48,"busy":92,"temperature":73,"jobs":[{"who":"Ilse","what":"training","used":41}]},{"used":41.4,"total":48,"busy":90,"temperature":46,"jobs":[{"who":"Ilse","what":"training","used":41}]}]},
+      {"name":"Basalt","processors":22,"used":47,"total":128,"cards":[{"used":0.4,"total":24,"busy":0,"temperature":34,"jobs":[]}]},
+      {"name":"Heron","processors":15,"used":95,"total":256,"cards":[{"used":0.4,"total":48,"busy":0,"temperature":55,"jobs":[]},{"used":0.4,"total":48,"busy":0,"temperature":34,"jobs":[]}]},
+      {"name":"Quill","processors":42,"used":41,"total":128,"cards":[{"used":0.4,"total":24,"busy":0,"temperature":72,"jobs":[]}]},
+      {"name":"Marsh","processors":18,"used":9,"total":64} ] },
+    { "time": 1798396880, "computers": [
+      {"name":"Juniper","processors":56,"used":256,"total":512,"cards":[{"used":41.4,"total":48,"busy":100,"temperature":73,"jobs":[{"who":"Ilse","what":"training","used":41}]},{"used":41.4,"total":48,"busy":95,"temperature":50,"jobs":[{"who":"Ilse","what":"training","used":41}]}]},
+      {"name":"Basalt","processors":7,"used":47,"total":128,"cards":[{"used":0.4,"total":24,"busy":0,"temperature":34,"jobs":[]}]},
+      {"name":"Heron","processors":19,"used":120,"total":256,"cards":[{"used":0.4,"total":48,"busy":0,"temperature":51,"jobs":[]},{"used":0.4,"total":48,"busy":0,"temperature":34,"jobs":[]}]},
+      {"name":"Quill","processors":38,"used":42,"total":128,"cards":[{"used":0.4,"total":24,"busy":0,"temperature":66,"jobs":[]}]},
+      {"name":"Marsh","processors":25,"used":9,"total":64} ] },
+    { "time": 1798397360, "computers": [
+      {"name":"Juniper","processors":71,"used":246,"total":512,"cards":[{"used":41.4,"total":48,"busy":98,"temperature":74,"jobs":[{"who":"Ilse","what":"training","used":41}]},{"used":41.4,"total":48,"busy":94,"temperature":54,"jobs":[{"who":"Ilse","what":"training","used":41}]}]},
+      {"name":"Basalt","processors":6,"used":49,"total":128,"cards":[{"used":0.4,"total":24,"busy":0,"temperature":34,"jobs":[]}]},
+      {"name":"Heron","processors":41,"used":115,"total":256,"cards":[{"used":0.4,"total":48,"busy":0,"temperature":49,"jobs":[]},{"used":0.4,"total":48,"busy":0,"temperature":34,"jobs":[]}]},
+      {"name":"Quill","processors":31,"used":49,"total":128,"cards":[{"used":0.4,"total":24,"busy":0,"temperature":61,"jobs":[]}]},
+      {"name":"Marsh","processors":29,"used":9,"total":64} ] },
+    { "time": 1798397840, "computers": [
+      {"name":"Juniper","processors":83,"used":184,"total":512,"cards":[{"used":41.4,"total":48,"busy":87,"temperature":73,"jobs":[{"who":"Ilse","what":"training","used":41}]},{"used":41.4,"total":48,"busy":92,"temperature":57,"jobs":[{"who":"Ilse","what":"training","used":41}]}]},
+      {"name":"Basalt","processors":12,"used":55,"total":128,"cards":[{"used":0.4,"total":24,"busy":0,"temperature":34,"jobs":[]}]},
+      {"name":"Heron","processors":57,"used":95,"total":256,"cards":[{"used":21.4,"total":48,"busy":73,"temperature":51,"jobs":[{"who":"Noor","what":"simulating","used":21}]},{"used":36.4,"total":48,"busy":92,"temperature":40,"jobs":[{"who":"Ilse","what":"training","used":36}]}]},
+      {"name":"Quill","processors":19,"used":42,"total":128,"cards":[{"used":0.4,"total":24,"busy":0,"temperature":57,"jobs":[]}]},
+      {"name":"Marsh","processors":30,"used":9,"total":64} ] },
+    { "time": 1798398320, "computers": [
+      {"name":"Juniper","processors":65,"used":215,"total":512,"cards":[{"used":41.4,"total":48,"busy":94,"temperature":73,"jobs":[{"who":"Ilse","what":"training","used":41}]},{"used":41.4,"total":48,"busy":88,"temperature":60,"jobs":[{"who":"Ilse","what":"training","used":41}]}]},
+      {"name":"Basalt","processors":20,"used":51,"total":128,"cards":[{"used":19.4,"total":24,"busy":2,"temperature":34,"jobs":[{"who":"Bram","what":"notebook","used":19}]}]},
+      {"name":"Heron","processors":56,"used":69,"total":256,"cards":[{"used":21.4,"total":48,"busy":75,"temperature":53,"jobs":[{"who":"Noor","what":"simulating","used":21}]},{"used":36.4,"total":48,"busy":94,"temperature":46,"jobs":[{"who":"Ilse","what":"training","used":36}]}]},
+      {"name":"Quill","processors":22,"used":28,"total":128,"cards":[{"used":0.4,"total":24,"busy":0,"temperature":53,"jobs":[]}]},
+      {"name":"Marsh","processors":26,"used":9,"total":64} ] },
+    { "time": 1798398800, "computers": [
+      {"name":"Juniper","processors":44,"used":241,"total":512,"cards":[{"used":41.4,"total":48,"busy":97,"temperature":73,"jobs":[{"who":"Ilse","what":"training","used":41}]},{"used":41.4,"total":48,"busy":96,"temperature":62,"jobs":[{"who":"Ilse","what":"training","used":41}]}]},
+      {"name":"Basalt","processors":18,"used":46,"total":128,"cards":[{"used":19.4,"total":24,"busy":2,"temperature":34,"jobs":[{"who":"Bram","what":"notebook","used":19}]}]},
+      {"name":"Heron","processors":45,"used":46,"total":256,"cards":[{"used":21.4,"total":48,"busy":76,"temperature":55,"jobs":[{"who":"Noor","what":"simulating","used":21}]},{"used":0.4,"total":48,"busy":0,"temperature":44,"jobs":[]}]},
+      {"name":"Quill","processors":28,"used":32,"total":128,"cards":[{"used":21.4,"total":24,"busy":94,"temperature":58,"jobs":[{"who":"Noor","what":"rendering","used":21}]}]},
+      {"name":"Marsh","processors":19,"used":9,"total":64} ] },
+    { "time": 1798399280, "computers": [
+      {"name":"Juniper","processors":37,"used":276,"total":512,"cards":[{"used":41.4,"total":48,"busy":97,"temperature":74,"jobs":[{"who":"Ilse","what":"training","used":41}]},{"used":41.4,"total":48,"busy":96,"temperature":64,"jobs":[{"who":"Ilse","what":"training","used":41}]}]},
+      {"name":"Basalt","processors":18,"used":37,"total":128,"cards":[{"used":19.4,"total":24,"busy":2,"temperature":34,"jobs":[{"who":"Bram","what":"notebook","used":19}]}]},
+      {"name":"Heron","processors":20,"used":84,"total":256,"cards":[{"used":21.4,"total":48,"busy":77,"temperature":57,"jobs":[{"who":"Noor","what":"simulating","used":21}]},{"used":0.4,"total":48,"busy":0,"temperature":42,"jobs":[]}]},
+      {"name":"Quill","processors":37,"used":36,"total":128,"cards":[{"used":21.4,"total":24,"busy":93,"temperature":63,"jobs":[{"who":"Noor","what":"rendering","used":21}]}]},
+      {"name":"Marsh","processors":13,"used":9,"total":64} ] },
+    { "time": 1798399760, "computers": [
+      {"name":"Juniper","processors":51,"used":266,"total":512,"cards":[{"used":41.4,"total":48,"busy":93,"temperature":74,"jobs":[{"who":"Ilse","what":"training","used":41}]},{"used":41.4,"total":48,"busy":96,"temperature":66,"jobs":[{"who":"Ilse","what":"training","used":41}]}]},
+      {"name":"Basalt","processors":17,"used":41,"total":128,"cards":[{"used":19.4,"total":24,"busy":2,"temperature":35,"jobs":[{"who":"Bram","what":"notebook","used":19}]}]},
+      {"name":"Heron","processors":18,"used":97,"total":256,"cards":[{"used":38.4,"total":48,"busy":77,"temperature":59,"jobs":[{"who":"Bram","what":"fitting","used":17},{"who":"Noor","what":"simulating","used":21}]},{"used":0.4,"total":48,"busy":0,"temperature":41,"jobs":[]}]},
+      {"name":"Quill","processors":41,"used":46,"total":128,"cards":[{"used":21.4,"total":24,"busy":97,"temperature":67,"jobs":[{"who":"Noor","what":"rendering","used":21}]}]},
+      {"name":"Marsh","processors":10,"used":9,"total":64} ] },
+    { "time": 1798400240, "computers": [
+      {"name":"Juniper","processors":70,"used":271,"total":512,"cards":[{"used":41.4,"total":48,"busy":100,"temperature":74,"jobs":[{"who":"Ilse","what":"training","used":41}]},{"used":41.4,"total":48,"busy":83,"temperature":67,"jobs":[{"who":"Ilse","what":"training","used":41}]}]},
+      {"name":"Basalt","processors":7,"used":51,"total":128,"cards":[{"used":19.4,"total":24,"busy":1,"temperature":35,"jobs":[{"who":"Bram","what":"notebook","used":19}]}]},
+      {"name":"Heron","processors":28,"used":110,"total":256,"cards":[{"used":38.4,"total":48,"busy":71,"temperature":59,"jobs":[{"who":"Bram","what":"fitting","used":17},{"who":"Noor","what":"simulating","used":21}]},{"used":0.4,"total":48,"busy":0,"temperature":40,"jobs":[]}]},
+      {"name":"Quill","processors":28,"used":40,"total":128,"cards":[{"used":21.4,"total":24,"busy":100,"temperature":71,"jobs":[{"who":"Noor","what":"rendering","used":21}]}]},
+      {"name":"Marsh","processors":12,"used":9,"total":64} ] } ] }

@@ -69,6 +69,8 @@ iframe { border: 0; background: var(--panel); opacity: 0; transition: opacity .2
 .ask span { flex: 1; min-width: 0; max-height: 5.6em; overflow: auto; overflow-wrap: anywhere; } .ask em { font-style: normal; font-weight: 600; }
 .ask button { flex: none; border: 0; border-radius: 7px; padding: 6px 12px; font: 600 13px Sans, sans-serif; color: var(--ink); background: var(--line); cursor: pointer; }
 .ask .send { background: var(--blue); color: #fff; } .ask button:disabled { opacity: .5; cursor: default; }
+/* a narrow tile keeps its room for the words themselves: the button says whose they are */
+@container (max-width: 520px) { .ask { font-size: 13px; gap: 6px; padding-left: 12px; line-height: 1.3; } .ask:has(.send) em { display: none; } .ask button { padding: 6px 10px; } }
 
 #none { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 8px; padding: 20px; color: var(--dim); text-align: center; font-size: 15px; }
 #none code { font: 400 13.5px ui-monospace, monospace; color: var(--ink); background: var(--panel); border-radius: 7px; padding: 6px 12px; user-select: text; -webkit-user-select: text; }

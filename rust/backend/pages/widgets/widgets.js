@@ -8,8 +8,8 @@
 // whole: { widget, data, url } or { refused }), goto {row, host, handle, name} and reply {handle, text, request_id}.
 //
 // A widget of the form `page` is a page of its session's own making, shown in a frame that is a closed room: the hub serves it with an
-// origin of its own and a policy that lets it load its project's files and nothing else. It is given { widget: data } and { large }, and is
-// heard on three things only: { open: true }, { close: true } and { answer: text }, the last shown here in words and sent to the session by
+// origin of its own and a policy that lets it load its project's files and nothing else. It is given { widget: data }, { large }, and { sent }:
+// whether what it answered went to the session. It is heard on three things only: { open: true }, { close: true } and { answer: text }, the last shown here in words and sent to the session by
 // a press on a button of this page.
 (() => {
 'use strict';
@@ -112,10 +112,10 @@ class Tile {
     this.ask?.remove(); const { session: s } = this, send = el('button', 'send', `Send to ${s.name}`), no = el('button', '', 'No'), span = el('span'); send.type = no.type = 'button';
     span.append(el('em', '', s.handle ? 'This widget would tell the session: ' : 'This session has no agent to tell: '), words); this.ask = el('div', 'ask'); this.ask.words = words; this.ask.append(span, no);
     if (s.handle) { this.ask.append(send); send.disabled = true; setTimeout(() => { send.disabled = false; }, 700); }
-    const bar = this.ask, done = () => { bar.remove(); if (this.ask === bar) this.ask = null; }; no.onclick = done;
+    const bar = this.ask, done = (sent) => { bar.remove(); if (this.ask === bar) this.ask = null; this.tell({ sent }); }; no.onclick = () => done(false);
     send.onclick = async (e) => { if (!e.isTrusted) return; send.disabled = no.disabled = true;
       const r = await post({ verb: 'reply', handle: s.handle, text: words, request_id: crypto.randomUUID?.() || `w-${Date.now()}-${Math.floor(Math.random() * 1e9)}` }, 16000).catch(() => null), got = r?.a.receipt?.outcome;
-      done(); say(got === 'sent' ? `Sent to ${s.name}` : got === 'held' ? `${s.name} gets it when its prompt is free` : r ? `Not sent: ${r.a.receipt?.detail || r.a.error || 'the session did not take it'}` : 'It is not known whether it was sent'); };
+      done(got === 'sent' || got === 'held'); say(got === 'sent' ? `Sent to ${s.name}` : got === 'held' ? `${s.name} gets it when its prompt is free` : r ? `Not sent: ${r.a.receipt?.detail || r.a.error || 'the session did not take it'}` : 'It is not known whether it was sent'); };
     this.el.insertBefore(bar, this.foot);
   }
   gone() { this.unframe(); this.el.remove(); }
