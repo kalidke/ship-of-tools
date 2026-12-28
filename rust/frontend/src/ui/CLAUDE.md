@@ -1267,7 +1267,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
     function places the tiles for the text, the figures, the mark and the scroll, in both views: as many across as fit at 28 cells,
     48 at the widest, those of a row as high as the highest needs. On the wall a tile has its session's name, its computer's where that
     is not the hub, and how old it is, and the tiles are in parts, an empty one left out: failed, stopped updating (dim), those whose session asks (`blocked`), running, done,
-    and earlier (dim), by the wire's own rules (`Part::of`; wire guarantee 20). The Widgets page has the same parts, and the title counts them for both. A tile says when its job ended, or since when nothing was heard of it; what runs
+    and earlier (dim), by the wire's own rules (`Part::of`; wire guarantee 20). The Widgets page has the same parts, and the title counts them for both, of those that ask the sessions, by this computer's clock. A tile says when its job ended, or since when nothing was heard of it, with the day where that is not today (`clock`), and in a tile too narrow for both the day alone; what runs
     now, how far a job of another form than a bar is and what the session does, the page alone says. In a part they are in the strip's order
     (`RowPresentation::keys`), then by name, so a tile moves only when its part changes, or a widget before it comes or goes. The title says whose they are, and of the
     wall how many are in each part.

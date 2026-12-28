@@ -38,8 +38,8 @@ runs, how far it is and how old that is:
 | Member | What it says |
 |--------|--------------|
 | `now` | what runs, in at most 60 characters |
-| `value`, `of` | how far the job is; the time left comes from how they move. A `progress` has them already |
-| `read` | the second, counted as Unix does, at which the job's own state was read. Without it the time of the file's last write counts |
+| `value`, `of` | how far the job is; the time left comes from how they move, so a number that is no progress, such as an accuracy, does not belong here. A `progress` has them already |
+| `read` | the second, counted as Unix does, at which the job's own state was read. Without it the time of the file's last write counts, and so it does where `read` is later than that |
 | `every` | how many seconds lie between two readings, so that one that has stopped is seen |
 
 A widget of a running job with neither `now` nor `value` says `does not say what runs`.
@@ -117,7 +117,7 @@ example of its data. A name that is no ready-made page says in its tile which th
   that button sends them, as a line in the session's agent pane that starts with `[sot-page]`. The button waits a moment after your last press, and says `Read on` until you have
   seen a long answer to its end. The page is then told `{sent: true}`, or `{sent: false}` when you said no or they did not arrive, with the words as `answer`. While one answer
   stands in the tile no other takes its place; those that came meanwhile are told as not sent.
-- A page that was changed is loaded again. One that is missing, or that has not loaded after 5 seconds, says so in its tile. Where a page runs already and its file or its folder
+- A page that was changed is loaded again. While you are in it, the new version waits until you leave it, so that what you typed stays, and the tile's foot says so. One that is missing, or that has not loaded after 5 seconds, says so in its tile. Where a page runs already and its file or its folder
   cannot be read any more, the page stays and the tile's foot says why it stands still.
 - All pages run together. One whose script never ends stops the others, and the drawer's title says so: close the drawer with `Ctrl+w` and open it again, which starts them all anew,
   and take that widget away.
@@ -136,7 +136,7 @@ Each widget has a tile: a text with its unit, a ring, a line with its last numbe
 | The line | What it means |
 |----------|---------------|
 | `training network 2`, `255 of 700`, `about 6 h left`, with a thin bar below | the job runs, and this is how far it is. In a narrow tile the time left is left out first, then the numbers |
-| `no update since 9:11 PM`, in amber, with what was last said behind it | the job may run or not: nothing was heard of it for three times its `every` and at least a minute, or for 15 minutes where it says no `every` |
+| `no update since 9:11 PM`, in amber, with the day where that is not today (`yesterday`, `Fri`, or past a week the date alone), and with what was last said behind it | the job may run or not: nothing was heard of it for three times its `every` and at least a minute, or for 15 minutes where it says no `every` |
 | `done 9:08 PM`, `failed 9:08 PM` | it ended, and what it was |
 | `does not say what runs` | the job runs and its file does not say what it does |
 
@@ -149,10 +149,11 @@ over and the bar is not full. A job whose steps get slower takes longer than it 
 
 A session of another computer than the hub has that computer's name behind its own. Over the whole window the tiles are in parts, what needs you first: those that failed, those that stopped updating, those whose session asks you something, those that run, and those that are done.
 Small parts stand side by side. In a part they are in the order of the session strip, so a tile stays in its
-place while its job runs. The title counts them, such as `1 failed · 1 stopped updating · 2 ask you · 4 running · 3 done`. In the drawer they are in the order of their names.
+place while its job runs. The title counts them, such as `1 failed · 1 stopped updating · 2 ask you · 4 running · 3 done`, and of those that ask it counts the sessions. In the drawer they are in the order of their names.
 
 What goes on no more is no tile but a short line under `Earlier`, last: a job that was done an hour ago, and one that says no end and was not written for an hour, or for ten times its `every`. `Enter`
-goes to its session, and `Space` shows it large. One that failed stays a tile until it is written again or its file is deleted.
+goes to its session, and `Space` shows it large. One that failed stays a tile until it is written again or its file is deleted. Write `done` once: a file that is written
+on says a new time at each write, and does not go to `Earlier`.
 
 | Key | What it does |
 |-----|--------------|
@@ -183,8 +184,9 @@ as a window is connected.
 - A folder shows 8 widgets: first those written in the last 15 minutes, by name, then the others, by name. So with more
   than 8 jobs in a folder the same 8 stay while they run; delete the files of those you are done with to see others.
 - A widget is as old as its `read` says, else as the last write of its file. A day after the last write it is
-  not shown; its file stays, and the next write brings it back. The times are those of the computer the job runs on and of the one that keeps the folder,
-  so where such a clock is behind yours, a widget says too early that it stopped updating.
+  not shown; its file stays, and the next write brings it back. Its age is reckoned by the hub's clock, so where the clock of the computer
+  the job runs on, or of the one that keeps the folder, is behind that, a widget says too early that it stopped updating. The counts in the title, and all that the window draws itself, go by the clock of the
+  window's computer instead, and so does every age where the hub has an older release.
 - A file that cannot be read as JSON, as when the look falls in the middle of a write, leaves the widget as it last was.
   A file that is JSON and none of the five forms is no widget. Neither says anything, so when a widget does not appear,
   check the file with `jq . .sot-widgets/epoch.json`.

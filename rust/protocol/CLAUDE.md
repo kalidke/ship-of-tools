@@ -529,12 +529,12 @@ name is in this crate's one op table.
     to the shared workspace for every member of the project, an image as its small copy (fe-ui's contract, the Widgets
     drawer) and never as its path. `Widget::bounded` is the one function of its bounds, which the reader of the file and every
     reader of a peer's widget apply: a label is cut to `MAX_WIDGET_LABEL` (60) characters, a
-    text to `MAX_WIDGET_TEXT` (40), a `now` to `MAX_WIDGET_NOW` (60), a unit to `MAX_WIDGET_UNIT` (16, an empty one is none), a series keeps its last
+    text to `MAX_WIDGET_TEXT` (40), a `now` to `MAX_WIDGET_NOW` (60, with a mark, on one line, without the characters `page_reply::unsafe_char` lists, blanks alone as none), a `read` to `at`, since nothing was read after the file that says so was written, a unit to `MAX_WIDGET_UNIT` (16, an empty one is none), a series keeps its last
     `MAX_WIDGET_POINTS` (500) points; a cut is on a character boundary and never a refusal. A number JSON cannot carry (not
     finite) never reaches the wire: a series drops that point, before it keeps its last ones. What cannot be cut is no widget: a
     progress with such a number, an image or a page whose path is empty or past `MAX_WIDGET_FILE` (512), a page's name with anything but letters, digits, `-` and `_`, and a name past `MAX_WIDGET_NAME`
     (255): the name is the file's, whole, and a reader keys a widget by it, so a cut one would be another widget's. A `text` that is a
-    number is read as its text, and a `label` of `null` as none.
+    number is read as its text, and a `label` or a `now` that is no text as none.
     `DeclaredSession` (the entry of `fe.sessions` and of a client's declared list) has `project`, `widgets`, at most
     `MAX_WIDGETS` (8) by name, and `widget`, for a page that draws one (`one_widget`): of those that are no image and no page and were written within `WIDGET_RUNS_SECS` (15 minutes) of
     the last written, the first by name, so a job that writes several in turn does not change it, nor does its end;

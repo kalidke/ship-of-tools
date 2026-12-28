@@ -114,7 +114,7 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
 - **The release's own Widgets page** (`rust/backend/pages/widgets`, `rust/backend/pages/CLAUDE.md`), which draws the window's Widgets drawer, is granted by
   `widgets.page` in the same way and by the same code (`RELEASE_PAGES`), in a place of its own (`Place::Widgets`), with the reply scope `all` at its entry and no shared right. Its three
   verbs are answered to an entry with that scope alone, else 403 `no_widgets_scope`, since an answer opens a session's files to its caller (`site/verbs.rs`, `widget_verb`):
-  - `widgets` answers `{ok, host, sessions}`: this daemon's computer, and every session with widgets (`SessionWidgets`, wire guarantee 20), this daemon's and those of the
+  - `widgets` answers `{ok, host, now, sessions}`: this daemon's computer, its Unix second, by which the page reckons every age, and every session with widgets (`SessionWidgets`, wire guarantee 20), this daemon's and those of the
     other computers that the page's own window told (`Clients::declared_widgets` of the grant's owner). It takes a polling slot.
   - `widget {row, name}` answers one of this daemon's rows' widgets whole, `{ok, widget, data, url | refused}` (rows' `whole`): `url` is the path on the caller's own origin of the page
     or picture it names, and `refused` says why that cannot be shown, for a name that is no ready-made page which there are; 409 `no_widget` for none, and 503 for a widget that is there and cannot be read now: `in_a_write` where its file was caught in one, `folder_out` where its folder has not answered the last look. A read may wait on a drive that does not

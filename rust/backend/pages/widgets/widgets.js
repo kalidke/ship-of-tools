@@ -24,7 +24,7 @@ const PARTS = { failed: 'failed', stopped: 'stopped updating', asks: 'ask you', 
 const STATES = { working: 'working', waiting: 'waiting', blocked: 'asks you', done: 'at rest', idle: 'at rest' };   // the session strip's, in its colors
 const HINT = 'Escape: back to the tiles', HINT_PAGE = `${HINT}. A click here: the keys back from the page`;
 const view = { kind: '', id: '', keys: false, order: [], back: '' }, tiles = new Map(), headings = new Map();
-let sessions = null, hub = '', lost = '', mark = '', markAt = 0, large = '', order = [], timer = 0, asking = 0, entered = 0, holder = null, tabbed = -1e9, hushed = 0;
+let sessions = null, hub = '', lost = '', mark = '', markAt = 0, large = '', order = [], timer = 0, asking = 0, entered = 0, holder = null, tabbed = -1e9, hushed = 0, off = 0;
 
 // ---- The hub ----
 async function post(body, ms) {
@@ -33,16 +33,19 @@ async function post(body, ms) {
 }
 async function poll() {
   clearTimeout(timer); timer = 0; if (document.hidden || view.kind === 'closed') return;
-  try { const r = await post({ verb: 'widgets' }, 8000); if (r.ok) { sessions = r.a.sessions; hub = r.a.host; lost = ''; } else if (r.status !== 503) lost = r.a.error || 'Ship of Tools does not answer this page.'; }
+  try { const r = await post({ verb: 'widgets' }, 8000); if (r.ok) { sessions = r.a.sessions; hub = r.a.host; lost = ''; off = r.a.now > 0 ? r.a.now - Date.now() / 1000 : 0; } else if (r.status !== 503) lost = r.a.error || 'Ship of Tools does not answer this page.'; }
   catch (_) { lost = 'Ship of Tools does not answer.'; }
   draw(); clearTimeout(timer); timer = setTimeout(poll, EVERY);
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
 
 // ---- What is shown ----
-const now = () => Date.now() / 1000;
+// By the hub's clock, which its answer carries: that of the window's computer may be off. An older hub gives none.
+const now = () => Date.now() / 1000 + off;
 const ago = (s) => s < 60 ? 'now' : s < 3600 ? `${Math.floor(s / 60)} min ago` : `${Math.floor(s / 3600)} h ago`;
-const clock = (s) => { const at = new Date(s * 1000), time = at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); return at.toDateString() === new Date().toDateString() ? time : `yesterday ${time}`; };
+// The time of day, with its day where that is not today, and past a week the date alone.
+const clock = (s) => { const at = new Date(s * 1000), time = at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), days = Math.round((new Date(now() * 1000).setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 864e5);
+  return days < 1 ? time : days === 1 ? `yesterday ${time}` : days < 7 ? `${at.toLocaleDateString([], { weekday: 'short' })} ${time}` : at.toLocaleDateString([], { month: 'short', day: 'numeric' }); };
 // When its job was last read; whether that has stopped, so that what it says is old; and the part it stands in (`Part::of` and `Widget` in the
 // window and on the wire say the same).
 const readAt = (w) => w.read ?? w.at, stopped = (w) => !w.state && now() - readAt(w) > (w.every ? Math.max(60, 3 * w.every) : RUNS);
@@ -115,6 +118,7 @@ class Tile {
     if (s.host !== hub) return this.words(w.form === 'page' ? `a web page on ${s.host}: only those of ${hub}'s own sessions can be shown here` : `a picture on ${s.host}: ${KEYS['widgets.open'][0] || 'a go to it'} opens it in the preview`);
     if (this.form !== w.form) { this.unframe(); this.view.replaceChildren(); this.shown = null; this.form = w.form; this.asked = null; this.trouble = ''; }
     if (!inView) { if (this.frame) { this.unframe(); this.view.replaceChildren(); this.shown = null; this.asked = null; } return; }
+    if (this.next && !(view.keys && this.held())) { this.trouble = ''; this.come(this.next); this.put(this); }
     const at = w.made ?? w.at; if (this.asked === at && !(this.again && Date.now() > this.again) || this.out || asking >= ASKS) return;
     this.out = true; this.again = 0; asking++;
     post({ verb: 'widget', row: s.row, name: w.name }, 8000).then((r) => { this.asked = at; if (!tiles.has(this.key)) return;
@@ -128,12 +132,14 @@ class Tile {
   // An ask that failed takes nothing away: what shows stays, with all that a person typed in it, and the foot says why it stands still.
   fails(words) { this.again = Date.now() + AGAIN; this.trouble = words; if (!this.shown || this.shown.className === 'words') this.words(words); this.put(this); }
   come({ widget, data, url }) {
-    if (widget.form !== this.form) return;
+    this.next = null; if (widget.form !== this.form) return;
     if (this.form === 'image') {
       const at = this.shown?.className === 'image' ? this.shown : el('div', 'image');
       Forms.image(at, `${url}&at=${widget.at}`, () => { this.again = Date.now() + AGAIN; this.words(`${widget.file} is no picture that can be drawn`); });
       if (this.shown !== at) this.view.replaceChildren(this.shown = at); return;
     }
+    // a page written anew waits while the person is in the one that runs, which keeps what they typed
+    if (this.frame && this.frame.url !== url && view.keys && this.held()) { this.next = { widget, data, url }; this.trouble = 'a new version waits until you leave this page'; return; }
     this.data = data; if (this.frame?.url === url) return this.tell({ widget: data });
     this.unframe(); const f = el('iframe'); f.setAttribute('sandbox', 'allow-scripts'); f.referrerPolicy = 'no-referrer'; f.title = this.el.getAttribute('aria-label');
     const frame = this.frame = { el: f, url, come: false, late: setTimeout(() => { this.again = Date.now() + 3 * AGAIN; this.words(`${widget.page} did not load in ${LOADS / 1000} s`); }, LOADS) };
@@ -148,7 +154,9 @@ class Tile {
       else if (holder === this || performance.now() - tabbed < STEP) { entersPage(this); port.postMessage(what); } else keysBack(); }; // the focus, by no press
   }
   tell(what) { if (this.frame?.come) this.frame.el.contentWindow.postMessage(what, '*'); }
-  unframe() { if (this.frame) { if (holder === this || inside() === this) hush(); clearTimeout(this.frame.late); this.frame.el.remove(); this.frame = null; this.shown = null; } }
+  // The person is in its page: they pressed in it last, or it has the keys.
+  held() { return !!this.frame && (holder === this || inside() === this); }
+  unframe() { this.next = null; if (this.frame) { if (this.held()) hush(); clearTimeout(this.frame.late); this.frame.el.remove(); this.frame = null; this.shown = null; } }
   // What the widget's page would say to its session: the words whole, as they are sent, whose they are, and a button that is not the page's.
   // The bar stands as it came until the person says No or Send; what the page answers meanwhile is told to be not sent then. Its Send takes a
   // press once the words have been seen to their end, and nothing was pressed for a moment on the wall or in the page, nor did the tile change
@@ -211,7 +219,7 @@ function layout(list) {
     const h = clamp(w * .66 + LINE, LOWEST, 290 + LINE); let from = 0, deep = 0; const under = () => { if (deep) top += 32 + deep * (h + GAP) + 8; from = deep = 0; };
     for (const [part, words] of Object.entries(PARTS)) { const mine = list.filter((t) => t.part === part); if (!mine.length) { if (part !== 'earlier') heading(part); continue; }
       const beside = from && from + Math.max(...mine.map((t) => cellsOf(t.widget)[0])) <= cols ? pack(mine, cols - from) : null; if (!beside || beside.rows > deep) under();
-      const { at, rows } = from ? beside : pack(mine, cols), x = (c) => PAD + (from + c) * (w + GAP); heading(part, `${mine.length} ${part === 'asks' && mine.length === 1 ? 'asks you' : words}`, x(0));
+      const { at, rows } = from ? beside : pack(mine, cols), x = (c) => PAD + (from + c) * (w + GAP); const n = part === 'asks' ? new Set(mine.map((t) => idOf(t.session))).size : mine.length; heading(part, `${n} ${part === 'asks' && n === 1 ? 'asks you' : words}`, x(0));
       for (const { t, r, c, n, m } of at) boxes.set(t.key, { x: x(c), y: top + 32 + r * (h + GAP), w: m * (w + GAP) - GAP, h: n * (h + GAP) - GAP }); from += Math.max(...at.map(({ c, m }) => c + m)); deep = Math.max(deep, rows); }
     under();
   } else {

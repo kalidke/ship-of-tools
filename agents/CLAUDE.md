@@ -888,8 +888,8 @@ of each.
   there is. An image is a PNG, a JPEG or an SVG by its name, in the project's folder with every folder on the way resolved, and is written
   as its path from there. A page is an HTML file by the same rule, or the bare name of one that comes with the release, which is not checked here (the tile says which there are); its data is one JSON object, from `--data <file>` or `--stdin`, and
   its size `--size s|m|l`. With neither data nor size given it keeps those its file had, so a state alone ends it; data that is no object, or that makes the file more than 1 MB, is not kept. `clear` removes one name's file, or with no name every widget's file of the folder and nothing else.
-  Every form also takes what the line over a widget says (wire guarantee 20): `--now`, `--value` and `--of` (a progress has them as its two numbers), `--read` and `--every`. The time of the call is the reading where what runs or a value is given and no
-  `--read`. A job that ends (`--state`) with no `--now`, no `--value` and no data given keeps what its file last said of them.
+  Every form also takes what the line over a widget says (wire guarantee 20): `--now`, `--value` and `--of` (a progress has them as its two numbers), `--read` and `--every`. Without `--read` the file's own time counts; the command writes no
+  clock of its own. A job that ends (`--state`) with no `--now`, no `--value` and no data given keeps what its file last said of them.
   It reads its own arguments before the dispatcher's flag loop (those, `--unit`, `--label`, `--name`, `--state`, `--size`, `--data`, `--stdin`, `--`; a negative
   number, `-inf` and `-nan` are arguments, a text that starts with `-` follows `--`). Exit 2 with the usage on standard error and nothing written is for a
   command line it cannot read and nothing else: an unknown form or flag, a missing or extra argument, a flag a form does not

@@ -141,7 +141,7 @@ pub struct HowFar {
 pub struct Widget {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub name: String,
-    /// `null` is none.
+    /// What is no text is none.
     #[serde(default, deserialize_with = "text_or_none")]
     pub label: String,
     pub at: u64,
@@ -174,6 +174,14 @@ fn cut(s: String, max: usize) -> String {
         Some((end, _)) => s[..end].to_string(),
         None => s,
     }
+}
+
+/// What runs, as it can be read on one line: without the characters that are drawn as nothing or turn others round, blanks alone as none, and
+/// with a mark where it is cut to [`MAX_WIDGET_NOW`] characters.
+fn said(now: &str) -> String {
+    let seen: String = now.chars().map(|c| if c.is_whitespace() { ' ' } else { c }).filter(|c| !crate::page_reply::unsafe_char(*c)).collect();
+    let line = seen.split_whitespace().collect::<Vec<_>>().join(" ");
+    if line.chars().count() <= MAX_WIDGET_NOW { line } else { cut(line, MAX_WIDGET_NOW - 1).trim_end().to_string() + "\u{2026}" }
 }
 
 impl Widget {
@@ -211,8 +219,9 @@ impl Widget {
         let finite = |n: Option<f64>| n.filter(|n| n.is_finite());
         let how_far = HowFar { value: finite(self.how_far.value), of: finite(self.how_far.of) };
         Some(Widget {
-            name: self.name, label: cut(self.label, MAX_WIDGET_LABEL), at: self.at, state: self.state, ends: self.ends, now: cut(self.now, MAX_WIDGET_NOW),
-            read: self.read, every: self.every.filter(|secs| *secs > 0), form, how_far,
+            name: self.name, label: cut(self.label, MAX_WIDGET_LABEL), at: self.at, state: self.state, ends: self.ends, now: said(&self.now),
+            // nothing was read after the file that says so was written: a later second is of another clock, or no count of seconds
+            read: self.read.map(|read| read.min(self.at)), every: self.every.filter(|secs| *secs > 0), form, how_far,
         })
     }
 
@@ -311,9 +320,9 @@ fn text_or_number<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
     }
 }
 
-/// `deserialize_with` for a label: `null` is an empty one.
+/// `deserialize_with` for a label and for what runs: anything but a text is an empty one.
 fn text_or_none<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
-    Ok(Option::<String>::deserialize(d)?.unwrap_or_default())
+    Ok(serde_json::Value::deserialize(d)?.as_str().unwrap_or_default().to_string())
 }
 
 /// `deserialize_with` for a series: its numbers, whatever is not one left out.

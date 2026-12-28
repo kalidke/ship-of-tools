@@ -155,9 +155,19 @@ fn number(n: f64) -> String {
     if text.contains('.') { text.trim_end_matches('0').trim_end_matches('.').to_string() } else { text }
 }
 
-/// The time of day of a Unix second on this computer.
-fn clock(at: u64) -> String {
-    chrono::DateTime::from_timestamp(at as i64, 0).map_or_else(String::new, |at| at.with_timezone(&chrono::Local).format("%-I:%M %p").to_string())
+/// The time of day of the Unix second `at` on this computer, with its day where that is not today's, and past a week the date alone: whole,
+/// and what of it a narrow tile has room for. The Widgets page says the same (`clock` in `widgets.js`).
+fn clock(at: u64, now: u64) -> [String; 2] {
+    let local = |secs: u64| chrono::DateTime::from_timestamp(secs as i64, 0).unwrap_or_default().with_timezone(&chrono::Local);
+    let (at, now) = (local(at), local(now));
+    let time = at.format("%-I:%M %p").to_string();
+    let day = match (now.date_naive() - at.date_naive()).num_days() {
+        ..=0 => return [time.clone(), time],
+        1 => "yesterday".to_string(),
+        2..=6 => at.format("%a").to_string(),
+        _ => { let date = at.format("%b %-d").to_string(); return [date.clone(), date] }
+    };
+    [format!("{day} {time}"), day]
 }
 
 fn with_unit(text: String, unit: &Option<String>) -> String {
@@ -228,10 +238,15 @@ impl Body {
         if !self.wall {
             return self.of.clone();
         }
-        let count = |part| self.tiles.iter().filter(|tile| tile.part == part).count();
         let counts = [Part::Failed, Part::Stopped, Part::Asks, Part::Running, Part::Done, Part::Earlier].into_iter()
-            .map(|part| (count(part), part)).filter(|(n, _)| *n > 0).map(|(n, part)| (n, part.words(n)));
+            .map(|part| (self.count(part), part)).filter(|(n, _)| *n > 0).map(|(n, part)| (n, part.words(n)));
         std::iter::once("every session".to_string()).chain(counts.map(|(n, word)| format!("{n} {word}"))).collect::<Vec<_>>().join(" · ")
+    }
+
+    /// How many are in a part: tiles, or of those whose session asks, the sessions.
+    fn count(&self, part: Part) -> usize {
+        let of = self.tiles.iter().filter(|tile| tile.part == part);
+        if part == Part::Asks { of.map(|tile| &tile.key.0).collect::<std::collections::HashSet<_>>().len() } else { of.count() }
     }
 
     /// The rows above a tile's content: its session's name on the wall, and its label.
@@ -328,8 +343,7 @@ impl Body {
         let (placed, parts) = self.placed(size);
         let mut rows = Rows { first: self.first_row(size), rows: vec![BTreeMap::new(); size.1] };
         for (top, part) in parts {
-            let n = self.tiles.iter().filter(|tile| tile.part == part).count();
-            rows.put(top, 0, size.0, part.words(n), Style::default().fg(Color::Gray));
+            rows.put(top, 0, size.0, part.words(self.count(part)), Style::default().fg(Color::Gray));
         }
         for at in &placed {
             self.tile_text(&mut rows, at, now, &refused);
@@ -354,14 +368,17 @@ impl Body {
             }
             row += 1;
         }
-        let (said, said_ink) = match widget.state {
-            Some(WidgetState::Failed) => (format!("failed {}", clock(widget.at)), Color::LightRed),
-            Some(WidgetState::Done) => (format!("done {}", clock(widget.at)), Color::LightGreen),
+        let (said, since, said_ink) = match widget.state {
+            Some(WidgetState::Failed) => ("failed", widget.at, Color::LightRed),
+            Some(WidgetState::Done) => ("done", widget.at, Color::LightGreen),
             // on the wall the part's line says the rest
-            None if widget.stopped(now) => (format!("{}since {}", if self.wall { "" } else { "no update " }, clock(widget.read_at())), Color::Yellow),
-            None => (String::new(), Color::DarkGray),
+            None if widget.stopped(now) => (if self.wall { "since" } else { "no update since" }, widget.read_at(), Color::Yellow),
+            None => ("", now, Color::DarkGray),
         };
-        let room = rows.put_right(row, x, w, &said, plain(said_ink));
+        let mut room = w;
+        for when in clock(since, now) {
+            if !said.is_empty() && room == w { room = rows.put_right(row, x, w, &format!("{said} {when}"), plain(said_ink)); }
+        }
         rows.put(row, x, room, if widget.label.is_empty() { &widget.name } else { &widget.label }, plain(muted));
         row += 1;
         if let WidgetForm::Image { file } = &widget.form {

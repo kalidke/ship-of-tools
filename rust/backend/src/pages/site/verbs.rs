@@ -477,7 +477,7 @@ impl PageVerbs {
 
 impl PageVerbs {
     /// What the release's Widgets page asks, of an entry that answers every session (the scope `all`) and no other, since an answer
-    /// opens a folder's files to its caller. `widgets` lists the sessions that have any, `host` being this daemon's computer. `widget {row,
+    /// opens a folder's files to its caller. `widgets` lists the sessions that have any, `host` being this daemon's computer and `now` its Unix second, by which the page reckons every age. `widget {row,
     /// name}` answers one of its rows whole, `url` being the path on the caller's own origin of the page or picture it names, or `refused`
     /// why that cannot be shown; a widget that is there and does not read now is a 503, and what the page shows of it stands. `goto {host, row, name}`, a listed session and a widget's name, has the window go to that widget as its
     /// own key does (`goto_widget`): a session of another computer too, which the window reaches itself.
@@ -518,7 +518,8 @@ impl PageVerbs {
         let (sessions, computer) = tokio::task::spawn_blocking(move || { let _permit = permit; list(page) }).await?;
         if !capability.live() { return Ok(grant_gone()); }
         if verb == "widgets" {
-            return Ok(("200 OK", json!({"ok": true, "host": computer, "sessions": sessions})));
+            let now = std::time::UNIX_EPOCH.elapsed().map_or(0.0, |now| now.as_secs_f64());
+            return Ok(("200 OK", json!({"ok": true, "host": computer, "now": now, "sessions": sessions})));
         }
         let host = text("host");
         if !sessions.iter().any(|s| (&s.host, &s.row) == (&host, &row) && s.widgets.iter().any(|widget| widget.name == name)) {

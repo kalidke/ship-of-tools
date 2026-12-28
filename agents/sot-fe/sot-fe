@@ -296,8 +296,8 @@
 #              training, computers, control) with its data, one JSON object from --data <file> or --stdin, and its --size s, m or l;
 #              with neither, a page keeps the data and the size its file had. Each has a label of at most 60 characters, and says of
 #              its job what the line over every widget shows: --now, what runs (at most 60 characters), --value and --of, how far it is
-#              (a progress has them as its two numbers), --read, the Unix second at which the job's own state was read (the time of the
-#              call where --now or a value is given and no --read), and --every, the seconds between two readings, so that one that
+#              (a progress has them as its two numbers), --read, the Unix second at which the job's own state was read (without it the
+#              time the file is written counts), and --every, the seconds between two readings, so that one that
 #              stopped is seen. --state done or failed with none of them keeps what the file last said. No daemon is asked, so it works on any computer
 #              that has the folder; the folder's session shows 8 of its widgets, those of the last 15 minutes first. The name is
 #              --name, else the label's letters, digits, `-`, `_` and `.` (a label with none needs a --name), else a page's own, else `main`;

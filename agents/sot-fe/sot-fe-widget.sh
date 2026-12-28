@@ -163,9 +163,6 @@ set_widget() {
     fi
     local file="$dir/$name.json" numbers="[]" json
 
-    # What a job says of itself was read now, unless the caller says when.
-    if [ -n "$now$value" ] || [ "$form" = progress ]; then [ -n "$read" ] || read="$(date +%s)"; fi
-
     # One jq process makes the file. The text, the unit, the label and what runs are free text and reach it on stdin, as JSON
     # strings (comm-lib-base.sh, free text and jq); the numbers are words the pattern above holds to digits, signs, a point
     # and an exponent, so they go in as a JSON list of strings and jq reads them as numbers (a number outside the range of a

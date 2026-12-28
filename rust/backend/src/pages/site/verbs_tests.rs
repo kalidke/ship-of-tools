@@ -913,6 +913,8 @@ async fn the_widgets_verbs_are_the_widgets_pages_alone_and_name_the_calling_page
     }
     let (status, list) = post_json(addr, &all, asks[0].clone()).await;
     assert_eq!((status, &list["host"], &list["sessions"][1]["row"]), (200, &json!("host-a"), &json!("ws-b")), "{list}");
+    let clock = std::time::UNIX_EPOCH.elapsed().unwrap().as_secs_f64();
+    assert!(list["now"].as_f64().is_some_and(|now| (clock - 60.0..=clock).contains(&now)), "the hub's own time, by which every age is reckoned: {}", list["now"]);
     let (status, run) = post_json(addr, &all, asks[1].clone()).await;
     assert_eq!((status, &run["data"], &run["widget"]["page"]), (200, &json!({"loss": [1]}), &json!("run.html")), "{run}");
     let url = run["url"].as_str().unwrap();

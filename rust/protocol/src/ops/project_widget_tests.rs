@@ -445,7 +445,7 @@ fn a_window_tells_other_computers_sessions_and_an_unknown_widget_among_them_is_l
 fn every_form_says_what_runs_how_far_it_is_and_when_that_was_read() {
     let facts = json!({"now": "fitting block 4", "value": 4, "of": 12, "read": 1_798_430_400.7, "every": 0.5});
     for form in [json!({"form": "value", "text": "x"}), json!({"form": "series", "points": [1.0]}), json!({"form": "image", "file": "a.png"}), json!({"form": "page", "page": "a.html"}), json!({"form": "progress"})] {
-        let mut file = json!({"at": 7});
+        let mut file = json!({"at": 1_798_430_500});
         for of in [&facts, &form] { file.as_object_mut().unwrap().extend(of.as_object().unwrap().clone()); }
         let read = read_widget(file).unwrap_or_else(|| panic!("{form}"));
         assert_eq!((read.now.as_str(), read.far(), read.read, read.every), ("fitting block 4", Some((4.0, Some(12.0))), Some(1_798_430_400), Some(1)), "{form}");
@@ -455,14 +455,28 @@ fn every_form_says_what_runs_how_far_it_is_and_when_that_was_read() {
         assert_eq!(read_widget(serde_json::from_str(&text).unwrap()), Some(read), "{text}");
     }
     let of = |facts: serde_json::Value| {
-        let mut file = json!({"form": "value", "text": "x", "at": 7});
+        let mut file = json!({"form": "value", "text": "x", "at": 1000});
         file.as_object_mut().unwrap().extend(facts.as_object().unwrap().clone());
         read_widget(file).expect("a widget")
     };
     let odd = of(json!({"now": null, "value": "4", "of": [], "read": "noon", "every": -1}));
     assert_eq!(odd, of(json!({})), "what is no fact is none, and the widget stands");
     assert!(["now", "value", "of", "read", "every"].iter().all(|key| serde_json::to_value(&odd).unwrap().get(key).is_none()));
-    assert_eq!(of(json!({"now": "é".repeat(MAX_WIDGET_NOW + 1)})).now, "é".repeat(MAX_WIDGET_NOW));
+    for (now, want) in [
+        ("é".repeat(MAX_WIDGET_NOW), "é".repeat(MAX_WIDGET_NOW)), ("é".repeat(MAX_WIDGET_NOW + 1), "é".repeat(MAX_WIDGET_NOW - 1) + "\u{2026}"),
+        ("  fitting\n block\t4 ".into(), "fitting block 4".into()), (" \u{200b}\u{2800} ".into(), String::new()), ("is \u{202e}000 fo 000".into(), "is 000 fo 000".into()),
+    ] {
+        let read = of(json!({"now": now}));
+        assert_eq!(read.now, want);
+        assert_eq!(read.clone().bounded(), Some(read), "read a second time it is the same");
+    }
+    for wrong in [json!(["a"]), json!(4), json!({"a": 1}), json!(true)] {
+        let read = of(json!({"now": wrong, "label": wrong}));
+        assert_eq!((read.now.as_str(), read.label.as_str()), ("", ""), "{wrong}: what is no text is left out, and the widget stands");
+    }
+    for (read, want) in [(999, 999), (1000, 1000), (1001, 1000), (1000 + 86_400, 1000), (999_000, 1000)] {
+        assert_eq!(of(json!({"read": read})).read, Some(want), "a reading is never later than the write that says it: {read}");
+    }
     assert_eq!(of(json!({"value": 3})).far(), Some((3.0, None)));
     let infinite = Widget { how_far: HowFar { value: Some(f64::INFINITY), of: Some(f64::NAN) }, every: Some(0), ..widget("l", 7, WidgetForm::Value { text: "x".into(), unit: None }) };
     assert_eq!(infinite.bounded().map(|w| (w.how_far, w.every)), Some((HowFar::default(), None)), "what JSON cannot carry");
@@ -490,6 +504,6 @@ fn a_reading_that_stopped_and_what_is_earlier_are_told_by_the_time() {
     ] {
         assert_eq!(of(written, read, every, state), want, "written {written} s ago, read {read:?}, every {every:?}, {state:?}");
     }
-    let ahead = Widget { read: Some(NOW + 50), ..widget("l", NOW, WidgetForm::Value { text: "x".into(), unit: None }) };
-    assert!(!ahead.stopped(NOW), "another computer's clock is ahead");
+    let ahead = widget("l", NOW + 50, WidgetForm::Value { text: "x".into(), unit: None });
+    assert!(!ahead.stopped(NOW), "the clock of the computer that keeps the folder is ahead");
 }

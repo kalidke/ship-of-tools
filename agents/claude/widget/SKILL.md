@@ -16,7 +16,7 @@ A widget answers three questions in two seconds. Your file says them, and the wi
 ```
 
 `now`: what runs, in at most 60 characters; it has the room first, so put what matters at its start. `value`, `of`: how far; the time left is worked out from
-how they move. `read`: the Unix second at which the job's own files were read (or, where they are older, when the job last wrote them). `every`: how many seconds
+how they move. `read`: the Unix second, not the millisecond, at which the job's own files were read (or, where they are older, when the job last wrote them). `every`: how many seconds
 lie between two readings. The line then reads `training network 2, 4Pi learned   255 of 700   about 6 h left`, and `updated just now` stands below. When
 nothing was heard for three times `every`, and at least a minute (without `every`, 15 minutes), it says `no update since 9:11 PM` in amber instead, with no time left.
 A widget that gives neither `now` nor `value` reads `does not say what runs`. All forms take them.
@@ -49,7 +49,7 @@ writes again and again, in any language, on any computer that has the folder. `s
 ~/.sot-comm/bin/sot-fe widget series 0.91 --label loss --now "network 2 of 9" --value 255 --of 700 --every 60
 ```
 
-Each takes `--now`, `--value`, `--of`, `--read` and `--every`; with a `--now` or a value and no `--read`, the time of the call is the reading. `progress` has its value and
+Each takes `--now`, `--value`, `--of`, `--read` and `--every`; without a `--read` the time of the call counts. `progress` has its value and
 its whole as its two numbers.
 
 **A ready-made page**, for what many jobs have in common. You send only its data, one JSON object; `references/widgets.md`, beside
@@ -132,7 +132,7 @@ What the page can count on, and what it owes:
 - It is told what the line above it says, too, as `{ status: { now, value, of, left, read, every, state, old } }`: `old` is true once nothing was heard for too long, so
   a page that says anything of now stops saying it.
 - It is a closed room: it loads files of your project beside it (a picture, a script, by a relative path), and no address, no storage, and no other widget's
-  page reaches it. Written again, it is loaded again.
+  page reaches it. Written again, it is loaded again, or, while your person is in it, once they have left it.
 - `size`: the page of an `s` has about 360 by 200 pixels, of an `m` 720 by 200, of an `l` 720 by 480, and none is lower than 200.
 - It can ask your person: `parent.postMessage({ answer: 'gain 300' }, '*')` shows them those words with a button, and only their press
   sends them to you, as a line that starts with `[sot-page]`. The page then gets `{ sent: true }`, or `{ sent: false }` if they said no

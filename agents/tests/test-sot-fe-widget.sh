@@ -59,8 +59,8 @@ widget() {
 }
 quiet() { [ "$SH_RC" = 0 ] && [ -z "$SH_OUT" ] && [ -z "$SH_ERR" ]; }
 said() { echo "rc=$SH_RC out=$SH_OUT err=$SH_ERR"; }
-# the file of the widget $1 as sorted compact JSON, without the time of a reading, which a case of its own checks
-file_of() { jq -S -c 'del(.read)' "$DIR/$1.json" 2>/dev/null; }
+# the file of the widget $1 as sorted compact JSON
+file_of() { jq -S -c . "$DIR/$1.json" 2>/dev/null; }
 points() { jq -c .points "$DIR/$1.json" 2>/dev/null; }
 
 # --- cases -----------------------------------------------------------------
@@ -190,10 +190,10 @@ ARGS
     [ "$bad" = 0 ]
 }
 
-# What runs, how far it is, when that was read and how often is said beside every form. The reading is the call's own time where what runs or
-# a value is given and no other; a word that is no number is left out and said; and a job that ends with none of it keeps what it last said.
+# What runs, how far it is, when that was read and how often is said beside every form. A reading is the caller's to give: the file's own time says when
+# the command ran. A word that is no number is left out and said; and a job that ends with none of it keeps what it last said.
 case_every_form_says_what_runs_and_how_far() {
-    local bad=0 form before after
+    local bad=0 form
     facts() { jq -S -c '{now, value, of, read, every}' "$DIR/$1.json" 2>/dev/null; }
     : > "$ROOT/fit.png"; : > "$ROOT/own.html"
     for form in "value ok" "series 1 2" "image $ROOT/fit.png" "page $ROOT/own.html"; do
@@ -201,11 +201,9 @@ case_every_form_says_what_runs_and_how_far() {
         widget -- $form --name f --now 'fitting "block" 4' --value 4 --of 12 --read 1798430400.5 --every 60
         quiet && [ "$(facts f)" = '{"every":60,"now":"fitting \"block\" 4","of":12,"read":1798430400.5,"value":4}' ] || { echo "$form: $(said) $(facts f)"; bad=1; }
     done
-    before="$(date +%s)"
     widget -- value ok --name a --now fitting; widget -- value ok --name b --value 3; widget -- progress 3 10 --name c
-    after="$(date +%s)"
     for form in a b c; do
-        jq -e --argjson before "$before" --argjson after "$after" '.read >= $before and .read <= $after' "$DIR/$form.json" > /dev/null || { echo "$form: $(facts "$form")"; bad=1; }
+        [ "$(jq -c 'has("read")' "$DIR/$form.json")" = false ] || { echo "$form: $(facts "$form")"; bad=1; }
     done
     widget -- value ok --name d --every 5
     [ "$(facts d)" = '{"every":5,"now":null,"of":null,"read":null,"value":null}' ] || { echo "d: $(facts d)"; bad=1; }

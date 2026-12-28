@@ -112,14 +112,16 @@ fn the_wall_is_in_parts_and_its_title_counts_them() {
         group("beta", Some("box-b"), vec![ended(Failed, aged(16 * 60, value("b1"))), Widget { read: Some(NOW - 15 * 60), ..bar("b2", 1.0, 4.0) }]),
         asks(group("gamma", None, vec![value("c1"), ended(Done, value("c2"))])),
     ]);
-    assert_eq!(body.title(), "every session · 1 failed · 1 stopped updating · 2 ask you · 2 running · 1 done · 1 earlier");
+    assert_eq!(body.title(), "every session · 1 failed · 1 stopped updating · 1 asks you · 2 running · 1 done · 1 earlier", "one session asks, beside two tiles");
+    let both = wall(vec![asks(group("a", None, vec![value("v")])), asks(group("b", None, vec![value("v"), value("w")]))]);
+    assert_eq!((both.title().as_str(), shown(&both, (58, 9))[0].as_str()), ("every session · 2 ask you", "ask you"));
     let size = (58, 40);
     let lines = shown(&body, size);
     let at = |what: &str| lines.iter().position(|line| line.contains(what)).unwrap_or_else(|| panic!("no {what:?} in {lines:#?}"));
-    assert_eq!([0, 6, 12, 18, 25, 31].map(|row| lines[row].as_str()), ["failed", "stopped updating", "ask you", "running", "done", "earlier"]);
+    assert_eq!([0, 6, 12, 18, 25, 31].map(|row| lines[row].as_str()), ["failed", "stopped updating", "asks you", "running", "done", "earlier"]);
     assert_eq!(lines[1], format!(" beta box-b{}16 min ago", " ".repeat(6)));
-    assert!(lines[2].starts_with(" b1 ") && lines[2].ends_with(&format!("failed {}", clock(NOW - 16 * 60))), "{:?}", lines[2]);
-    assert!(lines[8].starts_with(" a3 ") && lines[8].ends_with(&format!(" since {}", clock(NOW - 15 * 60 - 1))), "{:?}", lines[8]);
+    assert!(lines[2].starts_with(" b1 ") && lines[2].ends_with(&format!("failed {}", clock(NOW - 16 * 60, NOW)[0])), "{:?}", lines[2]);
+    assert!(lines[8].starts_with(" a3 ") && lines[8].ends_with(&format!(" since {}", clock(NOW - 15 * 60 - 1, NOW)[0])), "{:?}", lines[8]);
     assert_eq!(lines[19], format!(" alpha{}now   beta box-b{}15 min ago", " ".repeat(18), " ".repeat(6)));
     assert_eq!((lines[21].as_str(), at("c1"), at("a4"), at("a2")), (" 1 of 2                       1 of 4", 14, 27, 33));
     assert!(lines[32].ends_with("2 h ago"));
@@ -164,13 +166,32 @@ fn a_tile_says_how_its_job_ended_or_how_old_it_is() {
     let epoch = || bar("epoch", 3.0, 10.0);
     assert_eq!(of(aged(15 * 60, epoch())), (String::new(), runs));
     for secs in [15 * 60 + 1, 3 * 3600] {
-        assert_eq!(of(aged(secs, epoch())), (format!("no update since {}", clock(NOW - secs)), dim));
+        assert_eq!(of(aged(secs, epoch())), (format!("no update since {}", clock(NOW - secs, NOW)[0]), dim));
     }
-    assert_eq!(of(Widget { read: Some(NOW - 61), every: Some(5), ..epoch() }), (format!("no update since {}", clock(NOW - 61)), dim), "by what it says of its readings");
+    assert_eq!(of(Widget { read: Some(NOW - 61), every: Some(5), ..epoch() }), (format!("no update since {}", clock(NOW - 61, NOW)[0]), dim), "by what it says of its readings");
     for secs in [0, 3600] {
-        assert_eq!(of(aged(secs, ended(Done, epoch()))), (format!("done {}", clock(NOW - secs)), done));
-        assert_eq!(of(aged(secs, ended(Failed, epoch()))), (format!("failed {}", clock(NOW - secs)), failed));
+        assert_eq!(of(aged(secs, ended(Done, epoch()))), (format!("done {}", clock(NOW - secs, NOW)[0]), done));
+        assert_eq!(of(aged(secs, ended(Failed, epoch()))), (format!("failed {}", clock(NOW - secs, NOW)[0]), failed));
     }
+}
+
+/// A time of another day is said with that day, and past a week the date alone; a tile too narrow for both has the day.
+#[test]
+fn a_time_of_another_day_is_said_with_its_day() {
+    let of = |days: u64| clock(NOW - days * 86_400, NOW);
+    let [time, short] = of(0);
+    assert!(time == short && (time.ends_with(" AM") || time.ends_with(" PM")), "{time}");
+    assert_eq!(of(1), [format!("yesterday {time}"), "yesterday".into()]);
+    for days in 2..=6 {
+        let [whole, day] = of(days);
+        assert!(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].contains(&day.as_str()) && whole == format!("{day} {time}"), "{days}: {whole}");
+    }
+    for days in [7, 9] {
+        let [whole, day] = of(days);
+        assert!(whole == day && day.starts_with("Jan ") && day[4..].parse::<u32>().is_ok(), "{days}: {whole}");
+    }
+    let says = |width| { let lines = shown(&drawer(vec![aged(86_400, ended(WidgetState::Failed, value("v")))]), (width, 6)); lines[0].trim_start_matches(" v").trim_start().to_string() };
+    assert_eq!((says(48), says(28)), (format!("failed yesterday {time}"), "failed yesterday".to_string()));
 }
 
 /// With no widget there is one sentence, the session's or every session's, and the line that sets one.
