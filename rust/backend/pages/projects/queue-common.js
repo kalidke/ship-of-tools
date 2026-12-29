@@ -23,11 +23,6 @@ const parseQuestion = (value) => {
   return { question: (clauses.length ? question.slice(0, clauses[0].index) : question).trim(), irreversible, paneOnly,
     options, recommend: rec ? rec[1].toLowerCase() : '', page: page ? page[1].replace(/\.+$/, '') : '' };
 };
-// A page a session offers on a stamp that is not a question, as Page: <path> on its closing line. Such a page belongs in
-// the Queue and is not opened in a browser tab by the session: the Queue shows it as a card, whose
-// button opens it, as for a decision page. Ship of Tools puts it in the row's page (the latest line's Page: when the row
-// asks nothing) and takes it out of the summary; an older Ship of Tools leaves it in the summary.
-const offeredPage = (row) => !['blocked', 'prompt', 'dialog'].includes(row.state) && (row.page || parseQuestion(row.summary).page) || '';
 const localTime = (value) => {
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return 'unknown time';
@@ -54,9 +49,10 @@ const refusal = (detail) => ({
 // The keys the cards are worked with, which the page tells it (use); cards.js says what they answer.
 let KEYS = null;
 const use = (keys) => { KEYS = keys; };
-const channel = async (verb, handle, text, id, embed = false) => {
+const channel = async (verb, handle, text, id, embed = false, shown = '') => {
   const request = handle === undefined ? { verb } : { verb, handle };
   if (verb === 'open' && embed) request.embed = true;
+  if (verb === 'open' && shown) request.shown = shown;
   if (text !== undefined) request.text = text;
   if (verb === 'reply') request.request_id = id || requestId();
   const body = JSON.stringify(request);
@@ -103,19 +99,6 @@ const channel = async (verb, handle, text, id, embed = false) => {
     throw error;
   } finally { clearTimeout(timer); }
 };
-// What a decision page at that address is made of now, to tell whether it changed since it was shown: its text, and the files of its own that it
-// shows, since a session may draw a figure again and leave the page's text as it is. '' where that cannot be told.
-const pageFile = async (url) => {
-  const read = async (address) => { const r = await fetch(address, { cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(8000) }); if (!r.ok) throw new Error(); return [await r.text(), r.headers.get('Content-Type') || '']; };
-  try {
-    const [text, type] = await read(url), base = new URL(url, location.href);
-    if (!/html/.test(type)) return /!\[[^\]]*\]\(/.test(text) ? '' : JSON.stringify([type, text]);   // Markdown with pictures: not told
-    const own = [...new DOMParser().parseFromString(text, 'text/html').querySelectorAll('[src], [data], link[href], image[href]')].map((e) => new URL(e.getAttribute('src') || e.getAttribute('data') || e.getAttribute('href') || '', base)).filter((u) => u.origin === base.origin && u.pathname !== base.pathname);
-    return JSON.stringify([type, text, ...await Promise.all(own.map((u) => read(u).then((x) => x[0], () => '')))]);
-  } catch (_) { return ''; }
-};
-// a page shown, whose question is asked again: file, what it was made of ([address, a promise of pageFile]); whether it is still that
-const sameFile = async ([url, was]) => { const [a, b] = await Promise.all([was, pageFile(url)]); return !!a && a === b; };
 const element = (tag, cls, text) => {
   const node = document.createElement(tag);
   if (cls) node.className = cls;
@@ -184,10 +167,15 @@ const createList = ({ around = [], openPage, shownPage = () => null, onCurrent =
   };
   const focusCurrent = (to = null, typed = false) => { focusCard(to); setHold({ at: performance.now(), typed: typed || !!hold && hold.typed }); };
   // the words go once the click is done: the buttons would move from under it
-  window.addEventListener('pointerdown', () => setHold(null, false), true);
-  for (const up of ['pointerup', 'pointercancel']) window.addEventListener(up, () => setTimeout(() => { if (!hold) setHold(null); pageShut(); }, 0), true);
+  // Between a press of the pointer and its release nothing goes from under it: what is shown beside the cards follows the card pressed, and a card
+  // whose page is shut by that goes, once it is let go, or at the next key where that was not seen. pressed: null, or what waits for it
+  let pressed = null;
+  const beside = (moved) => onCurrent(current, moved);
+  const release = () => { const p = pressed; pressed = null; if (p && p.due) beside(p.moved); };
+  window.addEventListener('pointerdown', () => { pressed = pressed || { due: false, moved: false }; setHold(null, false); }, true);
+  for (const up of ['pointerup', 'pointercancel']) window.addEventListener(up, () => setTimeout(() => { release(); if (!hold) setHold(null); pageShut(); }, 0), true);
   window.addEventListener('keydown', (event) => {
-    const key = event.key, writes = KEYS.writes(event), inField = editable(event.target), dismisses = KEYS.is('queue.dismiss', event);
+    const key = event.key, writes = KEYS.writes(event), inField = editable(event.target), dismisses = KEYS.is('queue.dismiss', event); release();
     if (!isActive() || event.isComposing || ['Control', 'Shift', 'Alt', 'Meta'].includes(key)) return;
     const own = (...actions) => actions.some((a) => KEYS.is('queue.' + a, event)), moves = own('next', 'previous'), goes = moves && !writes, shows = own('page.open', 'page.close');
     const acts = !!current && !event.defaultPrevented && (!goes && !shows && (key === 'Enter' || !inField && key === ' ' && !moves) || !inField && dismisses);
@@ -195,8 +183,7 @@ const createList = ({ around = [], openPage, shownPage = () => null, onCurrent =
     let stop = event.repeat && acts && (dismisses || !!event.target.closest('.q'));
     if (hold && hold.typed && (GOES || performance.now() - hold.at < PAUSE)) {
       hold.at = performance.now();
-      if (key === 'Escape') setHold(null);
-      else if (!goes) stop = stop || dismisses || writes || ['Enter', 'Tab', ' ', 'Backspace', 'Delete'].includes(key);
+      if (!goes) stop = stop || dismisses || writes || ['Enter', 'Tab', ' ', 'Backspace', 'Delete'].includes(key);
     } else if (hold && performance.now() - hold.at < PAUSE) { hold.at = performance.now(); stop = stop || acts || !!current && key === 'Tab' && !(event.ctrlKey || event.altKey || event.metaKey) || writes && !inField && (moves || shows); }
     else setHold(null);
     if (stop) { event.preventDefault(); event.stopImmediatePropagation(); }
@@ -218,7 +205,7 @@ const createList = ({ around = [], openPage, shownPage = () => null, onCurrent =
     const moved = !drawing && !!card && card !== current;
     current = card || null;
     for (const item of cards.values()) item.node.classList.toggle('current', item === current);
-    onCurrent(current, moved);
+    if (pressed) pressed = { due: true, moved: moved || pressed.moved }; else beside(moved);
     if (focus && isActive()) focusCurrent();
   };
   // The Queue is shown again: words said in passing are over (an answer on its way, a refusal and a question that changed keep theirs)
@@ -251,6 +238,7 @@ const createList = ({ around = [], openPage, shownPage = () => null, onCurrent =
     if (confineTab(event)) return;
     const target = event.target, inReply = current && target === current.input;
     if (editable(target) && !inReply) return;
+    if (event.key === 'Escape') setHold(null);   // one that shut a page ends no wait, and is not seen here
     if (ticks(event)) return;
     const next = KEYS.is('queue.next', event);
     // the drawer (queue.js) shows a card's page, and has the key that shuts it
@@ -270,7 +258,7 @@ const createList = ({ around = [], openPage, shownPage = () => null, onCurrent =
     if (event.key === 'Escape' && inReply && !given(event)) {
       event.preventDefault(); event.stopPropagation(); focusCard();
     } else if (event.key === 'Enter' && bare(event) && target === current.check && !current.check.disabled) {
-      event.preventDefault(); clearNotice(current); current.check.checked = !current.check.checked; controls(current);
+      event.preventDefault(); current.check.click();
     }
   }, true);
   // what no action took: the browser would press or tick with it
@@ -288,24 +276,28 @@ const createList = ({ around = [], openPage, shownPage = () => null, onCurrent =
     return new RegExp('^\\s*' + (names.length ? '(?:(?:' + names.join('|') + '),\\s*)?' : '') + '(?:May|Can|Could|Shall|Should|Do|Does|Did|Is|Are|Was|Will|Would|OK|Okay|Proceed|Ready)\\b', 'i').test(text) && !/ or /i.test(text);
   };
   const gateHint = 'Tick “I understand” first (Space).';
-  const answerReady = (card) => live && direct && !card.busy && !card.pending && !card.left;
+  // A card answers nothing while its question is away under the page that is read, nor while Ship of Tools is asked whether that page changed
+  let again = null;
+  const paused = (card) => !!card.left || again === card;
+  const rereads = (card) => { const was = again; again = card; for (const c of [was, card]) if (c) controls(c); };
+  const answerReady = (card) => live && direct && !card.busy && !card.pending && !paused(card);
   const gated = (card) => answerReady(card) && !!card.caution && !card.check.checked;
   const canAnswer = (card) => answerReady(card) && !gated(card);
   const controls = (card) => {
     card.dismiss.disabled = !live || !direct || card.busy || !!card.pending;
-    card.dismiss.setAttribute('aria-disabled', String(!!card.left && !card.offered));
+    card.dismiss.setAttribute('aria-disabled', String(paused(card)));
     card.goto.disabled = !live || card.busy;
     card.open.disabled = !live || card.busy || (!card.page && (!direct || card.making || !!card.pending));
     // The "I understand" tick guards the answer buttons, where one stray click would count. A typed reply takes no tick:
     // writing and sending it is deliberate already.
-    // Under a page whose question is away they look off and do nothing, and are not disabled, since a control that is loses the keys. The
+    // Where the card is paused they look off and do nothing, and are not disabled, since a control that is loses the keys. The
     // reply takes words all the while, and looks it; only Send is off.
     for (const control of [card.input, card.send]) {
-      control.disabled = !answerReady(card) && !card.left;
-      control.setAttribute('aria-disabled', String(!answerReady(card) && !(card.left && control === card.input)));
+      control.disabled = !answerReady(card) && !paused(card);
+      control.setAttribute('aria-disabled', String(!answerReady(card) && !(paused(card) && control === card.input)));
     }
     for (const control of card.options.querySelectorAll('button')) {
-      control.disabled = !answerReady(card) && !card.left;
+      control.disabled = !answerReady(card) && !paused(card);
       control.setAttribute('aria-disabled', String(!canAnswer(card)));
     }
     if (!gated(card) && card.feedback.textContent === gateHint) card.feedback.textContent = '';
@@ -377,10 +369,9 @@ const createList = ({ around = [], openPage, shownPage = () => null, onCurrent =
   };
   const sentFor = (row) => { const sent = answered.get(row.handle); return sent && sent.statusAt === row.status_at ? sent : null; };   // none for a question asked since
   // What was answered and what was typed outlive the page being loaded again, as a window that finds its hub again loads it at a new address: an
-  // answer with no outcome (on its way, held, being checked, or in doubt), one that was sent, a decision page asked for, words typed and not sent,
-  // and which questions were shown (questionStamps). They are kept with their question in this tab's session storage, before an answer is sent
-  // and as the page goes. What was sent and what was shown hold from the start; the rest the first live rows take up where the card still asks the
-  // same. Until then what is kept stays as it is.
+  // answer with no outcome (on its way, held, being checked, or in doubt), one that was sent, a decision page asked for, and words typed and not
+  // sent. They are kept with their question in this tab's session storage, before an answer is sent and as the page goes. What was sent holds
+  // from the start; the rest the first live rows take up where the card still asks the same. Until then what is kept stays as it is.
   // They are kept too as the rows stop being live: a hub started again says that the old address is ended before the window loads the
   // new one, and no card is there by then. A card that stands until the rows are live again, with the same question all along, has them itself (stood).
   const keptStore = 'waiting-queue-kept';
@@ -394,19 +385,19 @@ const createList = ({ around = [], openPage, shownPage = () => null, onCurrent =
       if (p || words || sent || card.making) items.push({ handle: card.handle, asks: card.asks, statusAt: card.statusAt, words, making: card.making, said: card.result.textContent, until: sent ? sent.until : 0,
         answer: p ? { id: p.id, statusAt: p.statusAt, hide: p.hide, started: p.started, outcome: p.outcome } : null });
     }
-    for (const row of latestRows) if (questionStamps.get(row.handle) === row.status_at) items.push({ handle: row.handle, statusAt: row.status_at, shown: true });
+    for (const [handle, kept] of unsent) items.push({ handle, ...kept });
     try { if (items.length) sessionStorage.setItem(keptStore, JSON.stringify(items)); else sessionStorage.removeItem(keptStore); } catch (_) {}
   };
   window.addEventListener('pagehide', keep);
   const takeUp = (rows) => {
     tookUp = true;
-    for (const { handle, asks, statusAt, words, making, said, answer: sent } of readKept().filter((item) => item.asks)) {
+    for (const { handle, asks, statusAt, words, making, said, until, answer: sent } of readKept().filter((item) => item.asks)) {
       const row = rows.find((item) => item.handle === handle && waits(item));
-      if (!row) continue;
+      if (!row) { if (words && !sent && !until) unsent.set(handle, { asks, words }); continue; }
       if (!cards.has(handle)) cards.set(handle, makeCard(handle));
       const card = cards.get(handle); updateCard(card, row);
       if (card.asks !== asks || card.stood) continue;
-      card.input.value = words;
+      card.input.value = words; unsent.delete(handle);
       if (row.status_at === statusAt) { card.making = making && !card.page; card.result.textContent = said; }   // not under a question asked since
       if (sent) { card.sentFor = asks; awaitOutcome(card, { ...sent, row: { ...row } }, sent.outcome === 'held' ? 'held' : 'checking'); }
     }
@@ -472,29 +463,24 @@ const createList = ({ around = [], openPage, shownPage = () => null, onCurrent =
     const error = !text ? 'Reply must not be empty.' : replyBytes(text) > 512 ? 'Reply must fit in 512 UTF-8 bytes.' :
       /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(text) ? 'Reply must not contain controls, line separators or invisible formatting characters.' : '';
     if (error) { showResult(card, error, true); return; }
-    if (await answer(card, text, true, true) && card.input.value === draft) card.input.value = '';
+    if (!await answer(card, text, true, true)) return;
+    if (card.input.value === draft) card.input.value = '';
+    unsent.delete(card.handle);   // the card may have gone while its answer was on its way
   };
-  // Dismissing an offered page hides it here only: the session is not waiting on it, so nothing is sent to it.
-  const seenKey = 'waiting-queue-seen-pages';
-  const seenPages = (() => { try { return new Set(JSON.parse(localStorage.getItem(seenKey) || '[]')); } catch (_) { return new Set(); } })();
-  const pageKey = (row) => JSON.stringify([row.handle, offeredPage(row), row.status_at]);
-  // a page comes with a stamp of its own, never the stamp of a question this Queue showed (answered, it is not offered)
-  const questionStamps = new Map();
-  for (const { handle, statusAt, until, shown } of readKept()) { if (until) hideSent(handle, statusAt, until); if (shown) questionStamps.set(handle, statusAt); }
-  const offered = (row) => !!offeredPage(row) && !seenPages.has(pageKey(row)) && questionStamps.get(row.handle) !== row.status_at;
-  const waits = (row) => ['blocked', 'prompt', 'dialog'].includes(row.state) || offered(row);
+  for (const { handle, statusAt, until } of readKept()) if (until) hideSent(handle, statusAt, until);
+  const waits = (row) => ['blocked', 'prompt', 'dialog'].includes(row.state);
   const asksOf = (row) => JSON.stringify([row.question || row.summary, row.options, row.recommend, row.irreversible, row.paneOnly]);   // the question itself
   // A page that is read stays until the person shuts it. Where its question does not wait any more (its session works, asks something else
   // or is gone), the card stays beside it as it was, with the row it had, and card.left says what became of the question; it answers
   // nothing and is not counted. Asked again, it is an ordinary card again. One the person answered or dismissed goes as ever.
   let reading = null;   // { card, asks: whether its session asks something else }
+  const gave = (card) => card.sending || card.pending || card.unsure || sentFor(card.data);   // the person answered or dismissed it
   const pageOf = shownPage;
   const readOn = (rows) => {
-    const card = live ? pageOf() : null, row = card && rows.find((item) => item.handle === card.handle), asks = !!row && waits(row);
-    if (reading) reading.card.left = ''; reading = null;
-    if (!card || !cards.has(card.handle) || card.sending || card.pending || card.unsure || sentFor(card.data) || seenPages.has(pageKey(card.data)) ||
-      asks && (card.offered ? offeredPage(row) === card.page : asksOf(row) === card.asks)) return rows;
-    card.left = card.offered ? 'Its session has gone on. This page stays until you close it.' : !row ? 'This question has ended: its session is gone.' :
+    const card = !live ? null : pressed && reading ? reading.card : pageOf(), row = card && rows.find((item) => item.handle === card.handle), asks = !!row && waits(row);
+    if (reading) { reading.card.left = ''; reading.card.shut = true; } reading = null;
+    if (!card || !cards.has(card.handle) || gave(card) || asks && asksOf(row) === card.asks) return rows;
+    card.left = !row ? 'This question has ended: its session is gone.' :
       asks ? 'This question has ended: its session asks something else now. Close this page to see it.' :
       ['idle', 'done'].includes(row.state) ? 'This question has ended: its session does not ask it any more.' : 'The session is working now. Its question may come back.';
     reading = { card, asks };
@@ -502,11 +488,9 @@ const createList = ({ around = [], openPage, shownPage = () => null, onCurrent =
   };
   // its page is shut, or another is shown in its place: the card goes, or shows what its session asks now
   const pageShut = () => { if (!reading || drawing || pageOf() === reading.card) return false; render(latestRows, live); return true; };
-  const forgetPage = (card) => {
-    seenPages.add(pageKey(card.data));
-    try { localStorage.setItem(seenKey, JSON.stringify(Array.from(seenPages).slice(-200))); } catch (_) {}
-    render(latestRows, live);
-  };
+  // Words typed and not sent belong to their question: a card that goes leaves them here (its handle -> { asks, words }), and they are in its box
+  // again when the same question is. Another one asked by that session has an empty box, and ends them.
+  const unsent = new Map();
   const makeCard = (handle) => {
     const card = { handle, signature: '', busy: false, making: false };
     card.node = element('article', 'q');
@@ -528,6 +512,7 @@ const createList = ({ around = [], openPage, shownPage = () => null, onCurrent =
     card.check = element('input'); card.check.type = 'checkbox';
     card.ackText = element('span');
     card.ack.append(card.check, card.ackText);
+    card.check.addEventListener('click', (event) => { if (paused(card)) event.preventDefault(); });
     card.check.addEventListener('change', () => { clearNotice(card); controls(card); });
     card.retry = element('div', 'retry');
     card.options = element('div', 'opts');
@@ -538,7 +523,7 @@ const createList = ({ around = [], openPage, shownPage = () => null, onCurrent =
     card.open.addEventListener('click', () => card.page ? openPage(card) : !card.making && answer(card, decisionRequest, false));
     const actions = element('div', 'acts');
     card.dismiss = element('button', 'ctx dismiss', 'Dismiss'); card.dismiss.type = 'button';
-    card.dismiss.addEventListener('click', () => card.offered ? forgetPage(card) : answer(card, DISMISS, true, true));
+    card.dismiss.addEventListener('click', () => answer(card, DISMISS, true, true));
     actions.append(card.goto, card.open, card.dismiss);
     const field = card.field = element('div', 'reply');
     card.input = element('input');
@@ -570,35 +555,33 @@ const createList = ({ around = [], openPage, shownPage = () => null, onCurrent =
     card.paneOnly = row.paneOnly || parsed.paneOnly;
     card.caution = [card.irreversible, card.paneOnly].filter(Boolean).join(' ');
     card.page = row.page || parsed.page;
-    card.offered = !!offeredPage(row);
     if (card.page) card.making = false;
     const acknowledgement = JSON.stringify([card.statusAt, parsed.question, card.irreversible, card.paneOnly]);
     const asks = asksOf(row), questionKey = row.status_at + asks;
     const other = card.asks !== undefined && card.asks !== asks;   // another question, and not the same one asked again
+    const kept = card.asks === undefined && unsent.get(row.handle); if (kept && kept.asks === asks) card.input.value = kept.words;
+    if (kept && (live || kept.asks === asks)) unsent.delete(row.handle);
     card.changed = row.state === 'blocked' && other; card.asks = asks;
     if (card.questionKey !== questionKey) { clearNotice(card, false); card.feedback.textContent = card.result.textContent = ''; card.questionKey = questionKey; card.stood = false; }
-    // The tick clears each time the question is asked, since its page may say something else now. Words typed stay with their question: under
-    // another one that cannot be undone they go, since a reply is sent without the tick.
-    if (card.acknowledgement !== acknowledgement) {
-      card.check.checked = false;
-      if (card.caution && other) card.input.value = '';
-      card.acknowledgement = acknowledgement;
-    }
+    // The tick clears each time the question is asked, since its page may say something else now. Under another question words typed go where the page
+    // of the one before was read on without it, and where the new one cannot be undone, since a reply is sent without the tick.
+    if (card.acknowledgement !== acknowledgement) { card.check.checked = false; card.acknowledgement = acknowledgement; }
+    if (other && (card.shut || card.caution)) card.input.value = '';
+    card.shut = false;
     card.ack.hidden = !card.caution;
     setText(card.ackText, 'I understand: ' + card.caution);
     const sent = sentFor(row);
     card.retry.hidden = !sent || Date.now() < sent.until;
     setText(card.retry, 'Not picked up yet: answer again or use Go to.');
-    card.node.classList.toggle('prompt', row.state !== 'blocked' && !card.offered);
-    card.node.classList.toggle('offered', card.offered);
+    card.node.classList.toggle('prompt', row.state !== 'blocked');
     card.node.classList.toggle('left', !!card.left);
     const stamp = row.status_at || row.last_seen;
     setText(card.place, row.host || 'unknown host');
-    setText(card.when, (card.offered ? ' · page sent ' : ' · waiting since ') + localTime(stamp) + ' (' + age(stamp) + ')');   // not seen while the question is away (.q.left); its room stays, so that nothing moves
+    setText(card.when, ' · waiting since ' + localTime(stamp) + ' (' + age(stamp) + ')');   // not seen while the question is away (.q.left), which the line at the foot of the page says; its room stays, so that nothing moves
     setText(card.question, parsed.question || 'Waiting for your attention.');
     const options = (Array.isArray(row.options) ? row.options : parsed.options).slice().sort((a, b) => String(a.key).localeCompare(String(b.key)));
     const approve = asksYes(card.question.textContent);
-    const answers = card.offered ? [] : options.length ? options : approve ? [null] : [];   // an offered page asks nothing
+    const answers = options.length ? options : approve ? [null] : [];
     const signature = JSON.stringify([answers, row.recommend]);
     if (card.signature !== signature) {
       card.signature = signature;
@@ -611,14 +594,14 @@ const createList = ({ around = [], openPage, shownPage = () => null, onCurrent =
       }));
     }
     card.options.hidden = !answers.length;
-    setText(card.open, card.page ? card.offered ? 'Open page' : 'Open decision page' : card.making ? 'Making the page…' : 'Make decision page');
+    setText(card.open, card.page ? 'Open decision page' : card.making ? 'Making the page…' : 'Make decision page');
     controls(card);
     card.goto.title = card.dismiss.title = live ? '' : snapshotTitle;
     card.open.title = live ? card.open.textContent + (card.page ? KEYS.hint('queue.page.open') : '') : snapshotTitle;
     card.input.title = card.send.title = live ? '' : snapshotNote;
     card.check.title = live ? '' : snapshotNote;
     for (const chip of card.options.querySelectorAll('button')) chip.title = live ? '' : snapshotNote;
-    setText(card.note, card.left || (live ? direct ? 'Your click is the answer; it goes straight to the session.' : noScopeNote : snapshotNote));
+    setText(card.note, live ? direct ? 'Your click is the answer; it goes straight to the session.' : noScopeNote : snapshotNote);   // not seen while the question is away, as the time above
     setText(card.waiting, row.waiting ? 'Meanwhile: ' + row.waiting : '');
     card.waiting.hidden = !row.waiting;
   };
@@ -652,11 +635,15 @@ const createList = ({ around = [], openPage, shownPage = () => null, onCurrent =
     const focused = document.activeElement, had = !!previous && previous.node.contains(focused);
     const selection = focused instanceof HTMLInputElement && focused.type === 'text' ? [focused.selectionStart, focused.selectionEnd, focused.selectionDirection] : null;
     const stamp = (row) => Date.parse(row.status_at || row.last_seen) || 0;
-    for (const row of rows) if (row.state === 'blocked') questionStamps.set(row.handle, row.status_at);
     const asking = readOn(rows), allWaiting = asking.filter((row) => waits(row) || cards.get(row.handle)?.pending)
       .map((row) => cards.get(row.handle)?.pending ? cards.get(row.handle).pending.row : row)
       .sort((a, b) => stamp(b) - stamp(a) || String(a.handle).localeCompare(String(b.handle)));   // newest first
     const present = new Set(allWaiting.map((row) => row.handle));
+    for (const [handle, card] of cards) {
+      if (present.has(handle)) continue;
+      if (live && card.input.value && !sentFor(card.data)) unsent.set(handle, { asks: card.asks, words: card.input.value });
+      clearTimeout(card.resultTimer); card.node.remove(); cards.delete(handle);
+    }
     for (const [handle, sent] of answered) {
       if (live && !allWaiting.some((row) => row.handle === handle && row.status_at === sent.statusAt)) {
         clearTimeout(sent.timer); answered.delete(handle);
@@ -664,15 +651,12 @@ const createList = ({ around = [], openPage, shownPage = () => null, onCurrent =
     }
     const waiting = allWaiting.filter((row) => !sentFor(row) || Date.now() >= sentFor(row).until);
     const shown = scope ? waiting.filter((row) => scope(row)) : waiting;
-    for (const [handle, card] of cards) {
-      if (!present.has(handle)) { clearTimeout(card.resultTimer); card.node.remove(); cards.delete(handle); }
-    }
     for (const row of allWaiting) {
       if (!waiting.includes(row) && cards.has(row.handle)) cards.get(row.handle).node.remove();
     }
     for (const group of [blockedGroup, promptCards]) {
       let cursor = group.firstChild;
-      for (const row of waiting.filter((row) => (row.state === 'blocked' || offered(row)) === (group === blockedGroup))) {
+      for (const row of waiting.filter((row) => (row.state === 'blocked') === (group === blockedGroup))) {
         if (!cards.has(row.handle)) cards.set(row.handle, makeCard(row.handle));
         const card = cards.get(row.handle);
         updateCard(card, row);
@@ -681,7 +665,7 @@ const createList = ({ around = [], openPage, shownPage = () => null, onCurrent =
         cursor = card.node.nextSibling;
       }
     }
-    const blocked = shown.filter((row) => row.state === 'blocked' || offered(row)).length;
+    const blocked = shown.filter((row) => row.state === 'blocked').length;
     prompts.hidden = shown.length === blocked;
     empty.hidden = shown.length !== 0;
     const away = reading && !reading.asks ? 1 : 0;   // the card of a page still read whose question does not wait
@@ -709,7 +693,7 @@ const createList = ({ around = [], openPage, shownPage = () => null, onCurrent =
     }
     return shown.length;
   };
-  return { render, activate, pageShut, shownAgain, say: showResult, focusCurrent, restoreCurrent };
+  return { render, activate, pageShut, rereads, shownAgain, say: showResult, focusCurrent, restoreCurrent };
 };
-window.WaitingQueue = { parseQuestion, offeredPage, localTime, age, channel, pageFile, sameFile, use, ticks, given, scrollKey, createList };
+window.WaitingQueue = { parseQuestion, localTime, age, channel, use, ticks, given, scrollKey, createList };
 })();

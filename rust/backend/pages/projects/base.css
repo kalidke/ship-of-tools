@@ -73,8 +73,7 @@ html, body { margin: 0; height: 100%; background: var(--sky); color: var(--ink-o
 /* the card of a page still read whose question does not wait now: nothing on it looks as if it answers */
 #queue-drawer .q.left :is(.opt, .opt.rec) { background: none; border-color: var(--paper-edge); color: var(--ink-soft); }
 #queue-drawer .q.left .ack { opacity: .65; }
-#queue-drawer .q.left:not(.offered) .when { visibility: hidden; }   /* it does not wait now */
-#queue-drawer .q.left .reply-note { color: var(--ink); }
+#queue-drawer .q.left :is(.when, .reply-note) { visibility: hidden; }   /* it does not wait now, and a click is no answer */
 #queue-drawer .reply-note, #queue-drawer .bg { margin-top: 6px; }
 #queue-drawer .result { min-height: 1.5em; color: var(--paper-success); }
 #queue-drawer .result.error { color: var(--paper-error); }

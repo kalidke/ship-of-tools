@@ -28,7 +28,7 @@ that `open` answered. The verbs:
 | `select` | `node`, `open` | the person moved to a project, or back to the line (`node` empty), in the page |
 | `states` | none | every 3 s, for the sessions and their questions; every 30 s before the first answer; and at once when the address comes to `#queue` or `#queue=<session>` |
 | `goto` | `handle` | a person goes to a session |
-| `open` | `handle`, `embed` (true) | a person shows a card's decision page, or moves to the next card while one is shown; or the question of the page shown is asked again and its page changed |
+| `open` | `handle`, `embed` (true), `shown` | a person shows a card's decision page, or moves to the next card while one is shown; or the question of the page shown is asked again, and only then with `shown`, the address of the page shown |
 | `reply` | `handle`, `text`, `request_id` | a person answers a session's question, or asks it for a decision page |
 
 A hidden page asks nothing. Members of an answer that the page does not know are ignored.
@@ -136,15 +136,6 @@ does no scrolling itself, since it cannot reach into the frame: what the host pu
 `open` answered takes the message, from `window.parent` alone, and scrolls. A decision page that is a picture or plain text
 holds nothing that takes it, so these keys do not scroll it; the mouse wheel does.
 
-**What the host offers for a page asked about again.** The page uses neither yet.
-
-- `open` takes one more member, `shown`: the address of the page shown, as `open` answered it. The answer is `{ "ok": true, "same": true }` where the
-  question's page is the file shown there and it and all it loaded from there are as they were, and that address goes on answering. Else it is `{ "ok": true,
-  "url": ... }` as always, and the address before it has ended. The host does the looking, and reads no file for it. A host older than this answers a new address.
-- 150 ms after the reader stops scrolling, the frame posts `{ type: 'sot-place', near, by, top }` to the page around it: the heading above, and pixels. Keep the
-  last one whose `source` is the frame's own window. Post it to the frame once after its `load` when the page was loaded again, and the reader is at the same
-  heading, or at the same height where that heading is gone. A picture, plain text and a page that forbids scripts tell none. The document's own scripts can post the like, so use it for this alone.
-
 Space is one of these keys: while a decision page is shown it scrolls it down by a page, and Shift with Space up by a page,
 wherever the keys are in the Queue, and it presses no button. In a reply box it types, and on "I understand" it ticks. Enter
 presses the button the keys are on, with a page shown or not.
@@ -160,15 +151,14 @@ reply of the card that went, no pause is enough: no plain key does anything unti
 arrow, or Escape, or clicks, and the next card says so, naming Ctrl with the up and down arrows. Ctrl with the up or down arrow
 is a move to a card, and a click is a choice: both end either wait, and what follows acts at once. Ctrl with the left or right
 arrow ends neither, since in a reply box these move the caret by words and a person still typing presses them; they open and
-shut the decision page as always. Any other chord ends neither. Enter, Space and d held down answer, tick, send and dismiss
-nothing. The rule is in `queue-common.js`, for every way the Queue is shown.
+shut the decision page as always. Any other chord ends neither, and neither does an Escape that shuts a decision page. Enter,
+Space and d held down answer, tick, send and dismiss nothing. The rule is in `queue-common.js`, for every way the Queue is shown.
 
 With other keys the rule is the same. The key that dismisses does nothing in either wait, whatever it is. A key that writes a
 character is typing: in either wait it moves to no card and opens or shuts no decision page. The next card names the first key of
 each move that writes nothing. Where neither move has such a key, the second with no key pressed is the wait after a reply's card
-went as well, since Escape is the window's and reaches the page only while the Queue alone shows a decision page (it shuts that page and
-ends the wait): the next card says only that the question is gone, until
-that second has gone by.
+went as well, since Escape is the window's and reaches the page only while the Queue alone shows a decision page, which it shuts: the
+next card says only that the question is gone, until that second has gone by.
 
 A session may ask something new while the person is answering it. When the question on the current card changes while the keys are
 on that card, the same second starts, words typed and the caret in them stay, and the card says "The question changed; read it
@@ -177,16 +167,40 @@ words typed go, since a reply is sent without the tick on "I understand".
 
 The same question may be asked again, with a later `status_at`. On the card only the tick on "I understand" clears then, as at every
 asking; words typed, the caret and the keys stay, and nothing waits. The session may have written the decision page again meanwhile, so
-a page shown is read once more at the address `open` answered, with the files of the same origin that it shows. Where all of it is as it
-was, the page stays as it is and nothing is sent. Where any of it changed, or that address answers no more, `open` is sent once more
-and the page starts at its top. The keys stay where they were; where the page itself had them, they go to the card, and the second starts.
+`open` is sent once more with `shown`, the address of the page shown. Where neither that page nor any file served for it has changed since,
+the answer is `{ "ok": true, "same": true }`: the address goes on answering and the page stays as it is. Any other answer is a new address,
+as to an `open` without `shown`, and the address before it may have ended: a new frame takes the place of the old one. A host that
+does not know `shown` answers as it always did. Until the answer is in, the card answers nothing. The page compares no file itself.
+An `open` with `shown` that is refused or fails, or whose new address gives no page, takes no page away: the page shown stays, the card
+still answers nothing, and `open` is sent again after the next `states`, for as long as the question waits. The keys stay where they
+were; where the page itself had them, they go to the card, and the second starts.
+
+**The reader's place.** Each time a decision page has stopped scrolling, the script that the host puts in it tells the page around it where
+its reader is, with `{ type: 'sot-place', near, by, top }`: the text of the heading above (at most 200 characters), the pixels below it, and
+those from the top. The page keeps the last one that came from the window of the frame shown and has this shape. When the same question's
+page is loaded again at a new address, the new frame is told it once, after its `load`, and the host's script puts the reader there; but not where
+they have moved in it already. The page of another question or of another card, and one shut and opened again, start at their top, and
+so does one whose frame told nothing: a picture, plain text, or a page of a host without that script. A script of the decision page can send the
+like, so nothing else rests on it.
+
+**A question stands through a turn of its session.** Its row then has the state `working` and keeps `question`, `options`, `recommend` and
+`page`, and each heartbeat changes its `status_at`. A row has a card only while its state is `blocked`, `prompt` or `dialog`, so the
+card leaves the list as the turn begins and is back as it ends, asked again. A page that a row names while it asks nothing is not shown.
 
 **A decision page stays until the person shuts it.** Its question may stop waiting while the page is read: the session works again, asks
 something else, asks nothing more, or is gone. The page then stays as it is, its card stays beside it in the list, and a line at the
-foot of the page says which of these it is. Until the question is asked again the card answers nothing: its answers, "I understand" and
-the key that dismisses do nothing, words typed in the reply stay and are not sent, and the count leaves the card out. Once the same
-question is asked again the line goes and the card answers. Once the page is shut, by the person or by a move to another card, the card
-goes, or shows what its session asks now. A question that the person answered or dismissed shuts its page as always.
+foot of the page says which of these it is; nothing on the card or in the page moves. Until the question is asked again the card
+answers nothing: its answers, "I understand" and the key that dismisses do nothing, words typed in the reply stay and are not sent, and
+the count leaves the card out. Once the same question is asked again the line goes and the card answers. Once the page is shut, by the
+person or by a move to another card, the card goes, or shows what its session asks now. A question that the person answered or dismissed
+shuts its page as always.
+
+**Words typed belong to their question.** Where a card goes with words in its reply that were not sent, its page shown or not, they are in the
+box again when the same question is asked again. Another question that comes after it, or that is there once the page of the one before
+is shut, has an empty box.
+
+**A press answers what it was on.** Between a press of the pointer and its release nothing is shown, shut or taken away beside the card
+pressed. So the first press on an answer gives it, whatever page is shown.
 
 After any number of clicks in a decision page shown, and after a drag that selects words in it, the keys go back to where they were on
 the card, and the second starts. What is selected in the page stays selected, and a button of the page does its work; a field of the
@@ -215,9 +229,8 @@ refused.
 
 ## What it keeps in the browser
 
-`projects-top`, the person's top-level projects, only where the server keeps none; and `waiting-queue-seen-pages`, the
-offered pages the person dismissed. Both are in local storage. Without storage the page works: it says that the top level
-lasts until a reload, and a dismissed page may come back. It sets no cookie.
+`projects-top`, the person's top-level projects, only where the server keeps none, in local storage. Without storage the page
+works: it says that the top level lasts until a reload. It sets no cookie.
 
 In session storage it keeps `waiting-queue-kept`, for the window that loads the page again at a new address when its hub is back.
 A card that still asks the same is then as it would have been without that:
@@ -227,8 +240,7 @@ A card that still asks the same is then as it would have been without that:
 - An answer that was sent keeps its card away for what is left of its 30 s, by the clock. If the session still asks after that, the
   card is back and says that the answer was not picked up. The same question at a later `status_at`, or another one, shows at once.
 - A decision page asked for is still being made, and is not asked for twice.
-- Words typed in a reply and not sent are in its box.
-- The page of a question that was shown is not offered as a page of its own.
+- Words typed in a reply and not sent are in its box, at once or when its question is asked again.
 
 The page never sends any of it by itself. It is kept as an answer is sent, as the page goes, and as the page's own address is
 answered as ended (404 or 405), which a hub started again does before the window has loaded the new address; what is kept then
