@@ -1,6 +1,6 @@
 //! The rules every view keeps: the granted origin, the page's place and WebView2's arguments.
 
-use super::{browser_args, keep_fragment, left_by_title, page_has_repeats, Loads, Origin};
+use super::{browser_args, keep_fragment, left_by_title, Left, Loads, Origin, Repeats};
 use crate::{Arrow, Chord, ChordKey};
 
 #[test]
@@ -43,14 +43,20 @@ fn a_new_url_keeps_the_current_fragment() {
     assert_eq!(keep_fragment("not a url", "http://127.0.0.1:1300/"), "http://127.0.0.1:1300/");
 }
 
-/// A chord left to the page is the page's as long as it is held, but for Escape, whatever is held with it.
+/// A chord left to the page is the page's at each press, with its repeats; Escape is once for each title, and its repeats are no one's. A chord
+/// the title does not name is not the page's.
 #[test]
-fn the_page_has_the_repeats_of_every_chord_but_escape() {
-    for ctrl in [false, true] {
-        for (key, has) in [(ChordKey::Escape, false), (ChordKey::Arrow(Arrow::Up), true), (ChordKey::Char('j'), true), (ChordKey::Function(6), true)] {
-            assert_eq!(page_has_repeats(&Chord { ctrl, alt: false, shift: false, super_: false, key }), has, "{key:?}, with Ctrl: {ctrl}");
-        }
+fn the_page_gets_one_escape_for_each_title_and_every_press_of_another_chord() {
+    let chord = |ctrl, key| Chord { ctrl, alt: false, shift: false, super_: false, key };
+    let (escape, down, up) = (chord(false, ChordKey::Escape), chord(true, ChordKey::Arrow(Arrow::Down)), chord(true, ChordKey::Arrow(Arrow::Up)));
+    let by_title: crate::ByTitle = [("queue", vec![down]), ("queue.page", vec![escape])].map(|(name, chords)| (name.to_string(), chords)).into();
+    let mut left = Left::default();
+    assert_eq!((left.gives(&escape), left.gives(&down)), (None, None), "before any title");
+    for (title, escapes) in [("P (keys: queue queue.page)", Some(Repeats::NoOnes)), ("P (keys: queue)", None), ("P (keys: queue queue.page)", Some(Repeats::NoOnes))] {
+        left.titled(&by_title, title);
+        assert_eq!([escape, down, up, escape, down].map(|c| left.gives(&c)), [escapes, Some(Repeats::ThePages), None, None, Some(Repeats::ThePages)], "{title}");
     }
+    assert!(left.names(&escape), "it is named still");
 }
 
 /// What the engine and the window do to a view's loads, in order, and which failures end the view. The view is built on an address, so

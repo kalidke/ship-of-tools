@@ -211,7 +211,18 @@ fn page_for(path: &str, lan: Option<&str>) -> String {
         // its order, which the arrival of two reports does not tell
         let busy = "<script>var typed=[];addEventListener('keydown',function(e){typed.push(e.key);rep('typed',typed.join(' '));if(e.key!='Control')return;\
              var x=new XMLHttpRequest();x.open('GET','/held',false);x.send();setTimeout(function(){rep('answered',1)},0)})</script>";
-        ("text/html", "", format!("{PAGE_HTML}{busy}"))
+        // `?paged` has a title that leaves Escape to the page, which has no use for it; `?reply` has it too, with the caret in a text box, as the
+        // Queue's page has beside a decision page: the first Escape shuts that and takes the names out of the title, and a later one leaves
+        // the box. After each key it says whether the caret is in the box and what the box holds
+        let title = |names| format!("document.title='Projects (keys: {names})';");
+        let more = match path.split_once('?') {
+            Some((_, "paged")) => format!("<script>{}</script>", title("queue queue.page")),
+            Some((_, "reply")) => format!("<input id=i><script>{}var i=document.getElementById('i'),open=true;i.focus();addEventListener('keydown',function(e){{\
+                 if(e.key=='Escape'){{if(open){{open=false;e.preventDefault();{}}}else i.blur()}}\
+                 setTimeout(function(){{rep('reply',(document.activeElement==i?'in ':'out ')+i.value)}},0)}})</script>", title("queue queue.page"), title("queue")),
+            _ => String::new(),
+        };
+        ("text/html", "", format!("{PAGE_HTML}{busy}{more}"))
     } else if path.starts_with("/lists") {
         // PAGE_HTML with a select box and a date's box, each of which reports what is picked in it, a form whose box is to be filled in,
         // and room for a right click

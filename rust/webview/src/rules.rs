@@ -97,11 +97,46 @@ pub(crate) fn left_by_title(by_title: &ByTitle, title: &str) -> Vec<Chord> {
     chords(names).map_or_else(|| names.split(' ').map(chords).collect::<Option<Vec<_>>>().unwrap_or_default().concat(), <[Chord]>::to_vec)
 }
 
-/// Whether the page has the repeats, too, of a held chord whose press its title left to it: of every one but Escape, which closes one
-/// thing at a press and would go on to the next. Escape's are taken, as those of a press of the window's are, and told to no one.
+/// What the title a page has now leaves to it. A chord it names is the page's at each press and as long as it is held, but for Escape, which
+/// closes one thing at a press: the page gets one for each title. Another before the title changes is the window's, since what it was
+/// for may be shut already by a page that is too busy to say so, or stand for good in one that hangs.
+#[derive(Default)]
 #[cfg_attr(not(any(windows, feature = "helper")), allow(dead_code))]
-pub(crate) fn page_has_repeats(chord: &Chord) -> bool {
-    chord.key != ChordKey::Escape
+pub(crate) struct Left {
+    chords: Vec<Chord>,
+    escaped: bool,
+}
+
+/// Whose the repeats are of a press the page got, as the key is held.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(any(windows, feature = "helper")), allow(dead_code))]
+pub(crate) enum Repeats {
+    ThePages,
+    /// They reach neither the page nor the window.
+    NoOnes,
+}
+
+#[cfg_attr(not(any(windows, feature = "helper")), allow(dead_code))]
+impl Left {
+    /// The page has another title.
+    pub(crate) fn titled(&mut self, by_title: &ByTitle, title: &str) {
+        *self = Self { chords: left_by_title(by_title, title), escaped: false };
+    }
+
+    pub(crate) fn names(&self, chord: &Chord) -> bool {
+        self.chords.contains(chord)
+    }
+
+    /// A press of `chord` begins: whether it is the page's, and whose its repeats are then.
+    pub(crate) fn gives(&mut self, chord: &Chord) -> Option<Repeats> {
+        if !self.names(chord) {
+            None
+        } else if chord.key != ChordKey::Escape {
+            Some(Repeats::ThePages)
+        } else {
+            (!std::mem::replace(&mut self.escaped, true)).then_some(Repeats::NoOnes)
+        }
+    }
 }
 
 /// What `View::ask` runs in the page. It throws where the page holds a frame, which an engine tells from a script that ran.

@@ -768,10 +768,21 @@ fn a_view_hidden_with_the_keys_takes_none_under_the_pointer_when_shown_again() {
 /// A rig whose page is busy with each `Control` until the server answers it (`/slowkeys`), given the keys, with `Ctrl+H` the
 /// window's chord.
 fn page_slow_with_control() -> Rig {
+    page_slow_with_control_at("/slowkeys", vec![CTRL_H])
+}
+
+const CTRL_H: Chord = Chord { ctrl: true, alt: false, shift: false, super_: false, key: ChordKey::Char('h') };
+const ESCAPE: Chord = Chord { ctrl: false, alt: false, shift: false, super_: false, key: ChordKey::Escape };
+
+/// What the Queue's page may keep: Escape while its title says that a decision page is open.
+fn escape_by_title() -> sot_webview::ByTitle {
+    [("queue", vec![]), ("queue queue.page", vec![ESCAPE])].map(|(name, chords)| (name.to_string(), chords)).into()
+}
+
+fn page_slow_with_control_at(path: &str, chords: Vec<Chord>) -> Rig {
     let mut rig = Rig::start(None);
-    let url = rig.page_url("/slowkeys");
-    let chord = Chord { ctrl: true, alt: false, shift: false, super_: false, key: ChordKey::Char('h') };
-    rig.open_helper_with(&[], RECT, &url, vec![chord]);
+    let url = rig.page_url(path);
+    rig.open_helper_allowing(&[], RECT, &url, chords, (escape_by_title(), false));
     rig.tell(Tell::Show);
     loaded(&mut rig);
     rig.wait_page(RECT);
@@ -813,6 +824,66 @@ fn the_first_key_after_a_show_again_reaches_the_page_that_answered_the_last_one_
         assert_eq!(got, typed.join(" "), "the page did not get each key once, in round {round}");
     }
     assert!(host_keys(&mut rig).is_empty(), "the window saw keys typed at the page");
+}
+
+/// Escape held into its repeats with the caret in a page's text box shuts what the page has open and leaves the caret where it is.
+#[test]
+fn an_escape_held_in_a_text_box_leaves_the_caret_there() {
+    let mut rig = page_slow_with_control_at("/slowkeys?reply", vec![ESCAPE]);
+    rig.screen.key_event("Escape", true);
+    std::thread::sleep(Duration::from_millis(1500));
+    rig.screen.key_event("Escape", false);
+    rig.screen.key("d", &[]);
+    let typed = rig.server.wait_report("typed", |t| t.ends_with('d'), 20.0);
+    let reply = rig.server.wait_report("reply", |r| r.ends_with('d') || r.starts_with("out"), 20.0);
+    assert_eq!((typed.as_str(), reply.as_str(), chords_told(&mut rig)), ("Escape d", "in d", vec![]));
+}
+
+/// Two Escapes at a page that is busy, one to shut what it has open and one for the window: the page has not changed its title when the
+/// second comes, which is the window's all the same, so the caret stays in the page's text box and the next letter is typed there.
+#[test]
+fn two_escapes_at_a_busy_page_are_one_for_the_page_and_one_for_the_window() {
+    let mut rig = page_slow_with_control_at("/slowkeys?reply", vec![ESCAPE]);
+    rig.screen.key("Control_L", &[]);
+    wait_until("the page was not told Control", || rig.server.saw("/held"));
+    rig.screen.key("Escape", &[]);
+    std::thread::sleep(Duration::from_millis(100));
+    rig.screen.key("Escape", &[]);
+    std::thread::sleep(Duration::from_millis(300));
+    rig.server.answer_held(true);
+    rig.server.wait_report("answered", |_| true, 10.0);
+    std::thread::sleep(Duration::from_millis(300));
+    rig.screen.key("d", &[]);
+    let typed = rig.server.wait_report("typed", |t| t.ends_with('d'), 20.0);
+    let reply = rig.server.wait_report("reply", |r| r.ends_with('d') || r.starts_with("out"), 20.0);
+    assert_eq!((typed.as_str(), reply.as_str(), chords_told(&mut rig)), ("Control Escape d", "in d", vec![0]));
+}
+
+/// The first key after a show may be given to the view twice: an Escape left to the page is one press then too, and reaches it. The next, under
+/// the same title, is the window's.
+#[test]
+fn an_escape_given_to_the_view_again_is_the_pages_press_still() {
+    let mut rig = page_slow_with_control_at("/slowkeys?paged", vec![CTRL_H, ESCAPE]);
+    let container = rig.screen.children(rig.xid)[0];
+    rig.screen.key("h", &["Control_L"]);
+    wait_until("the page was not told the chord's Control", || rig.server.saw("/held"));
+    assert_eq!(chords_told(&mut rig), [0]);
+    rig.tell(Tell::FocusParent);
+    rig.tell(Tell::Hide);
+    wait_until("the view was not hidden", || !rig.screen.mapped(container));
+    rig.server.answer_held(true);
+    rig.server.wait_report("answered", |_| true, 10.0);
+    std::thread::sleep(Duration::from_millis(300));
+    rig.tell(Tell::Show);
+    rig.tell(Tell::FocusView);
+    rig.wait_page(RECT);
+    std::thread::sleep(Duration::from_millis(150));
+    for _ in 0..2 {
+        rig.screen.key("Escape", &[]);
+        std::thread::sleep(Duration::from_millis(300));
+    }
+    rig.screen.key("x", &[]);
+    assert_eq!((rig.server.wait_report("typed", |t| t.ends_with('x'), 20.0).as_str(), chords_told(&mut rig)), ("Control Escape x", vec![0, 1]));
 }
 
 /// Keys typed while the page is busy with an earlier one reach it once each: the earlier one comes back to the view when the page
@@ -1603,16 +1674,14 @@ fn an_arrow_that_ends_its_own_name_is_the_pages_once() {
     arrows_go(&mut rig, &[], "after it");
 }
 
-/// An Escape its title leaves to the page is the page's once, however long it is held and whatever the page titles itself since: its repeats
-/// reach neither the page nor the window. One held over a menu is the menu's alone, and the next press goes by the title.
+/// An Escape its title leaves to the page is the page's once for each title, however long it is held: its repeats reach neither the page nor
+/// the window, and the next press under the same title is the window's. One held over a menu is the menu's alone, and leaves the page its own.
 #[test]
 fn a_held_escape_left_to_the_page_is_the_pages_once() {
     let mut rig = Rig::start(None);
-    let escape = Chord { ctrl: false, alt: false, shift: false, super_: false, key: ChordKey::Escape };
     let (paged, alone) = ("Projects (keys: queue queue.page)", "Projects (keys: queue)");
     let url = titled_url(&rig, paged, "");
-    let by_title = [("queue", vec![]), ("queue queue.page", vec![escape])].map(|(name, chords)| (name.to_string(), chords)).into();
-    rig.open_helper_allowing(&[], RECT, &url, vec![escape], (by_title, false));
+    rig.open_helper_allowing(&[], RECT, &url, vec![ESCAPE], (escape_by_title(), false));
     rig.tell(Tell::Show);
     loaded(&mut rig);
     rig.wait_page(RECT);
@@ -1620,7 +1689,7 @@ fn a_held_escape_left_to_the_page_is_the_pages_once() {
     std::thread::sleep(Duration::from_millis(300));
     let got = |rig: &Rig, key: &str| rig.server.reports("key").iter().filter(|k| *k == key).count();
     // into the X server's repeats: the page keeps its title, or shuts what it had and has another
-    for (shuts, letter) in [(false, "x"), (true, "y")] {
+    for (n, (shuts, letter)) in [(false, "x"), (true, "y")].into_iter().enumerate() {
         let before = got(&rig, "Escape");
         rig.screen.key_event("Escape", true);
         wait_until("the page did not get the press", || got(&rig, "Escape") > before);
@@ -1629,21 +1698,22 @@ fn a_held_escape_left_to_the_page_is_the_pages_once() {
         }
         std::thread::sleep(Duration::from_millis(1500));
         rig.screen.key_event("Escape", false);
-        assert_eq!((chords_told(&mut rig), got(&rig, "Escape")), (vec![], before + 1), "a held Escape, the page shuts something at it: {shuts}");
+        assert_eq!((chords_told(&mut rig), got(&rig, "Escape")), (vec![0; n], before + 1), "a held Escape, the page shuts something at it: {shuts}");
         rig.screen.key(letter, &[]);
         wait_until("the page did not get the next key", || got(&rig, letter) == 1);
+        rig.screen.key("Escape", &[]);
+        assert_eq!((chords_told(&mut rig), got(&rig, "Escape")), (vec![0; n + 1], before + 1), "the next press is the window's, the page shuts something: {shuts}");
+        retitle(&mut rig, alone);
+        retitle(&mut rig, paged);
     }
-    rig.screen.key("Escape", &[]);
-    assert_eq!((chords_told(&mut rig), got(&rig, "Escape")), (vec![0], 2), "with nothing to shut the next press is the window's");
-    retitle(&mut rig, paged);
     Opened::Menu.open(&rig);
     rig.screen.key_event("Escape", true);
     wait_until("Escape did not close the menu", || !rig.screen.popup_shows());
     std::thread::sleep(Duration::from_millis(1500));
     rig.screen.key_event("Escape", false);
-    assert_eq!((chords_told(&mut rig), got(&rig, "Escape")), (vec![0], 2), "an Escape held over a menu");
+    assert_eq!((chords_told(&mut rig), got(&rig, "Escape")), (vec![0, 0], 2), "an Escape held over a menu");
     rig.screen.key("Escape", &[]);
-    assert_eq!((chords_told(&mut rig), got(&rig, "Escape")), (vec![0], 3), "the press after it");
+    assert_eq!((chords_told(&mut rig), got(&rig, "Escape")), (vec![0, 0], 3), "the press after it");
 }
 
 /// A page around another one's frame: the frame has the keys after a press in it, and the view takes Escape, which the title may name.

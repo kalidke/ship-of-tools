@@ -24,7 +24,7 @@ use wry::WebViewExtUnix;
 
 use crate::chord::from_gdk_key;
 use crate::wire::{Command, Hello, PROTOCOL};
-use crate::rules::{keep_fragment, left_by_title, page_has_repeats, ASKED, BLANK, DEAD_PROXY};
+use crate::rules::{keep_fragment, Left, Repeats, ASKED, BLANK, DEAD_PROXY};
 use crate::{Bounds, ByTitle, Chord, ChordKey, Event, Origin};
 
 use parking::{same_document, Came, Parking, Settle, Show, Stand, PARKED_Y};
@@ -69,10 +69,12 @@ struct Page {
     /// taken and not told as a chord.
     begun_elsewhere: Cell<[u8; 32]>,
     /// The chords the page's title names now: they are the page's while it stands, or the window's to tell of as named.
-    left: RefCell<Vec<Chord>>,
+    left: RefCell<Left>,
     named_are_told: bool,
     /// The hardware key of the one the page got last, while it is held: its repeats are the page's.
     page_held: Cell<u16>,
+    /// The hardware key and the X time of the last chord the page got.
+    page_got: Cell<Option<(u16, u32)>>,
     /// The X time of the newest press WebKit was given, and whether the press now with it is that one, given for the first time.
     newest_press: Cell<Option<u32>>,
     first_time: Cell<bool>,
@@ -87,10 +89,8 @@ impl Page {
         }
     }
 
-    /// Which of the window's chords `key` is: none for one the page's title leaves to it. A press goes on as it began, whatever the title
-    /// says since: the repeats of one the page got are the page's (`page_has_repeats`), and those of one the window took, or begun
-    /// elsewhere, are not.
-    fn chord(&self, key: &gtk::gdk::EventKey) -> Option<usize> {
+    /// Which of the window's chords `key` is by its value and the modifiers held, whoever has it.
+    fn named(&self, key: &gtk::gdk::EventKey) -> Option<usize> {
         use gtk::gdk::ModifierType as Held;
         let state = key.state();
         let chord = from_gdk_key(
@@ -100,10 +100,25 @@ impl Page {
             state.contains(Held::SHIFT_MASK),
             state.contains(Held::SUPER_MASK),
         )?;
-        let (index, code) = (self.chords.iter().position(|taken| *taken == chord)?, key.hardware_keycode());
-        if !self.named_are_told && self.held.get() != code && !self.is_begun_elsewhere(code) && self.left.borrow().contains(&chord) {
-            let whose = if page_has_repeats(&chord) { &self.page_held } else { &self.held };
-            whose.set(code);
+        self.chords.iter().position(|taken| *taken == chord)
+    }
+
+    /// Which of the window's chords `key` is: none for one the page's title leaves to it (`Left::gives`). A press goes on as it began,
+    /// whatever the title says since: the repeats of one the page got are the page's or no one's, those of one the window took, or begun
+    /// elsewhere, are not the page's, and a press the page got is its own when WebKit has the view given it again.
+    fn chord(&self, key: &gtk::gdk::EventKey) -> Option<usize> {
+        let (index, code) = (self.named(key)?, key.hardware_keycode());
+        let press = Some((code, key.time()));
+        if self.page_got.get() == press {
+            return None;
+        }
+        let begins = !self.named_are_told && self.held.get() != code && !self.is_begun_elsewhere(code);
+        if let Some(repeats) = begins.then(|| self.left.borrow_mut().gives(&self.chords[index])).flatten() {
+            self.page_got.set(press);
+            match repeats {
+                Repeats::ThePages => self.page_held.set(code),
+                Repeats::NoOnes => self.held.set(code),
+            }
             return None;
         }
         (self.page_held.get() != code).then_some(index)
@@ -118,7 +133,7 @@ impl Page {
         let code = key.hardware_keycode();
         if !self.is_begun_elsewhere(code) && self.held.replace(code) != code {
             first();
-            let named = self.named_are_told && self.left.borrow().contains(&self.chords[index]);
+            let named = self.named_are_told && self.left.borrow().names(&self.chords[index]);
             say(&if named { Event::Named(index) } else { Event::Chord(index) });
         }
     }
@@ -295,7 +310,7 @@ impl Live {
         });
         // WebKit tells of a title that ends with its page too, when the next page or the empty one is committed.
         let named = page.clone();
-        wk.connect_title_notify(move |w| *named.left.borrow_mut() = left_by_title(&by_title, &w.title().unwrap_or_default()));
+        wk.connect_title_notify(move |w| named.left.borrow_mut().titled(&by_title, &w.title().unwrap_or_default()));
         // WebKit lets a press pass by, and this handler runs, as the second pass of a key (or under a script's dialog, where a press
         // given again passes by again): the page has answered that it did not take it, and WebKit marks its next press as that one
         // and has GTK deliver the key again. GTK delivers no press to a window that is not viewable, so an answer that comes after
@@ -701,7 +716,8 @@ fn before_gtk(key: &gtk::gdk::EventKey) -> bool {
         return false;
     }
     let Some(opened) = Opened::now() else { return false };
-    let Some(index) = page.chord(key).filter(|i| !Opened::uses(&page.chords[*i])) else {
+    // what the list uses is not asked for as the page's: the one Escape a title leaves to the page stays there for it
+    let Some(index) = page.named(key).filter(|i| !Opened::uses(&page.chords[*i])).and_then(|_| page.chord(key)) else {
         page.pressed_in_list(key.hardware_keycode());
         return false;
     };

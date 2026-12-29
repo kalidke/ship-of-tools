@@ -24,7 +24,7 @@ use wry::dpi::{PhysicalPosition, PhysicalSize};
 use wry::{NewWindowResponse, Rect, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows};
 
 use crate::chord::from_virtual_key;
-use crate::rules::{browser_args, data_folder, keep_fragment, left_by_title, page_has_repeats, Loads, ASKED, BLANK};
+use crate::rules::{browser_args, data_folder, keep_fragment, Left, Loads, Repeats, ASKED, BLANK};
 use crate::{failed, Bounds, Event, Events, Origin, Spec, Unavailable, View};
 
 pub(crate) struct WindowsView {
@@ -75,7 +75,7 @@ pub(crate) fn open(window: &dyn HasWindowHandle, spec: Spec) -> Result<WindowsVi
     let origin = Rc::new(RefCell::new(origin));
     let (events, named_are_told) = (spec.events, spec.named_are_told);
     // The chords the page's title leaves to it now, and the virtual key of the one whose repeats are the page's (0 for none).
-    let (left, page_key) = (Rc::new(RefCell::new(Vec::new())), Rc::new(Cell::new(0u32)));
+    let (left, page_key) = (Rc::new(RefCell::new(Left::default())), Rc::new(Cell::new(0u32)));
     let view = WebViewBuilder::new_with_web_context(&mut context)
         .with_url(spec.url)
         .with_bounds(rect(spec.bounds))
@@ -116,7 +116,7 @@ pub(crate) fn open(window: &dyn HasWindowHandle, spec: Spec) -> Result<WindowsVi
         })
         .with_document_title_changed_handler({
             let left = left.clone();
-            move |title| *left.borrow_mut() = left_by_title(&spec.by_title, &title)
+            move |title| left.borrow_mut().titled(&spec.by_title, &title)
         })
         .build_as_child(&window)
         .map_err(|e| build_failed(&e))?;
@@ -140,17 +140,17 @@ pub(crate) fn open(window: &dyn HasWindowHandle, spec: Spec) -> Result<WindowsVi
             if let Some(index) = chord.filter(|_| is_down).and_then(|c| chords.iter().position(|taken| *taken == c)) {
                 // a press goes on as it began, whatever the title says since: the first one decides whose its repeats are
                 let first = !status.WasKeyDown.as_bool();
-                let named = left.borrow().contains(&chords[index]);
-                let to_page = first && named && !named_are_told;
+                let gives = (first && !named_are_told).then(|| left.borrow_mut().gives(&chords[index])).flatten();
                 if first {
-                    page_key.set(if to_page && page_has_repeats(&chords[index]) { vk } else { 0 });
+                    page_key.set(if gives == Some(Repeats::ThePages) { vk } else { 0 });
                 }
-                if to_page || page_key.get() == vk {
+                if gives.is_some() || page_key.get() == vk {
                     return Ok(());
                 }
                 // every repeat of a held key is Handled, and only its first press is told
                 args.SetHandled(true)?;
                 if first {
+                    let named = named_are_told && left.borrow().names(&chords[index]);
                     events.push(if named { Event::Named(index) } else { Event::Chord(index) });
                 }
             }
