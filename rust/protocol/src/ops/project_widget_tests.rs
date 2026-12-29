@@ -488,22 +488,25 @@ fn every_form_says_what_runs_how_far_it_is_and_when_that_was_read() {
 }
 
 /// A job that runs has stopped being read after three times what lies between two readings and never before a minute, or after 15 minutes where
-/// it does not say. One that ended, or that waits for its person, is not read and has not stopped.
+/// it does not say, and so has a thing that is idle. One that ended is not read and has not stopped; one that waits for its person has only
+/// where it says how often it is read.
 #[test]
 fn a_reading_that_stopped_is_told_by_the_time() {
     const NOW: u64 = 1_000_000;
     let of = |written: u64, read: Option<u64>, every: Option<u64>, state: Option<WidgetState>| {
         Widget { read: read.map(|ago| NOW - ago), every, state, ..widget("l", NOW - written, WidgetForm::Value { text: "x".into(), unit: None }) }.stopped(NOW)
     };
-    use WidgetState::{Asks, Done, Failed};
+    use WidgetState::{Asks, Done, Failed, Idle};
     for (written, read, every, state, want) in [
         (900, None, None, None, false), (901, None, None, None, true), (0, Some(900), None, None, false), (0, Some(901), None, None, true),
         (0, Some(60), Some(2), None, false), (0, Some(61), Some(2), None, true), (0, Some(1800), Some(600), None, false), (0, Some(1801), Some(600), None, true),
-        (80_000, None, None, Some(Done), false), (80_000, None, None, Some(Failed), false), (80_000, None, Some(5), Some(Asks), false),
+        (80_000, None, None, Some(Done), false), (80_000, None, Some(5), Some(Failed), false),
+        (80_000, None, None, Some(Asks), false), (60, None, Some(5), Some(Asks), false), (61, None, Some(5), Some(Asks), true),
+        (900, None, None, Some(Idle), false), (901, None, None, Some(Idle), true), (61, None, Some(5), Some(Idle), true),
     ] {
         assert_eq!(of(written, read, every, state), want, "written {written} s ago, read {read:?}, every {every:?}, {state:?}");
     }
     let ahead = widget("l", NOW + 50, WidgetForm::Value { text: "x".into(), unit: None });
     assert!(!ahead.stopped(NOW), "the clock of the computer that keeps the folder is ahead");
-    assert_eq!(serde_json::to_value(Asks).unwrap(), json!("asks"));
+    assert_eq!(serde_json::to_value([Asks, Idle]).unwrap(), json!(["asks", "idle"]));
 }

@@ -18,8 +18,9 @@
 // its full card over the whole window: the same facts, and below them the web page its session made, or without one the graphic, large.
 //
 // One such page lives at a time, in a frame that is a closed room: the hub serves it with an origin of its own and a policy that lets it load
-// its project's files and nothing else. It is given { widget: data }, { status }, the facts above it, { large: true }, and { sent, answer }:
-// whether what it answered went to the session. It is heard on { answer: text }, shown here in words and sent to the session by a press on a
+// its project's files and nothing else. It is given { widget: data }, { status }, the facts above it, { large: true }, { shown }, and { sent,
+// answer }: whether what it answered went to the session. { shown: false } comes as it is put away, its card closed or covered: what it holds
+// for the person who saw it is to be given up then. One that ends, as another card's page comes or the drawer closes, is told nothing more. It is heard on { answer: text }, shown here in words and sent to the session by a press on a
 // button of this page; and the hub's own script in it (ROOM_SCRIPT in rust/backend/src/pages/site/mod.rs) says { press: true } at each press of a
 // person's. Closed, the full card and its page stay, unseen, until another is opened, so nothing a person typed there is lost.
 (() => {
@@ -41,7 +42,7 @@ async function poll() {
   catch (_) { lost = 'Ship of Tools does not answer.'; }
   draw(); clearTimeout(timer); timer = setTimeout(poll, EVERY);
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+document.addEventListener('visibilitychange', () => { full.see(); if (!document.hidden) poll(); });
 // The picture or the page of a widget, asked of the hub once for each write (`at`), a few at a time; where it failed, again after a while.
 // `got` hears { url, data }, or the words of why there is none.
 class Ask {
@@ -66,15 +67,19 @@ const ago = (s) => s < 60 ? 'just now' : s < 3600 ? `${Math.floor(s / 60)} min a
 const clock = (s) => { const at = new Date(s * 1000), time = at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), days = Math.round((day(now()) - day(s)) / 864e5);
   return days < 1 ? time : days === 1 ? `yesterday ${time}` : days < 7 ? `${at.toLocaleDateString([], { weekday: 'short' })} ${time}` : at.toLocaleDateString([], { month: 'short', day: 'numeric' }); };
 // When its job was last read, and whether that has stopped, so that what it says is old. Its state: `Part::of` in the window says the same. One
-// that was done on another day has none, and shows no more.
-const readAt = (w) => w.read ?? w.at, stopped = (w) => !w.state && now() - readAt(w) > (w.every ? Math.max(60, 3 * w.every) : RUNS);
-const stateOf = (w, s) => w.state === 'failed' ? 'failed' : w.state === 'asks' ? 'asks' : w.state === 'done' && day(w.at) !== day(now()) ? '' : stopped(w) ? 'stopped' : s.state === 'blocked' ? 'asks' : w.state || 'running';
-const age = ({ widget: w, state }) => state === 'failed' || w.state === 'done' && state === 'done' ? `${state} ${clock(w.at)}` : state === 'stopped' ? `no update since ${clock(readAt(w))}` : `${state === 'asks' ? 'waits for you, ' : ''}${ago(now() - readAt(w))}`;
+// that was done on another day has none, and shows no more. One that waits for its person may say nothing meanwhile, but where it says how
+// often it is read.
+const readAt = (w) => w.read ?? w.at, stopped = (w) => !(['done', 'failed'].includes(w.state) || w.state === 'asks' && !w.every) && now() - readAt(w) > (w.every ? Math.max(60, 3 * w.every) : RUNS);
+const stateOf = (w, s) => w.state === 'failed' ? 'failed' : w.state === 'done' && day(w.at) !== day(now()) ? '' : stopped(w) ? 'stopped' : s.state === 'blocked' ? 'asks' : w.state || 'running';
+const age = ({ widget: w, state }) => state === 'failed' || w.state === 'done' && state === 'done' ? `${state} ${clock(w.at)}` : state === 'stopped' ? `no update since ${clock(readAt(w))}` : `${{ asks: 'waits for you, ', idle: 'idle, ' }[state] || ''}${ago(now() - readAt(w))}`;
 const farOf = (w) => w.value == null ? '' : w.of == null ? number(w.value) : `${number(w.value)} of ${number(w.of)}`, partOf = (w) => w.of > 0 && w.value != null ? clamp(w.value / w.of, 0, 1) : null;
+// What happens now, at most `most` characters of it; of one that is read no more it is the last thing said, and is never told as how things are.
+const nowOf = ({ widget: w, state }, most) => state !== 'stopped' ? brief(w.now || '', most) : w.now ? `last said: ${brief(w.now, most - 6)}` : 'the last reading';
+const silent = (w) => w.state === 'idle' ? 'idle' : 'does not say what runs';
 // The graphic of its small card and, without a page, of its full one. A widget that names none shows how far its job is, else what runs.
-const graphicOf = (w) => w.form !== 'page' ? w : w.of > 0 && w.value != null ? { ...w, form: 'progress' } : w.now || w.value != null ? { form: 'value', text: w.now || number(w.value), instead: !!w.now } : { form: 'value', text: 'does not say what runs', mute: true };
-// At most SHORT characters of a line, cut after a word.
-const brief = (text) => { const all = [...text]; if (all.length <= SHORT) return text; const head = all.slice(0, SHORT - 1).join(''), at = all[SHORT - 1] === ' ' ? head.length : head.lastIndexOf(' '); return `${(at > SHORT / 2 ? head.slice(0, at) : head).trimEnd()}\u2026`; };
+const graphicOf = (w) => w.form !== 'page' ? w : w.of > 0 && w.value != null ? { ...w, form: 'progress' } : w.now || w.value != null ? { form: 'value', text: w.now || number(w.value), instead: !!w.now } : { form: 'value', text: silent(w), mute: true };
+// At most `most` characters of a line, cut after a word.
+const brief = (text, most = SHORT) => { const all = [...text]; if (all.length <= most) return text; const head = all.slice(0, most - 1).join(''), at = all[most - 1] === ' ' ? head.length : head.lastIndexOf(' '); return `${(at > most / 2 ? head.slice(0, at) : head).trimEnd()}\u2026`; };
 const idOf = (s) => `${s.host}/${s.row}`, nameOf = (w) => w.label || w.name, whose = (s) => s.host === hub ? s.name : `${s.name} on ${s.host}`;
 function wanted() {
   const all = view.kind === 'all', mine = (sessions || []).filter((s) => all || idOf(s) === view.id);
@@ -101,7 +106,7 @@ class Card {
   }
   put(item) {
     Object.assign(this, item); const { widget: w, session: s, state } = item, graphic = this.graphic = graphicOf(w), part = graphic.form === 'progress' ? null : partOf(w);
-    this.name.textContent = brief(nameOf(w)); this.now.textContent = graphic.instead ? '' : brief(w.now || ''); this.age.textContent = age(item);
+    this.name.textContent = brief(nameOf(w)); this.now.textContent = !graphic.instead ? nowOf(item, SHORT) : state === 'stopped' ? 'last said:' : ''; this.age.textContent = age(item);
     this.who.textContent = view.kind === 'all' ? whose(s) : ''; this.bar.hidden = part == null; if (part != null) this.bar.style.setProperty('--done', `${part * 100}%`);
     const c = `card ${state}${mark === this.key ? ' mark' : ''}`; if (this.el.className !== c) this.el.className = c; this.el.setAttribute('aria-label', `${nameOf(w)}, ${whose(s)}, ${this.age.textContent}`);
   }
@@ -126,7 +131,7 @@ function pictures() {
 const UNREAD = /[\p{Cc}\p{Cs}\p{Default_Ignorable_Code_Point}\u2028\u2029\u2800\ufff9-\ufffb\ufffe\uffff]/gu, readable = (text) => text.replace(/\s+/g, ' ').replace(UNREAD, '').replace(/ +/g, ' ').trim();
 const full = new class {
   constructor() {
-    this.el = $('full'); this.key = ''; this.is = false; this.shown = false; this.frame = null; this.bar = null; this.trouble = '';
+    this.el = $('full'); this.key = ''; this.is = false; this.shown = false; this.frame = null; this.bar = null; this.trouble = ''; this.seen = false;
     this.name = el('b'); this.who = el('span', 'who'); this.now = el('span', 'now'); this.far = el('span', 'far'); this.left = el('span', 'left'); this.age = el('span', 'age'); this.line = el('i', 'bar'); this.view = el('div', 'view'); this.hint = el('span'); this.late = el('span', 'late');
     const head = el('header'), facts = el('p'), foot = this.foot = el('footer'), back = el('button'); back.type = 'button'; back.tabIndex = -1; back.title = 'Back to the cards'; back.append(svg('svg', { viewBox: '0 0 14 14' }, svg('path', { d: 'M2 2l10 10M12 2L2 12', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round' })));
     head.append(el('i', 'dot'), this.name, this.who, this.age, back); facts.append(this.now, this.far, this.left); foot.append(this.hint, this.late); this.el.append(head, facts, this.line, this.view, foot);
@@ -139,9 +144,9 @@ const full = new class {
   }
   put(item) {
     Object.assign(this, item); const { widget: w, session: s, state } = item, part = partOf(w), does = STATES[s.state];
-    const texts = [[this.name, nameOf(w)], [this.who, `${whose(s)}${does ? `, ${does}` : ''}`], [this.age, age(item)], [this.now, w.now || (farOf(w) ? '' : 'does not say what runs')], [this.far, farOf(w)], [this.left, state === 'running' || state === 'asks' ? w.left || '' : '']];
+    const texts = [[this.name, nameOf(w)], [this.who, `${whose(s)}${does ? `, ${does}` : ''}`], [this.age, age(item)], [this.now, nowOf(item, 100) || (farOf(w) ? '' : silent(w))], [this.far, farOf(w)], [this.left, state === 'running' || state === 'asks' ? w.left || '' : '']];
     for (const [at, text] of texts) if (at.textContent !== text) at.textContent = text;
-    this.now.classList.toggle('mute', !w.now); this.line.hidden = part == null; if (part != null) this.line.style.setProperty('--done', `${part * 100}%`);
+    this.now.classList.toggle('mute', !w.now || state === 'stopped'); this.line.hidden = part == null; if (part != null) this.line.style.setProperty('--done', `${part * 100}%`);
     const status = { now: w.now || '', value: w.value ?? null, of: w.of ?? null, left: this.left.textContent, read: readAt(w), every: w.every ?? null, state: w.state || '', old: stopped(w) }, told = JSON.stringify(status); if (told !== this.told) { this.told = told; this.status = status; this.tell({ status }); }
     this.has = !!w.page && s.host === hub; this.fill();
   }
@@ -170,9 +175,11 @@ const full = new class {
     this.data = data; if (this.frame?.url === url) return this.tell({ widget: data });
     this.unframe(); const f = el('iframe'); f.setAttribute('sandbox', 'allow-scripts'); f.referrerPolicy = 'no-referrer'; f.title = nameOf(this.widget);
     const frame = this.frame = { el: f, url, come: false, late: setTimeout(() => { this.unframe(); this.ask.fails(`did not load in ${LOADS / 1000} s`); }, LOADS) };
-    f.onload = () => { if (this.frame !== frame || frame.come) return; frame.come = true; clearTimeout(frame.late); f.className = 'come'; for (const what of [{ large: true }, { status: this.status }, { widget: this.data }]) this.tell(what); };
+    f.onload = () => { if (this.frame !== frame || frame.come) return; frame.come = true; clearTimeout(frame.late); f.className = 'come'; for (const what of [{ large: true }, { shown: this.seen }, { status: this.status }, { widget: this.data }]) this.tell(what); };
     f.src = url; this.view.dataset.drawn = ''; this.view.replaceChildren(f);
   }
+  // Whether a person sees its page now, told at each change.
+  see() { const seen = this.is && !document.hidden; if (seen !== this.seen) { this.seen = seen; this.tell({ shown: seen }); } }
   tell(what) { if (this.frame?.come) this.frame.el.contentWindow.postMessage(what, '*'); }
   unframe() { if (this.frame) { clearTimeout(this.frame.late); if (inside()) out(); this.frame.el.remove(); this.frame = null; } }
   end() { this.unframe(); this.next = null; this.bar?.remove(); this.bar = null; }
@@ -208,7 +215,7 @@ function draw() {
   // the full card's widget also where this view has it not; one that is no more ends with its page
   const item = full.key && (sessions || []).flatMap(itemsOf).find((t) => t.key === full.key); if (full.key && (!item || view.kind === 'closed')) { full.is = false; full.end(); full.key = ''; } if (full.is && !keys.has(full.key)) full.is = false;
   // closed in the drawer, it stands until the window has taken its room back, so the small cards are not laid out in that first
-  const shown = full.is || !!full.key && view.kind === 'session' && view.card, was = full.shown; full.shown = shown; const c = `full ${item ? item.state : ''}${shown ? '' : ' away'}`; if (full.el.className !== c) full.el.className = c; room.classList.toggle('away', shown);
+  const shown = full.is || !!full.key && view.kind === 'session' && view.card, was = full.shown; full.shown = shown; const c = `full ${item ? item.state : ''}${shown ? '' : ' away'}`; if (full.el.className !== c) full.el.className = c; room.classList.toggle('away', shown); full.see();
   if (shown) full.put(item); if (was && !shown) reveal('instant');
   pictures(); empty(list.length); document.documentElement.classList.toggle('keys', view.keys); const title = full.is ? 'Widgets: one card (keys: back)' : 'Widgets'; if (document.title !== title) document.title = title;
 }

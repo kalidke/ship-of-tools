@@ -14,7 +14,7 @@ _widget_usage() {
         echo "       sot-fe widget series <number>... [--unit <u>]"
         echo "       sot-fe widget image <file>"
         echo "       sot-fe widget page <file.html | name of a ready-made page> [--data <file.json> | --stdin] [--size s|m|l]"
-        echo "       each also takes --label <l>, --name <n> and --state done|failed|asks; a text that starts with '-' follows --"
+        echo "       each also takes --label <l>, --name <n> and --state done|failed|asks|idle; a text that starts with '-' follows --"
         echo "       and says of its job: --now <what runs>, --value <n> and --of <n> (how far), --read <Unix second>, --every <seconds>"
         echo "       sot-fe widget clear [--name <n>]"
     } >&2
@@ -73,7 +73,7 @@ set_widget() {
                         [ "${#2}" -le 200 ] || _widget_usage "a name is at most 200 characters"
                         name="$2" ;;
                     --state)
-                        case "$2" in done|failed|asks) state="$2" ;; *) _widget_usage "a state is done, failed or asks (it waits for its person); a job with none runs" ;; esac ;;
+                        case "$2" in done|failed|asks|idle) state="$2" ;; *) _widget_usage "a state is done, failed, asks (it waits for its person) or idle (in order, and not running); a job with none runs" ;; esac ;;
                 esac
                 shift 2 ;;
             # A negative number is an argument, not a flag, and so is a measured -inf or -nan: it is content, left out below.

@@ -117,6 +117,8 @@ fn the_wall_is_in_parts_and_its_title_counts_them() {
     assert_eq!((both.title().as_str(), shown(&both, (58, 9))[0].as_str()), ("every session · 2 wait for you", "wait for you"));
     let own = wall(vec![group("a", None, vec![ended(WidgetState::Asks, aged(80_000, value("v")))])]);
     assert_eq!(own.title(), "every session · 1 waits for you", "however long its job waits already");
+    let free = |secs| wall(vec![group("a", None, vec![bar("b", 1.0, 2.0), ended(WidgetState::Idle, aged(secs, value("v")))])]);
+    assert_eq!([free(900).title(), free(901).title()], ["every session · 1 running · 1 idle", "every session · 1 stopped updating · 1 running"], "a thing that is idle is counted as such while it is read");
     let size = (58, 40);
     let lines = shown(&body, size);
     let at = |what: &str| lines.iter().position(|line| line.contains(what)).unwrap_or_else(|| panic!("no {what:?} in {lines:#?}"));

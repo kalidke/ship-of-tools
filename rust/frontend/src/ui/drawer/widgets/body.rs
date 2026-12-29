@@ -51,18 +51,19 @@ pub(in crate::ui) type Size = (usize, usize);
 /// The parts of the wall, in their order: what needs a person first. The Widgets page tells its cards' states the same way (`stateOf` in
 /// `widgets.js`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(in crate::ui) enum Part { Failed, Asks, Stopped, Running, Done }
+pub(in crate::ui) enum Part { Failed, Asks, Stopped, Running, Idle, Done }
 
 impl Part {
     /// The part of `widget`, whose session's own work state is `state`; none for one that was done on another day, which shows no more.
     fn of(widget: &Widget, state: &str, now: u64) -> Option<Part> {
         Some(match widget.state {
             Some(WidgetState::Failed) => Part::Failed,
-            Some(WidgetState::Asks) => Part::Asks,
             Some(WidgetState::Done) if day(widget.at) != day(now) => return None,
             _ if widget.stopped(now) => Part::Stopped,
+            Some(WidgetState::Asks) => Part::Asks,
             _ if state == "blocked" => Part::Asks,
             Some(WidgetState::Done) => Part::Done,
+            Some(WidgetState::Idle) => Part::Idle,
             None => Part::Running,
         })
     }
@@ -75,6 +76,7 @@ impl Part {
             Part::Asks => "wait for you",
             Part::Stopped => "stopped updating",
             Part::Running => "running",
+            Part::Idle => "idle",
             Part::Done => "done",
         }
     }
@@ -84,6 +86,7 @@ impl Part {
         match self {
             Part::Failed => (Color::LightRed, (0xF1, 0x4C, 0x4C)),
             Part::Running | Part::Asks => (Color::White, (0x3B, 0x8E, 0xEA)),
+            Part::Idle => (Color::Gray, (0x7E, 0x8A, 0xA1)),
             Part::Done => (Color::White, (0x2B, 0xC0, 0x7E)),
             Part::Stopped => (Color::DarkGray, (0x50, 0x56, 0x5E)),
         }
@@ -243,7 +246,7 @@ impl Body {
         if !self.wall {
             return self.of.clone();
         }
-        let counts = [Part::Failed, Part::Asks, Part::Stopped, Part::Running, Part::Done].into_iter()
+        let counts = [Part::Failed, Part::Asks, Part::Stopped, Part::Running, Part::Idle, Part::Done].into_iter()
             .map(|part| (self.count(part), part)).filter(|(n, _)| *n > 0).map(|(n, part)| (n, part.words(n)));
         std::iter::once("every session".to_string()).chain(counts.map(|(n, word)| format!("{n} {word}"))).collect::<Vec<_>>().join(" · ")
     }
@@ -374,11 +377,12 @@ impl Body {
             row += 1;
         }
         let (said, since, said_ink) = match widget.state {
+            // on the wall the part's line says the rest
+            _ if old => (if self.wall { "since" } else { "no update since" }, widget.read_at(), Color::Yellow),
             Some(WidgetState::Failed) => ("failed", widget.at, Color::LightRed),
             Some(WidgetState::Done) => ("done", widget.at, Color::LightGreen),
             Some(WidgetState::Asks) => ("waits for you", widget.at, Color::White),
-            // on the wall the part's line says the rest
-            None if widget.stopped(now) => (if self.wall { "since" } else { "no update since" }, widget.read_at(), Color::Yellow),
+            Some(WidgetState::Idle) => ("idle", widget.at, Color::Gray),
             None => ("", now, Color::DarkGray),
         };
         let mut room = w;

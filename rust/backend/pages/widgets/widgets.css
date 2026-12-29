@@ -21,9 +21,12 @@ body { user-select: none; -webkit-user-select: none; }
 .failed { --state: var(--red); --tone: var(--red); --tone2: var(--red); --edge: var(--red); }
 .stopped { --state: var(--amber); --tone: #7e8aa1; --tone2: #7e8aa1; --edge: var(--amber); }
 .asks { --state: var(--rose); --edge: var(--rose); }
+.idle { --state: #7e8aa1; --tone: #7e8aa1; --tone2: #7e8aa1; }
 
 .card { position: relative; display: flex; flex-direction: column; height: 210px; border-radius: 12px; background: var(--panel); box-shadow: 0 0 0 1px var(--edge); overflow: hidden; }
-.card.done { opacity: .5; } .card.stopped .view { opacity: .6; }
+.card.done { opacity: .5; }
+/* what is read no more is no picture of now: gray and dim, its words said to be the last ones */
+.stopped .view > :not(iframe):not(.words) { opacity: .42; filter: grayscale(1); } .stopped iframe.come { opacity: .5; } .card.stopped p { color: var(--dim); } #full.stopped .far { color: var(--faint); }
 .keys .card.mark { outline: 3px solid var(--ink); outline-offset: 2px; opacity: 1; }
 .card header { flex: none; display: flex; align-items: center; gap: 9px; padding: 11px 14px 0; font-size: 15.5px; line-height: 21px; }
 .dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--state); }
@@ -51,7 +54,7 @@ body { user-select: none; -webkit-user-select: none; }
 #full header svg { display: block; width: 100%; height: 100%; }
 #full footer { flex: none; display: flex; justify-content: space-between; gap: 20px; padding: 8px 22px; border-top: 1px solid var(--line); font-size: 13px; line-height: 18px; color: var(--dim); white-space: pre; }
 .late { color: var(--amber); overflow: hidden; text-overflow: ellipsis; }
-iframe { border: 0; background: var(--panel); opacity: 0; transition: opacity .25s; } iframe.come { opacity: 1; } .stopped iframe.come { opacity: .7; }
+iframe { border: 0; background: var(--panel); opacity: 0; transition: opacity .25s; } iframe.come { opacity: 1; }
 
 /* a text, and a ring with its numbers */
 .value { display: flex; align-items: center; padding: 4px 18px; }

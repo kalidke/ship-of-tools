@@ -87,13 +87,15 @@ case_each_form_is_one_file() {
     [ "$bad" = 0 ]
 }
 
-# A job that waits for its person says so, and a label or a `now` past the 40 characters a card shows is kept whole and said in one line,
+# A job that waits for its person says so, as does a thing that is idle, and a label or a `now` past the 40 characters a card shows is kept whole and said in one line,
 # counted in characters whatever the locale; 40 are not.
 case_a_card_shows_40_characters_and_a_job_may_wait_for_its_person() {
     local e40 e41 loc bad=0
     e40="$(printf '\303\251%.0s' $(seq 40))"; e41="${e40}x"
     widget -- value ok --name w --state asks --label "$e40" --now "$e40"
     quiet && [ "$(jq -r .state "$DIR/w.json")" = asks ] || { said; bad=1; }
+    widget -- value free --name i --state idle
+    quiet && [ "$(jq -r .state "$DIR/i.json")" = idle ] || { said; bad=1; }
     for loc in C C.UTF-8; do
         widget LC_ALL=$loc -- value ok --name w --label "$e41" --now "$e41$e40"
         [ "$SH_RC" = 0 ] && [ -z "$SH_OUT" ] && [ "$SH_ERR" = "widget kept; its card shows 40 characters: --label has 41, --now has 81." ] \

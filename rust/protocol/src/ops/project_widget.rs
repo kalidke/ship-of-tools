@@ -92,13 +92,15 @@ pub fn is_ready_page(page: &str) -> bool {
     !page.to_ascii_lowercase().ends_with(".html")
 }
 
-/// How a job ended, or that it waits for its person. A widget with none is of a job that runs.
+/// How a job ended, that it waits for its person, or that a thing is there and in order and does not run, such as an instrument that is
+/// free. A widget with none is of a job that runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum WidgetState {
     Done,
     Failed,
     Asks,
+    Idle,
 }
 
 /// How far a job is. A member that is no number is none.
@@ -227,10 +229,15 @@ impl Widget {
         self.read.unwrap_or(self.at)
     }
 
-    /// Whether its job runs and is read no more, at the Unix second `now`: what it says is old and says nothing of now.
+    /// Whether it is read no more, at the Unix second `now`: what it says is old and says nothing of now. What ended is not read, and a job
+    /// that waits for its person may say nothing meanwhile, so that one has stopped only where it says how often it is read.
     pub fn stopped(&self, now: u64) -> bool {
-        let bound = self.every.map_or(WIDGET_RUNS_SECS, |secs| secs.saturating_mul(MISSED).max(LEAST_SECS));
-        self.state.is_none() && now.saturating_sub(self.read_at()) > bound
+        let bound = match (self.state, self.every) {
+            (Some(WidgetState::Done | WidgetState::Failed), _) | (Some(WidgetState::Asks), None) => return false,
+            (_, Some(secs)) => secs.saturating_mul(MISSED).max(LEAST_SECS),
+            (_, None) => WIDGET_RUNS_SECS,
+        };
+        now.saturating_sub(self.read_at()) > bound
     }
 }
 
