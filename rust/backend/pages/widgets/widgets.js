@@ -4,10 +4,11 @@
 //   #all            every session's, in groups by project; &shown=<id> is the session the window shows, whose project stands first
 //   #closed         nothing: the drawer is closed, no page of a widget lives and nothing is asked. The window ends a page that does not get there
 //   &keys           the keys are here, so the mark shows
-//   &card           beside one session's: the window gives its whole room, for the full card that shows. It takes the room back by leaving this out
+//   &card           beside one session's: the window gives the room it has for the full card that shows. It takes the room back by leaving this out
 //   &back=<n>       another number: one level out, from a widget's own page that has the keys to its card, else from that to the small cards. The
 //                   window takes the key for it before any page and tells it so while the title says (keys: back)
-// Its title begins with `Widgets: one card` while a full card shows, by which the window gives it the room.
+// Its title begins with `Widgets: one card` while a full card shows, by which the window gives it the room. Which room that is the window says
+// alone, today its own whole: this page and a widget's draw themselves to the one they get.
 // Covered by what the window draws over the drawer, it is told nothing and asks nothing, and a widget's page stays.
 // The hub answers a POST to the page's own address: widgets {shown} (its own name and every session's widgets, without the data of a page), widget
 // {row, name, page} (one of its own whole: { widget, data, url } or { refused }, the url its picture's or, at `page`, its page's), goto {host,
@@ -15,7 +16,7 @@
 //
 // Every widget is a small card, all of one size. Its frame is drawn here, the same on each: the title, a dot in the color of its state, what
 // happens now, its session, how old the reading is and how far the job is; in the middle stands the one graphic its session chose. Enter opens
-// its full card over the whole window: the same facts, and below them the web page its session made, or without one the graphic, large.
+// its full card: the same facts, and below them the web page its session made, or without one the graphic, large.
 //
 // One such page lives at a time, in a frame that is a closed room: the hub serves it with an origin of its own and a policy that lets it load
 // its project's files and nothing else. It is given { widget: data }, { status }, the facts above it, { large: true }, { shown }, and { sent,
@@ -26,7 +27,7 @@
 (() => {
 'use strict';
 const { el, svg, clamp, left, number } = Forms, $ = (id) => document.getElementById(id), room = $('room'), field = $('field'), none = $('none'), said = $('said');
-const EVERY = 2000, RUNS = 15 * 60, LOADS = 5000, ASKS = 3, AGAIN = 10000, ANSWER = 400, REST = 700, SHORT = 40;
+const EVERY = 2000, RUNS = 15 * 60, LOADS = 5000, ASKS = 3, AGAIN = 10000, ANSWER = 400, BYTES = 470, REST = 700, SHORT = 40;
 const STATES = { working: 'working', waiting: 'waiting', blocked: 'waits for you', done: 'at rest', idle: 'at rest' };   // the session strip's
 const view = { kind: '', id: '', shown: '', keys: false, card: false, back: '' }, cards = new Map(), groups = new Map();
 let sessions = null, hub = '', lost = '', mark = '', markAt = 0, order = [], timer = 0, asking = 0, off = 0;
@@ -38,7 +39,7 @@ async function post(body, ms) {
 }
 async function poll() {
   clearTimeout(timer); timer = 0; if (document.hidden || view.kind === 'closed') return;
-  try { const r = await post({ verb: 'widgets', shown: view.shown }, 8000); if (r.ok) { sessions = r.a.sessions; hub = r.a.host; lost = ''; off = r.a.now > 0 ? r.a.now - Date.now() / 1000 : 0; } else if (r.status !== 503) lost = r.a.error || 'Ship of Tools does not answer this page.'; }
+  try { const r = await post({ verb: 'widgets', shown: view.shown }, 8000); if (r.ok) { sessions = r.a.sessions; hub = r.a.host; lost = ''; off = r.a.now > 0 ? skew(r.a.now) : 0; } else if (r.status !== 503) lost = r.a.error || 'Ship of Tools does not answer this page.'; }
   catch (_) { lost = 'Ship of Tools does not answer.'; }
   draw(); clearTimeout(timer); timer = setTimeout(poll, EVERY);
 }
@@ -61,11 +62,15 @@ class Ask {
 
 // ---- What a widget says ----
 // By the hub's clock, which its answer carries: that of the window's computer may be off. An older hub gives none.
+// It says whole seconds: a clock that is within one of them is taken for the same.
+const skew = (theirs) => { const by = theirs + .5 - Date.now() / 1000; return Math.abs(by) < 1 ? 0 : by; };
 const now = () => Date.now() / 1000 + off, day = (s) => new Date(s * 1000).setHours(0, 0, 0, 0);
 const ago = (s) => s < 60 ? 'just now' : s < 3600 ? `${Math.floor(s / 60)} min ago` : `${Math.floor(s / 3600)} h ago`;
 // The time of day, with its day where that is not today, and past a week the date alone.
 const clock = (s) => { const at = new Date(s * 1000), time = at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), days = Math.round((day(now()) - day(s)) / 864e5);
   return days < 1 ? time : days === 1 ? `yesterday ${time}` : days < 7 ? `${at.toLocaleDateString([], { weekday: 'short' })} ${time}` : at.toLocaleDateString([], { month: 'short', day: 'numeric' }); };
+// The second of a person's press, by the same clock, with this computer's offset, so that it is the same moment on another computer.
+const pressedAt = (s) => { const z = -new Date(s * 1000).getTimezoneOffset(), utc = (ms, from, to) => new Date(ms).toISOString().slice(from, to); return `${utc(s * 1000 + z * 6e4, 0, 19).replace('T', ' ')} ${z < 0 ? '-' : '+'}${utc(Math.abs(z) * 6e4, 11, 16)}`; };
 // When its job was last read, and whether that has stopped, so that what it says is old. Its state: `Part::of` in the window says the same. One
 // that was done on another day has none, and shows no more. One that waits for its person may say nothing meanwhile, but where it says how
 // often it is read.
@@ -194,18 +199,19 @@ const full = new class {
   // What the widget's page would say to its session: the words whole, as they are sent, whose they are, and a button that is not the page's.
   // The bar stands as it came until the person says No or Send; what the page answers meanwhile is told to be not sent then, and so is what it
   // answers unseen. Its Send takes a press once the words have been seen to their end, and nothing was pressed for a moment here or in the page:
-  // a hand that is on its way, or at a game of quick clicks, does not send. The end stays in view as the button or the card changes.
+  // a hand that is on its way, or at a game of quick clicks, does not send. The end stays in view as the button or the card changes. The words
+  // can arrive late, so the time of the press goes with them, last in the line, where nothing of the page's can stand behind it.
   answer(text) {
-    const words = [...readable(text)].slice(0, ANSWER).join(''); if (!words || this.bar?.words === words) return; if (this.bar) { this.bar.missed = words; return; } if (!this.is) return this.tell({ sent: false, answer: words });
+    const head = [...readable(text)].slice(0, ANSWER); while (new TextEncoder().encode(head.join('')).length > BYTES) head.pop(); const words = head.join(''); if (!words || this.bar?.words === words) return; if (this.bar) { this.bar.missed = words; return; } if (!this.is) return this.tell({ sent: false, answer: words });
     const { session: s } = this, bar = this.bar = el('div', 'ask'), send = el('button', 'send'), no = el('button', '', 'No'), span = el('span'); let rests = 0, seen = false; bar.words = words; send.type = no.type = 'button';
-    span.append(el('em', '', s.handle ? 'This widget would tell the session: ' : 'This session has no agent to tell: '), words); bar.append(span, no); if (s.handle) bar.append(send); this.el.insertBefore(bar, this.foot);
+    span.append(el('em', '', s.handle ? 'This widget would tell the session, with the time of your press: ' : 'This session has no agent to tell: '), words); bar.append(span, no); if (s.handle) bar.append(send); this.el.insertBefore(bar, this.foot);
     const end = () => { if (seen) span.scrollTop = span.scrollHeight; }, ready = () => { seen ||= span.scrollTop + span.clientHeight >= span.scrollHeight - 2; bar.open = seen && !rests ? send : null;
       const does = seen ? `Send to ${s.name}` : 'Read on'; if (send.textContent !== does) { send.textContent = does; end(); } send.classList.toggle('wait', seen && !bar.open); };
     bar.rest = () => { clearTimeout(rests); rests = setTimeout(() => { rests = 0; ready(); }, REST); end(); ready(); }; bar.rest(); span.addEventListener('scroll', ready);
     const done = (sent) => { bar.remove(); clearTimeout(rests); if (this.bar !== bar) return; this.bar = null; if (bar.missed) this.tell({ sent: false, answer: bar.missed }); this.tell({ sent, answer: words }); }; no.onclick = () => done(false);
-    send.onclick = async (e) => { if (!e.isTrusted) return; if (!seen) return span.scrollBy({ top: span.clientHeight - 20, behavior: 'smooth' }); if (!bar.open) return;
+    send.onclick = async (e) => { if (!e.isTrusted) return; if (!seen) return span.scrollBy({ top: span.clientHeight - 20, behavior: 'smooth' }); if (!bar.open) return; const line = `${words} (pressed ${pressedAt(now())})`;
       bar.rest = () => {}; bar.open = null; send.classList.add('wait'); no.disabled = true;
-      const r = await post({ verb: 'reply', handle: s.handle, text: words, request_id: crypto.randomUUID?.() || `w-${Date.now()}-${Math.floor(Math.random() * 1e9)}` }, 16000).catch(() => null), told = r?.a.receipt;
+      const r = await post({ verb: 'reply', handle: s.handle, text: line, request_id: crypto.randomUUID?.() || `w-${Date.now()}-${Math.floor(Math.random() * 1e9)}` }, 16000).catch(() => null), told = r?.a.receipt;
       // words that were typed and not entered come as a refusal whose reason begins so: they lie in the prompt, and the next Enter there sends them
       const got = told?.outcome === 'refused' && told.detail?.startsWith('typed_not_sent') ? 'typed_not_sent' : told?.outcome;
       done(got === 'sent' || got === 'held'); say(got === 'sent' ? `Sent to ${s.name}` : got === 'held' ? `${s.name} gets it when its prompt is free` : got === 'typed_not_sent' ? `Typed into ${s.name} and not entered: go there and press Enter`

@@ -1,5 +1,5 @@
 /* The Widgets page: dark, one family of letters. Small cards of one size, each a graphic in a frame that says whose job it is, what it does and
-   how old that is; and one full card as large as the window. */
+   how old that is; and one full card as large as the room the window gives. */
 @font-face { font-family: Sans; font-weight: 500; src: url(fonts/InstrumentSans-Medium.woff2) format("woff2"); }
 @font-face { font-family: Sans; font-weight: 600; src: url(fonts/InstrumentSans-SemiBold.woff2) format("woff2"); }
 :root {

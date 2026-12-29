@@ -14,7 +14,8 @@ body { background: radial-gradient(ellipse 70% 90% at 50% 8%, #16234a 0%, #0b122
 .over { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; } .over > div { min-width: 0; }
 .big { white-space: nowrap; } #which { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 36vw; }
 .how { text-align: right; line-height: 1.35; } #how { max-width: 280px; margin-left: auto; } #how i { display: inline-block; width: 9px; height: 9px; margin: 0 5px 0 8px; } #how span { white-space: nowrap; }
-#more { margin-top: 20px; font-size: 15px; line-height: 1.6; color: var(--dim); } #more div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 25vw; }
+#more { margin-top: 20px; font-size: 15px; line-height: 1.6; color: var(--dim); } #more div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: min(25vw, 50vw - 340px); }
+@media (max-width: 900px) { #more div { max-width: 25vw; } #more div:nth-child(n + 3) { display: none; } } /* beside the marks of the time */
 #share { margin-top: 20px; font-size: 15px; color: var(--ink); display: grid; grid-template-columns: minmax(0, 160px) 150px auto; gap: 7px 12px; align-items: center; justify-content: end; }
 #share i { display: block; height: 10px; border-radius: 3px; } #share u { grid-column: 1 / 4; text-decoration: none; color: var(--dim); } #share span { text-align: right; font-variant-numeric: tabular-nums; } #share b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #wait { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; padding: 20px; color: var(--dim); font-size: 22px; }

@@ -164,7 +164,7 @@ example of its data. A name that is no ready-made page says on its card which th
 
 **A page of your own** is an HTML file of the project's folder, and `page` its path from there, such as `.sot-widgets/files.html`:
 
-- It is drawn for the whole window. The small card never shows any of it.
+- It is drawn for the whole window, and lays itself out in the room it gets, whatever its size, as that changes. The small card never shows any of it.
 - It gets its data as a message, `{widget: <data>}`, when it starts and after each write of the job:
   `addEventListener('message', (e) => { if (e.source === parent && e.data.widget) draw(e.data.widget); })`. The data comes whole each time. One page lives at a time: it goes on, unseen, when its card is closed, with what you typed in it, and it ends when the
   page of another card opens or the drawer is closed. So it draws all it shows from that one object.
@@ -176,7 +176,7 @@ example of its data. A name that is no ready-made page says on its card which th
 - It has the keys when you press in it or go to it with `Tab`, and a page may take them itself while its card is open. Then it has every key you press but Ship of Tools' own chords and `Escape`, which always gives the keys back to the card; so a page cannot use
   `Escape` for anything of its own.
 - It may ask you something: `parent.postMessage({answer: 'gain 300'}, '*')` shows the words on its card with a button that names the session. Only your press on
-  that button sends them, as a line in the session's agent pane that starts with `[sot-page]`. The button waits a moment after your last press, and says `Read on` until you have
+  that button sends them, as a line in the session's agent pane that starts with `[sot-page]` and ends with the second of your press, such as `(pressed 2026-12-29 14:03:27 -07:00)`, so that the session can tell an answer that arrives late. The button waits a moment after your last press, and says `Read on` until you have
   seen a long answer to its end. The page is then told `{sent: true}`, or `{sent: false}` when you said no or they did not arrive, with the words as `answer`. While one answer
   stands there no other takes its place; those that came meanwhile are told as not sent. An answer is words to a session and can arrive late, so it is never a command to an instrument and never a confirmation.
 - A page that was changed is loaded again. While you are in it, the new version waits until you leave it, so that what you typed stays, and the card's foot says so. One that is missing, or that has not loaded after 5 seconds, says so on its card. Where a page runs
