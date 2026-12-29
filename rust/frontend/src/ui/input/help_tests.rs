@@ -218,6 +218,8 @@ fn the_widgets_key_and_escape_say_what_they_do_next() {
     };
     assert_eq!(words(false), (["Every session", Action::ReturnNav.spec().label], true, false));
     assert_eq!(words(true), (["Close", "Close"], false, true));
+    let enter = |no_cards| Context { pane: Pane::Widgets, no_cards, ..Context::default() }.words(Action::WidgetsOpen).0;
+    assert_eq!([enter(false), enter(true)], ["Open the card", "Go to the session"], "where nothing draws a full card");
 }
 #[test]
 fn the_chat_drawer_is_a_tenant_whose_keys_reach_no_repl_handler() {

@@ -74,6 +74,8 @@ pub struct Context {
     pub wall: bool,
     /// It shows one widget in full, over the whole window.
     pub card: bool,
+    /// It has no full cards, being drawn by the window itself or by the page of an older hub: Enter goes to the session at once.
+    pub no_cards: bool,
 }
 /// Who the drawer's keys, paste, wheel and line scroll reach: the one decision every handler matches, with no
 /// wildcard. Only `Repl` reaches the REPL's draft and scrollback; `Chat` reaches the chat's reading keys and its draft;
@@ -289,7 +291,7 @@ impl Context {
         match action {
             Action::ToggleWidgetsDrawer if self.pane == Pane::Widgets && !self.wall => ("Every session", "Show every session's widgets, over the whole window."),
             Action::ReturnNav if self.card => ("Back to the cards", "Close the full card and show the small ones, with the same one marked."),
-            Action::WidgetsOpen if self.card => ("Go to the session", "Show the widget's session, and of a picture its file in the preview."),
+            Action::WidgetsOpen if self.card || self.no_cards => ("Go to the session", "Show the widget's session, and of a picture its file in the preview."),
             Action::ToggleWidgetsDrawer | Action::ReturnNav if self.wall => ("Close", "Close the widgets and give the keys back to the pane that had them."),
             _ => (action.spec().label, action.spec().detail),
         }

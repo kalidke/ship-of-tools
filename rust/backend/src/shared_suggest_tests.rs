@@ -123,6 +123,8 @@ async fn a_folder_that_does_not_answer_costs_its_own_row_its_suggestion_and_no_o
     });
     arm.reached_async(0).await;
     assert_eq!(suggest.asked(vec![well.clone()]).await.len(), 1, "the other row's folder has answered");
+    let known = || { let (found, asks) = suggest.known(&workspaces); (found.into_iter().map(|(id, _)| id).collect::<Vec<_>>(), asks) };
+    assert_eq!(known(), (vec![well.workspace_id.clone()], true), "what is known now is given with no wait");
     tokio::time::advance(BOUND).await;
     for _ in 0..100 {
         tokio::task::yield_now().await;
@@ -131,6 +133,7 @@ async fn a_folder_that_does_not_answer_costs_its_own_row_its_suggestion_and_no_o
     let ids = |found: Vec<(String, Found)>| found.into_iter().map(|(id, _)| id).collect::<Vec<_>>();
     assert_eq!(ids(read.await.unwrap()), [well.workspace_id.clone()]);
     assert_eq!(ids(suggest.found(&workspaces).await), [well.workspace_id.clone()], "a later read");
+    assert_eq!(known(), (vec![well.workspace_id.clone()], false), "and nothing is left to ask");
     assert_eq!(arm.arrivals(), 1, "the folder that did not answer was asked again");
     arm.release(0);
 }

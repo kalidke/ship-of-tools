@@ -1268,7 +1268,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   - `Body` (`body.rs`, pure): one tile for each widget, of the shown session alone or of every session of the connected computers. One
     function places the tiles for the text, the figures, the mark and the scroll, in both views: as many across as fit at 28 cells,
     48 at the widest, those of a row as high as the highest needs. On the wall a tile has its session's name, its computer's where that
-    is not the hub, and how old it is, and the tiles are in parts, an empty one left out: failed, those that ask or whose session does (`blocked`), stopped updating (dim), running, idle, done,
+    is not the hub, and how old it is, and the tiles are in parts, an empty one left out: failed, those that ask or whose session does (`blocked`) while they go on, stopped updating (dim), running, idle, done,
     by the wire's own rules (`Part::of`; wire guarantee 20). The Widgets page has a state for each card by the same rules and stands them in groups, and the title counts the parts for both, by this computer's clock. One done on another day is not shown. A tile says when its job ended, or since when nothing was heard of it, with the day where that is not today (`clock`), and in a tile too narrow for both the day alone; what runs
     now, how far a job of another form than a bar is and what the session does, the page alone says. In a part they are in the strip's order
     (`RowPresentation::keys`), then by name, so a tile moves only when its part changes, or a widget before it comes or goes. The title says whose they are, and of the
@@ -1279,7 +1279,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
     text shaped once): in the drawer, and on the wall those of a text, which has nothing else.
   - The time a running bar has left is its daemon's to say (`Widget.ends`, rows' contract); the drawing makes the words of it (`body::time_left`), no more exact than a pace is, and keeps its row free under the bar
     of every job that has not ended. The page says the same words (`Forms.left`).
-  - It has no full card and no groups: Enter goes to the session, and a widget that has a page and no graphic says that this window cannot show it.
+  - It has no full card and no groups: Enter goes to the session, as the drawer's hint says there and with the page of an older hub (`widgets_have_cards`, by the title's beginning), and a widget that has a page and no graphic says that this window cannot show it.
   - Bars and lines are the pass's solid rectangles (`figures.rs`, pure), painted under the text with the tiles' grounds and
     cut to the drawer. A line has a rectangle for each step across, from the lowest to the highest it comes to there, so a
     peak between two steps shows.

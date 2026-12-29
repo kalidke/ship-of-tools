@@ -252,8 +252,11 @@ pub async fn run(opts: Opts) -> Result<()> {
         list: Arc::new(move |page, shown| {
             let host = store::declared_host();
             let agents = crate::comm::registry::registry::try_read_comm_agents().ok().map(serde_json::Value::Object);
-            let mut sessions = crate::rows::widget_sessions(&widget_rows.list(), agents.as_ref(), &host, widget_windows.declared_widgets(page), shown);
-            tokio::runtime::Handle::current().block_on(widget_groups.group_widgets(&mut sessions, &host, &widget_rows));
+            let mut sessions = crate::rows::widget_sessions(&widget_rows.list(), agents.as_ref(), &host, widget_windows.declared_widgets(page), shown.unwrap_or_default());
+            // the groups are every session's alone, whose page says which session is shown
+            if shown.is_some() {
+                tokio::runtime::Handle::current().block_on(widget_groups.group_widgets(&mut sessions, &host, &widget_rows));
+            }
             (sessions, host)
         }),
         one: Arc::new(move |row, name, page| crate::rows::whole_widget(&whole_rows.list(), row, name, page)),

@@ -45,6 +45,8 @@ pub(in crate::ui) struct WidgetsPane {
     /// does not.
     back: u32,
     card: bool,
+    /// Whether that page has full cards at all: an older hub's has none.
+    cards: bool,
     answers: page::Answers,
     held_up: Option<String>,
 }
@@ -52,7 +54,7 @@ pub(in crate::ui) struct WidgetsPane {
 impl WidgetsPane {
     pub(in crate::ui) fn new(wake: impl Fn() + Send + Sync + 'static) -> Self {
         let none = ScreenRect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 };
-        Self { body: Body::default(), pictures: Pictures::new(wake, small_copy::child()), large: LargeWords::default(), placed: Vec::new(), clip: none, paged: false, told: None, back: 0, card: false, answers: page::Answers::default(), held_up: None }
+        Self { body: Body::default(), pictures: Pictures::new(wake, small_copy::child()), large: LargeWords::default(), placed: Vec::new(), clip: none, paged: false, told: None, back: 0, card: false, cards: false, answers: page::Answers::default(), held_up: None }
     }
 
     /// The drawer's text in `size`.

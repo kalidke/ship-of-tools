@@ -884,10 +884,10 @@ of each.
   `.gitignore` of `*` in it and changes no file of the project; a folder already there is left as it is. The name is `--name`
   (letters, digits, `-`, `_` and `.`, no `.` first, at most 200), else the label with a `-` for each run of other characters (its
   first 200), else, with no label, a page's own, and `main` for the other forms. A label that leaves no name keeps nothing and says to give `--name`, since every such label would be one file. `--state done|failed|asks|idle` says how it stands. A `series` adds its numbers to those its file has under the same label and
-  unit, the last 500 kept, unless that series had ended or the file does not read; with a state and no number it ends the series
+  unit, the last 500 kept, unless that series was `done` or `failed` or the file does not read; with a state and no number it ends the series
   there is. An image is a PNG, a JPEG or an SVG by its name, in the project's folder with every folder on the way resolved, and is written
   as its path from there. Any form takes a page, the widget's full card, by `--page`, and `page` is a widget with one and no graphic: an HTML file by the same rule, or the bare name of one that comes with the release, which is not checked here (the card says which there are); its data is one JSON object, from `--data <file>` or `--stdin`.
-  A call that names no page, or gives no data, keeps what its file had; data that is no object, or that makes the file more than 1 MB, is not kept. `--size` is read and does nothing. `clear` removes one name's file, or with no name every widget's file of the folder and nothing else.
+  A call under the same label that names no page, or gives no data, keeps what its file had; data that is no object, or that makes the file more than 1 MB, is not kept. `--size` is read and does nothing. `clear` removes one name's file, or with no name every widget's file of the folder and nothing else.
   Every form also takes what a card's frame says (wire guarantee 20): `--now`, `--value` and `--of` (a progress has them as its two numbers), `--read` and `--every`. Without `--read` the file's own time counts; the command writes no
   clock of its own. A job that ends (`--state`) with no `--now`, no `--value` and no data given keeps what its file last said of them.
   It reads its own arguments before the dispatcher's flag loop (those, `--unit`, `--label`, `--name`, `--state`, `--page`, `--size`, `--data`, `--stdin`, `--`; a negative

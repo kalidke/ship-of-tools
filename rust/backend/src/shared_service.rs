@@ -35,8 +35,7 @@ const MAX_JOINED: u64 = 64 << 10;
 const JOIN_WITHIN: Duration = Duration::from_secs(30);
 /// How long an operation waits for the store, a little past the page's own 5 s answer, so the page always answers first.
 pub(crate) const STORE_WAIT: Duration = Duration::from_secs(6);
-/// How long one list of the Widgets page, which is asked for every 2 s and has 5, waits for `git` and for the store to group its sessions.
-const GROUPS_GIT: Duration = Duration::from_millis(500);
+/// How long one list of the Widgets page, which is asked for every 2 s and has 5, waits for the store to group its sessions.
 const GROUPS_STORE: Duration = Duration::from_secs(2);
 /// How long a join waits for the operations still holding the workspace it replaces: each holds it at most `STORE_WAIT`.
 const LET_GO_WITHIN: Duration = Duration::from_secs(10);
@@ -386,12 +385,15 @@ impl SharedService {
 
     /// Says of each of `sessions` which node it stands under on the Widgets page, by the name the copy has for it: the one it was placed
     /// in, of whatever kind, else, for a row of this daemon's, whose computer is `host`, the one it is suggested, as `shared.projects`
-    /// suggests it. None where nothing is joined and where the copy has no such node that is not retired. A folder `git` has not
-    /// answered for yet is asked on, and a later call says its node.
+    /// suggests it. None where nothing is joined and where the copy has no such node that is not retired. `git` is not waited for: a
+    /// folder it has not answered for is asked on, and a later call says its node.
     pub(crate) async fn group_widgets(self: &Arc<Self>, sessions: &mut [SessionWidgets], host: &str, rows: &Workspaces) {
         let Ok(running) = self.joined() else { return };
-        let (service, of) = (self.clone(), rows.clone());
-        let found = timeout(GROUPS_GIT, tokio::spawn(async move { service.suggest.found(&of).await })).await.ok().and_then(Result::ok).unwrap_or_default();
+        let (found, asks) = self.suggest.known(rows);
+        if asks {
+            let (service, of) = (self.clone(), rows.clone());
+            tokio::spawn(async move { service.suggest.found(&of).await });
+        }
         let Ok(store) = timeout(GROUPS_STORE, running.link.store().lock()).await else { return };
         let suggested: HashMap<&str, String> = found.iter().filter_map(|(row, found)| Some((row.as_str(), suggestion(&store, found)?))).collect();
         for session in sessions {

@@ -505,7 +505,7 @@ fn a_reading_that_stopped_is_told_by_the_time() {
         (900, None, None, None, false), (901, None, None, None, true), (0, Some(900), None, None, false), (0, Some(901), None, None, true),
         (0, Some(60), Some(2), None, false), (0, Some(61), Some(2), None, true), (0, Some(1800), Some(600), None, false), (0, Some(1801), Some(600), None, true),
         (80_000, None, None, Some(Done), false), (80_000, None, Some(5), Some(Failed), false),
-        (80_000, None, None, Some(Asks), false), (60, None, Some(5), Some(Asks), false), (61, None, Some(5), Some(Asks), true),
+        (80_000, None, None, Some(Asks), false), (60, None, Some(5), Some(Asks), false), (80_000, None, Some(5), Some(Asks), false),
         (900, None, None, Some(Idle), false), (901, None, None, Some(Idle), true), (61, None, Some(5), Some(Idle), true),
     ] {
         assert_eq!(of(written, read, every, state), want, "written {written} s ago, read {read:?}, every {every:?}, {state:?}");

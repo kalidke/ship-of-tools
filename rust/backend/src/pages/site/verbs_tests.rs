@@ -896,7 +896,7 @@ async fn the_widgets_verbs_are_the_widgets_pages_alone_and_name_the_calling_page
         Arc::new(|| Ok(Vec::new())), Arc::new(|_| Err("no row".into())),
         Arc::new(|_| Some(crate::clients::ActiveFrontend { serial: 42, handle: "fe@test".into() })), fe,
     ).with_widgets(verbs::WidgetOps {
-        list: Arc::new(move |owner, shown| { assert_eq!((owner, shown), (OWNER, if shown.is_empty() { "" } else { "host-a/ws-a" })); (vec![session("host-a", "ws-a"), session("host-b", "ws-b")], "host-a".into()) }),
+        list: Arc::new(move |owner, shown| { assert_eq!((owner, shown), (OWNER, shown.map(|_| "host-a/ws-a"))); (vec![session("host-a", "ws-a"), session("host-b", "ws-b")], "host-a".into()) }),
         one: Arc::new(move |row, name, page_| {
             if (row, name) == ("ws-a", "run") && !page_ { return Ok(verbs::WidgetFile { widget: page("run", "run.html"), data: json!({}), root: folder.clone(), file: Some("fit.png".into()) }); }
             let file = match name {

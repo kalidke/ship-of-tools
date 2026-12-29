@@ -30,7 +30,7 @@ const { el, svg, clamp, left, number } = Forms, $ = (id) => document.getElementB
 const EVERY = 2000, RUNS = 15 * 60, LOADS = 5000, ASKS = 3, AGAIN = 10000, ANSWER = 400, BYTES = 470, REST = 700, SHORT = 40;
 const STATES = { working: 'working', waiting: 'waiting', blocked: 'waits for you', done: 'at rest', idle: 'at rest' };   // the session strip's
 const view = { kind: '', id: '', shown: '', keys: false, card: false, back: '' }, cards = new Map(), groups = new Map();
-let sessions = null, hub = '', lost = '', mark = '', markAt = 0, order = [], timer = 0, asking = 0, off = 0;
+let sessions = null, hub = '', lost = '', mark = '', markAt = 0, order = [], timer = 0, asking = 0, off = 0, grouped = false;
 
 // ---- The hub ----
 async function post(body, ms) {
@@ -39,7 +39,9 @@ async function post(body, ms) {
 }
 async function poll() {
   clearTimeout(timer); timer = 0; if (document.hidden || view.kind === 'closed') return;
-  try { const r = await post({ verb: 'widgets', shown: view.shown }, 8000); if (r.ok) { sessions = r.a.sessions; hub = r.a.host; lost = ''; off = r.a.now > 0 ? skew(r.a.now) : 0; } else if (r.status !== 503) lost = r.a.error || 'Ship of Tools does not answer this page.'; }
+  // the groups are said for every session's alone; the drawer's list has none, and every session's wait for one that has
+  const all = view.kind === 'all';
+  try { const r = await post({ verb: 'widgets', shown: all ? view.shown : undefined }, 8000); if (r.ok && !all && view.kind === 'all') return; if (r.ok) { grouped = all; sessions = r.a.sessions; hub = r.a.host; lost = ''; off = r.a.now > 0 ? r.a.now - Date.now() / 1000 : 0; } else if (r.status !== 503) lost = r.a.error || 'Ship of Tools does not answer this page.'; }
   catch (_) { lost = 'Ship of Tools does not answer.'; }
   draw(); clearTimeout(timer); timer = setTimeout(poll, EVERY);
 }
@@ -62,8 +64,6 @@ class Ask {
 
 // ---- What a widget says ----
 // By the hub's clock, which its answer carries: that of the window's computer may be off. An older hub gives none.
-// It says whole seconds: a clock that is within one of them is taken for the same.
-const skew = (theirs) => { const by = theirs + .5 - Date.now() / 1000; return Math.abs(by) < 1 ? 0 : by; };
 const now = () => Date.now() / 1000 + off, day = (s) => new Date(s * 1000).setHours(0, 0, 0, 0);
 const ago = (s) => s < 60 ? 'just now' : s < 3600 ? `${Math.floor(s / 60)} min ago` : `${Math.floor(s / 3600)} h ago`;
 // The time of day, with its day where that is not today, and past a week the date alone.
@@ -72,11 +72,11 @@ const clock = (s) => { const at = new Date(s * 1000), time = at.toLocaleTimeStri
 // The second of a person's press, by the same clock, with this computer's offset, so that it is the same moment on another computer.
 const pressedAt = (s) => { const z = -new Date(s * 1000).getTimezoneOffset(), utc = (ms, from, to) => new Date(ms).toISOString().slice(from, to); return `${utc(s * 1000 + z * 6e4, 0, 19).replace('T', ' ')} ${z < 0 ? '-' : '+'}${utc(Math.abs(z) * 6e4, 11, 16)}`; };
 // When its job was last read, and whether that has stopped, so that what it says is old. Its state: `Part::of` in the window says the same. One
-// that was done on another day has none, and shows no more. One that waits for its person may say nothing meanwhile, but where it says how
-// often it is read.
-const readAt = (w) => w.read ?? w.at, stopped = (w) => !(['done', 'failed'].includes(w.state) || w.state === 'asks' && !w.every) && now() - readAt(w) > (w.every ? Math.max(60, 3 * w.every) : RUNS);
-const stateOf = (w, s) => w.state === 'failed' ? 'failed' : w.state === 'done' && day(w.at) !== day(now()) ? '' : stopped(w) ? 'stopped' : s.state === 'blocked' ? 'asks' : w.state || 'running';
-const age = ({ widget: w, state }) => state === 'failed' || w.state === 'done' && state === 'done' ? `${state} ${clock(w.at)}` : state === 'stopped' ? `no update since ${clock(readAt(w))}` : `${{ asks: 'waits for you, ', idle: 'idle, ' }[state] || ''}${ago(now() - readAt(w))}`;
+// that was done on another day has none, and shows no more. One that waits for its person may say nothing meanwhile. What its session asks is of a job
+// that goes on, and not of one that ended.
+const readAt = (w) => w.read ?? w.at, stopped = (w) => !['done', 'failed', 'asks'].includes(w.state) && now() - readAt(w) > (w.every ? Math.max(60, 3 * w.every) : RUNS);
+const stateOf = (w, s) => w.state === 'failed' ? 'failed' : w.state === 'done' ? day(w.at) === day(now()) ? 'done' : '' : stopped(w) ? 'stopped' : s.state === 'blocked' ? 'asks' : w.state || 'running';
+const age = ({ widget: w, state }) => state === 'failed' || state === 'done' ? `${state} ${clock(w.at)}` : state === 'stopped' ? `no update since ${clock(readAt(w))}` : `${{ asks: 'waits for you, ', idle: 'idle, ' }[state] || ''}${ago(now() - readAt(w))}`;
 const farOf = (w) => w.value == null ? '' : w.of == null ? number(w.value) : `${number(w.value)} of ${number(w.of)}`, partOf = (w) => w.of > 0 && w.value != null ? clamp(w.value / w.of, 0, 1) : null;
 // What happens now, at most `most` characters of it; of one that is read no more it is the last thing said, and is never told as how things are.
 const nowOf = ({ widget: w, state }, most) => state !== 'stopped' ? brief(w.now || '', most) : w.now ? `last said: ${brief(w.now, most - 6)}` : 'the last reading';
@@ -90,8 +90,9 @@ const idOf = (s) => `${s.host}/${s.row}`, nameOf = (w) => w.label || w.name, who
 // the session. Among every session's they are in groups, each a node of the shared workspace: that of the session the window shows first,
 // then the others by name, and last those of none.
 const byName = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+const waits = () => view.kind === 'all' && !grouped;
 function wanted() {
-  const all = view.kind === 'all', mine = (sessions || []).filter((s) => all || idOf(s) === view.id).sort((a, b) => byName(a.name, b.name) || byName(idOf(a), idOf(b)));
+  if (waits()) return []; const all = view.kind === 'all', mine = (sessions || []).filter((s) => all || idOf(s) === view.id).sort((a, b) => byName(a.name, b.name) || byName(idOf(a), idOf(b)));
   const first = (sessions || []).find((s) => idOf(s) === view.shown)?.group?.node, found = new Map(), rank = (g) => !g.node ? 2 : g.node === first ? 0 : 1;
   for (const s of mine) for (const item of itemsOf(s)) { const { node = '', name = '' } = all && s.group || {}; if (!found.has(node)) found.set(node, { node, name, items: [] }); found.get(node).items.push(item); }
   const list = [...found.values()].sort((a, b) => rank(a) - rank(b) || byName(a.name, b.name) || byName(a.node, b.node)), guessed = (t) => !!t.session.group?.suggested;
@@ -99,7 +100,7 @@ function wanted() {
   for (const g of list) { g.guess = !!g.node && g.items.every(guessed); if (g.node && !g.guess) for (const t of g.items) t.guess = guessed(t); }
   return list;
 }
-const itemsOf = (s) => s.widgets.map(({ ends, ...w }) => ({ key: `${idOf(s)}\n${w.name}`, session: s, widget: ends > now() && !w.state ? { ...w, left: left(ends - now()) } : w, state: stateOf(w, s) })).filter((t) => t.state);
+const itemsOf = (s) => s.widgets.map(({ ends, ...w }) => ({ key: `${idOf(s)}\n${w.name}`, session: s, widget: ends > now() && !w.state && !stopped(w) ? { ...w, left: left(ends - now()) } : w, state: stateOf(w, s) })).filter((t) => t.state);
 // A graphic drawn into `at`, again only where the widget or the size is another. `url` is that of a picture; `failed` hears that it cannot be drawn.
 function paint(at, w, url, failed) {
   const size = { width: at.clientWidth, height: at.clientHeight }, drawn = JSON.stringify([w, size, url]); if (at.dataset.drawn === drawn || !size.width) return; at.dataset.drawn = drawn;
@@ -238,7 +239,7 @@ function draw() {
   look(); const list = wanted(); order = list.flatMap((g) => g.items.map((t) => t.key)); const keys = new Set(order);
   for (const [key, c] of cards) if (!keys.has(key)) { c.el.remove(); cards.delete(key); }
   // the mark stays on its widget; where that is gone, on the one now in its place
-  const i = order.indexOf(mark); if (i >= 0) markAt = i; else { markAt = clamp(markAt, 0, Math.max(0, order.length - 1)); mark = order[markAt] || ''; }
+  const i = order.indexOf(mark); if (i >= 0) markAt = i; else if (!waits()) { markAt = clamp(markAt, 0, Math.max(0, order.length - 1)); mark = order[markAt] || ''; }
   place(list);
   // the full card's widget also where this view has it not; one that is no more ends with its page
   const item = full.key && (sessions || []).flatMap(itemsOf).find((t) => t.key === full.key); if (full.key && (!item || view.kind === 'closed')) { full.is = false; full.end(); full.key = ''; } if (full.is && !keys.has(full.key)) full.is = false;
@@ -249,7 +250,7 @@ function draw() {
   const title = `Widgets: ${full.is ? 'one card' : 'small cards'}${full.is || typing ? ' (keys: back)' : ''}`; if (document.title !== title) document.title = title;
 }
 function empty(n) {
-  const words = n ? '' : lost || (!sessions ? '' : view.kind === 'all' ? 'No session has a widget. A job sets one in its project\'s folder with a line such as' : 'This session has no widget. A job sets one in its project\'s folder with a line such as');
+  const words = n ? '' : lost || (!sessions || waits() ? '' : view.kind === 'all' ? 'No session has a widget. A job sets one in its project\'s folder with a line such as' : 'This session has no widget. A job sets one in its project\'s folder with a line such as');
   none.hidden = !words; if (none.dataset.words === words) return; none.dataset.words = words; none.replaceChildren(words); if (words && !lost) none.append(el('code', '', 'sot-fe widget progress 3 10 --label epoch'));
 }
 // For 5 s, or `stays` until it is said no more.

@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
-use sot_protocol::{SessionWidgets, Widget, WidgetForm, MAX_WIDGETS};
+use sot_protocol::{SessionWidgets, Widget, WidgetForm, WidgetState, MAX_WIDGETS};
 use tokio::sync::broadcast;
 
 use super::{Workspace, WorkspaceChanged, Workspaces};
@@ -36,11 +36,14 @@ const MAX_BYTES: u64 = 1024 * 1024;
 const MAX_ENTRIES: usize = 4096;
 /// A widget whose file was written within this is taken for one of a job that runs, and comes before the others.
 const RUNS: Duration = Duration::from_secs(sot_protocol::WIDGET_RUNS_SECS);
-/// A widget whose file was last written longer ago is not shown.
+/// The files past those that are shown which are read as well, the last written first, for one that waits for its person.
+const LOOKED_THROUGH: usize = 64;
+/// A widget whose file was last written longer ago is not shown, but for one that waits for its person.
 const SHOWN_FOR: Duration = Duration::from_secs(24 * 3600);
 
 /// The widgets of the folder `files` stands on, by name: the first [`MAX_WIDGETS`] files that are one, those written within
-/// [`RUNS`] before the others and each part by name, so that the same ones show while their jobs run, whichever wrote last.
+/// [`RUNS`] before the others and each part by name, so that the same ones show while their jobs run, whichever wrote last. Before them all
+/// come those that wait for their person, however long ago they were written: a job that waits writes nothing.
 /// `kept` is the folder's files as they last read (`read_widget`); one that is there no more is forgotten.
 fn read_folder(files: &FilesMode, kept: &mut Kept) -> Vec<Widget> {
     let now = SystemTime::now();
@@ -50,7 +53,7 @@ fn read_folder(files: &FilesMode, kept: &mut Kept) -> Vec<Widget> {
     // On a network drive the system goes on saying for half a minute and more that a folder another computer has made is not
     // there, until the folder it stands in is opened (seen on NFS 4.2: 21 s, and 1 s with it).
     let listed = list().or_else(|_| std::fs::read_dir(files.root_path()).map_err(Into::into).and_then(|_| list()));
-    let mut found: Vec<(bool, String)> = listed
+    let mut files_there: Vec<(SystemTime, String)> = listed
         .into_iter()
         .flatten()
         .take(MAX_ENTRIES)
@@ -58,17 +61,26 @@ fn read_folder(files: &FilesMode, kept: &mut Kept) -> Vec<Widget> {
             let entry = entry.ok()?;
             let name = entry.file_name().into_string().ok()?.strip_suffix(".json")?.to_string();
             let at = std::fs::metadata(entry.path()).ok()?.modified().ok()?;
-            (!name.is_empty() && !name.starts_with('.') && shown(at)).then(|| (!within(at, RUNS), name))
+            (!name.is_empty() && !name.starts_with('.')).then_some((at, name))
         })
         .collect();
+    files_there.sort_unstable_by(|a, b| b.cmp(a));
+    kept.retain(|name, _| files_there.iter().any(|(_, there)| there == name));
+    let mut found: Vec<(bool, &str)> = files_there.iter().filter(|(at, _)| shown(*at)).map(|(at, name)| (!within(*at, RUNS), name.as_str())).collect();
     found.sort_unstable();
-    kept.retain(|name, _| found.iter().any(|(_, found)| found == name));
-    let mut widgets: Vec<Widget> = found
+    let widgets: Vec<Widget> = found
         .iter()
         .filter_map(|(_, name)| read_widget(files, name, kept))
         .filter(|widget| shown(UNIX_EPOCH + Duration::from_secs(widget.at)))
         .take(MAX_WIDGETS)
         .collect();
+    let others: Vec<&str> = files_there.iter().map(|(_, name)| name.as_str()).filter(|name| !widgets.iter().any(|widget| widget.name == *name)).take(LOOKED_THROUGH).collect();
+    let waits = |widget: &Widget| widget.state == Some(WidgetState::Asks);
+    let others: Vec<Widget> = others.into_iter().filter_map(|name| read_widget(files, name, kept)).filter(waits).collect();
+    let (mut widgets, others): (Vec<Widget>, Vec<Widget>) = others.into_iter().chain(widgets).partition(waits);
+    widgets.sort_by(|a, b| a.name.cmp(&b.name));
+    widgets.extend(others);
+    widgets.truncate(MAX_WIDGETS);
     widgets.sort_by(|a, b| a.name.cmp(&b.name));
     widgets
 }

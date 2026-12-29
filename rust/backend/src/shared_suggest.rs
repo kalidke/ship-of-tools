@@ -65,6 +65,13 @@ impl Suggest {
         self.asked(Self::candidates(rows)).await
     }
 
+    /// Where each candidate's folder is in git as far as that is known now, and whether `git` has still to say something of one: `found` asks it.
+    pub(crate) fn known(&self, rows: &Workspaces) -> (Vec<(String, Found)>, bool) {
+        let cells: Vec<_> = Self::candidates(rows).into_iter().map(|row| (row.workspace_id.clone(), self.cell(&row))).collect();
+        let asks = cells.iter().any(|(_, cell)| !cell.initialized());
+        (cells.into_iter().filter_map(|(row, cell)| Some((row, cell.get()?.clone()?))).collect(), asks)
+    }
+
     /// Where the folder of every row is in git, whatever its project, the inert default anchor's left out: the checkouts of
     /// this computer a repository of the shared workspace is looked for among.
     pub(crate) async fn checkouts(&self, rows: &Workspaces) -> Vec<(String, Found)> {

@@ -170,7 +170,7 @@ set_widget() {
     # and an exponent, so they go in as a JSON list of strings and jq reads them as numbers (a number outside the range of a
     # double is not finite, and is left out as the reader leaves it). Then comes what the file had, and last, where it is given, a page's data,
     # one JSON object. A series goes on with the points its file had, unless that is another series (another label or unit) or one that had
-    # ended. A page that is not named again, and its data where none is given, stay as the file had them. And a job that ends with nothing more
+    # ended. A page that is not named again, and its data where none is given, stay as the file had them, unless the label is another job's. And a job that ends with nothing more
     # to say keeps what its file last said.
     if [ "${#good[@]}" -gt 0 ]; then
         numbers="$(printf '"%s",' "${good[@]}")"
@@ -187,9 +187,10 @@ set_widget() {
             | (try input catch null | if type == "object" then . else {} end) as $had | (if $data == "" then null else (try input catch null) end) as $given
             | ($words | map(tonumber | . + 0 | select(isinfinite | not))) as $nums
             | (if $had.form == "series" and ($had.label // "") == $lab and ($had.unit // "") == $unit
-                  and ($nums == [] or ($had.state // "") == "") then [$had.points[]? | numbers | select(isnan or isinfinite | not)] else [] end) as $before
-            | (if $named != "" then $named else ($had.page | strings) // "" end) as $page
-            | (if $data != "" then $given else $had.data end) as $drawn
+                  and ($nums == [] or ($had.state != "done" and $had.state != "failed")) then [$had.points[]? | numbers | select(isnan or isinfinite | not)] else [] end) as $before
+            | (($had.label // "") == $lab) as $same
+            | (if $named != "" then $named elif $same then ($had.page | strings) // "" else "" end) as $page
+            | (if $data != "" then $given elif $same then $had.data else null end) as $drawn
             | if $data != "" and ($given | type) != "object" then empty elif $form == "progress" and ($nums | length) != 2 or $form == "series" and $before + $nums == [] then empty else
               {form:$form} + (if $lab == "" then {} else {label:$lab} end)
               + (if $state != "" and $data == "" and $now + $value == "" then $had | {now, value, of} else {now:(if $now == "" then null else $now end), value:($value | finite), of:($of | finite)} end

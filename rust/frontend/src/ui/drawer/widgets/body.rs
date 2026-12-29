@@ -58,11 +58,12 @@ impl Part {
     fn of(widget: &Widget, state: &str, now: u64) -> Option<Part> {
         Some(match widget.state {
             Some(WidgetState::Failed) => Part::Failed,
+            // what its session asks is of a job that goes on, and not of one that ended
             Some(WidgetState::Done) if day(widget.at) != day(now) => return None,
+            Some(WidgetState::Done) => Part::Done,
             _ if widget.stopped(now) => Part::Stopped,
             Some(WidgetState::Asks) => Part::Asks,
             _ if state == "blocked" => Part::Asks,
-            Some(WidgetState::Done) => Part::Done,
             Some(WidgetState::Idle) => Part::Idle,
             None => Part::Running,
         })
@@ -251,10 +252,8 @@ impl Body {
         std::iter::once("every session".to_string()).chain(counts.map(|(n, word)| format!("{n} {word}"))).collect::<Vec<_>>().join(" · ")
     }
 
-    /// How many are in a part: tiles, or of those that wait for a person, the sessions.
     fn count(&self, part: Part) -> usize {
-        let of = self.tiles.iter().filter(|tile| tile.part == part);
-        if part == Part::Asks { of.map(|tile| &tile.key.0).collect::<std::collections::HashSet<_>>().len() } else { of.count() }
+        self.tiles.iter().filter(|tile| tile.part == part).count()
     }
 
     /// The rows above a tile's content: its session's name on the wall, and its label.

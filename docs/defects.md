@@ -1522,6 +1522,11 @@ owned by `docs/CLAUDE.md`.
 - **WIDGETS-PICTURE-OPENED-OVER-AN-OPEN-EDIT** [note] Enter on a widget's picture in a session whose editor is open draws the
   picture through the editor's text, as the navigation pane's cursor does on a picture, so it is older than the drawer.
   The edit was saved to its own file and nothing was lost. Seen on 2026-12-26 by a reviewer's probe, met by no person in use.
+- **WIDGETS-GROUPS-WORKED-OUT-AT-EVERY-LIST** [note] While every session's widgets are shown, the hub works out each session's group anew every 2 s, with the store of the shared workspace held: 2 ms for 74 sessions with 100 places in the copy, 21 ms with 1,000, 356 ms
+  with 10,000 (measured by a reviewer, 2026-12-29). The answer changes only with the copy's revision and the sessions, so it could be kept by those. And where the store is not free within 2 s, every session stands under `No project` until the next list.
+- **WIDGETS-OLDER-HUB-TILES-IN-A-LOW-DRAWER** [note] The Widgets drawer is as high as one row of cards, 238 pixels, also over an older hub's page, whose tiles are at least 264 high where one is a web page: those scroll. Read by a reviewer, 2026-12-29; it ends with that hub's update.
+- **WIDGETS-HANGING-PAGE-TITLE-SAYS-ONE-KEY** [note] Where a widget's page holds up the drawer, the title says to close it with its key. From a full card opened in the drawer the first press goes to every session's, where the picture stands still, and the second closes. Read by a reviewer, 2026-12-29.
+- **WIDGETS-NEXT-CARD-ENDS-TYPED-PAGE** [note] Left and Right on a full card end its page with what was typed in it, and nothing says so before: one page lives at a time. Read by a reviewer, 2026-12-29; the foot could say it while the page holds a text.
 - **WIDGETS-SMALL-COPY-SMALLER-THAN-ITS-PLACE** [note] In a 4K window with text at twice the size, a wide picture in the
   Widgets drawer takes half of its place: what is shown is a small copy of at most 512 pixels a side, which is never
   enlarged. Seen on 2026-12-26 by a reviewer's probe, met by no person in use.

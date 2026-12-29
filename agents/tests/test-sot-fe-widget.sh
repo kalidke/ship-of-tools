@@ -272,7 +272,8 @@ case_what_a_job_measured_never_ends_it() {
 case_a_series_goes_on_until_it_ends() {
     local bad=0 step args want
     local steps=(
-        'series 1 2 --unit nm|[1,2]' 'series 3 --unit nm|[1,2,3]' 'series 9 --unit um|[9]' 'series 8|[8]' 'series 7 --label other|[7]'
+        'series 1 2 --unit nm|[1,2]' 'series 3 --unit nm|[1,2,3]' 'series 9 --unit um|[9]' 'series 8|[8]' 'series 7 --label ask|[7]' 'series 6 --label ask --state asks|[7,6]'
+        'series 5 --label ask --state idle|[7,6,5]' 'series 4 --label ask|[7,6,5,4]' 'series 7 --label other|[7]'
         'series 6 --label other|[7,6]' 'series --label other --state done|[7,6]' 'series --label other --state failed|[7,6]'
         'series 5 --label other|[5]' 'value x|null' 'series 4|[4]' 'clear|' 'series 3|[3]'
     )
@@ -395,6 +396,8 @@ case_a_graphic_has_a_page_beside_it() {
         widget -- value new --name v $args
         [ "$SH_RC" = 0 ] && contains "$SH_ERR" "widget not kept: " && [ "$(file_of v)" = "$want" ] || { echo "$args: $(said) $(file_of v)"; bad=1; }
     done
+    widget -- progress 1 5 --name v --label "another job"
+    quiet && [ "$(file_of v)" = '{"form":"progress","label":"another job","of":5,"value":1}' ] || { echo "another job's page: $(said) $(file_of v)"; bad=1; }
     printf '{"form": "series", "poi' > "$DIR/s.json"
     widget -- series 1 --name s --page training --data "$WORK/one.json"
     quiet && [ "$(file_of s)" = '{"data":{"a":1},"form":"series","page":"training","points":[1]}' ] || { echo "over a torn file: $(said) $(file_of s)"; bad=1; }

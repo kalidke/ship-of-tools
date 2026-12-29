@@ -246,6 +246,27 @@ fn a_widget_not_written_for_a_day_is_not_shown() {
     assert_eq!(project.read(&[old]), []);
 }
 
+/// One that waits for its person writes nothing until they come: it is shown for as long as its file says so, before those that run.
+#[test]
+fn a_widget_that_waits_for_its_person_stays_and_comes_first() {
+    let project = Project::new();
+    let asks = r#"{"form": "value", "text": "x", "state": "asks"}"#;
+    for (name, days) in [("zz", 3), ("zy", 40)] {
+        project.write(name, asks);
+        project.written(name, Duration::from_secs(days * 24 * 3600));
+    }
+    project.write("old", r#"{"form": "value", "text": "x"}"#);
+    project.written("old", Duration::from_secs(3 * 24 * 3600));
+    for n in 0..9 {
+        project.write(&format!("run{n}"), r#"{"form": "value", "text": "x"}"#);
+    }
+    let first = project.read(&[]);
+    assert_eq!(names(&first).join(" "), "run0 run1 run2 run3 run4 run5 zy zz");
+    project.write("zz", r#"{"form": "value", "text": "x", "state": "done"}"#);
+    project.written("zz", Duration::from_secs(3 * 24 * 3600));
+    assert_eq!(names(&project.read(&first)).join(" "), "run0 run1 run2 run3 run4 run5 run6 zy", "one that has its answer goes as any other");
+}
+
 /// An image's file is a picture in the project's folder: a path that leaves it by `..`, from the root or through a link, and a
 /// file of another kind are no widget; a file that is not there yet is one.
 #[test]

@@ -43,6 +43,7 @@ impl State {
             placing: self.projects.held().is_some(),
             wall: self.layout_help.every_session() && !self.overview.queue_open(),
             card: self.widgets_card_open() && !self.overview.queue_open(),
+            no_cards: !self.widgets_have_cards(),
             picker, prompt, editing, modal: editing || prompt || picker, web_page: self.preview_shows().web || overview, overview, queue: overview && self.overview.queue_open(), chat_picking: pane == help::Pane::Chat && (self.chat.picking() || self.chat.in_setup()),
             // Over the Queue no layer beneath is undone: Escape closes it first (`route_key_layers`).
             restore: !(overview && self.overview.queue_open()) && self.layout_help.restore_available(self.focus_prompts.focus(), self.layout_gates()),

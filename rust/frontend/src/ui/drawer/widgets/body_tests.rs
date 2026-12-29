@@ -112,9 +112,9 @@ fn the_wall_is_in_parts_and_its_title_counts_them() {
         group("beta", Some("box-b"), vec![ended(Failed, aged(16 * 60, value("b1"))), Widget { read: Some(NOW - 15 * 60), ..bar("b2", 1.0, 4.0) }]),
         asks(group("gamma", None, vec![value("c1"), ended(Done, value("c2"))])),
     ]);
-    assert_eq!(body.title(), "every session · 1 failed · 1 waits for you · 1 stopped updating · 2 running · 1 done", "one session asks, beside two tiles");
+    assert_eq!(body.title(), "every session · 1 failed · 1 waits for you · 1 stopped updating · 2 running · 2 done", "what its session asks is not of a job that ended");
     let both = wall(vec![asks(group("a", None, vec![value("v")])), asks(group("b", None, vec![value("v"), value("w")]))]);
-    assert_eq!((both.title().as_str(), shown(&both, (58, 9))[0].as_str()), ("every session · 2 wait for you", "wait for you"));
+    assert_eq!((both.title().as_str(), shown(&both, (58, 9))[0].as_str()), ("every session · 3 wait for you", "wait for you"));
     let own = wall(vec![group("a", None, vec![ended(WidgetState::Asks, aged(80_000, value("v")))])]);
     assert_eq!(own.title(), "every session · 1 waits for you", "however long its job waits already");
     let free = |secs| wall(vec![group("a", None, vec![bar("b", 1.0, 2.0), ended(WidgetState::Idle, aged(secs, value("v")))])]);

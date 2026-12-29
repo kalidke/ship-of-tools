@@ -106,16 +106,16 @@ And its color says which need you:
 | Color | At the foot | What it means |
 |-------|-------------|---------------|
 | none, a blue dot | `2 min ago` | the job runs |
-| red | `failed 9:08 PM` | it failed. The card stays until the file is written again or deleted |
-| pink | `waits for you` | the job waits for you, or its session asks you something |
+| red | `failed 9:08 PM` | it failed. The card stays for a day, or until the file is written again or deleted |
+| pink | `waits for you` | the job waits for you, or it goes on and its session asks you something. The card of a job that waits stays for as long as its file says so |
 | amber, the graphic dim | `no update since 9:11 PM` | the job may run or not: nothing was heard of it for three times its `every` and at least a minute, or for 15 minutes where it says no `every`. What it said is told as the last thing said |
 | none, a gray dot | `idle` | it is there and in order, and does not run |
 | green, the card dim | `done 9:08 PM` | it ended. The card is there until the end of that day |
 
-One that says neither what happens now nor how far it is reads `does not say what runs`. A widget that waits for you turns amber only where it says an `every`.
+One that says neither what happens now nor how far it is reads `does not say what runs`. A widget that waits for you never turns amber, since its job may say nothing until you come.
 
 In the view of every session the cards stand in groups, one for each project of the [shared workspace](shared-workspace.md) that a session is in: the shown session's first, the others by name, and
-last `No project`. A session that is in no project stands under the one its folder belongs to, and `suggested` says that this is a guess. An instrument or another node a session was placed in has a group in the same way. Without a shared workspace there
+last `No project`. A session of the hub that is in no project stands under the one its folder belongs to, and `suggested` says that this is a guess. An instrument or another node a session was placed in has a group in the same way. Without a shared workspace there
 are no groups. In a group, and in the drawer, a card stands by the name of its session and then its own, so it keeps its place whatever happens to it. The
 line at the top of the window counts what needs you, such as `1 failed · 1 waits for you · 2 stopped updating · 5 running · 1 idle · 1 done`.
 
@@ -195,10 +195,10 @@ What is not shown there:
 Ship of Tools looks at the folders of the sessions that run every 2 seconds, and every 3 while something changes, as long
 as a window is connected.
 
-- A folder shows 8 widgets: first those written in the last 15 minutes, by name, then the others, by name. So with more
+- A folder shows 8 widgets: first those that wait for you, then those written in the last 15 minutes, then the others, each by name. So with more
   than 8 jobs in a folder the same 8 stay while they run; delete the files of those you are done with to see others.
 - A widget is as old as its `read` says, else as the last write of its file. A day after the last write it is
-  not shown; its file stays, and the next write brings it back. Its age is reckoned by the hub's clock, so where the clock of the computer
+  not shown, unless it waits for you; its file stays, and the next write brings it back. Its age is reckoned by the hub's clock, so where the clock of the computer
   the job runs on, or of the one that keeps the folder, is behind that, a widget says too early that it stopped updating. The counts in the title, and all that the window draws itself, go by the clock of the
   window's computer instead, and so does every age where the hub has an older release.
 - A file that cannot be read as JSON, as when the look falls in the middle of a write, leaves the widget as it last was.
@@ -222,11 +222,11 @@ folder, wherever the job runs; outside one, in the folder you run it in.
 
 - The widget's name is `--name` (letters, digits, `-`, `_` and `.`), or else its label with a `-` for what a name cannot
   have, or else `main`. A label with nothing a name can have, such as `σ`, needs a `--name`.
-- `series` adds its numbers to those the file has under the same label and unit, and starts over when that series had
-  ended. `--state` says how the job stands (`done`, `failed`, `asks` or `idle`), for any form; `sot-fe widget series --label loss --state done`
+- `series` adds its numbers to those the file has under the same label and unit, and starts over when that series was
+  `done` or `failed`. `--state` says how the job stands (`done`, `failed`, `asks` or `idle`), for any form; `sot-fe widget series --label loss --state done`
   ends a series and adds nothing.
 - `--page <file.html or name>` gives the widget its page, for any form, and `--data data.json` the page's data, or `--stdin` in place of `--data` with the data on
-  standard input. A call that names no page, or gives no data, leaves what the file had. To take the page away, clear the widget and write it again.
+  standard input. A call with the same label that names no page, or gives no data, leaves what the file had. To take the page away, clear the widget and write it again.
   `sot-fe widget page <file.html or name>` sets one with no graphic; with no `--name` and no `--label` it is named for the page.
 - `sot-fe widget clear --name epoch` takes one widget away, and `sot-fe widget clear` every one of the folder.
 - It never ends a job that runs it under `set -e` for what the job measured: a `nan` is left out, and where nothing could

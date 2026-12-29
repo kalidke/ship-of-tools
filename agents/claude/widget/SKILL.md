@@ -59,8 +59,9 @@ than the hub, the one marked `hub` in `sotd status` (skill `sot-status`), is wor
 
 **`state`**, in the file or as `--state`; a job that runs has none:
 
-- `done` or `failed`, once, when the job has ended. A done card is there until the end of the day; a failed one stays until it is written again or taken away.
-- `asks`: it stands still until your person does something. The card is pink and says `waits for you`. Say in `now` what for, and in your pane too.
+- `done` or `failed`, once, when the job has ended. A done card is there until the end of the day; a failed one for a day, or until it is written again or taken away.
+- `asks`: it stands still until your person does something. The card is pink, says `waits for you`, comes first and stays for as long as the file says so, also when nothing is written meanwhile. Say in `now` what for,
+  and in your pane too, and write it anew or take it away as soon as they have answered.
 - `idle`: it is there and in order and does not run, such as an instrument that is free. It still turns amber when its reading is old.
 
 When you go on to other work, take the widget away (`sot-fe widget clear --name NAME`): the cards are for what goes on now.
@@ -78,7 +79,7 @@ The widget's file names it beside the graphic, with its data, one JSON object:
 
 ```bash
 ~/.sot-comm/bin/sot-fe widget series 0.8 --label loss --page .sot-widgets/run.html --data run.json    # or --stdin for the data
-~/.sot-comm/bin/sot-fe widget series 0.7 --label loss                                                 # the page and its data stay as they were
+~/.sot-comm/bin/sot-fe widget series 0.7 --label loss                                                 # under the same label the page and its data stay as they were
 ```
 
 In the file these are `"page": ".sot-widgets/run.html", "data": {...}`. A page of a session on another computer than the hub is not shown, and the full card says so.
@@ -187,7 +188,7 @@ Then read `.sot-widgets/look.png`. Without a browser, for a ready-made page and 
 ## What holds for every widget
 
 - A folder shows 8: first those written in the last 15 minutes, then the others, each by name. The name is `--name`, else the label's letters and digits; a label with none, such as `σ`, needs a
-  `--name`. Each process keeps a file of its own. One that was not written for a day is not shown.
+  `--name`. Each process keeps a file of its own. One that was not written for a day is not shown, unless it `asks`.
 - `sot-fe widget` prints nothing and exits 0 when it was called right, also when nothing was kept or a line was too long (it says so in one line on standard error), so call it in the job's loop and go on;
   exit 2 is a command line it could not read. A `nan` or `inf` is left out of a series. A file is at most 1 MiB, data and all.
 - `--state done` with no `--now` keeps what the file last said.

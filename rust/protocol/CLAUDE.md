@@ -518,7 +518,7 @@ name is in this crate's one op table.
     Whatever its form, a widget says of its job `now`, what runs, `value` and `of`, how far it is (a progress has them as its own, once: `Widget::far`), `read`, the Unix second at which the
     job's state was read, by the reader's clock, and `every`, the seconds between two readings; one that is none or of another type is none, and never makes the widget none. Two
     rules follow from them, the wire's so that the window and the daemon count alike, and the Widgets page has the same (its check reads the numbers from here): its age is by `read`, else by `at`
-    (`read_at`); and one that runs or is `idle` has stopped being updated after three times `every` and never before a minute, or after `WIDGET_RUNS_SECS` (15 minutes) without one, one that `asks` only where it says an `every`, and one that ended never (`stopped`).
+    (`read_at`); and one that runs or is `idle` has stopped being updated after three times `every` and never before a minute, or after `WIDGET_RUNS_SECS` (15 minutes) without one, and one that `asks` or has ended never (`stopped`).
     Two members are the daemon's alone, never read from the file: `ends`, the Unix second at which a running bar will be full, and a page's `made`,
     the last write of the page or of its data in Unix milliseconds. This is the one definition of a widget. It is one object that holds all of itself, of one shape in its
     file and on the wire; the file leaves out `name` and `at`, which the reader takes from the file itself. Nothing in it but an image's `file` needs the

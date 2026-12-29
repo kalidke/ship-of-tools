@@ -19,6 +19,8 @@ const CLOSED: &str = "closed";
 const CARD: &str = "&card";
 /// How the page's title begins while a full card shows (`sayTitle` in `widgets.js`).
 const CARD_TITLE: &str = "Widgets: one card";
+/// The beginning of every title of a page that has full cards. An older hub's page has `Widgets` alone.
+const CARDS_TITLE: &str = "Widgets: ";
 /// How high one row of the page's cards is with the room around it, in pixels of the page (`.card` and `#field` in `widgets.css`).
 const ONE_ROW: f32 = 238.0;
 /// While the page shows it is asked every so often whether it answers.
@@ -137,6 +139,11 @@ impl State {
     }
 
     /// The page shows one widget in full, as its title last said.
+    /// Whether what draws the drawer opens a full card at Enter, or goes to the session.
+    pub(in crate::ui) fn widgets_have_cards(&self) -> bool {
+        self.widgets_paged() && self.widgets.cards
+    }
+
     pub(in crate::ui) fn widgets_card_open(&self) -> bool {
         self.widgets_paged() && self.widgets.card
     }
@@ -269,13 +276,13 @@ impl State {
             self.widgets.answers.answered(framed, open);
         }
         if let Some(title) = said.titled {
-            self.widgets.card = title.starts_with(CARD_TITLE);
+            (self.widgets.card, self.widgets.cards) = (title.starts_with(CARD_TITLE), title.starts_with(CARDS_TITLE));
             self.layout_help.show_card(self.widgets.card);
             self.window.request_redraw();
         }
         for words in said.ended {
             self.widgets.answers = Answers::default();
-            self.widgets.card = false;
+            (self.widgets.card, self.widgets.cards) = (false, false);
             self.layout_help.show_card(false);
             self.widgets_page.ended();
             self.widgets_web.gone(words);

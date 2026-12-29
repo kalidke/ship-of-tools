@@ -836,9 +836,9 @@ wilt and the window's state order read it, never the new time.
   answered while the row is Ready); a folder has one session (`duplicate_root`). `at` is the file's modification
   time, whatever the file says of it, and the name is the file's without `.json`, whole, since the window keys a widget by it; a
   name that is not UTF-8 is no widget.
-  - Bounds: 8 files that are widgets, of the first 4,096 entries the system lists: those written in the last 15 minutes before the
-    others, and each part by name, so the same 8 show while their jobs run, whichever wrote last. One written a day ago or longer is not shown, and its file
-    stays; the rest is cut by the wire type's one function (`Widget::bounded`). A file past 1 MiB is no widget. The words
+  - Bounds: 8 files that are widgets, of the first 4,096 entries the system lists: those that wait for their person (`asks`), then those written in the last 15 minutes, then the
+    others, and each part by name, so the same 8 show while their jobs run, whichever wrote last. One written a day ago or longer is not shown, unless it `asks`, and its file
+    stays; for those that ask, the 64 files last written are read besides the shown ones; the rest is cut by the wire type's one function (`Widget::bounded`). A file past 1 MiB is no widget. The words
     programs print for a number that is not finite (`NaN`, `Inf`) are read as `null`, which JSON has for them, so the rest of
     the widget still shows.
   - A file that does not read, or is no JSON, is taken for one caught in the middle of a write, so a job may write in place:
@@ -873,7 +873,7 @@ wilt and the window's state order read it, never the new time.
     that one look that came after it, which the next look reads.
   Tests (`widgets_tests.rs`): `each_form_is_read_with_its_files_name_and_time`, `the_same_eight_show_while_their_jobs_run`, `a_widget_past_the_bounds_is_cut`,
   `a_number_that_is_not_finite_is_left_out`, `a_half_written_file_leaves_the_widget_as_it_last_read`,
-  `a_widgets_name_is_its_files_whole`, `a_widget_not_written_for_a_day_is_not_shown`,
+  `a_widgets_name_is_its_files_whole`, `a_widget_not_written_for_a_day_is_not_shown`, `a_widget_that_waits_for_its_person_stays_and_comes_first`,
   `an_images_file_is_a_picture_in_the_projects_folder`, `a_link_out_of_the_project_is_not_read`,
   `the_sessions_of_a_folder_show_its_widgets_while_they_run` (its `states` entry and a second daemon's start too),
   `the_states_answer_is_cut_as_the_list_is`, `a_folder_that_does_not_answer_holds_up_its_own_widgets_alone`,

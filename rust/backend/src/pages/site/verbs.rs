@@ -99,7 +99,7 @@ fn ready_page(name: &str) -> std::result::Result<(PathBuf, String), String> {
 pub(crate) struct WidgetOps {
     /// Every session with widgets, for the page of this owner, and the one its window shows, each with the node it stands under; and the
     /// name of this daemon's computer, whose rows alone `one` answers.
-    pub list: Arc<dyn Fn(u64, &str) -> (Vec<sot_protocol::SessionWidgets>, String) + Send + Sync>,
+    pub list: Arc<dyn Fn(u64, Option<&str>) -> (Vec<sot_protocol::SessionWidgets>, String) + Send + Sync>,
     /// The widget of this name of this daemon's row of this id, with its picture or, at `true`, with its page.
     pub one: Arc<dyn Fn(&str, &str, bool) -> std::result::Result<WidgetFile, NoWidget> + Send + Sync>,
 }
@@ -526,8 +526,8 @@ impl PageVerbs {
                 Err(NoWidget::FolderOut) => ("503 Service Unavailable", error("folder_out", "the session's folder does not answer")),
             });
         }
-        let (list, owner, shown) = (ops.list.clone(), capability.owner(), text("shown"));
-        let (sessions, computer) = tokio::task::spawn_blocking(move || { let _permit = permit; list(owner, &shown) }).await?;
+        let (list, owner, shown) = (ops.list.clone(), capability.owner(), body.get("shown").and_then(Value::as_str).map(String::from));
+        let (sessions, computer) = tokio::task::spawn_blocking(move || { let _permit = permit; list(owner, shown.as_deref()) }).await?;
         if !capability.live() { return Ok(grant_gone()); }
         if verb == "widgets" {
             let now = std::time::UNIX_EPOCH.elapsed().map_or(0.0, |now| now.as_secs_f64());

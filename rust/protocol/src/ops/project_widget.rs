@@ -230,10 +230,10 @@ impl Widget {
     }
 
     /// Whether it is read no more, at the Unix second `now`: what it says is old and says nothing of now. What ended is not read, and a job
-    /// that waits for its person may say nothing meanwhile, so that one has stopped only where it says how often it is read.
+    /// that waits for its person may say nothing until they come.
     pub fn stopped(&self, now: u64) -> bool {
         let bound = match (self.state, self.every) {
-            (Some(WidgetState::Done | WidgetState::Failed), _) | (Some(WidgetState::Asks), None) => return false,
+            (Some(WidgetState::Done | WidgetState::Failed | WidgetState::Asks), _) => return false,
             (_, Some(secs)) => secs.saturating_mul(MISSED).max(LEAST_SECS),
             (_, None) => WIDGET_RUNS_SECS,
         };
