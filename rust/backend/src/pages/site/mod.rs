@@ -49,10 +49,8 @@ use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, RwLock};
-#[cfg(unix)]
-use std::sync::Mutex;
-use std::time::Duration;
+use std::sync::{Arc, Mutex, RwLock};
+use std::time::{Duration, SystemTime};
 
 use anyhow::{Context, Result};
 #[cfg(test)]
@@ -500,7 +498,21 @@ pub(super) fn embed_grant_path(owner: u64, caller: &str, site: Site, relative: &
         roots.remove(&old);
     }
     roots.insert(nonce.clone(), (owner, Arc::new(Grant::framed(site, Framed::Page))));
-    Some(format!("/{nonce}/{}", encode_url_path(relative)))
+    Some(embed_path(&nonce, relative))
+}
+
+fn embed_path(nonce: &str, relative: &str) -> String {
+    format!("/{nonce}/{}", encode_url_path(relative))
+}
+
+/// Whether `shown` is the address of the embed the page `caller` holds, for this same file, and all that was served there still stands as
+/// it did (`Grant::as_served`), so that the frame that shows it needs no other. May block, for less than a verb may take.
+pub(super) fn shown_as_served(caller: &str, site: &Site, relative: &str, shown: &str) -> bool {
+    let held = || EMBED_OF.read().unwrap_or_else(|p| p.into_inner()).get(caller).cloned();
+    let Some(nonce) = held() else { return false };
+    embed_path(&nonce, relative) == shown
+        && root_for(&nonce).is_some_and(|(_, grant)| grant.site.same_folder(site) && grant.as_served(relative, Duration::from_secs(2)))
+        && held() == Some(nonce)
 }
 
 /// The folders whose widgets a page shows, by that page's nonce: each with its grant's, the one asked for last at the end.
@@ -920,13 +932,12 @@ async fn serve_request(stream: &mut TcpStream, buf: &mut Vec<u8>, request: &Requ
         return verbs.serve(stream, buf, request, &capability, &scope, shared, set_cookie.as_deref()).await;
     }
 
-    // Percent-decode the per-root path and resolve it. `resolve_and_open` does
+    // Percent-decode the per-root path and resolve it. `Grant::open` does
     // blocking filesystem work (a stalled share must not stall the runtime).
     let name = format!("{}/{decoded}", grant.site.url_root.display());
     let opened = {
-        let site = grant.site.clone();
-        let decoded = decoded.clone();
-        file_wait(&name, "open", tokio::task::spawn_blocking(move || resolve_and_open(&site, &decoded))).await?
+        let (grant, decoded) = (grant.clone(), decoded.clone());
+        file_wait(&name, "open", tokio::task::spawn_blocking(move || grant.open(&decoded))).await?
     };
     let (file, resolved) = match opened {
         Ok(f) => f,

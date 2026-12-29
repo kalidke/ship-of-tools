@@ -87,6 +87,11 @@ impl SiteUrl {
         self.host.rsplit_once(':').unwrap().1.parse().unwrap()
     }
 
+    /// A path at this document's address.
+    fn with(&self, target: &str) -> Self {
+        Self { target: target.into(), ..self.clone() }
+    }
+
     /// The same document asked on another listener of the daemon, as a browser would write the URL.
     fn on_port(&self, port: u16) -> Self {
         Self { host: format!("127.0.0.1:{port}"), target: self.target.clone() }
@@ -388,6 +393,114 @@ async fn a_decision_page_being_read_goes_on_answering_until_the_queue_opens_anot
     support::write_registry(&env.comm_root, |doc| { doc["agents"].as_object_mut().unwrap().remove(HANDLE); });
     queue.post(embed).await.code(409, "not_a_row");
     assert_eq!(framed.raw("GET", None, "", "").await.status, 200, "once the session is closed");
+}
+
+/// The Queue names the address it shows (`shown`) when it asks for a question's page again. It is told `same`, and that address goes on
+/// answering, only where the page is the same file and all that was served there stands as it did: every file asked for, whatever asked for it,
+/// a missing one by its absence. Anything else is a new address, with no word of why, as it is for a page that names none.
+#[tokio::test]
+async fn an_open_that_names_the_address_shown_is_told_whether_what_was_served_there_changed() {
+    let _serial = SERIAL.lock().await;
+    let release = release_with_a_page();
+    let (env, mut a) = setup_with_env("page-shown", ROW, &[("SOT_RESOURCE_ROOT", release.path().to_str().unwrap())]).await;
+    let folder = &env.workspace_project_root;
+    // A folder for each case, so that all their files grow old enough at once for a change of one to show in its times.
+    let cases = ["same", "page", "figure", "replaced", "comes", "goes", "other", "many", "moved"];
+    for case in cases {
+        std::fs::create_dir(folder.join(case)).unwrap();
+        for (name, text) in [("page.html", "<p>one</p>"), ("other.html", "<p>one</p>"), ("figure.svg", "<svg>one</svg>")] {
+            std::fs::write(folder.join(case).join(name), text).unwrap();
+        }
+    }
+    tokio::time::sleep(Duration::from_millis(2300)).await;
+    let granted = call(&mut a, 10, op::PROJECTS_PAGE, json!({})).await.payload;
+    let queue = SiteUrl::parse(granted["url"].as_str().unwrap_or_else(|| panic!("{granted}")));
+    let asks = |file: &str| set_entry(&env, HANDLE, json!({"host": TEST_STATE_HOST, "workspace_id": ROW, "state": "blocked",
+        "question": format!("Land it? Page: {}", folder.join(file).display())}));
+    let open = async |caller: &SiteUrl, shown: Value| {
+        let answer = caller.post(json!({"verb": "open", "handle": HANDLE, "embed": true, "shown": shown})).await;
+        assert_eq!(answer.status, 200, "{:?}", answer.json());
+        answer.json()
+    };
+    let get = async |address: &str| queue.with(address).raw("GET", None, "", "").await;
+    // The page of a case opened and read as a frame reads it: the page, its figure in two pieces, and a file that is not there.
+    let read = async |case: &str| {
+        asks(&format!("{case}/page.html"));
+        let url = open(&queue, Value::Null).await["url"].as_str().expect("a new address").to_string();
+        let beside = |name: &str| url.replace("page.html", name);
+        assert_eq!(get(&url).await.status, 200, "{case}");
+        for range in ["bytes=0-3", "bytes=4-"] {
+            assert_eq!(queue.with(&beside("figure.svg")).raw("GET", None, &format!("Range: {range}\r\n"), "").await.status, 206, "{case}");
+        }
+        assert_eq!(get(&beside("late.svg")).await.status, 404, "{case}");
+        url
+    };
+    let is_new = |answer: &Value, shown: &str, what: &str| {
+        assert_eq!(answer.get("same"), None, "{what}: {answer}");
+        assert!(answer["url"].as_str().is_some_and(|url| url != shown), "{what}: {answer}");
+        assert_eq!(answer.as_object().unwrap().len(), 2, "{what}: no word of why: {answer}");
+    };
+
+    let shown = read("same").await;
+    for _ in 0..2 {
+        assert_eq!(open(&queue, json!(shown)).await, json!({"ok": true, "same": true}));
+        assert_eq!(get(&shown).await.status, 200, "the address goes on answering");
+    }
+    // Another caller holds none, though it names a live address; its own open leaves this one.
+    let other = open_scoped(&mut a, &env.daemon_project_root.join("queue/index.html"), json!({"scope": "all"})).await;
+    is_new(&open(&other, json!(shown)).await, &shown, "another page's address");
+    assert_eq!(open(&queue, json!(shown)).await["same"], true, "which that did not end");
+    for (what, named) in [("no address", json!("")), ("one of no grant", json!("/0123/same/page.html")), ("no text", json!(7))] {
+        let held = read("same").await;
+        is_new(&open(&queue, named).await, &held, what);
+        assert_eq!(get(&held).await.status, 404, "{what}: the next address ended it");
+    }
+    let ended = read("same").await;
+    let held = open(&queue, Value::Null).await["url"].as_str().unwrap().to_string();
+    is_new(&open(&queue, json!(ended)).await, &held, "an ended address");
+    let unread = open(&queue, Value::Null).await["url"].as_str().unwrap().to_string();
+    is_new(&open(&queue, json!(unread)).await, &unread, "an address nobody read the page at");
+
+    let write = |file: &str, text: &str| std::fs::write(folder.join(file), text).unwrap();
+    let changes: [(&str, &str, &dyn Fn()); 6] = [
+        ("page", "the page written in place, as long as it was", &|| write("page/page.html", "<p>two</p>")),
+        ("figure", "a figure written in place, as long as it was", &|| write("figure/figure.svg", "<svg>two</svg>")),
+        ("replaced", "a figure replaced by one as long and as old", &|| {
+            let (old, new) = (folder.join("replaced/figure.svg"), folder.join("replaced/draft"));
+            std::fs::write(&new, "<svg>two</svg>").unwrap();
+            let written = std::fs::metadata(&old).unwrap().modified().unwrap();
+            // Windows tells such a file from the old one by its last write alone.
+            if cfg!(unix) { std::fs::File::options().write(true).open(&new).unwrap().set_modified(written).unwrap(); }
+            std::fs::rename(&new, &old).unwrap();
+        }),
+        ("comes", "a file that was not there", &|| write("comes/late.svg", "<svg>two</svg>")),
+        ("goes", "a figure taken away", &|| std::fs::remove_file(folder.join("goes/figure.svg")).unwrap()),
+        ("other", "another page of the same words", &|| asks("other/other.html")),
+    ];
+    for (case, what, change) in changes {
+        let shown = read(case).await;
+        assert_eq!(open(&queue, json!(shown)).await["same"], true, "{what}: not yet");
+        change();
+        is_new(&open(&queue, json!(shown)).await, &shown, what);
+        assert_eq!(get(&shown).await.status, 404, "{what}: the next address ended it");
+    }
+    // Asked for twice and served once, the figure may be shown or not: that it stands as it did at one of the two says nothing.
+    let shown = read("moved").await;
+    std::fs::rename(folder.join("moved"), folder.join("away")).unwrap();
+    assert_eq!(get(&shown.replace("page.html", "figure.svg")).await.status, 404);
+    std::fs::rename(folder.join("away"), folder.join("moved")).unwrap();
+    is_new(&open(&queue, json!(shown)).await, &shown, "a figure that was there at one ask and not at the next");
+    // Written a moment ago, a file could be written again and keep its times, so none is taken for the same.
+    write("same/page.html", "<p>two</p>");
+    let shown = read("same").await;
+    is_new(&open(&queue, json!(shown)).await, &shown, "a page served right after it was written");
+    let shown = read("many").await;
+    for n in 0..253 {
+        get(&shown.replace("page.html", &format!("none-{n}"))).await;
+    }
+    assert_eq!(open(&queue, json!(shown)).await["same"], true, "256 files are kept");
+    get(&shown.replace("page.html", "one-more")).await;
+    is_new(&open(&queue, json!(shown)).await, &shown, "more files than are kept");
 }
 
 /// A grant with a reply scope or the shared right is served on a port of its own, and every other grant on the plain one:

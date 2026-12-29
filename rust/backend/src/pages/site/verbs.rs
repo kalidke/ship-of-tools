@@ -376,29 +376,40 @@ impl PageVerbs {
                 return Ok(("409 Conflict", error("no_page", "the row's question names no page")));
             }
             let workspace = row.workspace_id;
+            let embed = body.get("embed").and_then(Value::as_bool) == Some(true);
+            // the address the calling page shows, by its word
+            let shown = match (capability, body.get("shown").and_then(Value::as_str)) {
+                (super::Capability::Prefix { nonce, .. }, Some(shown)) if embed => Some((nonce.clone(), shown.to_string())),
+                _ => None,
+            };
             let work = permit.clone();
             let prepared = tokio::task::spawn_blocking(move || {
                 let _permit = work;
-                page_inside(&row.project_root, &row.page)
+                let (site, relative) = page_inside(&row.project_root, &row.page)?;
+                let same = shown.is_some_and(|(caller, shown)| super::shown_as_served(&caller, &site, &relative, &shown));
+                Some((site, relative, same))
             }).await?;
-            let Some(prepared) = prepared else {
+            let Some((site, relative, same)) = prepared else {
                 return Ok(("403 Forbidden", error("page_outside", "the question's page must resolve under the row's project folder")));
             };
             // `embed: true` answers the page's URL for the calling page's own frame instead of opening it in the
-            // window: an ordinary grant (the frame cannot answer), one per calling page, by a path its origin resolves.
-            if body.get("embed").and_then(Value::as_bool) == Some(true) {
+            // window: an ordinary grant (the frame cannot answer), one per calling page, by a path its origin resolves. Where the
+            // page it shows is that one and nothing served for it changed, it is told so, and its address goes on answering.
+            if same {
+                return Ok(("200 OK", json!({"ok": true, "same": true})));
+            }
+            if embed {
                 let super::Capability::Prefix { owner, nonce } = capability else {
                     return Ok(("409 Conflict", error("embed_unsupported",
                         "only a page served under a /<nonce>/ prefix can embed: this page has its own origin")));
                 };
-                let (site, relative) = prepared;
                 let Some(url) = super::embed_grant_path(*owner, nonce, site, &relative) else {
                     if !capability.live() { return Ok(grant_gone()); }
                     anyhow::bail!("could not mint a secure page grant");
                 };
                 return Ok(("200 OK", json!({"ok": true, "url": url})));
             }
-            page = Some(prepared);
+            page = Some((site, relative));
             ("docs", json!({"workspace": workspace}))
         };
         if !capability.live() { return Ok(grant_gone()); }

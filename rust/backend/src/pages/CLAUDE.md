@@ -330,10 +330,16 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   verb, neither with its own grant nor with its parent's. Each calling page holds one embed, outside its window's eight
   (`site::embed_grant_path`, `EMBED_OF`). The next one it is given ends it, and so does the end of the calling page's own grant (`end_grant`), and nothing else
   does: its URL goes on answering, with the page and the files beside it as they are at each request, once the question is over, while the session
-  asks about another page, however many pages are opened since, and once the session is closed, so the Queue reads there whether a page being read was
-  written again (`site/tests.rs::a_framed_page_outlives_eight_later_opens_and_ends_with_the_page_that_shows_it`,
+  asks about another page, however many pages are opened since, and once the session is closed (`site/tests.rs::a_framed_page_outlives_eight_later_opens_and_ends_with_the_page_that_shows_it`,
   `tests/page_channel.rs::a_decision_page_being_read_goes_on_answering_until_the_queue_opens_another`). An `open` that is refused leaves it. The Queue asks for no end when the
-  person closes the page, so the last one is held until then. A pool page (its own origin) is answered `409 embed_unsupported`. Nothing forbids framing; the header isolates the frame
+  person closes the page, so the last one is held until then. A pool page (its own origin) is answered `409 embed_unsupported`.
+  Such an `open` may carry `shown`, the address the calling page shows, as `open` answered it. Where that is the embed it holds, the question's page is that same file of that same folder, and every file asked for
+  there stands as it did, the answer is `200 {ok, same: true}`: nothing is granted and that address goes on answering. Else it is a new address with no word of why, and so it is for an older page, which sends no `shown`.
+  The grant keeps each path asked for, whatever asked for it, with the length, the last write, the last change and the identity of its file (`site/links.rs` `Stamp`) as it was opened, before a byte of it was sent (`Grant::open`), so a file replaced or
+  written while it is sent stands otherwise later. A path with no file to serve is kept as one, and a file there now is a change. No file is read for it. A new address too: where a file was changed in the 2 s before it was served, since a file system may keep its times in steps that long and a second
+  write in one step leaves them as they are; where a path was found in two states; past 256 paths (`SERVED_FILES`); and where the files cannot all be looked at in 2 s. Limits: what a page loads from another address is not looked at; Windows tells of no change but the write, so a file put there in the place of
+  one with its length and last write passes for it; and on a drive that keeps its times in steps and whose clock is behind this computer's, so does a second write in one step
+  (`tests/page_channel.rs::an_open_that_names_the_address_shown_is_told_whether_what_was_served_there_changed`, `site/tests.rs::a_file_replaced_while_it_is_sent_is_not_as_it_was_served`). Nothing forbids framing; the header isolates the frame
   (`tests/page_channel.rs::an_embedded_question_page_is_on_the_callers_origin_and_one_per_caller`, which posts with `Origin: null` at
   the frame's address and at its caller's). An embed's HTML documents, and nothing else that is served, end with one script (`site::SCROLL_SCRIPT`), since
   the page that frames one cannot scroll a document of another origin and keeps the keys for the answer: on the message `{type: "sot-scroll", by: "line" | "page",

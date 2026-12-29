@@ -136,6 +136,12 @@ does no scrolling itself, since it cannot reach into the frame: what the host pu
 `open` answered takes the message, from `window.parent` alone, and scrolls. A decision page that is a picture or plain text
 holds nothing that takes it, so these keys do not scroll it; the mouse wheel does.
 
+**What the host offers for a page asked about again.** The page does not use it yet.
+
+- `open` takes one more member, `shown`: the address of the page shown, as `open` answered it. The answer is `{ "ok": true, "same": true }` where the
+  question's page is the file shown there and it and all it loaded from there are as they were, and that address goes on answering. Else it is `{ "ok": true,
+  "url": ... }` as always, and the address before it has ended. The host does the looking, and reads no file for it. A host older than this answers a new address.
+
 Space is one of these keys: while a decision page is shown it scrolls it down by a page, and Shift with Space up by a page,
 wherever the keys are in the Queue, and it presses no button. In a reply box it types, and on "I understand" it ticks. Enter
 presses the button the keys are on, with a page shown or not.

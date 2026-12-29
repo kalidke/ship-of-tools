@@ -212,7 +212,7 @@ mod slot_tests {
     /// also with one that is itself an ordinary open, which the ninth after it ends.
     #[test]
     fn a_framed_page_outlives_eight_later_opens_and_ends_with_the_page_that_shows_it() {
-        const OWNER: u64 = 8_000_000_211;
+        const OWNER: u64 = 8_000_000_731;
         let folder = release();
         let frames = |caller: &str| {
             let embed = embed_grant_path(OWNER, caller, Site::plain(PathBuf::from("/site")), "frame.html").unwrap();
@@ -251,6 +251,33 @@ mod slot_tests {
         assert_ne!(open(OWNER, PageSlot::HomeBase, "index.html"), home, "a window that returns gets a new grant");
         remove_root(OWNER);
         remove_root(OTHER);
+    }
+
+    /// How a file stood is kept as it is opened, before a byte of it goes: one replaced while it is sent, whose old bytes the reader gets, does
+    /// not stand as it was served. The same path in another session's folder is another page. Only a question's page keeps any of it.
+    #[test]
+    fn a_file_replaced_while_it_is_sent_is_not_as_it_was_served() {
+        const OWNER: u64 = 8_000_000_732;
+        let (folder, other) = (release(), release());
+        std::thread::sleep(std::time::Duration::from_millis(2300));
+        let site = |folder: &tempfile::TempDir| Site::decision(folder.path()).unwrap();
+        let caller = set_root(OWNER, Site::plain(PathBuf::from("/site"))).unwrap();
+        let shown = embed_grant_path(OWNER, &caller, site(&folder), "index.html").unwrap();
+        let (_, page) = root_for(shown.split('/').nth(1).unwrap()).unwrap();
+        let stands = |folder| shown_as_served(&caller, &site(folder), "index.html", &shown);
+        assert!(!stands(&folder), "nothing was served");
+        let (mut sent, _) = page.open("index.html").ok().unwrap();
+        assert!(stands(&folder));
+        assert!(!stands(&other), "the same path in another folder");
+        assert!(!page.as_served("index.html", Duration::ZERO), "files there is no time to look at");
+        std::fs::write(folder.path().join("draft"), "<p>changed!</p>").unwrap();
+        std::fs::rename(folder.path().join("draft"), folder.path().join("index.html")).unwrap();
+        assert_eq!(std::io::read_to_string(&mut sent).unwrap(), "<p>projects</p>", "the reader has the old page");
+        assert!(!stands(&folder));
+        let room = Grant::framed(site(&folder), Framed::Widgets);
+        room.open("index.html").ok().unwrap();
+        assert!(room.served.lock().unwrap().is_none(), "a widget's room keeps none");
+        remove_root(OWNER);
     }
 
     /// A folder with the release's page in it, as an install holds one.

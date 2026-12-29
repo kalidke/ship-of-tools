@@ -3,6 +3,7 @@
 //! an opaque origin and none of the grant's authority. A grant with a right is served on the prefix server's rights
 //! listener and every other on its plain one: two ports are two origins, so no plain page shares an entry's.
 
+use super::links::{Refusal, Stamp};
 use super::*;
 use sot_protocol::{PageSlot, ReplyScope};
 
@@ -15,6 +16,23 @@ pub(super) struct Grant {
     /// Shown in a frame of another page: each of its documents is served sandboxed, so it has an opaque origin.
     framed: Option<Framed>,
     place: Place,
+    pub(super) served: Mutex<Served>,
+}
+
+/// What a question's page was made of as its address served it: each path asked for, with how its file stood as it was opened, or none where
+/// there was no file to serve. `None` where that cannot be told: a file was changed too lately for its next change to show, stood otherwise at a later
+/// ask, or came past `SERVED_FILES`; and for every other grant.
+type Served = Option<BTreeMap<String, Option<Stamp>>>;
+
+/// The most files of a page that are kept.
+const SERVED_FILES: usize = 256;
+
+/// How an opened file stands, `Some(None)` where there was none to open; `None` where it does not say.
+fn stood(opened: &std::result::Result<(std::fs::File, PathBuf), Refusal>) -> Option<Option<Stamp>> {
+    match opened {
+        Ok((file, _)) => Some(Some(Stamp::of(&file.metadata().ok()?)?)),
+        Err(_) => Some(None),
+    }
 }
 
 /// What a grant that another page shows in its frames holds.
@@ -52,7 +70,7 @@ impl From<PageSlot> for Place {
 
 impl Grant {
     pub fn ordinary(site: Arc<Site>) -> Self {
-        Self { site, entry: None, scope: ReplyScope::None, shared: false, framed: None, place: Place::Open }
+        Self { site, entry: None, scope: ReplyScope::None, shared: false, framed: None, place: Place::Open, served: Mutex::new(None) }
     }
 
     pub fn new(site: Site, entry: &str, scope: ReplyScope, shared: bool) -> Self {
@@ -71,7 +89,42 @@ impl Grant {
     }
 
     /// The ordinary grant of what another page shows in a frame.
-    pub fn framed(site: Site, framed: Framed) -> Self { Self { framed: Some(framed), ..Self::ordinary(Arc::new(site)) } }
+    pub fn framed(site: Site, framed: Framed) -> Self {
+        let served = Mutex::new((framed == Framed::Page).then(BTreeMap::new));
+        Self { framed: Some(framed), served, ..Self::ordinary(Arc::new(site)) }
+    }
+
+    /// Open the file `path` names, and of a question's page keep how it stood. That is before a byte of it is sent, so one written or
+    /// replaced meanwhile stands otherwise later. May block.
+    pub fn open(&self, path: &str) -> std::result::Result<(std::fs::File, PathBuf), Refusal> {
+        let before = SystemTime::now();
+        let opened = resolve_and_open(&self.site, path);
+        if self.framed == Some(Framed::Page) {
+            let now = stood(&opened).filter(|file| file.is_none_or(|stamp| stamp.settled(before)));
+            let mut served = self.served.lock().unwrap_or_else(|p| p.into_inner());
+            if let Some(files) = served.as_mut() {
+                let kept = match (files.get(path), now) {
+                    (Some(was), Some(now)) => *was == now,
+                    (None, Some(now)) if files.len() < SERVED_FILES => files.insert(path.into(), now).is_none(),
+                    _ => false,
+                };
+                if !kept {
+                    *served = None;
+                }
+            }
+        }
+        opened
+    }
+
+    /// Whether `page` was served here, and it and every other file asked for stand as they did then: a file that was not there still is
+    /// not. No file is read. Files that cannot all be looked at in the time `within` are taken for changed. May block, for that time and one
+    /// file's opening at the most.
+    pub fn as_served(&self, page: &str, within: Duration) -> bool {
+        let Some(files) = self.served.lock().unwrap_or_else(|p| p.into_inner()).clone() else { return false };
+        let until = std::time::Instant::now() + within;
+        files.get(page).is_some_and(Option::is_some)
+            && files.iter().all(|(path, was)| std::time::Instant::now() < until && stood(&resolve_and_open(&self.site, path)) == Some(*was))
+    }
 
     /// What its documents are to the page that frames them; `None` for a grant that is opened by itself.
     pub fn is_framed(&self) -> Option<Framed> { self.framed }

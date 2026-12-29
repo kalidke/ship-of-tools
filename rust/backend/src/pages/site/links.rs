@@ -108,21 +108,43 @@ struct GitState {
 #[cfg(unix)]
 #[derive(Default)]
 struct LinkCache {
-    stamp: Option<IndexStamp>,
+    stamp: Option<Stamp>,
     /// Tracked symlinks (git mode 120000), relative to the site's `url_root`.
     links: BTreeSet<PathBuf>,
 }
 
-/// mtime, size and inode of the repo's index file: any `git add`/`git rm`
-/// rewrites it (by rename), so a changed stamp means the link set is stale.
-#[cfg(unix)]
-type IndexStamp = (std::time::SystemTime, u64, u64);
+/// What tells one state of a file from another, with nothing of it read: its length, its last write and, on Unix, its last change, which a write
+/// that puts the old time back sets too, and which file it is. Windows tells of no change but the write, so there a file put in the place of one
+/// with its length and its last write is not told from it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct Stamp {
+    bytes: u64,
+    written: SystemTime,
+    changed: SystemTime,
+    #[cfg(unix)]
+    id: (u64, u64),
+}
 
-#[cfg(unix)]
-fn index_stamp(index: &Path) -> Option<IndexStamp> {
-    use std::os::unix::fs::MetadataExt;
-    let m = std::fs::metadata(index).ok()?;
-    Some((m.modified().ok()?, m.len(), m.ino()))
+impl Stamp {
+    /// A file system may keep a time in steps of up to 2 s, and a file written twice in one step has one stamp.
+    const STEP: Duration = Duration::from_secs(2);
+
+    pub(super) fn of(file: &std::fs::Metadata) -> Option<Self> {
+        let written = file.modified().ok()?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            let since = Duration::new(file.ctime().try_into().ok()?, file.ctime_nsec().try_into().ok()?);
+            Some(Self { bytes: file.len(), written, changed: std::time::UNIX_EPOCH + since, id: (file.dev(), file.ino()) })
+        }
+        #[cfg(not(unix))]
+        Some(Self { bytes: file.len(), written, changed: written })
+    }
+
+    /// Whether the file, looked at after `at`, was changed so long before that its next change shows in its times.
+    pub(super) fn settled(&self, at: SystemTime) -> bool {
+        at.duration_since(self.changed).is_ok_and(|age| age > Self::STEP)
+    }
 }
 
 /// Run `git` in `dir` with the repo-selecting env removed, stdin null, and a
@@ -212,7 +234,8 @@ impl GitState {
         if !self.usable {
             return BTreeSet::new();
         }
-        let stamp = index_stamp(&self.index);
+        // any `git add`/`git rm` rewrites the index (by rename), so a changed stamp means the link set is stale
+        let stamp = std::fs::metadata(&self.index).ok().and_then(|m| Stamp::of(&m));
         let mut c = self.cache.lock().unwrap_or_else(|p| p.into_inner());
         if stamp.is_none() || c.stamp != stamp {
             c.links = self.list_links(url_root);
