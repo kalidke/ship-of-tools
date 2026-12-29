@@ -5,7 +5,7 @@
 //   #closed         nothing: the drawer is closed, no page of a widget lives and nothing is asked. The window ends a page that does not get there
 //   &keys           the keys are here, so the mark shows
 //   &card           beside one session's: the window gives the room it has for the full card that shows. It takes the room back by leaving this out
-//   &back=<n>       another number: one level out, from a widget's own page that has the keys to its card, else from that to the small cards. The
+//   &back=<n>       a count of the window's: for each one more one level out, from a widget's own page that has the keys to its card, else from that to the small cards. The
 //                   window takes the key for it before any page and tells it so while the title says (keys: back)
 // Its title begins with `Widgets: one card` while a full card shows, by which the window gives it the room. Which room that is the window says
 // alone, today its own whole: this page and a widget's draw themselves to the one they get.
@@ -293,7 +293,8 @@ function told() {
   if (!['session', 'all', 'closed'].includes(kind)) return; view.kind = kind; try { view.id = decodeURIComponent(id); } catch (_) { view.id = ''; } view.keys = flags.includes('keys'); view.card = flags.includes('card');
   const shown = (flags.find((f) => f.startsWith('shown=')) || '').slice(6); try { view.shown = decodeURIComponent(shown); } catch (_) { view.shown = ''; }
   const back = flags.find((f) => f.startsWith('back=')) || '', another = had !== `${view.kind} ${view.id}`; if (another || card && !view.card) close();
-  if (back !== view.back) { view.back = back; if (!another) goBack(); }
+  // two quick ones can come as one change of the address; a count that begins anew is one more
+  if (back !== view.back) { const levels = back.slice(5) - view.back.slice(5) > 1 && view.back ? 2 : 1; view.back = back; if (!another) for (let i = 0; i < levels; i++) goBack(); }
   if (another) { markAt = 0; room.scrollTop = 0; draw(); reveal('instant'); poll(); } else draw();
 }
 addEventListener('hashchange', told); told();
