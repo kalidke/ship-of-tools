@@ -349,7 +349,7 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   those of every embed. The bytes follow the document's own, so its doctype, text and scripts stand; the length counts them and a range is
   answered with the whole document. Not scrolled so: a picture, plain text, a document whose own policy refuses an inline script, one that scrolls an element of its own, and one saved
   in UTF-16, which is served as it is (`site/tests.rs::only_an_embeds_html_document_ends_with_the_scroll_script`; the scroll itself was seen in WebKitGTK, and in
-  WebView2 by no one; the place is checked by hand in headless Chrome, `rust/backend/pages/tests/frame-check.mjs`, and seen in neither). The release's own Projects page shows a card's decision page so, in one frame that is
+  WebView2 by no one; the place is checked by hand in headless Chrome, `rust/backend/pages/tests/frame-check.mjs`, and was seen in WebKitGTK). The release's own Projects page shows a card's decision page so, in one frame that is
   sandboxed too, and its content policy frames its own origin alone (`frame-src 'self'`, `example_pages_tests.rs`). On Unix a decision site holds the row's `PinnedDir` from preparation through the grant's lifetime, after checking
   that its identity matches the row's original folder. Every file request refuses a changed base identity and opens
   each component with `openat` from the borrowed pin descriptor (`AsFd`), never by reopening the base pathname.

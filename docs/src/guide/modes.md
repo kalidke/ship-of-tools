@@ -450,14 +450,18 @@ Held with `Shift`, `Ctrl` or another, `Enter` and `Space` do what you bound them
 
 When the Queue has just opened, when the card you were on has gone and the next one has the keys, or when its question has changed, `Enter`, `Space`, `d` and `Tab` do nothing
 until you have pressed no key for one second, so a key you meant for something else answers no question; letters still go into a reply box, and a key held down never answers twice.
-If the card you were typing a reply to goes, the next card says so, and those keys wait there until you press `Ctrl` with the up or down arrow, or `Escape`, or click;
+If the card you were typing a reply to goes, the next card says so, and those keys wait there until you press `Ctrl` with the up or down arrow or click; the `Escape` that closes a page does not end the wait;
 where you gave both of those moves a letter, they wait for one second with no key pressed.
 
-A decision page you are reading stays until you close it, also when its question stops waiting. A line at its foot then says what became of the question: the
-session is working and may ask it again, it asks something else now, it does not ask it any more, or the session is gone. The card stays beside the page and looks switched off:
-its answers, its `I understand` box and the key that dismisses do nothing, what you type in its reply stays and is not sent, and the count leaves it out. When the same question is asked again the line goes and the card answers;
-the page stays where you were in it, unless the session has changed it or a figure it shows, and then it starts at its top. Once you close the page or go to another card, the card goes, with what you typed on it, or shows
-what its session asks now. A question that you answer or dismiss closes its page at once.
+A decision page you are reading stays until you close it, also when its question stops waiting. A line at the foot of the page then says what became of the question: the
+session is working and may ask it again, it asks something else now, it does not ask it any more, or the session is gone. The card beside it stays where it was and looks switched off:
+its answers, its `I understand` box and the key that dismisses do nothing, what you type in its reply stays and is not sent, and the count leaves it out. When the same question is asked again, or a turn of
+its session has ended with the question still standing, the line goes and the card answers. The page is loaded again only where the session has changed it or a file it shows, and it is then at the
+heading you were reading, or at the same height where that heading is gone; a picture or a plain text file starts at its top. Once you close the page or go to another card, the card goes, or shows what its session
+asks now. A question that you answer or dismiss closes its page at once.
+
+What you type in a reply belongs to its question. Where the card goes before you sent it, the words are in the box again when the same question is back; another question that comes
+after it has an empty box. Where the question on a card changes while no page of it is open, the words stay and the card says that it changed; they go too where the new one cannot be undone.
 
 A picture or a plain text file shown as a decision page is not scrolled by the keys, nor is a page that forbids scripts in its own content policy, one that
 scrolls a part of itself and not the whole page, or one saved in UTF-16; the mouse wheel scrolls them.
