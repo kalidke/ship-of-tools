@@ -343,11 +343,13 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   (`tests/page_channel.rs::an_embedded_question_page_is_on_the_callers_origin_and_one_per_caller`, which posts with `Origin: null` at
   the frame's address and at its caller's). An embed's HTML documents, and nothing else that is served, end with one script (`site::SCROLL_SCRIPT`), since
   the page that frames one cannot scroll a document of another origin and keeps the keys for the answer: on the message `{type: "sot-scroll", by: "line" | "page",
-  dir: 1 | -1}` from the frame's parent alone it scrolls the document smoothly by a line of its text or half of what shows, messages less than 400 ms apart adding up, and it posts nothing. The headers are
+  dir: 1 | -1}` from the frame's parent alone it scrolls the document smoothly by a line of its text or half of what shows, messages less than 400 ms apart adding up. It posts one message of its own, 150 ms after a scroll's last step, to a parent at the document's own address and to no other: `{type: "sot-place", near, by, top}`, where the reader is: the text of the last heading
+  whose top is at or above the frame's (at most 200 characters, `""` for none), the pixels from that heading's top to the frame's, and the pixels from the document's top. No other text of the page goes out by it. The same message from the frame's parent puts the reader there at once, in a page written anew too: at that heading plus `by`, where several headings
+  have its text at the one nearest to `top`, and at `top` where none has. A message of another shape is passed over. The document's own scripts can post the like, so the page around it takes a place for the frame's word about itself and for nothing else. A widget's room has none of this (its own script is `ROOM_SCRIPT`). The headers are
   those of every embed. The bytes follow the document's own, so its doctype, text and scripts stand; the length counts them and a range is
   answered with the whole document. Not scrolled so: a picture, plain text, a document whose own policy refuses an inline script, one that scrolls an element of its own, and one saved
   in UTF-16, which is served as it is (`site/tests.rs::only_an_embeds_html_document_ends_with_the_scroll_script`; the scroll itself was seen in WebKitGTK, and in
-  WebView2 by no one). The release's own Projects page shows a card's decision page so, in one frame that is
+  WebView2 by no one; the place is checked by hand in headless Chrome, `rust/backend/pages/tests/frame-check.mjs`, and seen in neither). The release's own Projects page shows a card's decision page so, in one frame that is
   sandboxed too, and its content policy frames its own origin alone (`frame-src 'self'`, `example_pages_tests.rs`). On Unix a decision site holds the row's `PinnedDir` from preparation through the grant's lifetime, after checking
   that its identity matches the row's original folder. Every file request refuses a changed base identity and opens
   each component with `openat` from the borrowed pin descriptor (`AsFd`), never by reopening the base pathname.

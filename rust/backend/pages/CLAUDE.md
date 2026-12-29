@@ -136,11 +136,14 @@ does no scrolling itself, since it cannot reach into the frame: what the host pu
 `open` answered takes the message, from `window.parent` alone, and scrolls. A decision page that is a picture or plain text
 holds nothing that takes it, so these keys do not scroll it; the mouse wheel does.
 
-**What the host offers for a page asked about again.** The page does not use it yet.
+**What the host offers for a page asked about again.** The page uses neither yet.
 
 - `open` takes one more member, `shown`: the address of the page shown, as `open` answered it. The answer is `{ "ok": true, "same": true }` where the
   question's page is the file shown there and it and all it loaded from there are as they were, and that address goes on answering. Else it is `{ "ok": true,
   "url": ... }` as always, and the address before it has ended. The host does the looking, and reads no file for it. A host older than this answers a new address.
+- 150 ms after the reader stops scrolling, the frame posts `{ type: 'sot-place', near, by, top }` to the page around it: the heading above, and pixels. Keep the
+  last one whose `source` is the frame's own window. Post it to the frame once after its `load` when the page was loaded again, and the reader is at the same
+  heading, or at the same height where that heading is gone. A picture, plain text and a page that forbids scripts tell none. The document's own scripts can post the like, so use it for this alone.
 
 Space is one of these keys: while a decision page is shown it scrolls it down by a page, and Shift with Space up by a page,
 wherever the keys are in the Queue, and it presses no button. In a reply box it types, and on "I understand" it ticks. Enter
@@ -238,6 +241,7 @@ port, or the view is made anew, both are lost, and nothing is said.
 
 - `node tests/run.mjs` runs the worked cases of `view.js` and `link.js` in node alone. `tests/cases/README.md` says how a case
   is written, and `tests/VIEW.md` what the view answers.
+- `node tests/frame-check.mjs` checks, in headless Chrome, the script the host puts in a decision page: the scrolling, and the reader's place told and given back.
 - `node tests/page-check.mjs` opens the folder in headless Chrome over an invented hub (`tests/page-hub.cjs`) and checks the
   cards, the acts, the Queue's drawer, the fragment and every request. It is run by hand: it needs node 22 and
   `chrome-headless-shell`, which `tests/browser.mjs` looks for under `~/.cache/puppeteer`, or at `CHROME`. Its parts run side by

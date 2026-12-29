@@ -723,14 +723,34 @@ const SANDBOX_HEADERS: &str = "Content-Security-Policy: sandbox allow-scripts al
 
 /// What an embed's HTML document ends with: the page that frames it cannot scroll it, their origins being two, and asks it to
 /// with a message, `{type: "sot-scroll", by: "line" | "page", dir: 1 | -1}`: a line of the document's own text, or half of what
-/// shows, smoothly, messages less than 400 ms apart adding up. Only the frame's parent is heard, and nothing is answered. The
-/// bytes come after the document's own, so its text, its doctype and its scripts are as they were; a document whose own content
-/// policy refuses the script is not scrolled so.
+/// shows, smoothly, messages less than 400 ms apart adding up.
+///
+/// It also tells the page around it where the reader is, 150 ms after a scroll's last step: `{type: "sot-place", near, by, top}`, the text of the
+/// last heading whose top is at or above the frame's, at most 200 characters of it and `""` for none, the pixels from there to the frame's top, and the pixels
+/// from the document's top. The same message posted back puts the reader there at once, in a page written anew too: at that heading, where several
+/// have its text at the one nearest to `top`, and by `top` alone where none has. It goes to a page at the document's own address and to no other.
+///
+/// Only the frame's parent is heard, and a message of another shape is passed over. The bytes come after the document's own, so its text, its
+/// doctype and its scripts are as they were; a document whose own content policy refuses the script is not scrolled so and tells no place.
 const SCROLL_SCRIPT: &str = r#"<script>(() => {
-let held = null;
+let held = null, ended = 0;
+const heads = () => [...document.querySelectorAll("h1,h2,h3,h4,h5,h6")].filter((h) => h.getClientRects().length)
+  .map((h) => [h.textContent.trim().replace(/\s+/g, " ").slice(0, 200), h.getBoundingClientRect().top]).filter(([text]) => text);
+const tell = () => {
+  const [near, at] = heads().filter(([, at]) => at <= 1).at(-1) || ["", 0];
+  parent.postMessage({ type: "sot-place", near, by: 0 - at, top: document.scrollingElement.scrollTop }, location.origin);
+};
+addEventListener("scroll", () => { clearTimeout(ended); ended = setTimeout(tell, 150); });
 addEventListener("message", (e) => {
   const m = e.data, r = document.scrollingElement;
-  if (e.source !== parent || !r || !m || m.type !== "sot-scroll" || ![1, -1].includes(m.dir) || !["line", "page"].includes(m.by)) return;
+  if (e.source !== parent || !r || !m) return;
+  if (m.type === "sot-place" && typeof m.near === "string" && m.near.length <= 200 && Number.isFinite(m.by) && Number.isFinite(m.top)) {
+    const far = (top) => Math.abs(top - m.top), places = heads().filter(([text]) => text === m.near).map(([, at]) => r.scrollTop + at + m.by);
+    held = null;
+    r.scrollTo({ top: places.sort((a, b) => far(a) - far(b))[0] ?? m.top, behavior: "instant" });
+    return;
+  }
+  if (m.type !== "sot-scroll" || ![1, -1].includes(m.dir) || !["line", "page"].includes(m.by)) return;
   const s = getComputedStyle(document.body || r), line = parseFloat(s.lineHeight) || (parseFloat(s.fontSize) || 16) * 1.5;
   const at = Date.now(), from = held && at - held.at < 400 ? held.top : r.scrollTop;
   const by = m.by === "line" ? line : Math.max(line, r.clientHeight / 2);
