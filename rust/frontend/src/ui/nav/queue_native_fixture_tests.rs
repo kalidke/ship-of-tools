@@ -66,7 +66,8 @@ impl State {
 
     /// With any drawer open, at its own height or at full height, and the keys in it or in the agent pane, in Files, Sessions
     /// and Projects mode: the open Queue has the whole window, the rectangle of every session's widgets, the navigation pane and the drawer
-    /// are out of sight, and no terminal is sized nor the preview's or the agent pane's cells changed. Closed, all of it is as it was.
+    /// are out of sight, and no terminal is sized nor the preview's or the agent pane's cells changed. Closed, all of it is as it was. It
+    /// opens so in a layout with no preview pane too.
     #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
     pub(in crate::ui) fn the_queue_has_its_whole_place_over_any_drawer(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
         for mode in [Mode::Files, Mode::Sessions, Mode::Projects] {
@@ -119,7 +120,26 @@ impl State {
                 s.redraw()
             })?;
         }
-        Ok(())
+        self.overview_wide(|s, _w, _made| {
+            let saved = (s.settings.ultrawide.clone(), s.settings.laptop.clone(), s.settings.portrait.clone());
+            for preset in [&mut s.settings.ultrawide, &mut s.settings.laptop, &mut s.settings.portrait] {
+                preset.columns.retain(|c| c.slot != crate::ui::persist::settings::Slot::Preview);
+            }
+            s.enter_mode(Mode::Files);
+            s.set_focus(PaneFocus::Llm);
+            let looked = s.redraw().and_then(|()| {
+                let (stood, agent) = (s.stands(), s.pane_rects.llm);
+                s.press_queue(event_loop, false)?;
+                let (cells, covers) = s.overview_cells();
+                ensure!(s.overview_shown() && covers && cells.width > agent.width && s.pane_rects.nav.area() == 0, "with no preview pane the Queue has {cells:?}: {:?}", s.status.text());
+                s.press_queue(event_loop, false)?;
+                s.press_queue(event_loop, false)?;
+                ensure!(!s.overview.queue_open() && s.stands() == stood, "with no preview pane closing left {}, not {stood}", s.stands());
+                Ok(())
+            });
+            (s.settings.ultrawide, s.settings.laptop, s.settings.portrait) = saved;
+            looked
+        })
     }
 
     /// Whatever ends the Queue, the drawer beneath it is as it was: its own key shows it, at the height it stood at and no step

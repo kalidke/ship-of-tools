@@ -394,14 +394,14 @@ URL (a URL carries a grant).
    gives the table to its overview alone, so no page a person opens keeps the window's keys. The title is read where the engine tells of its change: WebKit's `title` property, which it empties when the next
    page or the empty one is committed, and WebView2's `DocumentTitleChanged`. So the chords end with the page that named them, and
    a next page has those its own title names. A press goes on as it began, whatever the title says before its release: the repeats
-   of one the page got are the page's, and those of one the window took, or that was down when the view was given the keys, never
+   of one the page got are the page's, but for Escape's, which reach no one (`rules::page_has_repeats`: it closes one thing at a press, and a page with nothing open might leave a text box at the next), and those of one the window took, or that was down when the view was given the keys, never
    reach the page (`Page::chord` in the helper, the accelerator handler on Windows). `Open` carries the table, and the
    protocol is 3 since.
    Where the window says so (`Spec::named_are_told`, for the Widgets page alone), a named chord is not left to the page: it is taken as any other and told as `Named(index)` in place of `Chord(index)`. That is for a page that
-   holds frames of others: a chord left to the page is given to the frame that has the keys, which can keep it. The protocol is 4 since. Test with the helper: `a_named_chord_is_told_as_named_and_reaches_no_frame`; the Windows view's half is compiled and has not run. Tests: `a_title_names_the_chords_it_leaves_to_its_page`; with the helper,
+   holds frames of others: a chord left to the page is given to the frame that has the keys, which can keep it. The protocol is 4 since. Test with the helper: `a_named_chord_is_told_as_named_and_reaches_no_frame`; the Windows view's half is compiled and has not run. Tests: `a_title_names_the_chords_it_leaves_to_its_page`, `the_page_has_the_repeats_of_every_chord_but_escape`; with the helper,
    `a_page_gets_the_chords_its_title_names_while_the_title_stands` (eight titles, the form with Shift, the next page with the
    title and without, the empty page), `a_title_leaves_nothing_to_a_page_that_is_not_allowed_it`,
-   `a_held_arrow_stays_with_the_one_that_got_its_press`, `an_arrow_that_ends_its_own_name_is_the_pages_once`; desktop,
+   `a_held_arrow_stays_with_the_one_that_got_its_press`, `a_held_escape_left_to_the_page_is_the_pages_once` (also after the page has another title, and one held over a menu), `an_arrow_that_ends_its_own_name_is_the_pages_once`; desktop,
    `#[ignore]`d, `windows_view_leaves_the_chords_a_title_names_to_the_page`, which passed on a person's Windows 11 computer on 2026-12-27 with one page, Ctrl and the four arrows. Limits: a title reaches the view a
    moment after the page sets it, so a key pressed in that moment goes by the old one.
 22. **A page that does not answer can be told from one that does.** `ask` has the engine run one line in the page (`rules::ASKED`) and queues `Answered` when it has run, with whether the page holds a frame, which the line says by failing, so that no engine's value is read; a page, or a frame that shares its process, whose script does not end answers nothing, and the

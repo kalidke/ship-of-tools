@@ -204,8 +204,7 @@ impl State {
     /// Why the Queue cannot show, in the overview's words, or `None`.
     fn queue_lack(&self) -> Option<String> {
         let why = match self.overview_lack() {
-            None if self.preview_possible() => return None,
-            None => "this layout has no preview pane".to_string(),
+            None => return None,
             Some(Lack::None(why)) => why,
             Some(Lack::Ended(words)) => format!("its view ended: {words}"),
             Some(Lack::Unanswered) => match self.hub_host() {

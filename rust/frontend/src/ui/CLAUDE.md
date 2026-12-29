@@ -1969,7 +1969,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   the layout has that pane no more. The drawer goes along at a switch of row. Full height of this tenant is the wall (`wall`), on every
   preset: `maximize_slot` gives it the whole area as it does a maximized pane, so nothing beneath is laid out, no terminal is resized
   and a web view is hidden. It stands only while it has the keys: a focus on any pane it covers ends it (`focus_moved`, from
-  `State::set_focus` and each frame), and so does a switch of row. Help over it gives it back. The maximize key does nothing on it. Another
+  `State::set_focus` and each frame), and so does a switch of row. Help over it gives it back. The maximize key and the wide preview's do nothing on it. Another
   drawer's key opens that drawer at its own height, and another's full height never makes the wall. Pinned by
   `the_widgets_key_steps_the_drawer_the_whole_window_and_closed`, `the_wall_ends_as_the_focus_leaves_it_or_the_row`,
   `the_widgets_drawer_goes_along_over_each_rows_own` and `help_and_the_other_drawers_over_the_widgets`. The Queue opened over the wall has
@@ -2917,7 +2917,7 @@ with its test:
   of it: no terminal sized, one view at a time, the page that stays loaded with the words typed in it, the keys that
   reach the window and act on nothing beneath. It has the whole window but for the strip and the bottom line, by the rule that gives it to a
   maximized pane and to the wall (`panes::maximize_slot`, with the preview's slot; a leave with a line to show has the panes back), whatever is open or maximized
-  beneath it (`PaneRects::queue`); so the maximize key does nothing on it. One rule for what is beneath: no drawer is drawn (`State::drawer_drawn`), and the
+  beneath it (`PaneRects::queue`); so it needs no preview pane in the layout, and the maximize key and the wide preview's do nothing on it. One rule for what is beneath: no drawer is drawn (`State::drawer_drawn`), and the
   layout beneath goes on as if the keys were still in the pane that gets them back (`State::focus_beneath`, which the frame's layout and a
   row's parking read), so the drawer's tenant and height are never touched, the preview and the agent pane keep their cells, the tree its scroll, and nothing is
   put back at the close. The Terminal's shell and a REPL run go on; the Chat drawer is covered and not hidden (`ChatDrawer::cover`): its
@@ -2927,7 +2927,7 @@ with its test:
   the keys where they went (a drawer's key); a press on what it leaves of the window, the strip and the borders, takes none (`State::take_keys_from_page`), and a letter that reaches the window
   before the page has the keys does nothing, in the tree, in the Queue or in the agent pane; Ctrl with an arrow that its page's title does not name moves nothing.
   Escape goes one level out: with a decision page open it is the page's, which shuts that page (its title then names `queue queue.page` and no `overview`; input's contract, `page_by_title`), and with none
-  open the window's, which closes the Queue; one held down shuts the page alone. Help's box over it says both
+  open the window's, which closes the Queue; one held down shuts the page alone, since its repeats reach no one (the web view contract's guarantee 21). Help's box over it says both
   (`help::Context::words`; no layer beneath is offered to Escape meanwhile, `Context::restore`), and Escape at the box leaves the Queue with the keys. Help's drawer
   takes the keys, so it ends the Queue, also where it was open beneath it, and it closes with the keys in the pane that had them before the
   Queue and the drawer as it was. `close_queue` gives the keys back to the pane that had them, where the layout still has it
@@ -2948,7 +2948,7 @@ with its test:
   `the_queue_over_the_overview_gives_it_back_its_row`, `what_closes_the_queue_and_what_leaves_it_open`, `words_typed_over_the_queue_reach_no_agent`,
   `help_over_the_queue_gives_the_keys_back_to_the_pane_beneath_it`,
   `where_the_queue_cannot_show_its_key_says_why`, and the unit tests `the_queue_steps_from_one_session_to_every_session_to_closed`,
-  `the_queue_has_the_whole_window_and_the_panes_beneath_it_keep_their_cells` (`chrome/view_tests.rs`), `the_maximize_key_does_nothing_over_the_queue`
+  `the_queue_has_the_whole_window_and_the_panes_beneath_it_keep_their_cells` (`chrome/view_tests.rs`), `the_layout_keys_do_nothing_over_the_queue_and_the_wall`
   (`input/layout_help_tests.rs`) and `a_title_leaves_the_page_the_chords_its_scopes_win` (`input/page_keys_tests.rs`).
 - Places: a project's repositories and folders, opened as files beside its chat. The owner is `nav/places.rs` (`Places`, a private
   field of `ProjectsView`, no `impl State`): what the hub said of each open, the listings of what is open, and every word and row

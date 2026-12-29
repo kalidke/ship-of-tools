@@ -65,7 +65,7 @@ impl State {
         // window over it, as a maximized pane has.
         let beneath = self.focus_beneath();
         let leave_line = self.leaving.as_ref().and_then(|l| l.line()).is_some();
-        let queue = maximize_slot(self.overview.queue_open(), focus, leave_line);
+        let queue = maximize_slot(self.overview.queue_open(), PaneFocus::Preview, leave_line);
         let maximize_slot = self.layout_help.maximize_slot(beneath, leave_line);
         // State-nav selected-session contrast lever, snapshotted for the draw
         // closure (it mustn't borrow `self`).

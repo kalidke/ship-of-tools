@@ -83,7 +83,7 @@ impl State {
         self.overview.queue_pane().unwrap_or(self.focus_prompts.focus())
     }
 
-    /// The drawer the frame draws: none under the open Queue, which has the place it has with no drawer. The drawer itself stays
+    /// The drawer the frame draws: none under the open Queue, which covers the window. The drawer itself stays
     /// open (`LayoutHelp::drawer`), its tenant and its height as they were.
     pub(in crate::ui) fn drawer_drawn(&self) -> DrawerContent {
         if self.overview.queue_open() { DrawerContent::Closed } else { self.layout_help.drawer() }

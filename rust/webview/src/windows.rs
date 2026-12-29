@@ -24,7 +24,7 @@ use wry::dpi::{PhysicalPosition, PhysicalSize};
 use wry::{NewWindowResponse, Rect, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows};
 
 use crate::chord::from_virtual_key;
-use crate::rules::{browser_args, data_folder, keep_fragment, left_by_title, Loads, ASKED, BLANK};
+use crate::rules::{browser_args, data_folder, keep_fragment, left_by_title, page_has_repeats, Loads, ASKED, BLANK};
 use crate::{failed, Bounds, Event, Events, Origin, Spec, Unavailable, View};
 
 pub(crate) struct WindowsView {
@@ -74,7 +74,7 @@ pub(crate) fn open(window: &dyn HasWindowHandle, spec: Spec) -> Result<WindowsVi
     let origin = Origin::of(&spec.url).ok_or_else(|| failed(&"the page's address names no origin"))?;
     let origin = Rc::new(RefCell::new(origin));
     let (events, named_are_told) = (spec.events, spec.named_are_told);
-    // The chords the page's title leaves to it now, and the virtual key of the one whose press the page got last (0 for none).
+    // The chords the page's title leaves to it now, and the virtual key of the one whose repeats are the page's (0 for none).
     let (left, page_key) = (Rc::new(RefCell::new(Vec::new())), Rc::new(Cell::new(0u32)));
     let view = WebViewBuilder::new_with_web_context(&mut context)
         .with_url(spec.url)
@@ -141,10 +141,11 @@ pub(crate) fn open(window: &dyn HasWindowHandle, spec: Spec) -> Result<WindowsVi
                 // a press goes on as it began, whatever the title says since: the first one decides whose its repeats are
                 let first = !status.WasKeyDown.as_bool();
                 let named = left.borrow().contains(&chords[index]);
+                let to_page = first && named && !named_are_told;
                 if first {
-                    page_key.set(if named && !named_are_told { vk } else { 0 });
+                    page_key.set(if to_page && page_has_repeats(&chords[index]) { vk } else { 0 });
                 }
-                if page_key.get() == vk {
+                if to_page || page_key.get() == vk {
                     return Ok(());
                 }
                 // every repeat of a held key is Handled, and only its first press is told

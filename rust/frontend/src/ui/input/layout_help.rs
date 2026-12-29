@@ -318,8 +318,9 @@ impl LayoutHelp {
         let action = action.filter(|a| context.allows(*a))?;
         let mut effect = LayoutEffect { redraw: true, ..Default::default() };
         match action {
-            // The wall and the Queue have the whole window already, and are no pane to leave maximized under them.
-            Action::MaximizePane => self.maximized |= !self.wall() && !context.queue,
+            // The wall and the Queue have the whole window: no key changes the layout beneath them, unseen.
+            Action::MaximizePane | Action::ToggleWidePreview if self.wall() || context.queue => {}
+            Action::MaximizePane => self.maximized = true,
             Action::RestoreLayout if self.maximized => self.maximized = false,
             Action::RestoreLayout if self.wide_preview && gates.reading(focus) => self.wide_preview = false,
             Action::ToggleWidePreview => {

@@ -2,7 +2,7 @@
 
 use url::Url;
 
-use crate::{ByTitle, Chord};
+use crate::{ByTitle, Chord, ChordKey};
 
 /// The scheme, host and port a page was granted. A view loads this origin and no other.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -95,6 +95,13 @@ pub(crate) fn left_by_title(by_title: &ByTitle, title: &str) -> Vec<Chord> {
     let names = ending.strip_prefix("keys: ").or_else(|| ending.strip_prefix("arrows: ")).unwrap_or_default();
     let chords = |name| by_title.iter().find(|(n, _)| n == name).map(|(_, chords)| chords.as_slice());
     chords(names).map_or_else(|| names.split(' ').map(chords).collect::<Option<Vec<_>>>().unwrap_or_default().concat(), <[Chord]>::to_vec)
+}
+
+/// Whether the page has the repeats, too, of a held chord whose press its title left to it: of every one but Escape, which closes one
+/// thing at a press and would go on to the next. Escape's are taken, as those of a press of the window's are, and told to no one.
+#[cfg_attr(not(any(windows, feature = "helper")), allow(dead_code))]
+pub(crate) fn page_has_repeats(chord: &Chord) -> bool {
+    chord.key != ChordKey::Escape
 }
 
 /// What `View::ask` runs in the page. It throws where the page holds a frame, which an engine tells from a script that ran.

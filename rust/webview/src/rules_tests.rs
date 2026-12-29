@@ -1,6 +1,6 @@
 //! The rules every view keeps: the granted origin, the page's place and WebView2's arguments.
 
-use super::{browser_args, keep_fragment, left_by_title, Loads, Origin};
+use super::{browser_args, keep_fragment, left_by_title, page_has_repeats, Loads, Origin};
 use crate::{Arrow, Chord, ChordKey};
 
 #[test]
@@ -41,6 +41,16 @@ fn a_new_url_keeps_the_current_fragment() {
     assert_eq!(keep_fragment("http://127.0.0.1:1236/n1/", "http://127.0.0.1:1300/n1/"), "http://127.0.0.1:1300/n1/");
     // What is not a URL is passed on as given.
     assert_eq!(keep_fragment("not a url", "http://127.0.0.1:1300/"), "http://127.0.0.1:1300/");
+}
+
+/// A chord left to the page is the page's as long as it is held, but for Escape, whatever is held with it.
+#[test]
+fn the_page_has_the_repeats_of_every_chord_but_escape() {
+    for ctrl in [false, true] {
+        for (key, has) in [(ChordKey::Escape, false), (ChordKey::Arrow(Arrow::Up), true), (ChordKey::Char('j'), true), (ChordKey::Function(6), true)] {
+            assert_eq!(page_has_repeats(&Chord { ctrl, alt: false, shift: false, super_: false, key }), has, "{key:?}, with Ctrl: {ctrl}");
+        }
+    }
 }
 
 /// What the engine and the window do to a view's loads, in order, and which failures end the view. The view is built on an address, so

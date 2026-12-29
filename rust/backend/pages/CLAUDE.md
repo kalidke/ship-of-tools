@@ -110,7 +110,7 @@ overview, and the keys that scroll a decision page while one is shown.
 Every title, mark and sentence that names a key names the first of its action, with its letter small (`q`, `Shift+q`), and an
 action with no key is not mentioned. The cross of the Queue's drawer names the first key of `overview.queue` that is not one of
 the Queue's too, since such a key does not close the drawer from inside it. While the address has a fragment, no title of a cross
-names Escape, which is the window's.
+names Escape, which is the window's but while the Queue alone shows a decision page.
 
 The page says in its title where its keys hold at the moment, for the window to leave them to it. The ending is ` (keys: `, names
 from `overview`, `queue`, `queue.page` in that order with one space between, and `)`.
@@ -157,7 +157,8 @@ nothing. The rule is in `queue-common.js`, for every way the Queue is shown.
 With other keys the rule is the same. The key that dismisses does nothing in either wait, whatever it is. A key that writes a
 character is typing: in either wait it moves to no card and opens or shuts no decision page. The next card names the first key of
 each move that writes nothing. Where neither move has such a key, the second with no key pressed is the wait after a reply's card
-went as well, since Escape is the window's and never reaches the page: the next card says only that the question is gone, until
+went as well, since Escape is the window's and reaches the page only while the Queue alone shows a decision page (it shuts that page and
+ends the wait): the next card says only that the question is gone, until
 that second has gone by.
 
 A session may ask something new while the person is answering it. When the question on the current card changes while the keys are

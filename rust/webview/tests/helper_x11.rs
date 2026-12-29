@@ -1603,6 +1603,49 @@ fn an_arrow_that_ends_its_own_name_is_the_pages_once() {
     arrows_go(&mut rig, &[], "after it");
 }
 
+/// An Escape its title leaves to the page is the page's once, however long it is held and whatever the page titles itself since: its repeats
+/// reach neither the page nor the window. One held over a menu is the menu's alone, and the next press goes by the title.
+#[test]
+fn a_held_escape_left_to_the_page_is_the_pages_once() {
+    let mut rig = Rig::start(None);
+    let escape = Chord { ctrl: false, alt: false, shift: false, super_: false, key: ChordKey::Escape };
+    let (paged, alone) = ("Projects (keys: queue queue.page)", "Projects (keys: queue)");
+    let url = titled_url(&rig, paged, "");
+    let by_title = [("queue", vec![]), ("queue queue.page", vec![escape])].map(|(name, chords)| (name.to_string(), chords)).into();
+    rig.open_helper_allowing(&[], RECT, &url, vec![escape], (by_title, false));
+    rig.tell(Tell::Show);
+    loaded(&mut rig);
+    rig.wait_page(RECT);
+    rig.tell(Tell::FocusView);
+    std::thread::sleep(Duration::from_millis(300));
+    let got = |rig: &Rig, key: &str| rig.server.reports("key").iter().filter(|k| *k == key).count();
+    // into the X server's repeats: the page keeps its title, or shuts what it had and has another
+    for (shuts, letter) in [(false, "x"), (true, "y")] {
+        let before = got(&rig, "Escape");
+        rig.screen.key_event("Escape", true);
+        wait_until("the page did not get the press", || got(&rig, "Escape") > before);
+        if shuts {
+            retitle(&mut rig, alone);
+        }
+        std::thread::sleep(Duration::from_millis(1500));
+        rig.screen.key_event("Escape", false);
+        assert_eq!((chords_told(&mut rig), got(&rig, "Escape")), (vec![], before + 1), "a held Escape, the page shuts something at it: {shuts}");
+        rig.screen.key(letter, &[]);
+        wait_until("the page did not get the next key", || got(&rig, letter) == 1);
+    }
+    rig.screen.key("Escape", &[]);
+    assert_eq!((chords_told(&mut rig), got(&rig, "Escape")), (vec![0], 2), "with nothing to shut the next press is the window's");
+    retitle(&mut rig, paged);
+    Opened::Menu.open(&rig);
+    rig.screen.key_event("Escape", true);
+    wait_until("Escape did not close the menu", || !rig.screen.popup_shows());
+    std::thread::sleep(Duration::from_millis(1500));
+    rig.screen.key_event("Escape", false);
+    assert_eq!((chords_told(&mut rig), got(&rig, "Escape")), (vec![0], 2), "an Escape held over a menu");
+    rig.screen.key("Escape", &[]);
+    assert_eq!((chords_told(&mut rig), got(&rig, "Escape")), (vec![0], 3), "the press after it");
+}
+
 /// A page around another one's frame: the frame has the keys after a press in it, and the view takes Escape, which the title may name.
 fn page_around_a_frame(title: &str) -> Rig {
     let mut rig = Rig::start(None);

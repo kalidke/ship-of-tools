@@ -108,7 +108,7 @@ earlier press.
 The Queue's key and the quit chord. `queue.toggle` (`Ctrl+q`, Ctrl on every system as `home.toggle` is) is a Global key that `window_chords`
 gives to `State::queue_key` (fe-ui's contract, "The Queue, opened by its key"), so every pane, the editor and a page of the preview or the overview
 give it up; only a question, a prompt and the folder picker keep their own keys, as they do from `projects.toggle` (`Context::allows`), and the
-home page, which keeps every key but its own. With a drawer open, at any height, it opens the Queue in the place that has with no drawer, and the
+home page, which keeps every key but its own. It opens the Queue over the whole window, whatever drawer is open at any height, and the
 drawer is back when it closes; over it a drawer's key shows that drawer as it stands and Help's key opens Help, also where Help was open beneath
 (`step_drawer`, `LayoutHelp::help_key`). `quit` (`Ctrl+Shift+q`, Ctrl on every system, since Cmd+Shift+q logs a Mac out) is `Scope::Quit`: every
 pane, a program's too, but not while a picker, a prompt or the editor has the keys, as before. No program in a terminal can tell that chord from

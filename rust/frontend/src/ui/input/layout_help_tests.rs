@@ -953,15 +953,25 @@ fn the_widgets_key_steps_the_drawer_the_whole_window_and_closed() {
     } } }
 }
 
-/// The open Queue has the whole window, so the maximize key does nothing there: no pane is maximized once the Queue closes.
+/// The open Queue and the wall have the whole window, so the keys that change the layout do nothing there: once they close, no pane is
+/// maximized, the agent pane stands and the keys are in the pane that had them.
 #[test]
-fn the_maximize_key_does_nothing_over_the_queue() {
-    for queue in [false, true] {
-        let mut h = Harness::new(DrawerContent::Closed, PaneFocus::Preview, false);
-        h.context = help::Context { queue, ..help::Context::overview_chords() };
-        assert!(h.action(Action::MaximizePane), "the key is the layout's");
-        assert_eq!(h.layout.maximized(), !queue, "over the Queue: {queue}");
-    }
+fn the_layout_keys_do_nothing_over_the_queue_and_the_wall() {
+    let base = LayoutPreset::default_laptop();
+    for action in [Action::MaximizePane, Action::ToggleWidePreview] { for (queue, wall) in [(false, false), (true, false), (false, true)] {
+        let ctx = format!("{action:?}, the Queue {queue}, the wall {wall}");
+        let mut h = Harness::new(DrawerContent::Closed, PaneFocus::Llm, false);
+        if wall { h.cycle(WIDGETS); h.cycle(WIDGETS); }
+        if queue { h.focus.set_focus(PaneFocus::Preview); h.context = help::Context { queue, ..help::Context::overview_chords() }; }
+        let keys = h.focus.focus();
+        assert!(h.action(action), "{ctx}: the key is the layout's");
+        assert_eq!(h.layout.maximized() || h.layout.wide_preview(), !queue && !wall, "{ctx}");
+        if queue || wall { assert_eq!(h.focus.focus(), keys, "{ctx}"); }
+        if wall {
+            h.cycle(WIDGETS);
+            assert_eq!((h.focus.focus(), h.layout.effective_preset(&base).columns.len()), (PaneFocus::Llm, base.columns.len()), "{ctx}: closed");
+        }
+    } }
 }
 
 /// The wall ends when the focus is on a pane it covers, by whatever path, and never stands at a switch of session: the entered

@@ -24,7 +24,7 @@ use wry::WebViewExtUnix;
 
 use crate::chord::from_gdk_key;
 use crate::wire::{Command, Hello, PROTOCOL};
-use crate::rules::{keep_fragment, left_by_title, ASKED, BLANK, DEAD_PROXY};
+use crate::rules::{keep_fragment, left_by_title, page_has_repeats, ASKED, BLANK, DEAD_PROXY};
 use crate::{Bounds, ByTitle, Chord, ChordKey, Event, Origin};
 
 use parking::{same_document, Came, Parking, Settle, Show, Stand, PARKED_Y};
@@ -62,7 +62,7 @@ struct Page {
     chords: Vec<Chord>,
     /// `Gone` has been told and the helper is ending.
     ended: Cell<bool>,
-    /// The hardware key of the chord last told, while it is held: its repeats are taken and not told again.
+    /// The hardware key of the chord last told, or of the Escape the page got last, while it is held: its repeats are taken and not told.
     held: Cell<u16>,
     /// The keys whose press was not the page's, until each is released (a bit for each hardware key): those that were down when the
     /// keyboard came to the view, and those a list of the page's took. A press of one is the person's earlier press going on, and is
@@ -88,7 +88,8 @@ impl Page {
     }
 
     /// Which of the window's chords `key` is: none for one the page's title leaves to it. A press goes on as it began, whatever the title
-    /// says since: the repeats of one the page got are the page's, and those of one the window took, or begun elsewhere, are not.
+    /// says since: the repeats of one the page got are the page's (`page_has_repeats`), and those of one the window took, or begun
+    /// elsewhere, are not.
     fn chord(&self, key: &gtk::gdk::EventKey) -> Option<usize> {
         use gtk::gdk::ModifierType as Held;
         let state = key.state();
@@ -101,7 +102,9 @@ impl Page {
         )?;
         let (index, code) = (self.chords.iter().position(|taken| *taken == chord)?, key.hardware_keycode());
         if !self.named_are_told && self.held.get() != code && !self.is_begun_elsewhere(code) && self.left.borrow().contains(&chord) {
-            self.page_held.set(code);
+            let whose = if page_has_repeats(&chord) { &self.page_held } else { &self.held };
+            whose.set(code);
+            return None;
         }
         (self.page_held.get() != code).then_some(index)
     }
