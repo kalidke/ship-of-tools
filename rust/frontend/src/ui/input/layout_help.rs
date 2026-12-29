@@ -69,7 +69,7 @@ impl Help {
 }
 
 /// A row's drawer, whole: which tenant it shows (never Help) and whether it stands at full height. The one record a row
-/// switch parks and restores; a closed drawer is never full.
+/// switch parks and restores; a closed drawer is never full, nor the Widgets', whose wall is the window's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::ui) struct RowDrawer { pub content: DrawerContent, pub full: bool }
 impl Default for RowDrawer {
@@ -87,9 +87,6 @@ pub(in crate::ui) struct LayoutHelp {
     full: bool,
     /// The wall is one widget's full card, opened in the drawer (`show_card`); meaningful only while there is a wall.
     card: bool,
-    /// The shown row's own drawer while the Widgets stand over it: they are the window's, as Help is, so they go along at a
-    /// switch of row, a row parks this one, and it is back when they close.
-    covered: RowDrawer,
     /// The pane that had the keys as the Widgets took them, which has them again when they close.
     widgets_from: PaneFocus,
     maximized: bool,
@@ -135,13 +132,14 @@ pub(in crate::ui) struct PeekOverlay { pub lines: Vec<String>, pub opacity: f32 
 
 impl LayoutHelp {
     pub(in crate::ui) fn new(drawer: DrawerContent, maximized: bool, start_help: bool, start_peek: bool) -> Self {
-        Self { drawer, full: false, card: false, covered: RowDrawer::default(), widgets_from: PaneFocus::NavTree, maximized, wide_preview: false, help: Help::default(), help_origin: None,
+        Self { drawer, full: false, card: false, widgets_from: PaneFocus::NavTree, maximized, wide_preview: false, help: Help::default(), help_origin: None,
             help_start_pending: start_help, help_peek_start_pending: start_peek }
     }
     pub(in crate::ui) fn drawer(&self) -> DrawerContent { self.drawer }
     /// The Widgets drawer is over the whole window: what full height is for this tenant. It is shown
     /// while it has the keys, whatever the preset, and stands over the panes as a maximized pane does, so no terminal under it is
-    /// resized. It never becomes another tenant's full height, nor another's becomes it, and a switch of row ends it.
+    /// resized. It is the window's, over the shown row's own drawer: whatever ends it but the Widgets' key leaves that drawer
+    /// open, a switch of row ends it, and it never becomes another tenant's full height, nor another's becomes it.
     pub(in crate::ui) fn wall(&self) -> bool { self.drawer == DrawerContent::Widgets && self.full }
     /// The wall shows every session's widgets, or one of them in full that was opened there: the second step of the Widgets' key.
     pub(in crate::ui) fn every_session(&self) -> bool { self.wall() && !self.card }
@@ -153,10 +151,9 @@ impl LayoutHelp {
         if self.row_drawer().content == DrawerContent::Widgets && (!self.full || self.card) { (self.full, self.card) = (shown, shown); }
     }
     /// The focus is on `to`, beneath the open Queue on the pane that gets it back: a pane under the wall, however the focus got
-    /// there, ends it. A full card opened in the drawer leaves the drawer.
+    /// there, ends it.
     pub(in crate::ui) fn focus_moved(&mut self, to: PaneFocus) {
-        if to == PaneFocus::Repl { return; }
-        if self.card() { self.show_card(false); } else if self.wall() { self.end_widgets(); }
+        if to != PaneFocus::Repl && self.wall() { self.full = false; }
     }
     /// The Widgets' key is pressed with the keys in `focus`: where they are not in the Widgets already, that pane has them again at
     /// the close; from Help, the one it took them from.
@@ -166,26 +163,18 @@ impl LayoutHelp {
             self.widgets_from = help.map_or(focus, |origin| origin.focus);
         }
     }
-    fn end_widgets(&mut self) {
-        let own = std::mem::take(&mut self.covered);
-        (self.drawer, self.full) = (own.content, own.full);
-    }
-    /// The Widgets close, the row's own drawer is as it was, and the keys go to the pane that had them.
-    pub(in crate::ui) fn close_widgets(&mut self, base: &LayoutPreset) -> LayoutEffect {
-        self.end_widgets();
+    /// The wall closes, the row's own drawer is as it was, and the keys go to the pane that had them.
+    pub(in crate::ui) fn close_wall(&mut self, base: &LayoutPreset) -> LayoutEffect {
+        self.full = false;
         let (columns, drawer) = self.spatial_slots(base, self.widgets_from);
         let slot = self.widgets_from.slot();
         let to = if columns.contains(&slot) || drawer == Some(slot) { self.widgets_from } else { PaneFocus::NavTree };
         LayoutEffect { focus: Some(to), monitor_sync: true, redraw: true }
     }
-    /// Every change of the drawer goes through here, so a drawer that closes leaves no full height behind. The Widgets cover the
-    /// drawer they come over (the one Help covers, under it) and keep nothing of its height, nor another tenant of theirs.
+    /// Every change of the drawer goes through here, so a drawer that closes leaves no full height behind. The Widgets keep nothing
+    /// of the height of the drawer they replace (the one Help covers, under it), nor another tenant of theirs.
     fn set_drawer(&mut self, drawer: DrawerContent) {
-        let was = self.row_drawer();
-        if (was.content == DrawerContent::Widgets) != (drawer == DrawerContent::Widgets) {
-            self.covered = if drawer == DrawerContent::Widgets { was } else { RowDrawer::default() };
-            self.full = false;
-        }
+        if (self.row_drawer().content == DrawerContent::Widgets) != (drawer == DrawerContent::Widgets) { self.full = false; }
         self.drawer = drawer;
         if !drawer.is_open() { self.full = false; }
     }
@@ -233,11 +222,11 @@ impl LayoutHelp {
     }
     /// What the row being left parks: the height that is shown, not a flag the focus has since made stale (`settle`, as
     /// the drawer's key runs it), so a row left with the focus on a pane the full height covers comes back at its own.
-    /// Under the Widgets it is the drawer they cover.
+    /// The Widgets' is parked at its own height: the wall over it is the window's.
     pub(in crate::ui) fn park_drawer(&mut self, base: &LayoutPreset, focus: PaneFocus) -> RowDrawer {
         self.settle(base, focus);
-        let drawer = self.row_drawer();
-        if drawer.content == DrawerContent::Widgets { self.covered } else { drawer }
+        let RowDrawer { content, full } = self.row_drawer();
+        RowDrawer { content, full: full && content != DrawerContent::Widgets }
     }
     /// The entered row's own drawer replaces the left row's, at the height it was left at. Help is the window's, not a
     /// row's: it closes, and the layout it hid comes back with the focus it took (focus still in Help goes to where
@@ -245,19 +234,11 @@ impl LayoutHelp {
     /// full-height drawer that the focus would leave covered takes the focus instead (focus never rests on a pane that
     /// is not drawn, and the frame would otherwise end the full height at once), but only for a switch a person made
     /// (`person_driven`) and with no pane maximized: any other arrival, or one that has the person reading a pane alone,
-    /// moves no focus and the frame ends the height, as it does for a focus that is on a covered pane by any path. The Widgets
-    /// go along, over the entered row's drawer, a full card opened there closed; the wall ends, and the keys are where they were before it.
+    /// moves no focus and the frame ends the height, as it does for a focus that is on a covered pane by any path. The wall
+    /// ends; from every session's the keys are where they were before it, from a full card in the drawer.
     pub(in crate::ui) fn enter_row_drawer(&mut self, row: RowDrawer, focus: PaneFocus, base: &LayoutPreset, person_driven: bool) -> LayoutEffect {
         debug_assert!(row.content != DrawerContent::Help, "Help is not a row's drawer");
-        self.show_card(false);
-        let shown = self.row_drawer();
-        if shown.content == DrawerContent::Widgets && !shown.full {
-            let help = self.drawer == DrawerContent::Help;
-            let closed = if help { self.close_help() } else { LayoutEffect::default() };
-            self.covered = row;
-            return LayoutEffect { focus: closed.focus.filter(|_| focus == PaneFocus::Repl), monitor_sync: true, redraw: true };
-        }
-        let mut to = if self.wall() { self.widgets_from } else { focus };
+        let mut to = if self.every_session() { self.widgets_from } else { focus };
         if self.drawer == DrawerContent::Help {
             if let Some(origin) = self.help_origin {
                 self.maximized = origin.maximized;
@@ -301,7 +282,10 @@ impl LayoutHelp {
     pub(in crate::ui) fn cycle_drawer(&mut self, tenant: DrawerContent, focus: PaneFocus, base: &LayoutPreset) -> LayoutEffect {
         self.settle(base, focus);
         if tenant == DrawerContent::Widgets {
-            if self.every_session() { return self.close_widgets(base); }
+            if self.every_session() {
+                self.set_drawer(DrawerContent::Closed);
+                return self.close_wall(base);
+            }
             self.widgets_take_keys_from(focus);
             if self.drawer == tenant {
                 (self.full, self.card) = (true, false);

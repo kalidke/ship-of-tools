@@ -217,10 +217,10 @@ impl State {
         (self.pane_rects.repl.width as usize, self.pane_rects.repl.height as usize)
     }
 
-    /// The widgets are closed, and the pane that had the keys has them again.
-    fn close_widgets(&mut self) {
+    /// The wall is closed, the session's own drawer is as it was, and the pane that had the keys has them again.
+    fn close_wall(&mut self) {
         let base = self.settings.resolve_preset(self.monitor_aspect);
-        self.layout_help.close_widgets(base).apply(self, None);
+        self.layout_help.close_wall(base).apply(self, None);
     }
 
     pub(in crate::ui) fn scroll_widgets(&mut self, rows: i64) {
@@ -229,7 +229,7 @@ impl State {
     }
 
     /// Enter: the marked widget's session is shown, with the keys in its agent pane; of an image, with the file in the preview
-    /// and the keys there. The wall is closed for it, a full card opened in the drawer down to the drawer. A session that cannot be shown is refused in words and nothing moves.
+    /// and the keys there. The wall ends with the keys gone from it, and the session's own drawer is as it was left. A session that cannot be shown is refused in words and nothing moves.
     fn go_to_marked_widget(&mut self) {
         if let Some((key, widget)) = self.widgets.body.marked().map(|(key, widget)| (key.clone(), widget.clone())) {
             self.go_to_widget(key, widget);
@@ -253,7 +253,6 @@ impl State {
         if !self.shows_session(&host, [Some(&slug), None]) && !self.switch_to_workspace(host, Some(slug), None, true) {
             return;
         }
-        if self.layout_help.every_session() { self.close_widgets(); } else { self.layout_help.show_card(false); }
         if let Some(file) = file {
             self.drive_same_ws_open(&file);
             self.layout_help.uncover_preview();
@@ -280,7 +279,7 @@ pub(in crate::ui) fn widgets_key(state: &mut State, key: KeyPress<'_>, label: Ke
         Some(Action::ScrollPageUp) => state.scroll_widgets(-page),
         Some(Action::WidgetsOpen) if !key.event.repeat => state.go_to_marked_widget(),
         Some(Action::ReturnNav) if !key.event.repeat && state.widgets_card_open() => state.widgets_page_goes_back(),
-        Some(Action::ReturnNav) if !key.event.repeat && state.layout_help.wall() => state.close_widgets(),
+        Some(Action::ReturnNav) if !key.event.repeat && state.layout_help.wall() => state.close_wall(),
         Some(Action::ReturnNav) if !key.event.repeat => state.set_focus(PaneFocus::NavTree),
         _ => return Continue(()),
     }

@@ -29,8 +29,8 @@ impl State {
     /// The key's three steps: the shown session's widgets, every session's over the window with no other pane laid out, closed with
     /// the keys where they were. The wall lists the sessions of every connected computer, a far one with its name, and of one that is
     /// down none; a list that comes shows in the next frame. Enter goes to the marked widget's session with the keys in its agent
-    /// pane, or for a picture with its file in the preview and the keys there, and the wall is gone; the drawer follows a switch of
-    /// session. A picture is asked of its computer once, by its session's folder, whichever view shows it, and one that does not
+    /// pane, or for a picture with its file in the preview and the keys there, and the wall is gone; each session has its own drawer again
+    /// at a switch. A picture is asked of its computer once, by its session's folder, whichever view shows it, and one that does not
     /// come says so.
     #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
     pub(in crate::ui) fn the_widgets_key_shows_the_sessions_then_every_sessions(&mut self, event_loop: &ActiveEventLoop) -> Result<()> {
@@ -104,21 +104,35 @@ impl State {
         let opened = asks(preview);
         anyhow::ensure!(opened.iter().any(|(_, node, _)| node == "files:out/fit.png"), "the image was not opened: {opened:?}");
 
-        // The drawer is the entered session's and follows a switch, the keys in it; the wall does not.
+        // The drawer is each session's own, as the other drawers are, and the wall no session's: `project` was left with the wall over its
+        // drawer and has the drawer; `distant`, where it is opened, has it beside a Terminal of `project`'s.
         toggle(self)?;
         anyhow::ensure!(self.widgets.title() == "distant" && !self.widgets_text().contains("epoch"), "the drawer: {:?}", self.widgets_text());
         anyhow::ensure!(asks(figure).is_empty(), "the picture was asked for again within its pause");
         self.switch_to_workspace(HUB.to_string(), Some("project".into()), None, true);
         self.redraw()?;
         anyhow::ensure!((shown(self), view(self)) == ((project.clone(), PaneFocus::Repl), one) && self.widgets.title() == "project", "a switch with the drawer: {:?}, {:?}", shown(self), view(self));
+        press(self, Key::Character("t".into()), true)?;
+        for _ in 0..2 {
+            self.switch_to_workspace(FAR.to_string(), Some("distant".into()), None, true);
+            self.redraw()?;
+            anyhow::ensure!((shown(self), view(self)) == ((distant.clone(), PaneFocus::Repl), one), "its own drawer: {:?}, {:?}", shown(self), view(self));
+            self.switch_to_workspace(HUB.to_string(), Some("project".into()), None, true);
+            self.redraw()?;
+            anyhow::ensure!((shown(self).0, self.layout_help.drawer()) == (project.clone(), DrawerContent::Terminal), "the Terminal's session: {:?}, {:?}", shown(self), view(self));
+        }
+        self.switch_to_workspace(FAR.to_string(), Some("distant".into()), None, true);
         toggle(self)?;
+        anyhow::ensure!(view(self) == all, "the drawer's second step: {:?}", view(self));
+        press(self, named(NamedKey::Enter), false)?;
+        anyhow::ensure!((shown(self), self.layout_help.drawer()) == ((project.clone(), PaneFocus::Llm), DrawerContent::Terminal), "Enter on the bar went to {:?}, {:?}", shown(self), view(self));
         self.switch_to_workspace(FAR.to_string(), Some("distant".into()), None, true);
         self.redraw()?;
-        anyhow::ensure!((shown(self), view(self)) == ((distant, PaneFocus::Preview), closed), "a switch from the wall: {:?}, {:?}", shown(self), view(self));
-        toggle(self)?;
-        toggle(self)?;
-        press(self, named(NamedKey::Enter), false)?;
-        anyhow::ensure!((shown(self), view(self)) == ((project, PaneFocus::Llm), closed), "Enter on the bar went to {:?}, {:?}", shown(self), view(self));
+        anyhow::ensure!((shown(self), view(self)) == ((distant, PaneFocus::Llm), one), "a session left from the wall: {:?}, {:?}", shown(self), view(self));
+        while self.layout_help.drawer().is_open() { toggle(self)?; }
+        self.switch_to_workspace(HUB.to_string(), Some("project".into()), None, true);
+        while self.layout_help.drawer().is_open() { press(self, Key::Character("t".into()), true)?; }
+        self.set_focus(PaneFocus::Llm);
 
         // The time left as the bar's daemon told it; one that ended says none.
         let ends = Some(unix_now() + 302);
@@ -131,15 +145,15 @@ impl State {
         toggle(self)?;
         toggle(self)?;
 
-        // Escape: the wall is closed and the agent has the keys again; the drawer stays, with the keys in the tree.
+        // Escape: of the wall it leaves the session's drawer, and the agent has the keys again; of the drawer, the keys go to the tree.
         toggle(self)?;
         toggle(self)?;
         self.hosts.host_connected.insert(FAR.to_string(), false);
         self.redraw()?;
         anyhow::ensure!(!self.widgets_text().contains("distant"), "a computer that is down is listed: {:?}", self.widgets_text());
         press(self, named(NamedKey::Escape), false)?;
-        anyhow::ensure!((shown(self).1, view(self)) == (PaneFocus::Llm, closed), "Escape on the wall: {:?}, {:?}", shown(self).1, view(self));
-        toggle(self)?;
+        anyhow::ensure!((shown(self).1, view(self)) == (PaneFocus::Llm, one), "Escape on the wall: {:?}, {:?}", shown(self).1, view(self));
+        self.set_focus(PaneFocus::Repl);
         press(self, named(NamedKey::Escape), false)?;
         anyhow::ensure!((shown(self).1, view(self)) == (PaneFocus::NavTree, one), "Escape in the drawer: {:?}, {:?}", shown(self).1, view(self));
         while sent.try_recv().is_ok() {}
@@ -322,6 +336,23 @@ impl State {
         self.redraw()?;
         anyhow::ensure!(made.borrow().len() == 3 && made.borrow()[1].probe.calls().last() == Some(&Call::Ended), "a stuck page in the opened drawer: {} views", made.borrow().len());
 
+        // the height of one row of cards is the Widgets drawer's, in the session that has it open, and no other drawer's
+        let height = |s: &mut State, (host, slug): (&str, &str)| -> Result<(DrawerContent, u16)> {
+            s.switch_to_workspace(host.to_string(), Some(slug.into()), None, true);
+            s.redraw()?;
+            Ok((s.layout_help.drawer(), s.pane_rects.repl.height))
+        };
+        let (here, there) = ((HUB, "project"), (FAR, "distant"));
+        let low = height(self, there)?;
+        anyhow::ensure!(height(self, here)? == low && low.0 == DrawerContent::Widgets, "two sessions with the drawer: {low:?}");
+        send_key(self, event_loop, Key::Character("t".into()), Modifiers { ctrl: !cfg!(target_os = "macos"), super_: cfg!(target_os = "macos"), ..Default::default() }, false);
+        let terminal = height(self, here)?;
+        anyhow::ensure!(terminal.0 == DrawerContent::Terminal && terminal.1 != low.1, "the Terminal beside {low:?}: {terminal:?}");
+        for _ in 0..2 {
+            anyhow::ensure!((height(self, there)?, height(self, here)?) == (low, terminal), "each at its own height");
+        }
+        toggle(self)?;
+        height(self, there)?;
         self.hosts.host_connected.insert(FAR.to_string(), false);
         self.redraw()?;
         anyhow::ensure!(hub_heard().1 == [Vec::new()], "a computer that is down is told as it was");

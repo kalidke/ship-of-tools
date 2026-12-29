@@ -86,10 +86,10 @@ each process a file of its own.
 
 ## The Widgets drawer
 
-`Ctrl+w` (`Cmd+w` on macOS) opens the Widgets drawer with the cards of the session the window shows, side by side, as high as one row of them; more scroll. When you
-go to another session the drawer shows that one's. Pressed again, `Ctrl+w` shows the cards of every session, on every
+`Ctrl+w` (`Cmd+w` on macOS) opens the Widgets drawer with the cards of the session the window shows, side by side, as high as one row of them; more scroll. The drawer is
+that session's, as [the other drawers](interface.md#The-bottom-drawer) are: another session has it open only if you opened it there. Pressed again, `Ctrl+w` shows the cards of every session, on every
 computer the window is connected to, over the whole window; the strip of sessions stays below them. A third press closes
-them, and the keys are back in the pane that had them. A change shows within about 5 seconds of the job's write.
+them and the drawer, and the keys are back in the pane that had them. A change shows within about 5 seconds of the job's write.
 
 Every card has the same size. Its frame says:
 
@@ -123,11 +123,11 @@ line at the top of the window counts what needs you, such as `1 failed · 1 wait
 |-----|--------------|
 | the arrows | mark the card to the right, to the left, below or above; on a full card, Left and Right open the one before and the next |
 | `Enter`, a double click | open the marked card over the whole window; on a full card, go to its session, with the keys in its agent pane, or for a picture with the file open in the preview |
-| `Escape` | one step back: from a page that has the keys to its card, from the full card to the small ones; then in the drawer give the keys to the navigation pane, and in the view of every session close it |
+| `Escape` | one step back: from a page that has the keys to its card, from the full card to the small ones; then in the drawer give the keys to the navigation pane, and in the view of every session close it, which leaves the session's own drawer |
 | `PageDown` / `PageUp`, the mouse wheel | scroll |
 
-The agents and shells go on under the cards as they were. Going to another session or pane closes the view of every session; [the Queue](modes.md#the-queue) and Help
-opened over it give it back when they close.
+The agents and shells go on under the cards as they were. Going to another session closes the view of every session, and that session shows its own drawer as you left it; going to another pane closes it too. [The Queue](modes.md#the-queue) and Help
+opened over the view give it back when they close.
 
 ## The full card
 

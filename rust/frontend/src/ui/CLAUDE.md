@@ -1966,15 +1966,16 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   `entering_a_row_shows_its_drawer_and_moves_only_drawer_focus_off_a_closed_one` and
   `a_switch_while_help_shows_closes_help_and_keeps_the_layout_it_hid` and
   `a_switch_while_help_shows_returns_the_focus_help_took_and_never_moves_it_into_the_entered_drawer`.
-- The Widgets are the window's, as Help is, and not a row's: they cover the shown row's drawer (`covered`), which a row parks, and which
-  is back at its height when they close (`close_widgets`), with the keys in the pane that had them (`widgets_from`), or in the tree where
-  the layout has that pane no more. The drawer goes along at a switch of row. Full height of this tenant is every session's (`every_session`), and with a full card of the drawer's (`card`) it is the wall (`wall`), on every
+- The Widgets drawer is its row's, as every other tenant's is: parked, entered and swapped by the same rules. What it shows over the whole window is the window's and no row's: every session's widgets
+  (`every_session`) or a full card of the drawer's (`card`), the wall (`wall`), which this tenant has in place of a full height, on every
   preset: `maximize_slot` gives it the whole area as it does a maximized pane, so nothing beneath is laid out, no terminal is resized
   and a web view is hidden. It stands only while it has the keys: a focus on any pane it covers ends it (`focus_moved`, from
-  `State::set_focus` and each frame), and so does a switch of row. Help over it gives it back. The maximize key and the wide preview's do nothing on it. Another
+  `State::set_focus` and each frame), and so does a switch of row, which parks the drawer at its own height (`park_drawer`). Whatever ends it leaves the row's drawer
+  open, but the Widgets' key, whose third step closes both. At that close and at `Escape`'s (`close_wall`), and at a switch from every session's, the keys go to the pane that had them (`widgets_from`), or to the tree where
+  the layout has that pane no more. Help over it gives it back. The maximize key and the wide preview's do nothing on it. Another
   drawer's key opens that drawer at its own height, and another's full height never makes the wall. Pinned by
   `the_widgets_key_steps_the_drawer_the_whole_window_and_closed`, `the_wall_ends_as_the_focus_leaves_it_or_the_row`,
-  `the_widgets_drawer_goes_along_over_each_rows_own`, `a_full_card_has_the_whole_window_and_leaves_the_drawer` and `help_and_the_other_drawers_over_the_widgets`. The Queue opened over the wall has
+  `the_widgets_drawer_is_its_rows_own`, `a_full_card_has_the_whole_window_and_leaves_the_drawer` and `help_and_the_other_drawers_over_the_widgets`. The Queue opened over the wall has
   the same rectangle, and the wall is there as it was when the Queue closes; the Widgets' key over the Queue ends it, as any
   drawer's does, and the pane that had the keys before the Queue has them once the widgets close. Pinned by the Queue's two fixtures of the
   drawers beneath it.

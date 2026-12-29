@@ -49,8 +49,6 @@ impl State {
     /// `tenant`'s drawer, open with the keys in it, at its own height or at full height.
     fn drawer_beneath(&mut self, tenant: DrawerContent, full: bool) {
         let preset = self.settings.resolve_preset(self.monitor_aspect).clone();
-        // the Widgets go along at a switch, so they are closed first
-        let _ = self.layout_help.close_widgets(&preset);
         let _ = self.layout_help.enter_row_drawer(RowDrawer::default(), PaneFocus::NavTree, &preset, false);
         for _ in 0..if full { 2 } else { 1 } {
             let _ = self.layout_help.cycle_drawer(tenant, PaneFocus::Repl, &preset);
@@ -81,7 +79,7 @@ impl State {
                 s.drawer_beneath(DrawerContent::Widgets, true);
                 s.redraw()?;
                 let window = s.pane_rects.repl;
-                let _ = s.layout_help.close_widgets(&s.settings.resolve_preset(s.monitor_aspect).clone());
+                let _ = s.layout_help.enter_row_drawer(RowDrawer::default(), PaneFocus::NavTree, &s.settings.resolve_preset(s.monitor_aspect).clone(), false);
                 s.set_focus(PaneFocus::Llm);
                 s.redraw()?;
                 s.press_queue(event_loop, false)?;
@@ -114,7 +112,6 @@ impl State {
                         ensure!(!s.overview.queue_open() && s.stands() == stood, "{what}: closing left {}, not {stood}", s.stands());
                     }
                 }
-                let _ = s.layout_help.close_widgets(&s.settings.resolve_preset(s.monitor_aspect).clone());
                 let _ = s.layout_help.enter_row_drawer(RowDrawer::default(), PaneFocus::NavTree, &s.settings.resolve_preset(s.monitor_aspect).clone(), false);
                 s.set_focus(PaneFocus::NavTree);
                 s.redraw()
