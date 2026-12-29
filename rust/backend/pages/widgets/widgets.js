@@ -1,7 +1,7 @@
 // The Widgets page: every widget of the sessions the hub knows of, for the window's Widgets drawer. The window says in the address's
 // fragment what to show, and never sets it for the page to act on:
 //   #session=<id>   the widgets of one session, by its computer and its row's id there (host/row)
-//   #all            every session's; &order=<ids> is the order of the sessions
+//   #all            every session's, in groups by project; &shown=<id> is the session the window shows, whose project stands first
 //   #closed         nothing: the drawer is closed, no page of a widget lives and nothing is asked. The window ends a page that does not get there
 //   &keys           the keys are here, so the mark shows
 //   &card           beside one session's: the window gives its whole room, for the full card that shows. It takes the room back by leaving this out
@@ -9,7 +9,7 @@
 //                   window takes the key for it before any page and tells it so while the title says (keys: back)
 // Its title begins with `Widgets: one card` while a full card shows, by which the window gives it the room.
 // Covered by what the window draws over the drawer, it is told nothing and asks nothing, and a widget's page stays.
-// The hub answers a POST to the page's own address: widgets (its own name and every session's widgets, without the data of a page), widget
+// The hub answers a POST to the page's own address: widgets {shown} (its own name and every session's widgets, without the data of a page), widget
 // {row, name, page} (one of its own whole: { widget, data, url } or { refused }, the url its picture's or, at `page`, its page's), goto {host,
 // row, name} and reply {handle, text, request_id}.
 //
@@ -28,7 +28,7 @@
 const { el, svg, clamp, left, number } = Forms, $ = (id) => document.getElementById(id), room = $('room'), field = $('field'), none = $('none'), said = $('said');
 const EVERY = 2000, RUNS = 15 * 60, LOADS = 5000, ASKS = 3, AGAIN = 10000, ANSWER = 400, REST = 700, SHORT = 40;
 const STATES = { working: 'working', waiting: 'waiting', blocked: 'waits for you', done: 'at rest', idle: 'at rest' };   // the session strip's
-const view = { kind: '', id: '', keys: false, card: false, order: [], back: '' }, cards = new Map();
+const view = { kind: '', id: '', shown: '', keys: false, card: false, back: '' }, cards = new Map(), groups = new Map();
 let sessions = null, hub = '', lost = '', mark = '', markAt = 0, order = [], timer = 0, asking = 0, off = 0;
 
 // ---- The hub ----
@@ -38,7 +38,7 @@ async function post(body, ms) {
 }
 async function poll() {
   clearTimeout(timer); timer = 0; if (document.hidden || view.kind === 'closed') return;
-  try { const r = await post({ verb: 'widgets' }, 8000); if (r.ok) { sessions = r.a.sessions; hub = r.a.host; lost = ''; off = r.a.now > 0 ? r.a.now - Date.now() / 1000 : 0; } else if (r.status !== 503) lost = r.a.error || 'Ship of Tools does not answer this page.'; }
+  try { const r = await post({ verb: 'widgets', shown: view.shown }, 8000); if (r.ok) { sessions = r.a.sessions; hub = r.a.host; lost = ''; off = r.a.now > 0 ? r.a.now - Date.now() / 1000 : 0; } else if (r.status !== 503) lost = r.a.error || 'Ship of Tools does not answer this page.'; }
   catch (_) { lost = 'Ship of Tools does not answer.'; }
   draw(); clearTimeout(timer); timer = setTimeout(poll, EVERY);
 }
@@ -81,10 +81,18 @@ const graphicOf = (w) => w.form !== 'page' ? w : w.of > 0 && w.value != null ? {
 // At most `most` characters of a line, cut after a word.
 const brief = (text, most = SHORT) => { const all = [...text]; if (all.length <= most) return text; const head = all.slice(0, most - 1).join(''), at = all[most - 1] === ' ' ? head.length : head.lastIndexOf(' '); return `${(at > most / 2 ? head.slice(0, at) : head).trimEnd()}\u2026`; };
 const idOf = (s) => `${s.host}/${s.row}`, nameOf = (w) => w.label || w.name, whose = (s) => s.host === hub ? s.name : `${s.name} on ${s.host}`;
+// The cards in the order they stand: by the session's name and then the widget's, whatever their states and wherever the window's strip has
+// the session. Among every session's they are in groups, each a node of the shared workspace: that of the session the window shows first,
+// then the others by name, and last those of none.
+const byName = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
 function wanted() {
-  const all = view.kind === 'all', mine = (sessions || []).filter((s) => all || idOf(s) === view.id);
-  const place = (s) => { const i = view.order.indexOf(idOf(s)); return i < 0 ? view.order.length : i; }; if (all) mine.sort((a, b) => place(a) - place(b));
-  return mine.flatMap(itemsOf);
+  const all = view.kind === 'all', mine = (sessions || []).filter((s) => all || idOf(s) === view.id).sort((a, b) => byName(a.name, b.name) || byName(idOf(a), idOf(b)));
+  const first = (sessions || []).find((s) => idOf(s) === view.shown)?.group?.node, found = new Map(), rank = (g) => !g.node ? 2 : g.node === first ? 0 : 1;
+  for (const s of mine) for (const item of itemsOf(s)) { const { node = '', name = '' } = all && s.group || {}; if (!found.has(node)) found.set(node, { node, name, items: [] }); found.get(node).items.push(item); }
+  const list = [...found.values()].sort((a, b) => rank(a) - rank(b) || byName(a.name, b.name) || byName(a.node, b.node)), guessed = (t) => !!t.session.group?.suggested;
+  // the word stands beside the group where all of it is a guess, else at each card that is one
+  for (const g of list) { g.guess = !!g.node && g.items.every(guessed); if (g.node && !g.guess) for (const t of g.items) t.guess = guessed(t); }
+  return list;
 }
 const itemsOf = (s) => s.widgets.map(({ ends, ...w }) => ({ key: `${idOf(s)}\n${w.name}`, session: s, widget: ends > now() && !w.state ? { ...w, left: left(ends - now()) } : w, state: stateOf(w, s) })).filter((t) => t.state);
 // A graphic drawn into `at`, again only where the widget or the size is another. `url` is that of a picture; `failed` hears that it cannot be drawn.
@@ -107,7 +115,7 @@ class Card {
   put(item) {
     Object.assign(this, item); const { widget: w, session: s, state } = item, graphic = this.graphic = graphicOf(w), part = graphic.form === 'progress' ? null : partOf(w);
     this.name.textContent = brief(nameOf(w)); this.now.textContent = !graphic.instead ? nowOf(item, SHORT) : state === 'stopped' ? 'last said:' : ''; this.age.textContent = age(item);
-    this.who.textContent = view.kind === 'all' ? whose(s) : ''; this.bar.hidden = part == null; if (part != null) this.bar.style.setProperty('--done', `${part * 100}%`);
+    this.who.textContent = view.kind === 'all' ? `${whose(s)}${item.guess ? ', suggested' : ''}` : ''; this.bar.hidden = part == null; if (part != null) this.bar.style.setProperty('--done', `${part * 100}%`);
     const c = `card ${state}${mark === this.key ? ' mark' : ''}`; if (this.el.className !== c) this.el.className = c; this.el.setAttribute('aria-label', `${nameOf(w)}, ${whose(s)}, ${this.age.textContent}`);
   }
   draw() {
@@ -206,18 +214,29 @@ const full = new class {
 }();
 
 // ---- All of it ----
+// Each group is a heading, where any session has a project, over its cards, as wide as they are, and stands beside the one before where it fits.
+function place(list) {
+  const cols = Math.max(1, Math.floor((room.clientWidth - 14) / 354)), headed = list.some((g) => g.node); field.style.setProperty('--cols', cols);
+  for (const [node, g] of groups) if (!list.some((of) => of.node === node)) { g.el.remove(); groups.delete(node); }
+  list.forEach(({ node, name, guess, items }, i) => {
+    let g = groups.get(node); if (!g) { g = { el: el('section', 'group'), head: el('h2'), name: el('span'), guess: el('small', '', 'suggested') }; g.head.append(g.name, ' ', g.guess); g.el.append(g.head); groups.set(node, g); }
+    g.head.hidden = !headed; g.guess.hidden = !guess; if (g.name.textContent !== (name || 'No project')) g.name.textContent = name || 'No project'; g.el.style.setProperty('--wide', Math.min(cols, items.length));
+    if (field.children[i] !== g.el) field.insertBefore(g.el, field.children[i] || null);
+    items.forEach((item, k) => { let c = cards.get(item.key); if (!c) cards.set(item.key, c = new Card(item.key)); if (g.el.children[k + 1] !== c.el) g.el.insertBefore(c.el, g.el.children[k + 1] || null); c.put(item); c.draw(); });
+  });
+}
 function draw() {
-  const list = wanted(), keys = new Set(list.map((t) => t.key)); order = list.map((t) => t.key);
+  const list = wanted(); order = list.flatMap((g) => g.items.map((t) => t.key)); const keys = new Set(order);
   for (const [key, c] of cards) if (!keys.has(key)) { c.el.remove(); cards.delete(key); }
   // the mark stays on its widget; where that is gone, on the one now in its place
   const i = order.indexOf(mark); if (i >= 0) markAt = i; else { markAt = clamp(markAt, 0, Math.max(0, order.length - 1)); mark = order[markAt] || ''; }
-  list.forEach((item, i) => { let c = cards.get(item.key); if (!c) cards.set(item.key, c = new Card(item.key)); if (field.children[i] !== c.el) field.insertBefore(c.el, field.children[i] || null); c.put(item); c.draw(); });
+  place(list);
   // the full card's widget also where this view has it not; one that is no more ends with its page
   const item = full.key && (sessions || []).flatMap(itemsOf).find((t) => t.key === full.key); if (full.key && (!item || view.kind === 'closed')) { full.is = false; full.end(); full.key = ''; } if (full.is && !keys.has(full.key)) full.is = false;
   // closed in the drawer, it stands until the window has taken its room back, so the small cards are not laid out in that first
   const shown = full.is || !!full.key && view.kind === 'session' && view.card, was = full.shown; full.shown = shown; const c = `full ${item ? item.state : ''}${shown ? '' : ' away'}`; if (full.el.className !== c) full.el.className = c; room.classList.toggle('away', shown); full.see();
   if (shown) full.put(item); if (was && !shown) reveal('instant');
-  pictures(); empty(list.length); document.documentElement.classList.toggle('keys', view.keys); const title = full.is ? 'Widgets: one card (keys: back)' : 'Widgets'; if (document.title !== title) document.title = title;
+  pictures(); empty(order.length); document.documentElement.classList.toggle('keys', view.keys); const title = full.is ? 'Widgets: one card (keys: back)' : 'Widgets'; if (document.title !== title) document.title = title;
 }
 function empty(n) {
   const words = n ? '' : lost || (!sessions ? '' : view.kind === 'all' ? 'No session has a widget. A job sets one in its project\'s folder with a line such as' : 'This session has no widget. A job sets one in its project\'s folder with a line such as');
@@ -241,7 +260,7 @@ function step(dx, dy) {
   for (const [key, { el: e }] of cards) { const down = dy * (e.offsetTop - from.offsetTop), far = down * 4 + Math.abs(e.offsetLeft - from.offsetLeft); if (down > 0 && (!best || far < best.far)) best = { key, far }; }
   if (best) { setMark(best.key); reveal(); }
 }
-function reveal(behavior = 'smooth') { const e = cards.get(mark)?.el; if (!e) return; const top = room.scrollTop, h = room.clientHeight, to = e.offsetTop - 14 < top ? e.offsetTop - 14 : e.offsetTop + e.offsetHeight + 14 > top + h ? Math.min(e.offsetTop - 14, e.offsetTop + e.offsetHeight + 14 - h) : top; if (to !== top) room.scrollTo({ top: to, behavior }); }
+function reveal(behavior = 'smooth') { const e = cards.get(mark)?.el; if (!e) return; const top = room.scrollTop, h = room.clientHeight, at = e.offsetTop - (e.parentNode.firstChild.hidden ? 14 : 50), to = at < top ? at : e.offsetTop + e.offsetHeight + 14 > top + h ? Math.min(at, e.offsetTop + e.offsetHeight + 14 - h) : top; if (to !== top) room.scrollTo({ top: to, behavior }); }
 async function go() {
   const t = full.is ? full : cards.get(mark), s = t?.session; if (!s) return;
   const r = await post({ verb: 'goto', host: s.host, row: s.row, name: t.widget.name }, 8000).catch(() => null); if (!r?.ok) say(r?.a.error || 'Ship of Tools does not answer');
@@ -266,11 +285,11 @@ new ResizeObserver(() => { draw(); reveal('instant'); full.bar?.rest(); }).obser
 function told() {
   const [what, ...flags] = location.hash.slice(1).split('&'), [kind, id = ''] = what.split('='), had = `${view.kind} ${view.id}`, card = view.card;
   if (!['session', 'all', 'closed'].includes(kind)) return; view.kind = kind; try { view.id = decodeURIComponent(id); } catch (_) { view.id = ''; } view.keys = flags.includes('keys'); view.card = flags.includes('card');
-  view.order = (flags.find((f) => f.startsWith('order=')) || '').slice(6).split(',').filter(Boolean).map((id) => { try { return decodeURIComponent(id); } catch (_) { return id; } });
+  const shown = (flags.find((f) => f.startsWith('shown=')) || '').slice(6); try { view.shown = decodeURIComponent(shown); } catch (_) { view.shown = ''; }
   const back = flags.find((f) => f.startsWith('back=')) || '', another = had !== `${view.kind} ${view.id}`; if (another || card && !view.card) close();
   if (back !== view.back) { view.back = back; if (!another) goBack(); }
   if (another) { markAt = 0; room.scrollTop = 0; draw(); reveal('instant'); poll(); } else draw();
 }
 addEventListener('hashchange', told); told();
-window.WidgetsPage = { state: () => ({ view: { ...view }, cards: order.map((k) => ({ key: k, state: cards.get(k).state, form: cards.get(k).widget.form })), mark, open: full.is ? full.key : '', shown: full.shown, kept: full.key, frame: !!full.frame?.come, lost }), readable, stateOf, stopped, brief };
+window.WidgetsPage = { state: () => ({ view: { ...view }, groups: wanted().map((g) => [g.node ? g.name : 'No project', g.items.length]), cards: order.map((k) => ({ key: k, state: cards.get(k).state, form: cards.get(k).widget.form })), mark, open: full.is ? full.key : '', shown: full.shown, kept: full.key, frame: !!full.frame?.come, lost }), readable, stateOf, stopped, brief };
 })();

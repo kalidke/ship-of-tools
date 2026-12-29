@@ -272,10 +272,27 @@ pub struct SessionWidgets {
     pub state: String,
     #[serde(default, deserialize_with = "lenient_widgets")]
     pub widgets: Vec<Widget>,
+    /// The project it was placed in, as its own computer keeps it.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "lenient_project")]
+    pub project: Option<ProjectRef>,
+    /// The node it stands under on the page. The daemon alone says it, by its copy of the shared workspace.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<WidgetGroup>,
 }
 
-/// `fe.widgets`: every session with widgets of the computers this window is connected to but the daemon's own, whole, in place of the
-/// window's last. The answer is [`super::FePresenceRes`], a bare ack.
+/// A node of the shared workspace, of whatever kind, that a session with widgets stands under: the one it was placed in, or, `suggested`,
+/// the one its folder is a place of.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WidgetGroup {
+    pub node: String,
+    /// The node's name as the copy has it, its id where it has none.
+    pub name: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub suggested: bool,
+}
+
+/// `fe.widgets`: every session with widgets of the computers this window is connected to but the daemon's own, and the session it shows where
+/// that is one of theirs, whole, in place of the window's last. The answer is [`super::FePresenceRes`], a bare ack.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FeWidgetsReq {
     pub sessions: Vec<SessionWidgets>,

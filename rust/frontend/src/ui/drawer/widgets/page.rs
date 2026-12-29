@@ -19,6 +19,8 @@ const CLOSED: &str = "closed";
 const CARD: &str = "&card";
 /// How the page's title begins while a full card shows (`sayTitle` in `widgets.js`).
 const CARD_TITLE: &str = "Widgets: one card";
+/// How high one row of the page's cards is with the room around it, in pixels of the page (`.card` and `#field` in `widgets.css`).
+const ONE_ROW: f32 = 238.0;
 /// While the page shows it is asked every so often whether it answers.
 const ASK: Duration = Duration::from_secs(2);
 /// The first ask it has not answered is this old when the drawer says so.
@@ -139,13 +141,14 @@ impl State {
         self.widgets_paged() && self.widgets.card
     }
 
-    /// What the page is told to show, every session's widgets, the shown session's or nothing, and how often it was told to go one level out.
+    /// What the page is told to show, every session's widgets with the shown one, that one's or nothing, and how often it was told to go one
+    /// level out.
     fn widgets_fragment(&self, keys: bool) -> String {
         if !self.widgets_open() {
             return CLOSED.to_string();
         }
         let what = if self.layout_help.every_session() {
-            format!("{ALL}&order={}", self.widget_order())
+            format!("{ALL}&shown={}", self.page_id(&self.active_ws_key()).unwrap_or_default())
         } else {
             let card = if self.layout_help.card() { CARD } else { "" };
             format!("session={}{card}", self.page_id(&self.active_ws_key()).unwrap_or_default())
@@ -159,9 +162,12 @@ impl State {
         Some(escape(&format!("{}/{}", host_label(&self.hosts.declared_host, host), row.workspace_id)))
     }
 
-    /// The sessions that have widgets, in the strip's order.
-    fn widget_order(&self) -> String {
-        self.widget_groups(true).iter().filter_map(|group| self.page_id(&group.key)).collect::<Vec<_>>().join(",")
+    /// The part of the window's height that the drawer takes while the page draws it: its line and one row of cards, whatever the preset
+    /// gives another tenant's.
+    pub(in crate::ui) fn widgets_drawer_height(&self) -> Option<f32> {
+        let rows = self.canvas.grid_size().ok()?.height as f32;
+        let cards = (ONE_ROW * self.window.scale_factor() as f32 / self.canvas.cell_h()).ceil();
+        self.widgets_paged().then(|| ((cards + 1.0) / rows).min(0.8))
     }
 
     /// The hub is told the widgets of the other computers' sessions, which it cannot read, once at each change while the page draws them.
@@ -172,7 +178,7 @@ impl State {
             let row = self.row_directory.rows(host)?.iter().find(|row| row.slug == *slug)?;
             Some(sot_protocol::SessionWidgets {
                 host: host_label(&self.hosts.declared_host, host).to_string(), row: row.workspace_id.clone(), handle: row.agent_handle.clone(),
-                name: group.name, state: group.state, widgets: group.widgets,
+                name: group.name, state: group.state, widgets: group.widgets, project: row.project.clone(), group: None,
             })
         };
         let mut others: Vec<_> = self.widget_groups(true).into_iter().filter(|group| group.key.0 != hub).filter_map(of).collect();

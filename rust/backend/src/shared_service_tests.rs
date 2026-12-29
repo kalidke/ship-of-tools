@@ -1785,6 +1785,35 @@ async fn a_folder_in_no_checkout_or_held_equally_by_two_projects_is_suggested_no
     assert_eq!(suggested(&tree_of(&service, json!({}), &rows).await), vec![]);
 }
 
+/// The Widgets page's sessions stand under the node each was placed in, whatever its kind, by the name the copy has, and one of this
+/// daemon's with none under the one it is suggested, which is said; another computer's is suggested nothing. A node the copy does not have,
+/// one of another workspace and one that is retired are none, and so is every one where nothing is joined.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_widgets_sessions_stand_under_their_nodes() {
+    const LAB: &str = "d1d2d3d4d5d6d7d8d9dadbdcdddedf19";
+    let mut records = projects();
+    records.push(node(LAB, "instrument", "", None));
+    let server = fake(recording(whole_with(records), Arc::new(AtomicBool::new(true)), None)).await;
+    let (_dir, service) = ready(&server).await;
+    let widget = checkout("https://forge.example/acme/widget.git");
+    let rows = Workspaces::new();
+    let (free, placed) = (row_in(&rows, "free", widget.path()), row_in(&rows, "placed", widget.path()));
+    let project = |workspace: &str, node: &str| Some(sot_protocol::ProjectRef { workspace: workspace.into(), node: node.into() });
+    let of = |host: &str, row: &str, project| SessionWidgets { host: host.into(), row: row.into(), handle: String::new(), name: String::new(), state: String::new(), widgets: Vec::new(), project, group: None };
+    let mut sessions = vec![
+        of("here", &free.workspace_id, None), of("here", &placed.workspace_id, project(WS, NODE_B)), of("there", "ws-1", project(WS, NODE_A)), of("there", &free.workspace_id, None),
+        of("there", "ws-2", project(WS, "f00d")), of("there", "ws-3", project("another", NODE_A)), of("there", "ws-4", project(WS, NODE_OLD)), of("there", "ws-5", project(WS, LAB)),
+    ];
+    until("the folder is asked", async || { service.group_widgets(&mut sessions, "here", &rows).await; sessions[0].group.is_some() }).await;
+    let got: Vec<_> = sessions.iter().map(|s| s.group.as_ref().map(|g| (g.node.as_str(), g.name.as_str(), g.suggested))).collect();
+    assert_eq!(got, [Some((NODE_A, "Drift", true)), Some((NODE_B, "Other", false)), Some((NODE_A, "Drift", false)), None, None, None, None, Some((LAB, LAB, false))]);
+
+    let empty = tempfile::tempdir().unwrap();
+    let mut none = vec![of("here", &placed.workspace_id, project(WS, NODE_B))];
+    SharedService::new(empty.path().join("shared")).group_widgets(&mut none, "here", &rows).await;
+    assert_eq!(none[0].group, None);
+}
+
 /// A pointer's id by number, whose first characters are its own, since a place's link is named by them.
 fn pid(n: u32) -> String {
     format!("{n:08x}{n:024x}")

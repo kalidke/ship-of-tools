@@ -84,14 +84,15 @@ fn unix_now() -> u64 {
 }
 
 impl State {
-    /// The sessions with widgets on every computer the window is connected to, in the strip's order, or the shown session alone.
+    /// The sessions with widgets on every computer the window is connected to, in the strip's order, and the shown one, or that alone.
     fn widget_groups(&self, wall: bool) -> Vec<Group> {
         let hub = self.monitor_host();
         self.row_presentation.keys().iter()
             .filter(|(host, slug)| self.hosts.host_connected.get(host) == Some(&true) && (wall || self.shows_session(host, [Some(slug), None])))
             .filter_map(|key| {
                 let (host, slug) = key;
-                let row = self.row_directory.rows(host)?.iter().find(|row| row.slug == *slug && !row.widgets.is_empty())?;
+                let row = self.row_directory.rows(host)?.iter().find(|row| row.slug == *slug)?;
+                if row.widgets.is_empty() && !self.shows_session(host, [Some(slug), None]) { return None; }
                 Some(Group {
                     key: key.clone(),
                     name: self.row_presentation.label(host, slug).unwrap_or(slug).to_string(),

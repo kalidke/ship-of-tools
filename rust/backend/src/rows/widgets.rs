@@ -190,14 +190,16 @@ fn inside(files: &FilesMode, file: &str, kinds: &[&str]) -> Option<String> {
 }
 
 /// The sessions that have widgets, for the release's Widgets page: the running rows of this daemon, whose computer is `host`, in the order
-/// of their slugs, then `others`, those of other computers as the page's window told them.
+/// of their slugs, then `others`, those of other computers as the page's window told them; and the one the window shows, `shown` (its
+/// computer and its row's id, with a `/` between), whether or not it has any, since its project stands first.
 /// `agents` is the registry's, for each session's own work state.
-pub(crate) fn sessions(rows: &[Arc<Workspace>], agents: Option<&Value>, host: &str, others: Vec<SessionWidgets>) -> Vec<SessionWidgets> {
+pub(crate) fn sessions(rows: &[Arc<Workspace>], agents: Option<&Value>, host: &str, others: Vec<SessionWidgets>, shown: &str) -> Vec<SessionWidgets> {
     let own = rows.iter().map(|row| SessionWidgets {
         host: host.into(), row: row.workspace_id.clone(), handle: super::handle::bound_handle(row, rows),
         name: if row.label.is_empty() { row.slug.clone() } else { row.label.clone() }, state: super::work_state::shown_of(row, rows, agents, host).state, widgets: row.widgets(),
+        project: row.project(), group: None,
     });
-    let mut out: Vec<SessionWidgets> = own.chain(others.into_iter().filter(|other| other.host != host)).filter(|row| !row.widgets.is_empty()).collect();
+    let mut out: Vec<SessionWidgets> = own.chain(others.into_iter().filter(|other| other.host != host)).filter(|row| !row.widgets.is_empty() || shown == format!("{}/{}", row.host, row.row)).collect();
     sot_protocol::fit_widgets(&mut out.iter_mut().map(|row| &mut row.widgets).collect::<Vec<_>>());
     out
 }

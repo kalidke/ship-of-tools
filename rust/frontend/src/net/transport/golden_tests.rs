@@ -182,6 +182,8 @@ fn every_request_kind(download_dest: &std::path::Path) -> Vec<OutgoingReq> {
                 made: Some(123),
                 ..sot_protocol::Widget::new(s("fww.name"), 121, sot_protocol::WidgetForm::Page)
             }],
+            project: Some(sot_protocol::ProjectRef { workspace: s("fw.workspace"), node: s("fw.node") }),
+            group: None,
         }]),
     ]
 }

@@ -2,6 +2,7 @@
 //! joins with an invitation, the link is kept running across restarts, and the page verbs read and change the records
 //! through the link's store. At most one workspace; its folder is `<state>/shared/<workspace id>/`.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
@@ -12,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sot_platform::host::{read_regular, write_durable_private};
 use sot_protocol::reply::HandlerOutput;
-use sot_protocol::{codec, op, Frame, ProjectRef};
+use sot_protocol::{codec, op, Frame, ProjectRef, SessionWidgets, WidgetGroup};
 use sot_shared::{is_folder_address, is_id, is_repo_path, needs_revision, new_id, owner, project_tree, settable, Owner, Place, Client, Code, Invitation, Joined, Key, Link, LinkState, Offer, Pin, Record, Refusal, Refused, Set, SharedStore, Store, StoreError, Terms};
 use sot_shared::Value as Field;
 use tokio::runtime::Handle;
@@ -34,6 +35,9 @@ const MAX_JOINED: u64 = 64 << 10;
 const JOIN_WITHIN: Duration = Duration::from_secs(30);
 /// How long an operation waits for the store, a little past the page's own 5 s answer, so the page always answers first.
 pub(crate) const STORE_WAIT: Duration = Duration::from_secs(6);
+/// How long one list of the Widgets page, which is asked for every 2 s and has 5, waits for `git` and for the store to group its sessions.
+const GROUPS_GIT: Duration = Duration::from_millis(500);
+const GROUPS_STORE: Duration = Duration::from_secs(2);
 /// How long a join waits for the operations still holding the workspace it replaces: each holds it at most `STORE_WAIT`.
 const LET_GO_WITHIN: Duration = Duration::from_secs(10);
 /// A node or an invitation made from the command line, once queued, is settled or given up on within this. With the
@@ -380,6 +384,28 @@ impl SharedService {
         projects_reply(&store, after, running.link.status().state == LinkState::Connected, &running.workspace, &found)
     }
 
+    /// Says of each of `sessions` which node it stands under on the Widgets page, by the name the copy has for it: the one it was placed
+    /// in, of whatever kind, else, for a row of this daemon's, whose computer is `host`, the one it is suggested, as `shared.projects`
+    /// suggests it. None where nothing is joined and where the copy has no such node that is not retired. A folder `git` has not
+    /// answered for yet is asked on, and a later call says its node.
+    pub(crate) async fn group_widgets(self: &Arc<Self>, sessions: &mut [SessionWidgets], host: &str, rows: &Workspaces) {
+        let Ok(running) = self.joined() else { return };
+        let (service, of) = (self.clone(), rows.clone());
+        let found = timeout(GROUPS_GIT, tokio::spawn(async move { service.suggest.found(&of).await })).await.ok().and_then(Result::ok).unwrap_or_default();
+        let Ok(store) = timeout(GROUPS_STORE, running.link.store().lock()).await else { return };
+        let suggested: HashMap<&str, String> = found.iter().filter_map(|(row, found)| Some((row.as_str(), suggestion(&store, found)?))).collect();
+        for session in sessions {
+            let placed = session.project.as_ref().filter(|project| project.workspace == running.workspace).map(|project| project.node.clone());
+            let suggested = suggested.get(session.row.as_str()).filter(|_| session.host == host && session.project.is_none()).cloned();
+            let (guess, node) = (suggested.is_some(), placed.or(suggested));
+            session.group = node.and_then(|node| {
+                let fields = &store.record("node", &node).filter(|record| record.fields.get("state") != Some(&Field::Text("retired".into())))?.fields;
+                let name = match fields.get("name") { Some(Field::Text(name)) if !name.is_empty() => name.replace(char::is_control, " "), _ => node.clone() };
+                Some(WidgetGroup { node, name, suggested: guess })
+            });
+        }
+    }
+
     /// `shared.open_place`'s work: the place `shown`, one the project tree lists at the address its row showed, opened as files
     /// of its own project's chat among `rows`, the one whose session is `chat` where that is one (`running_chat`,
     /// `shared_place.rs`), its folder looked at within `bound`; or why it does not open
@@ -647,6 +673,14 @@ fn refusal_words(refused: &Refused, server: Option<u64>) -> String {
     format!("the server may be older than revision {revision} of the protocol, which added {added}, and refuses what it does not know; if its own words name another cause, that is the cause, and if not, ask whoever runs the server to update it. Its own words: {words}")
 }
 
+/// The node a row is suggested whose folder is `found`: the one whose pointers hold it, and none where several do.
+fn suggestion(store: &Store, found: &Found) -> Option<String> {
+    match owner(store, &Place { folder: &found.folder, path: &found.path, remotes: &found.remotes }) {
+        Owner::Node(node) => Some(node),
+        Owner::Several(_) | Owner::None => None,
+    }
+}
+
 /// The most bytes the tree of a `shared.projects` answer takes, so that the answer goes in one message. The rest of it is held
 /// by the 64 KiB kept back: the frame's own members, the workspace's name (at most 4,096 bytes) and the suggestions (about 80
 /// bytes each).
@@ -662,10 +696,7 @@ fn projects_reply(store: &Store, after: Option<u64>, connected: bool, workspace:
     let revision = store.revision();
     let suggested: Vec<Value> = found
         .iter()
-        .filter_map(|(row, f)| match owner(store, &Place { folder: &f.folder, path: &f.path, remotes: &f.remotes }) {
-            Owner::Node(node) => Some(json!({ "workspace_id": row, "node": node })),
-            Owner::Several(_) | Owner::None => None,
-        })
+        .filter_map(|(row, f)| Some(json!({ "workspace_id": row, "node": suggestion(store, f)? })))
         .collect();
     if after == Some(revision) {
         return Ok(json!({ "ok": true, "revision": revision, "unchanged": true, "connected": connected, "suggested": suggested }));

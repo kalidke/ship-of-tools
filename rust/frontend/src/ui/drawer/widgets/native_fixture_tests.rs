@@ -153,7 +153,7 @@ impl State {
     }
 
     /// Where the hub gives its page and a view can be made, that page is the drawer and the wall: made at the drawer's first need, told by
-    /// its fragment the shown session or all of them in the strip's order, each by its computer and its row there, whether it has the keys, and
+    /// its fragment the shown session, or all of them with the shown one, each by its computer and its row there, whether it has the keys, and
     /// to go one level out at the key its title names, which then does not leave the drawer; given the whole window while its title says that a
     /// full card shows, and told so; told to take its frame away as the drawer
     /// closes, and ended where it does not say in time that it did; and told nothing while something covers it. One that does not answer is
@@ -210,7 +210,7 @@ impl State {
             view.probe.calls().into_iter().rev().find_map(|call| if let Call::Navigate(url) = call { Some(url) } else { None }).unwrap_or_else(|| view.url.clone())
         };
         let session = |text: &str| sot_protocol::SessionWidgets {
-            host: FAR.into(), row: "id-distant".into(), handle: String::new(), name: "distant".into(), state: String::new(), widgets: vec![stage(text)],
+            host: FAR.into(), row: "id-distant".into(), handle: String::new(), name: "distant".into(), state: String::new(), widgets: vec![stage(text)], project: None, group: None,
         };
         let known = |told: Vec<Vec<sot_protocol::SessionWidgets>>| -> Vec<Vec<sot_protocol::SessionWidgets>> {
             told.into_iter().map(|of| of.into_iter().map(|mut s| { for w in &mut s.widgets { w.at = 0; } s }).collect()).collect()
@@ -239,6 +239,8 @@ impl State {
             s.redraw()
         };
         let whole = |s: &State| (s.layout_help.wall(), s.pane_rects.nav.width == 0, s.widgets_page.shown());
+        let (high, row) = (self.pane_rects.repl.height as f32 * self.canvas.cell_h(), 238.0 * self.window.scale_factor() as f32);
+        anyhow::ensure!(high >= row && high < row + 2.0 * self.canvas.cell_h(), "the drawer is {high} high, one row of cards {row}");
         titled(self, "Widgets: one card (keys: back)")?;
         anyhow::ensure!(whole(self) == (true, true, true) && last(&made) == at(&format!("session={project}&card&keys&back=1")), "a full card: {:?}, {}", whole(self), last(&made));
         titled(self, "Widgets")?;
@@ -268,7 +270,7 @@ impl State {
         self.redraw()?;
         anyhow::ensure!(words(self) == normal, "a page that answered again: {:?}", words(self));
         toggle(self)?;
-        anyhow::ensure!(last(&made) == at(&format!("all&order={project},{distant}&keys&back=1")), "the wall's page is at {}", last(&made));
+        anyhow::ensure!(last(&made) == at(&format!("all&shown={project}&keys&back=1")), "the wall's page is at {}", last(&made));
         for (text, heard) in [("one", false), ("two", true), ("two", false)] {
             self.on_workspaces(FAR.to_string(), other(text));
             self.redraw()?;

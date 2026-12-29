@@ -13,7 +13,12 @@ body { user-select: none; -webkit-user-select: none; }
 .away { visibility: hidden; }
 
 #room { position: absolute; inset: 0; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
-#field { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 340px)); gap: 14px; padding: 14px; }
+/* one grid of columns for all: a group is so many of them wide as its first row has cards. One row and the room around it is 238 high, which the
+   window gives the drawer (ONE_ROW in rust/frontend/src/ui/drawer/widgets/page.rs) */
+#field { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 340px)); gap: 22px 14px; padding: 14px; }
+.group { grid-column: span var(--wide); display: grid; grid-template-columns: repeat(var(--wide), minmax(0, 340px)); gap: 14px; align-content: start; }
+h2 { grid-column: 1 / -1; height: 24px; border-bottom: 1px solid var(--line); font-size: 15px; line-height: 18px; font-weight: 600; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+h2 small { margin-left: 4px; font-size: 12.5px; font-weight: 500; color: var(--dim); }
 
 /* the color of a state: of its dot, its graphic, its line and the words of its age */
 .card, .full { --state: var(--blue); --tone: var(--blue); --tone2: var(--aqua); --edge: var(--line); }

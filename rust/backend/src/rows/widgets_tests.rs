@@ -360,17 +360,21 @@ async fn the_page_is_given_every_computers_sessions_with_widgets() {
     project.write("epoch", r#"{"form": "progress", "value": 3, "of": 10}"#);
     let rows = Workspaces::new();
     let own = row(&rows, "a", project.dir.path(), Phase::Ready);
-    row(&rows, "b", empty.dir.path(), Phase::Ready);
+    let bare = row(&rows, "b", empty.dir.path(), Phase::Ready);
+    *bare.project.lock().unwrap() = Some(sot_protocol::ProjectRef { workspace: "w".into(), node: "n".into() });
     Looks::default().look(&rows.list()).await;
     let told = |host: &str, points: usize| SessionWidgets {
         host: host.into(), row: "ws-far-1".into(), handle: String::new(), name: "far".into(), state: "waiting".into(),
         widgets: vec![Widget::new("loss", 1, WidgetForm::Series { points: vec![0.123_456_789_012_345_6; points], unit: None })],
+        project: None, group: None,
     };
     let agents = json!({own.agent_name(): {"host": "host-a", "state": "blocked"}});
-    let given = sessions(&rows.list(), Some(&agents), "host-a", vec![told("host-b", 3), told("host-a", 3), SessionWidgets { widgets: Vec::new(), ..told("host-c", 0) }]);
+    let given = sessions(&rows.list(), Some(&agents), "host-a", vec![told("host-b", 3), told("host-a", 3), SessionWidgets { widgets: Vec::new(), ..told("host-c", 0) }], "");
     let named: Vec<_> = given.iter().map(|s| (s.host.as_str(), s.row.as_str(), s.name.as_str(), s.state.as_str())).collect();
     assert_eq!(named, [("host-a", own.workspace_id.as_str(), "a", "blocked"), ("host-b", "ws-far-1", "far", "waiting")]);
-    let many = sessions(&[], None, "host-a", (0..200).map(|_| told("host-b", MAX_WIDGET_POINTS)).collect());
+    let shown = sessions(&rows.list(), None, "host-a", Vec::new(), &format!("host-a/{}", bare.workspace_id));
+    assert_eq!(shown.iter().map(|s| (s.name.as_str(), s.project.is_some(), s.widgets.len())).collect::<Vec<_>>(), [("a", false, 1), ("b", true, 0)], "the shown one also without any, with its project");
+    let many = sessions(&[], None, "host-a", (0..200).map(|_| told("host-b", MAX_WIDGET_POINTS)).collect(), "");
     let bytes: usize = many.iter().map(|session| serde_json::to_vec(&session.widgets).unwrap().len()).sum();
     assert!(many.len() == 200 && bytes <= sot_protocol::MAX_WIDGETS_BYTES, "{bytes}");
 }

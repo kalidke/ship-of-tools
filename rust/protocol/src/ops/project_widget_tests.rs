@@ -434,11 +434,15 @@ fn a_window_tells_other_computers_sessions_and_an_unknown_widget_among_them_is_l
     let bar = json!({"name": "epoch", "form": "progress", "label": "epoch", "at": 5, "value": 3.0, "of": 10.0});
     let told = json!({"sessions": [
         {"host": "host-b", "row": "ws-a-1", "handle": "a@host-b", "name": "a", "widgets": [bar, {"name": "x", "form": "hologram", "label": "", "at": 5}]},
-        {"host": "host-c", "row": "ws-b-2"},
+        {"host": "host-c", "row": "ws-b-2", "project": {"workspace": "w", "node": "n"}, "group": {"node": "n", "name": "Atlas"}},
+        {"host": "host-c", "row": "ws-b-3", "project": 7},
     ]});
     let read: FeWidgetsReq = serde_json::from_value(told).unwrap();
     assert_eq!((read.sessions[0].widgets.len(), read.sessions[1].widgets.len()), (1, 0));
+    assert_eq!(read.sessions[1].group, Some(WidgetGroup { node: "n".into(), name: "Atlas".into(), suggested: false }));
+    assert_eq!((read.sessions[1].project.is_some(), &read.sessions[2].project), (true, &None), "a project this build cannot read is none");
     let wire = serde_json::to_value(&read).unwrap();
+    assert_eq!(wire["sessions"][1]["group"], json!({"node": "n", "name": "Atlas"}));
     assert_eq!(wire["sessions"][0], json!({"host": "host-b", "row": "ws-a-1", "handle": "a@host-b", "name": "a", "widgets": [bar]}));
     assert_eq!(serde_json::from_value::<FeWidgetsReq>(wire).unwrap(), read);
     assert!(crate::op::ALL.contains(&crate::op::FE_WIDGETS));
