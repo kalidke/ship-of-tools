@@ -288,7 +288,7 @@ A job shows how it is going with a [widget](widgets.md), a small file in its pro
 (see [A page that acts](#A-page-that-acts)) finds the widgets of a running session's folder on the session's entry, and
 draws them itself: `widgets`, a list by name, and `widget`, for a page that draws one: of those that are no image and no page and
 were written within 15 minutes of the last one written, the first by name. A widget has a `name`, a `label` (empty when none was given), the time of its last write as `at` in Unix seconds, a
-`state` (`done` or `failed`) once its job has ended, `now`, `value`, `of`, `read` and `every` where its job says [how it stands](widgets.md#The-file), a `form`, and the members of its form:
+`state` (`done`, `failed`, `asks` or `idle`) unless its job runs, `now`, `value`, `of`, `read` and `every` where its job says [how it stands](widgets.md#The-file), a `form`, and the members of its form:
 
 | `form` | members | what it is |
 |---|---|---|
@@ -296,10 +296,11 @@ were written within 15 minutes of the last one written, the first by name. A wid
 | `progress` | `value` and `of`, both numbers | how far a job is; `of` may be 0, so a page divides with care |
 | `series` | `points`, and `unit` when one was given | the last numbers in the order they came, at most 500 |
 | `image` | `file` | a PNG, a JPEG or an SVG, by its path from the session's project folder |
-| `page` | `page` and `size` | a live web page, which only the Widgets drawer shows: its data is not in the entry |
+| `page` | none | no graphic: the widget has a web page alone |
 
 For example `{"form": "progress", "name": "epoch", "label": "epoch", "at": 1767225600, "value": 3, "of": 10}`. A later release may add a
-form: draw the forms you know and skip a widget whose `form` you do not. An entry has neither key when there is no widget.
+form: draw the forms you know and skip a widget whose `form` you do not. A widget of any form may have a `page`, the web page that opens from its card in the Widgets drawer;
+what that page draws is not in the entry. An entry has neither key when there is no widget.
 
 For a session on another computer, the entry reaches the hub's `states` only while a window is connected to both computers, and it can be
 about 3 seconds behind plus the time of two round trips.

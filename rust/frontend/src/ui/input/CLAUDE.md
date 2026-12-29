@@ -144,9 +144,9 @@ file (`Space`, `ArrowUp`, `PageDown`, `F5`).
   scope and the Queue's (`page_keys::is_fixed`). `merge_text` drops one bound to an action of these scopes with one warning that names the
   action, and where none is left the action keeps what it had; one bound to an action of the four is not told (`projects.chat` on plain Enter).
 
-The Widgets page is told its keys in the same way (`KeyBindings::widget_bindings`): the actions of the scope `Widgets`, `widgets.large` among them, which the window's own drawing does not have, and the scroll by a page, each with all its
-keys. A chord that is the window's too never reaches the page. By its title, `Widgets (keys: back)`, it names the chords of `view.return_nav` and `pane.restore` (`widgets_by_title`, the name `back`), which would leave the drawer, while a widget is
-shown large or its page has the keys. The view takes them from the page all the same and tells them as named (`Spec::named_are_told`), and the window has the page come back to its tiles in place of running them (`run_page_chords`): a widget's page is a frame of
+The Widgets page is told its keys in the same way (`KeyBindings::widget_bindings`): the actions of the scope `Widgets` and the scroll by a page, each with all its
+keys. A chord that is the window's too never reaches the page. By its title, `Widgets (keys: back)`, it names the chords of `view.return_nav` and `pane.restore` (`widgets_by_title`, the name `back`), which would leave the drawer, while a full card
+is open. The view takes them from the page all the same and tells them as named (`Spec::named_are_told`), and the window has the page go one level out in place of running them (`run_page_chords`), from the widget's page to its card and from that to the small ones: a widget's page is a frame of
 the page and would have a key left to the page before it. Test: `the_widgets_page_is_told_the_drawers_keys_and_keeps_the_way_back`.
 
 Limits: `reload_keybindings` reaches a page's view only when the view is made again, for its keys and its chords alike; the page of a hub older

@@ -627,7 +627,9 @@ daemon's own.
     store, costs no other row its suggestion, and a first answer waits at most that bound; a page whose first read meets a `git` that uses it all is answered
     503 `handler_timeout` by the page's own 5 s and reads again. Suggestions are not part of the revision: they follow the rows
     and the pointers, which change without it, so they are made again for every answer, `unchanged` included, from the
-    pointers of the store held at that moment and the cached `git` facts. A suggestion places nothing and writes nothing: the
+    pointers of the store held at that moment and the cached `git` facts. The Widgets page's sessions stand under the same nodes (`SharedService::group_widgets`): each under the one it was placed in, of whatever kind, by the
+    name the copy has, else a row of this daemon's under its suggestion, said to be one; under none where nothing is joined, where the copy has no such node or a retired one, and for a session of another computer that was placed nowhere. That list is asked for every 2 s, so it waits 0.5 s for `git`, which goes on, and 2 s for the
+    store, and says without a group what did not come. Test: `the_widgets_sessions_stand_under_their_nodes`. A suggestion places nothing and writes nothing: the
     window shows it and a person's word places a session (`workspace.place`, rows' contract). Limit: a folder's links are
     resolved once, with the `git` answer, and a folder that does not answer keeps one blocking thread until the system answers. Tests (`shared_suggest_tests.rs`):
     `a_row_in_a_checkout_has_its_folder_its_path_and_its_remotes_read_from_git`,

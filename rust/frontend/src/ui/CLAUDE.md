@@ -1243,18 +1243,20 @@ The remaining concepts below still reach shared fields through `impl State` bloc
 - The Widgets drawer (`drawer/widgets/`): how the shown session's jobs are going, and on its key's second press every session's over
   the whole window (the wall). Two things can draw it, and one of them does: the Widgets page of the hub's own release (`page.rs`), where the hub gives one and this
   window can show a web view, and the window itself, on a Mac, under Wayland, with an older hub, and where the page's view ended or could not be made, until the next press of the drawer's key (`ReleasePage::again`).
-  - The page (`rust/backend/pages/widgets`; `rust/backend/pages/CLAUDE.md`) draws every widget and asks the hub for them by itself, so the window's drawing and its keys (`widgets_key`) rest while it does (`WidgetsPane.paged`).
+  - The page (`rust/backend/pages/widgets`; `rust/backend/pages/CLAUDE.md`) draws every widget, as small cards and as one full card, and asks the hub for them by itself, so the window's drawing and its keys (`widgets_key`) rest while it does (`WidgetsPane.paged`).
     It is asked for at the hub's hello (`ask_widgets_page`, `widgets.page`), its answer held by a `ReleasePage` (`release_page.rs`, the owner the overview has too), and its view is a third `PaneView`, the one of the pane `Repl`. It fills the drawer's rectangle, or the wall's, also while the preview shows a page.
   - The view is made at the drawer's first need of it (`sync_widgets_page`) and is kept while the drawer is closed, since one made anew costs a person 0.4 to 0.65 s at each opening on Windows. Closed, the page is told `closed` and asked every 0.1 s until it says that it holds no frame (`Answers::leave`); one that has not said so
     within 1.5 s has its view ended (`end_unanswered_widgets_page`), the home page over the window or not, and the drawer's next frame or its next opening makes another. So nothing any widget's page does goes on for longer behind a closed drawer, and `Ctrl+w` is the way out of one whose script does not end.
-    On Linux the tiles are drawn 0.12 s after the key where the view stands, and 0.34 to 0.47 s after it where it is made (2026-12-27, a virtual display, a debug build). The window waits while a view is made and then has the keys pressed meanwhile, `Ctrl+w` among them; one of the drawer's own, pressed before the page has the keys, does nothing.
+    On Linux the cards are drawn 0.12 s after the key where the view stands, and 0.34 to 0.47 s after it where it is made (2026-12-27, a virtual display, a debug build). The window waits while a view is made and then has the keys pressed meanwhile, `Ctrl+w` among them; one of the drawer's own, pressed before the page has the keys, does nothing.
   - Covered, by the Queue, Help, a dialog, the help's box or the home page, the drawer is not closed: the view is hidden and told nothing (`tell_widgets_page`), so what a person typed in a widget's page is there after.
-  - The fragment says what it shows: `session=<id>`, or `all&order=<ids>` with the sessions that have widgets in the strip's order, or `closed`; `&keys` while it has the keys; and `&back=<n>`, another number when it is to come back to its tiles. An id is a session's computer
+  - The fragment says what it shows: `session=<id>`, or `all&shown=<id>` with the session the window shows, or `closed`; `&keys` while it has the keys; `&card` while it has the whole window for a full card; and `&back=<n>`, another number when it is to go one level out. An id is a session's computer
     and its row's id there (`page_id`). Its go to a widget comes as the command `goto_widget` and is Enter's own (`go_to_widget`).
-  - The hub lists the page its own sessions, each with its work state. Those of the other computers this window is connected to the window tells it (`fe.widgets`, `tell_other_computers_widgets`): all of them, once at each change, while the page draws, and again at the
+  - A full card takes the whole window, also from the drawer. The page says by its title that one is open (`CARD_TITLE`; the view's guarantee 21, `Titled`), at each change of it the window sets `LayoutHelp::show_card`, and `&card` tells the page that the room is there. The card is the layout's and not the row's: it ends with the drawer, a switch of row, or a focus on a pane it covers.
+  - The drawer the page draws is as high as one row of its cards (`widgets_drawer_height`, from the page's sizes, the scale and the cell; at most 0.8 of the window), whatever the preset gives the other tenants, and the window's own drawing keeps the preset's.
+  - The hub lists the page its own sessions, each with its work state. Those of the other computers this window is connected to the window tells it (`fe.widgets`, `tell_other_computers_widgets`), with the project each was placed in and the shown one also with no widget: all of them, once at each change, while the page draws, and again at the
     hub's next connection. So the page has every session the window's own drawing has, each about as late.
-  - The keys: the page is told the drawer's actions and the scroll in its address, and has them all; the window's own chords pass from it as from any page. Those that leave the drawer, Escape among them, come told as named while its title says that a widget is large or its page has the keys
-    (input's contract; the view's guarantee 21), and then bring the page back to its tiles (`widgets_page_goes_back`). No widget's page sees them, so none can keep a person in it, nor send them out of it in the middle of a sentence.
+  - The keys: the page is told the drawer's actions and the scroll in its address, and has them all; the window's own chords pass from it as from any page. Those that leave the drawer, Escape among them, come told as named while its title says that a full card is open
+    (input's contract; the view's guarantee 21), and then take the page one level out (`widgets_page_goes_back`). No widget's page sees them, so none can keep a person in it.
   - While it shows, the page is asked every 2 s for a sign of life (`Answers`, `PaneView::ask`), since every widget's page runs with it. Where the first ask since its last answer is 5 s old, the drawer's title says that a widget's page holds up the others and to close the
     drawer and open it again.
   Tests: the State fixture `the_widgets_drawer_is_the_hubs_page_where_it_gives_one`; the page's own check (`rust/backend/pages/tests/widgets-check.mjs`, by hand). Limits: a web page and a picture of a session of another computer than the hub are
@@ -1266,8 +1268,8 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   - `Body` (`body.rs`, pure): one tile for each widget, of the shown session alone or of every session of the connected computers. One
     function places the tiles for the text, the figures, the mark and the scroll, in both views: as many across as fit at 28 cells,
     48 at the widest, those of a row as high as the highest needs. On the wall a tile has its session's name, its computer's where that
-    is not the hub, and how old it is, and the tiles are in parts, an empty one left out: failed, stopped updating (dim), those whose session asks (`blocked`), running, done,
-    and earlier (dim), by the wire's own rules (`Part::of`; wire guarantee 20). The Widgets page has the same parts, and the title counts them for both, of those that ask the sessions, by this computer's clock. A tile says when its job ended, or since when nothing was heard of it, with the day where that is not today (`clock`), and in a tile too narrow for both the day alone; what runs
+    is not the hub, and how old it is, and the tiles are in parts, an empty one left out: failed, those that ask or whose session does (`blocked`), stopped updating (dim), running, idle, done,
+    by the wire's own rules (`Part::of`; wire guarantee 20). The Widgets page has a state for each card by the same rules and stands them in groups, and the title counts the parts for both, by this computer's clock. One done on another day is not shown. A tile says when its job ended, or since when nothing was heard of it, with the day where that is not today (`clock`), and in a tile too narrow for both the day alone; what runs
     now, how far a job of another form than a bar is and what the session does, the page alone says. In a part they are in the strip's order
     (`RowPresentation::keys`), then by name, so a tile moves only when its part changes, or a widget before it comes or goes. The title says whose they are, and of the
     wall how many are in each part.
@@ -1277,7 +1279,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
     text shaped once): in the drawer, and on the wall those of a text, which has nothing else.
   - The time a running bar has left is its daemon's to say (`Widget.ends`, rows' contract); the drawing makes the words of it (`body::time_left`), no more exact than a pace is, and keeps its row free under the bar
     of every job that has not ended. The page says the same words (`Forms.left`).
-  - A `page` widget says that this window cannot show it.
+  - It has no full card and no groups: Enter goes to the session, and a widget that has a page and no graphic says that this window cannot show it.
   - Bars and lines are the pass's solid rectangles (`figures.rs`, pure), painted under the text with the tiles' grounds and
     cut to the drawer. A line has a rectangle for each step across, from the lowest to the highest it comes to there, so a
     peak between two steps shows.
@@ -1966,13 +1968,13 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   `a_switch_while_help_shows_returns_the_focus_help_took_and_never_moves_it_into_the_entered_drawer`.
 - The Widgets are the window's, as Help is, and not a row's: they cover the shown row's drawer (`covered`), which a row parks, and which
   is back at its height when they close (`close_widgets`), with the keys in the pane that had them (`widgets_from`), or in the tree where
-  the layout has that pane no more. The drawer goes along at a switch of row. Full height of this tenant is the wall (`wall`), on every
+  the layout has that pane no more. The drawer goes along at a switch of row. Full height of this tenant is every session's (`every_session`), and with a full card of the drawer's (`card`) it is the wall (`wall`), on every
   preset: `maximize_slot` gives it the whole area as it does a maximized pane, so nothing beneath is laid out, no terminal is resized
   and a web view is hidden. It stands only while it has the keys: a focus on any pane it covers ends it (`focus_moved`, from
   `State::set_focus` and each frame), and so does a switch of row. Help over it gives it back. The maximize key and the wide preview's do nothing on it. Another
   drawer's key opens that drawer at its own height, and another's full height never makes the wall. Pinned by
   `the_widgets_key_steps_the_drawer_the_whole_window_and_closed`, `the_wall_ends_as_the_focus_leaves_it_or_the_row`,
-  `the_widgets_drawer_goes_along_over_each_rows_own` and `help_and_the_other_drawers_over_the_widgets`. The Queue opened over the wall has
+  `the_widgets_drawer_goes_along_over_each_rows_own`, `a_full_card_has_the_whole_window_and_leaves_the_drawer` and `help_and_the_other_drawers_over_the_widgets`. The Queue opened over the wall has
   the same rectangle, and the wall is there as it was when the Queue closes; the Widgets' key over the Queue ends it, as any
   drawer's does, and the pane that had the keys before the Queue has them once the widgets close. Pinned by the Queue's two fixtures of the
   drawers beneath it.

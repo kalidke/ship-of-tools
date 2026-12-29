@@ -292,10 +292,10 @@ list.
 - **Watching the machines.** The Monitor drawer (`Ctrl+m`) shows CPU, GPU and
   memory across your Linux hosts, for example while a training run is going.
 - **Watching the jobs.** A job shows how it is going by writing one small file:
-  a text, a bar, a line of numbers, a picture, or the data of a live web page,
-  one that comes with Ship of Tools or its own. The Widgets drawer (`Ctrl+w`)
-  shows them for the session, and pressed again for every session on every
-  connected computer, over the whole window. See
+  a card with a number, a ring, a line of numbers or a picture, and where there
+  is more to see a web page that opens from it over the whole window. The
+  Widgets drawer (`Ctrl+w`) shows the session's cards, and pressed again those
+  of every session on every connected computer, in groups by project. See
   [Showing how a long job is going](guide/widgets.md).
 - **Smoother scrolling.** A scroll in the preview, the agent pane and the
   Chat, Terminal and REPL drawers arrives over a short time instead of

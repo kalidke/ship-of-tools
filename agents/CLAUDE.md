@@ -840,9 +840,9 @@ of each.
   `sot-capsule` started, found through the session's own process ancestors, since a session's shell has no
   `/dev/tty` and its output is captured. Linux and macOS only; the window's half, the copy to the clipboard of the
   session on screen, is the agent pane's (fe-ui). No test here: the skill's command reads the live process tree.
-- The skill `widget` (`claude/widget/`, and the row plugin's list `codex/shared-skills.txt`) tells a session to give a long job a live widget: the three answers its file gives and a program reads from the job (what runs, how far, how old), pictures of the task that goes on, the one-line forms, the ready-made pages and what each takes
-  (`references/widgets.md`), and a page of its own by one whole example, a page and the job that feeds it. It says that a live page shows only for a session on the hub, and that a session looks at its page once itself, drawn by a browser of this
-  computer, or says that it has not seen it. `show-result` only points there. The example, the job and the look were run as they stand in the text (2026-12-27); no test runs them. On Windows the Codex plugin leaves the skill out, since its commands
+- The skill `widget` (`claude/widget/`, and the row plugin's list `codex/shared-skills.txt`) tells a session to give a long job a live widget, the small card first: the three answers its file gives and a program reads from the job (what runs, how far, how old), which one graphic says how this job does, the one-line forms and the states; then the full card: when a page is worth it, the ready-made pages and what each takes
+  (`references/widgets.md`), and a page of its own by one whole example, a page and the job that feeds it. It says that a page is drawn for the whole window and that a small card never shows it, that a page shows only for a session on the hub, that a page which ends is told nothing, that an answer from a page is words and never a command to hardware or a confirmation, and that a session looks at its page once itself, drawn by a browser of this
+  computer, or says that it has not seen it. `show-result` only points there. The example, the job and the look were run as they stand in the text (2026-12-29); no test runs them. On Windows the Codex plugin leaves the skill out, since its commands
   were not checked from PowerShell. The format and the page are rows', wire's and pages' (`rust/backend/pages/CLAUDE.md`).
 - `sot-fe restart <session>` (`sot-fe/sot-fe-row.sh`, `send_workspace_restart`): the words and exit codes of rows' `workspace.restart`,
   which starts a marked Ready Codex session's agent again under this computer's Ship of Tools, in a new conversation (the
@@ -883,14 +883,14 @@ of each.
   reader meets half of it; two of the verb at once on one series can lose the points of one. The first use makes the folder with a
   `.gitignore` of `*` in it and changes no file of the project; a folder already there is left as it is. The name is `--name`
   (letters, digits, `-`, `_` and `.`, no `.` first, at most 200), else the label with a `-` for each run of other characters (its
-  first 200), else, with no label, a page's own, and `main` for the other forms. A label that leaves no name keeps nothing and says to give `--name`, since every such label would be one file. `--state done|failed` says how the job ended. A `series` adds its numbers to those its file has under the same label and
+  first 200), else, with no label, a page's own, and `main` for the other forms. A label that leaves no name keeps nothing and says to give `--name`, since every such label would be one file. `--state done|failed|asks|idle` says how it stands. A `series` adds its numbers to those its file has under the same label and
   unit, the last 500 kept, unless that series had ended or the file does not read; with a state and no number it ends the series
   there is. An image is a PNG, a JPEG or an SVG by its name, in the project's folder with every folder on the way resolved, and is written
-  as its path from there. A page is an HTML file by the same rule, or the bare name of one that comes with the release, which is not checked here (the tile says which there are); its data is one JSON object, from `--data <file>` or `--stdin`, and
-  its size `--size s|m|l`. With neither data nor size given it keeps those its file had, so a state alone ends it; data that is no object, or that makes the file more than 1 MB, is not kept. `clear` removes one name's file, or with no name every widget's file of the folder and nothing else.
-  Every form also takes what the line over a widget says (wire guarantee 20): `--now`, `--value` and `--of` (a progress has them as its two numbers), `--read` and `--every`. Without `--read` the file's own time counts; the command writes no
+  as its path from there. Any form takes a page, the widget's full card, by `--page`, and `page` is a widget with one and no graphic: an HTML file by the same rule, or the bare name of one that comes with the release, which is not checked here (the card says which there are); its data is one JSON object, from `--data <file>` or `--stdin`.
+  A call that names no page, or gives no data, keeps what its file had; data that is no object, or that makes the file more than 1 MB, is not kept. `--size` is read and does nothing. `clear` removes one name's file, or with no name every widget's file of the folder and nothing else.
+  Every form also takes what a card's frame says (wire guarantee 20): `--now`, `--value` and `--of` (a progress has them as its two numbers), `--read` and `--every`. Without `--read` the file's own time counts; the command writes no
   clock of its own. A job that ends (`--state`) with no `--now`, no `--value` and no data given keeps what its file last said of them.
-  It reads its own arguments before the dispatcher's flag loop (those, `--unit`, `--label`, `--name`, `--state`, `--size`, `--data`, `--stdin`, `--`; a negative
+  It reads its own arguments before the dispatcher's flag loop (those, `--unit`, `--label`, `--name`, `--state`, `--page`, `--size`, `--data`, `--stdin`, `--`; a negative
   number, `-inf` and `-nan` are arguments, a text that starts with `-` follows `--`). Exit 2 with the usage on standard error and nothing written is for a
   command line it cannot read and nothing else: an unknown form or flag, a missing or extra argument, a flag a form does not
   take, a name or a state that is none. What a job measured is content and never ends it (a job runs this under `set -e`): a number is a plain decimal with an
@@ -900,10 +900,10 @@ of each.
   numbers are read by one jq process however many there are. The jq program uses no name jq 1.6 reserves
   (`comm/tests/test-status-floor.sh` scans the staged scripts for them). It prints nothing when the widget was kept, and exits 0
   whenever the command line was readable, so a job may call it in its loop and go on; when no widget was kept it says why in
-  exactly one line of standard error, `widget not kept: ...`. Limit: a picture that is itself a link out of the folder is kept and
+  exactly one line of standard error, `widget not kept: ...`, and in one line when a label or a `--now` is past the 40 characters a card shows. Limit: a picture that is itself a link out of the folder is kept and
   shown nowhere. Bash 3.2 and Git Bash safe (a number's regex is held in a variable, no empty array is expanded).
   `tests/test-sot-fe-widget.sh` covers each form's file, what each says of its job, the names, the folder and git, a series' life, free text, the exit-2
-  cases, what a job measured, images in and out of the folder, a page and its data, `clear`, the rename, a folder that cannot be written and a native
+  cases, what a job measured, images in and out of the folder, a page and its data, a graphic with a page beside it, `clear`, the rename, a folder that cannot be written and a native
   jq's line endings; it is in the hermetic agents step of the Linux slow-checks job of `release-gate.yml`, and no hosted Windows job
   runs it.
 - `sot-fe shared read [<project> | .]` and `sot-fe shared change --stdin` (`sot-fe/sot-fe-shared.sh`, `send_shared_read` and

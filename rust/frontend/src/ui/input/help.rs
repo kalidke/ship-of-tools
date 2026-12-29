@@ -306,7 +306,7 @@ impl Context {
         match self.pane {
             Pane::Agent | Pane::Terminal => "These are SoT controls. The application inside the terminal owns its other shortcuts.",
             Pane::Monitor => "Monitor displays host resource charts. Use drawer or focus shortcuts to return to work.",
-            Pane::Widgets => "Each widget is a small file a job writes in its session's folder. A dim one has not been written for 15 minutes.",
+            Pane::Widgets => "Each widget is a small file a job writes in its session's folder. One that was not updated in time says so.",
             _ if self.editing => "Type to edit. Arrow keys move the cursor; Shift extends the selection. Save before closing to keep changes.",
             _ if self.prompt => "Type your value, confirm, or cancel. Navigation shortcuts are inactive while entering text.",
             _ => "Actions and shortcuts below use the current pane context and loaded keybindings.",
