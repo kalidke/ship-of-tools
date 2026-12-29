@@ -201,7 +201,7 @@ fn a_page_replaced_by_an_older_file_is_another() {
     std::fs::File::options().write(true).open(&draft).unwrap().set_modified(SystemTime::now() - Duration::from_secs(3600)).unwrap();
     std::thread::sleep(Duration::from_millis(30));
     project.write("run", r#"{"form": "page", "page": "run.html"}"#);
-    let made = || match project.one().unwrap().form { WidgetForm::Page { made, .. } => made.unwrap(), other => panic!("{other:?}") };
+    let made = || project.one().unwrap().made.unwrap();
     let before = made();
     assert_eq!(made(), before);
     std::thread::sleep(Duration::from_millis(30));
@@ -304,7 +304,7 @@ fn a_pages_file_is_in_the_project_and_its_last_write_is_told() {
     let project = Project::new();
     std::fs::write(project.dir.path().join("run.html"), "<p>1</p>").unwrap();
     let page = |page: &str| project.write("run", json!({"form": "page", "page": page, "size": "l", "made": 5, "data": {"a": 1}}).to_string());
-    let read = || project.one().map(|widget| match widget.form { WidgetForm::Page { page, made, .. } => (page, made.unwrap()), other => panic!("{other:?}") });
+    let read = || project.one().map(|widget| (widget.page.unwrap(), widget.made.unwrap()));
     // a minute ahead, so that the change these settings are themselves is not the last
     let now = (unix(SystemTime::now()) + 60) * 1000;
     let written = |path: PathBuf, at: u64| std::fs::File::options().write(true).open(path).unwrap().set_modified(UNIX_EPOCH + Duration::from_millis(at)).unwrap();
@@ -318,6 +318,9 @@ fn a_pages_file_is_in_the_project_and_its_last_write_is_told() {
         page(named);
         written(project.path("run"), now + 7);
         assert_eq!(read(), reads.then(|| (named.to_string(), now + 7)), "{named}");
+        project.write("run", json!({"form": "progress", "value": 1, "of": 2, "page": named}).to_string());
+        let bar = project.one().expect("a graphic stands without its page");
+        assert_eq!((bar.page.as_deref(), bar.made.is_some()), (reads.then_some(named), reads), "{named} beside a graphic");
     }
 }
 
@@ -328,16 +331,19 @@ async fn one_widget_is_given_whole_with_its_data() {
     std::fs::write(project.dir.path().join("run.html"), "<p>1</p>").unwrap();
     project.write("run", r#"{"form": "page", "page": "run.html", "data": {"loss": [0.9, 0.8]}}"#);
     project.write("odd", r#"{"form": "page", "page": "training", "data": [1]}"#);
+    project.write("fit", r#"{"form": "image", "file": "out/fit.png", "page": "run.html", "data": {"a": 1}}"#);
     let rows = Workspaces::new();
     let running = row(&rows, "a", project.dir.path(), Phase::Ready);
     let id = running.workspace_id.clone();
     let ended = row(&rows, "b", project.dir.path(), Phase::EndedNoRespawn);
-    let why = |row: &str, name: &str| whole(&rows.list(), row, name).err();
+    let why = |row: &str, name: &str| whole(&rows.list(), row, name, true).err();
     assert_eq!(why(&id, "run"), Some(NoWidget::NotShown), "nothing is given that no look has seen");
     Looks::default().look(&rows.list()).await;
-    let run = whole(&rows.list(), &id, "run").unwrap();
+    let run = whole(&rows.list(), &id, "run", true).unwrap();
     assert_eq!((run.data, run.file.as_deref(), run.root.as_path()), (json!({"loss": [0.9, 0.8]}), Some("run.html"), project.dir.path()));
-    let odd = whole(&rows.list(), &id, "odd").unwrap();
+    let fit = |page: bool| { let of = whole(&rows.list(), &id, "fit", page).unwrap(); (of.data, of.file) };
+    assert_eq!((fit(false), fit(true)), ((json!({"a": 1}), Some("out/fit.png".into())), (json!({"a": 1}), Some("run.html".into()))), "the picture of its small card, and the page of its full one");
+    let odd = whole(&rows.list(), &id, "odd", true).unwrap();
     assert_eq!((odd.data, odd.file), (json!({}), None), "what is no object is none, and a page of the release is no file of the folder");
     for (row, name) in [(ended.workspace_id.as_str(), "run"), (id.as_str(), "none"), ("ws-other", "run")] {
         assert_eq!(why(row, name), Some(NoWidget::NotShown), "{row} {name}");
@@ -429,7 +435,7 @@ async fn a_learning_networks_line_says_the_epochs_of_its_data() {
     assert_eq!(session.widgets().iter().map(|w| w.far()).collect::<Vec<_>>(), [Some((47.5, Some(120.0))), Some((2.0, Some(9.0))), None, None]);
     let said = &session.widgets()[3];
     assert_eq!((said.now.as_str(), said.read, said.every), ("network 2", Some(5), Some(60)));
-    let whole = whole(&rows.list(), &session.workspace_id, "a").expect("the widget");
+    let whole = whole(&rows.list(), &session.workspace_id, "a", true).expect("the widget");
     assert_eq!((whole.widget.far(), whole.data), (Some((47.5, Some(120.0))), data), "asked for whole it says the same, with its data");
 }
 
@@ -455,7 +461,7 @@ async fn a_folder_that_does_not_answer_holds_up_its_own_widgets_alone() {
     looks.look(&rows.list()).await;
     assert!(started.elapsed() < ANSWER, "the folder that is out is not waited for again: {:?}", started.elapsed());
     assert_eq!((said(&held), said(&free)), ("1".into(), "2".into()));
-    let one = |row: &Workspace| whole(&rows.list(), &row.workspace_id, "w").map(|of| of.widget.name);
+    let one = |row: &Workspace| whole(&rows.list(), &row.workspace_id, "w", false).map(|of| of.widget.name);
     // out is a folder whose own read is that old, and that read began a little after the look that waited for it
     let out = held.held_widgets().asked.expect("the read is held").elapsed();
     tokio::time::sleep(ANSWER.saturating_sub(out) + Duration::from_millis(1)).await;

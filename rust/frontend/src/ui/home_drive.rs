@@ -459,7 +459,7 @@ impl State {
                 }
                 sot_webview::Event::TookKeys => self.person_acted(),
                 // asked for of the Widgets page alone
-                sot_webview::Event::Named(_) | sot_webview::Event::Answered { .. } => {}
+                sot_webview::Event::Named(_) | sot_webview::Event::Titled(_) | sot_webview::Event::Answered { .. } => {}
                 sot_webview::Event::Gone(words) => self.home_event(Event::Gone(words)),
                 sot_webview::Event::Outside(url) => outside.push(url),
             }

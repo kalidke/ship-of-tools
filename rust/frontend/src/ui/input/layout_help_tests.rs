@@ -998,6 +998,38 @@ fn the_wall_ends_as_the_focus_leaves_it_or_the_row() {
     } }
 }
 
+/// A full card opened in the drawer has the whole window, from any preset, and leaves the drawer when it closes, when the focus goes to a pane
+/// under it and at a switch of session, which the drawer goes along with. The Widgets' key goes on from it to every session's, where a card
+/// changes nothing, and from there closes. Help over it gives it back.
+#[test]
+fn a_full_card_has_the_whole_window_and_leaves_the_drawer() {
+    for (name, base) in presets() {
+        let card = || { let mut h = Harness::new(DrawerContent::Closed, PaneFocus::Llm, false); h.cycle_on(WIDGETS, &base); h.layout.show_card(true); h };
+        let is = |h: &Harness| (h.layout.drawer(), h.layout.card(), h.layout.every_session());
+        let mut h = card();
+        assert_eq!((is(&h), h.layout.maximize_slot(PaneFocus::Repl, false)), ((WIDGETS, true, false), Some(Slot::Repl)), "{name}");
+        h.layout.frame_layout(&base, PaneFocus::Repl);
+        h.open(); h.close();
+        assert_eq!(is(&h), (WIDGETS, true, false), "{name}: a frame, and Help");
+        h.layout.show_card(false);
+        assert_eq!((is(&h), h.layout.wall()), ((WIDGETS, false, false), false), "{name}: closed");
+        let mut h = card();
+        h.layout.focus_moved(PaneFocus::Llm);
+        assert_eq!((is(&h), h.layout.wall()), ((WIDGETS, false, false), false), "{name}: the focus left it");
+        let mut h = card();
+        h.enter(RowDrawer::default(), PaneFocus::Repl);
+        assert_eq!((is(&h), h.layout.wall(), h.focus.focus()), ((WIDGETS, false, false), false, PaneFocus::Repl), "{name}: another session");
+        let mut h = card();
+        h.cycle_on(WIDGETS, &base);
+        assert_eq!(is(&h), (WIDGETS, false, true), "{name}: every session's");
+        for shown in [true, false] { h.layout.show_card(shown); assert_eq!(is(&h), (WIDGETS, false, true), "{name}: a card there"); }
+        h.cycle_on(WIDGETS, &base);
+        assert_eq!(h.layout.drawer(), DrawerContent::Closed, "{name}");
+        h.layout.show_card(true);
+        assert!(!h.layout.wall(), "{name}: a word that comes late");
+    }
+}
+
 /// The drawer of the shown session's widgets goes along at a switch, with the keys where they are, under Help too. Each row keeps
 /// its own drawer beneath it, at its height, and has it back when the widgets close.
 #[test]

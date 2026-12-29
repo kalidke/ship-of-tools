@@ -254,7 +254,7 @@ pub async fn run(opts: Opts) -> Result<()> {
             let agents = crate::comm::registry::registry::try_read_comm_agents().ok().map(serde_json::Value::Object);
             (crate::rows::widget_sessions(&widget_rows.list(), agents.as_ref(), &host, widget_windows.declared_widgets(page)), host)
         }),
-        one: Arc::new(move |row, name| crate::rows::whole_widget(&whole_rows.list(), row, name)),
+        one: Arc::new(move |row, name, page| crate::rows::whole_widget(&whole_rows.list(), row, name, page)),
     }).with_direct(
         Arc::new(move |workspace_id: String, handle: String, line: String, request_id: String| -> crate::pages::site::verbs::DirectReply {
             let rows = reply_rows.clone();

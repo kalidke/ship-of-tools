@@ -48,34 +48,34 @@ pub(in crate::ui) type WidgetKey = (WsKey, String);
 /// The drawer's cells, across and down.
 pub(in crate::ui) type Size = (usize, usize);
 
-/// The parts of the wall, in their order: what needs a person first, and last what goes on no more. The Widgets page has the same
-/// (`partOf` in `widgets.js`).
+/// The parts of the wall, in their order: what needs a person first. The Widgets page tells its cards' states the same way (`stateOf` in
+/// `widgets.js`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(in crate::ui) enum Part { Failed, Stopped, Asks, Running, Done, Earlier }
+pub(in crate::ui) enum Part { Failed, Asks, Stopped, Running, Done }
 
 impl Part {
-    /// The part of `widget`, whose session's own work state is `state`.
-    fn of(widget: &Widget, state: &str, now: u64) -> Part {
-        match widget.state {
+    /// The part of `widget`, whose session's own work state is `state`; none for one that was done on another day, which shows no more.
+    fn of(widget: &Widget, state: &str, now: u64) -> Option<Part> {
+        Some(match widget.state {
             Some(WidgetState::Failed) => Part::Failed,
-            _ if widget.earlier(now) => Part::Earlier,
+            Some(WidgetState::Asks) => Part::Asks,
+            Some(WidgetState::Done) if day(widget.at) != day(now) => return None,
             _ if widget.stopped(now) => Part::Stopped,
             _ if state == "blocked" => Part::Asks,
             Some(WidgetState::Done) => Part::Done,
             None => Part::Running,
-        }
+        })
     }
 
     /// The part's word after a count of `n`, in the title and on the wall.
     fn words(self, n: usize) -> &'static str {
         match self {
             Part::Failed => "failed",
+            Part::Asks if n == 1 => "waits for you",
+            Part::Asks => "wait for you",
             Part::Stopped => "stopped updating",
-            Part::Asks if n == 1 => "asks you",
-            Part::Asks => "ask you",
             Part::Running => "running",
             Part::Done => "done",
-            Part::Earlier => "earlier",
         }
     }
 
@@ -85,7 +85,7 @@ impl Part {
             Part::Failed => (Color::LightRed, (0xF1, 0x4C, 0x4C)),
             Part::Running | Part::Asks => (Color::White, (0x3B, 0x8E, 0xEA)),
             Part::Done => (Color::White, (0x2B, 0xC0, 0x7E)),
-            Part::Stopped | Part::Earlier => (Color::DarkGray, (0x50, 0x56, 0x5E)),
+            Part::Stopped => (Color::DarkGray, (0x50, 0x56, 0x5E)),
         }
     }
 }
@@ -155,6 +155,11 @@ fn number(n: f64) -> String {
     if text.contains('.') { text.trim_end_matches('0').trim_end_matches('.').to_string() } else { text }
 }
 
+/// The day of the Unix second `at` on this computer.
+fn day(at: u64) -> chrono::NaiveDate {
+    chrono::DateTime::from_timestamp(at as i64, 0).unwrap_or_default().with_timezone(&chrono::Local).date_naive()
+}
+
 /// The time of day of the Unix second `at` on this computer, with its day where that is not today's, and past a week the date alone: whole,
 /// and what of it a narrow tile has room for. The Widgets page says the same (`clock` in `widgets.js`).
 fn clock(at: u64, now: u64) -> [String; 2] {
@@ -184,7 +189,7 @@ fn words(widget: &Widget) -> String {
         WidgetForm::Progress { value, of } => format!("{} of {}", number(*value), number(*of)),
         WidgetForm::Series { points, unit } => points.last().map_or("no numbers yet".into(), |last| with_unit(number(*last), unit)),
         WidgetForm::Image { .. } => String::new(),
-        WidgetForm::Page { .. } => "this window cannot show it".into(),
+        WidgetForm::Page => "this window cannot show it".into(),
     };
     cell_row(&words).into_owned()
 }
@@ -215,9 +220,9 @@ impl Body {
             (self.wall, self.of, self.mark, self.at, self.top) = (wall, of, None, 0, 0);
         }
         self.tiles = groups.into_iter().flat_map(|Group { key, name, computer, state, widgets }| {
-            widgets.into_iter().map(move |widget| Tile {
-                key: (key.clone(), widget.name.clone()), session: name.clone(), computer: computer.clone(), part: Part::of(&widget, &state, now), widget,
-            })
+            widgets.into_iter().filter_map(move |widget| Some(Tile {
+                key: (key.clone(), widget.name.clone()), session: name.clone(), computer: computer.clone(), part: Part::of(&widget, &state, now)?, widget,
+            }))
         }).collect();
         self.tiles.sort_by_key(|tile| tile.part);
         self.at = self.tiles.iter().position(|tile| Some(&tile.key) == self.mark.as_ref()).unwrap_or(self.at);
@@ -238,12 +243,12 @@ impl Body {
         if !self.wall {
             return self.of.clone();
         }
-        let counts = [Part::Failed, Part::Stopped, Part::Asks, Part::Running, Part::Done, Part::Earlier].into_iter()
+        let counts = [Part::Failed, Part::Asks, Part::Stopped, Part::Running, Part::Done].into_iter()
             .map(|part| (self.count(part), part)).filter(|(n, _)| *n > 0).map(|(n, part)| (n, part.words(n)));
         std::iter::once("every session".to_string()).chain(counts.map(|(n, word)| format!("{n} {word}"))).collect::<Vec<_>>().join(" · ")
     }
 
-    /// How many are in a part: tiles, or of those whose session asks, the sessions.
+    /// How many are in a part: tiles, or of those that wait for a person, the sessions.
     fn count(&self, part: Part) -> usize {
         let of = self.tiles.iter().filter(|tile| tile.part == part);
         if part == Part::Asks { of.map(|tile| &tile.key.0).collect::<std::collections::HashSet<_>>().len() } else { of.count() }
@@ -259,7 +264,7 @@ impl Body {
         match widget.form {
             WidgetForm::Image { .. } => 0,
             WidgetForm::Value { .. } => BIG_ROWS,
-            WidgetForm::Page { .. } => 1,
+            WidgetForm::Page => 1,
             _ if self.wall => 1,
             _ => BIG_ROWS,
         }
@@ -269,7 +274,7 @@ impl Body {
     /// grow as that comes.
     fn rows_of(&self, widget: &Widget) -> usize {
         self.head() + self.word_rows(widget) + match widget.form {
-            WidgetForm::Value { .. } | WidgetForm::Page { .. } => 0,
+            WidgetForm::Value { .. } | WidgetForm::Page => 0,
             WidgetForm::Progress { .. } => 1 + usize::from(widget.state.is_none()),
             WidgetForm::Series { .. } => PLOT_ROWS,
             WidgetForm::Image { .. } => PICTURE_ROWS[usize::from(self.wall)],
@@ -355,7 +360,7 @@ impl Body {
         let Tile { key, session, computer, widget, part } = &self.tiles[at.tile];
         let (x, w, ink) = (at.x + 1, at.w.saturating_sub(2), part.ink().0);
         let plain = |color| Style::default().fg(color);
-        let old = matches!(part, Part::Stopped | Part::Earlier);
+        let old = *part == Part::Stopped;
         let muted = if old { Color::DarkGray } else { Color::Gray };
         let age = ago(now.saturating_sub(widget.read_at()));
         let mut row = at.top;
@@ -371,6 +376,7 @@ impl Body {
         let (said, since, said_ink) = match widget.state {
             Some(WidgetState::Failed) => ("failed", widget.at, Color::LightRed),
             Some(WidgetState::Done) => ("done", widget.at, Color::LightGreen),
+            Some(WidgetState::Asks) => ("waits for you", widget.at, Color::White),
             // on the wall the part's line says the rest
             None if widget.stopped(now) => (if self.wall { "since" } else { "no update since" }, widget.read_at(), Color::Yellow),
             None => ("", now, Color::DarkGray),
@@ -417,7 +423,7 @@ impl Body {
             out.push((Figure::Ground { marked: at.tile == self.at, failed: *part == Part::Failed }, CellSpan { x: at.x, y: y(at.top), w: at.w, h: at.h }, paint));
             let (head, said) = (self.head(), self.word_rows(widget));
             let (figure, row, h) = match &widget.form {
-                WidgetForm::Value { .. } | WidgetForm::Page { .. } => (None, 0, 0),
+                WidgetForm::Value { .. } | WidgetForm::Page => (None, 0, 0),
                 WidgetForm::Progress { value, of } => (Some(Figure::Bar(if *of > 0.0 { (value / of).clamp(0.0, 1.0) } else { 0.0 })), head + said, 1),
                 WidgetForm::Series { points, .. } => (Some(Figure::Plot(points)), head, at.h - head - said),
                 WidgetForm::Image { file } => (Some(Figure::Picture { key: key.clone(), file, at: widget.at }), head, at.h - head),

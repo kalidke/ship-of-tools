@@ -310,7 +310,13 @@ impl Live {
         });
         // WebKit tells of a title that ends with its page too, when the next page or the empty one is committed.
         let named = page.clone();
-        wk.connect_title_notify(move |w| named.left.borrow_mut().titled(&by_title, &w.title().unwrap_or_default()));
+        wk.connect_title_notify(move |w| {
+            let title = w.title().unwrap_or_default();
+            named.left.borrow_mut().titled(&by_title, &title);
+            if named.named_are_told {
+                say(&Event::Titled(title.into()));
+            }
+        });
         // WebKit lets a press pass by, and this handler runs, as the second pass of a key (or under a script's dialog, where a press
         // given again passes by again): the page has answered that it did not take it, and WebKit marks its next press as that one
         // and has GTK deliver the key again. GTK delivers no press to a window that is not viewable, so an answer that comes after

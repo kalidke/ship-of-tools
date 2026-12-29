@@ -1,5 +1,5 @@
-// How the four small forms of a widget are drawn: a text, a ring, a line of numbers, a picture. Each is given the element it
-// fills, the widget, the element's size in pixels and whether it is shown large, and draws it whole; nothing is kept between two draws.
+// How a widget's graphic is drawn: a text, how much of a whole is done, a line of numbers, a picture. Each is given the element it fills,
+// the widget and the element's size in pixels, small in a card or as large as the window, and draws it whole; nothing is kept between two draws.
 (() => {
 'use strict';
 const SVG = 'http://www.w3.org/2000/svg';
@@ -26,35 +26,38 @@ let made = 0;
 function value(at, w, { width, height }) {
   const text = [...w.text].length + (w.unit ? [...w.unit].length * .5 + 1 : 0), one = (width - 36) / Math.max(3, text) / .56;
   // on one line where that is still large, else on two
-  const px = one >= 26 ? Math.min(one, height * .46, 120) : Math.min(clamp((width - 36) / Math.max(3, text / 2) / .62, 15, 26), height * .3);
+  const px = one >= 26 ? Math.min(one, height * .5, 120) : Math.min(clamp((width - 36) / Math.max(3, text / 2) / .62, 15, width > 600 ? 56 : 26), height * .3);
   at.className = 'value'; at.replaceChildren(size(withUnit(el('span', '', w.text), w.unit), px));
 }
 
+// The ring says the part, and beside it stand the two numbers and what is left.
 function progress(at, w, { width, height }) {
-  const part = w.of > 0 ? clamp(w.value / w.of, 0, 1) : 0, percent = `${Math.floor(part * 100)}%`, d = Math.min(height - 24, width - 36, 260);
-  if (d < 60) return value(at, { text: percent }, { width, height });   // no room for a ring
-  const id = `tone${++made}`, line = Math.max(6, d * .085), r = (d - line) / 2, round = 2 * Math.PI * r, mid = d / 2;
+  const part = w.of > 0 ? clamp(w.value / w.of, 0, 1) : 0, d = Math.min(height - 16, width * .36, 320), id = `tone${++made}`, line = d * .09, r = (d - line) / 2, round = 2 * Math.PI * r, mid = d / 2;
   const stops = ['--tone', '--tone2'].map((name, i) => { const s = svg('stop', { offset: i }); s.style.stopColor = `var(${name})`; return s; });
   const arc = svg('circle', { class: 'arc', cx: mid, cy: mid, r, 'stroke-width': line, 'stroke-dasharray': round, 'stroke-dashoffset': round * (1 - part), transform: `rotate(-90 ${mid} ${mid})` });
-  arc.style.stroke = `url(#${id})`; if (!part) arc.style.stroke = 'none';
-  const words = svg('text', { class: 'part-of', x: mid, y: mid + d * .083, 'font-size': d * .24 }, percent);
-  at.className = 'progress';
-  at.replaceChildren(svg('svg', { width: d, height: d, viewBox: `0 0 ${d} ${d}` }, svg('defs', {}, svg('linearGradient', { id, x1: 0, y1: 0, x2: 1, y2: 1 }, ...stops)), svg('circle', { class: 'round', cx: mid, cy: mid, r, 'stroke-width': line }), arc, words));
+  arc.style.stroke = part ? `url(#${id})` : 'none';
+  const ring = svg('svg', { width: d, height: d, viewBox: `0 0 ${d} ${d}` }, svg('defs', {}, svg('linearGradient', { id, x1: 0, y1: 0, x2: 1, y2: 1 }, ...stops)), svg('circle', { class: 'round', cx: mid, cy: mid, r, 'stroke-width': line }), arc,
+    svg('text', { class: 'part-of', x: mid, y: mid + d * .083, 'font-size': d * .24 }, `${Math.floor(part * 100)}%`));
+  const far = [...`${number(w.value)} of ${number(w.of)}`].length, room = width - d - 58, px = clamp(room / far / .54, 13, d * .3), words = el('div');
+  words.append(size(el('span', '', `${number(w.value)} of ${number(w.of)}`), px)); if (w.left) words.append(size(el('small', '', w.left), clamp(px * .55, 13, 26)));
+  at.className = 'progress'; at.replaceChildren(ring, words);
 }
 
 function series(at, w, { width, height }) {
-  const p = w.points, last = p.at(-1), id = `under${++made}`, big = clamp(Math.min(height * .2, width * .11), 18, 44);
+  const p = w.points, last = p.at(-1), id = `under${++made}`, big = clamp(Math.min(height * .24, width * .11), 18, 56);
   at.className = 'series';
   if (!p.length) { at.replaceChildren(el('div', 'last', 'no numbers yet')); return; }
   let low = Infinity, high = -Infinity; for (const v of p) { low = Math.min(low, v); high = Math.max(high, v); } const flat = high === low, span = flat ? 1 : high - low;
-  const top = big + 22, foot = height - 14, x = (i) => p.length < 2 ? width / 2 : 2 + i * (width - 16) / (p.length - 1), y = (v) => flat ? (top + foot) / 2 : foot - (v - low) / span * (foot - top);
+  const top = big + 12, foot = height - 10, x = (i) => p.length < 2 ? width / 2 : 2 + i * (width - 16) / (p.length - 1), y = (v) => flat ? (top + foot) / 2 : foot - (v - low) / span * (foot - top);
   const line = p.length < 2 ? '' : p.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join('');
   const stops = [[0, .42], [1, 0]].map(([offset, o]) => { const s = svg('stop', { offset, 'stop-opacity': o }); s.style.stopColor = 'var(--tone)'; return s; });
   const under = svg('path', { class: 'under', d: line && `${line}L${x(p.length - 1).toFixed(1)} ${height}L${x(0).toFixed(1)} ${height}Z` }); under.style.fill = `url(#${id})`;
   const dot = [x(p.length - 1), y(last)], ring = (name, r) => svg('circle', { class: name, cx: dot[0], cy: dot[1], r });
   const bound = (v, px) => { const b = el('span', 'bound', number(v)); b.style.top = `${px.toFixed(0)}px`; return b; };
+  // the ends of the scale stand at its right, but where the line's own end is
+  const bounds = flat ? [] : [bound(high, top - 18), bound(low, foot - 14)].filter((b) => Math.abs(parseFloat(b.style.top) + 8 - dot[1]) > 16);
   at.replaceChildren(svg('svg', { viewBox: `0 0 ${width} ${height}` }, svg('defs', {}, svg('linearGradient', { id, x1: 0, y1: 0, x2: 0, y2: 1 }, ...stops)), under, svg('path', { class: 'soft', d: line }), svg('path', { class: 'line', d: line }), ring('halo', 7), ring('end', 3)),
-    size(withUnit(el('div', 'last', number(last)), w.unit), big), ...(flat || height < 110 ? [] : [bound(high, top - 20), bound(low, foot - 14)].filter((b, i) => Math.abs(parseFloat(b.style.top) + 8 - dot[1]) > 16 || dot[0] < width - 60)));
+    size(withUnit(el('div', 'last', number(last)), w.unit), big), ...bounds);
 }
 
 // The picture at `url`. The one that was there stays until the new one has come whole; `failed` is told where it cannot be drawn.

@@ -26,11 +26,8 @@ pub const WIDGET_RUNS_SECS: u64 = 15 * 60;
 /// And one that says it, after this many times that long, and never before a minute.
 const MISSED: u64 = 3;
 const LEAST_SECS: u64 = 60;
-/// One that ended, or was not written, this many seconds ago is one of earlier; where it is written seldom, after ten times that long.
-pub const WIDGET_EARLIER_SECS: u64 = 3600;
-const SELDOM: u64 = 10;
-/// The longest path of an `image` widget's file or of a `page` widget's page, in characters: a longer one is no widget, since a
-/// cut path names another file.
+/// The longest path of an `image` widget's file or of a widget's page, in characters: a longer one is none, since a cut path names
+/// another file.
 pub const MAX_WIDGET_FILE: usize = 512;
 /// The most bytes the widgets of one answer take, as JSON ([`fit_widgets`]). Each entry says its newest twice, so with this
 /// they take at most half of an envelope and never fail the list that carries them.
@@ -59,7 +56,7 @@ impl ProjectRef {
     }
 }
 
-/// The shape of a widget, by `form` on the wire and in its file. A form this build does not know does not decode, and a
+/// The graphic of a widget's small card, by `form` on the wire and in its file. A form this build does not know does not decode, and a
 /// reader of a record that holds one reads it as no widget ([`lenient_widget`], [`lenient_widgets`]).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "form", rename_all = "snake_case")]
@@ -86,42 +83,22 @@ pub enum WidgetForm {
     Image {
         file: String,
     },
-    /// A web page that draws what the file's `data` holds: one in the session's folder, by the same path, which ends in `.html`, or
-    /// by its bare name one that comes with the release ([`is_ready_page`]). The data is no member here: a list and a declaration say
-    /// that there is such a widget, and who draws it reads the data from its file.
-    Page {
-        page: String,
-        /// One this build does not know reads as the middle one.
-        #[serde(default, deserialize_with = "lenient_size")]
-        size: WidgetSize,
-        /// The last write of the page or of its data, in Unix milliseconds, as the daemon that reads the folder sees it, and never from the
-        /// widget's file: who shows the page asks for the widget again when this moves, which `at` does only once a second.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        made: Option<u64>,
-    },
+    /// None of these: the widget has a page ([`Widget::page`]), and its small card shows how far its job is, or what runs.
+    Page,
 }
 
-/// How much room a page is given: one tile, two side by side, or two by two.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum WidgetSize {
-    S,
-    #[default]
-    M,
-    L,
-}
-
-/// Whether a `page` widget's `page` names one that comes with the release, and no file of the session's folder.
+/// Whether a widget's `page` names one that comes with the release, and no file of the session's folder.
 pub fn is_ready_page(page: &str) -> bool {
     !page.to_ascii_lowercase().ends_with(".html")
 }
 
-/// How a job ended. A widget with none is of a job that runs.
+/// How a job ended, or that it waits for its person. A widget with none is of a job that runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum WidgetState {
     Done,
     Failed,
+    Asks,
 }
 
 /// How far a job is. A member that is no number is none.
@@ -136,7 +113,8 @@ pub struct HowFar {
 /// One widget of a session's folder: the file `.sot-widgets/<name>.json` there, and `at`, the Unix second of its last write.
 /// On the wire the form's own members sit beside the others, for example
 /// `{"form":"progress","name":"epoch","label":"epoch","at":1767225600,"value":3,"of":10}`. What every widget may say of its job, whatever
-/// its form, is `now`, `value` and `of`, `read` and `every`.
+/// its form, is `now`, `value` and `of`, `read` and `every`; and every one may have a `page`. A `size`, which a page once had, is read by
+/// nobody.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Widget {
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -161,6 +139,15 @@ pub struct Widget {
     /// How many seconds lie between two readings.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "lenient_seconds_up")]
     pub every: Option<u64>,
+    /// Its full card, a web page that draws what the file's `data` holds: one in the session's folder, by an image's kind of path, which ends
+    /// in `.html`, or by its bare name one that comes with the release ([`is_ready_page`]). The data is no member here: a list and a
+    /// declaration say that there is such a page, and who draws it reads the data from the file.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "lenient_text")]
+    pub page: Option<String>,
+    /// The last write of the page or of its data, in Unix milliseconds, as the daemon that reads the folder sees it, and never from the
+    /// widget's file: who shows the page asks for the widget again when this moves, which `at` does only once a second.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub made: Option<u64>,
     #[serde(flatten)]
     pub form: WidgetForm,
     /// Of every form but `progress`, whose own members these two are ([`Widget::far`]): of one it is none.
@@ -187,20 +174,24 @@ fn said(now: &str) -> String {
 impl Widget {
     /// The widget of a job that runs and says nothing of itself but its form.
     pub fn new(name: impl Into<String>, at: u64, form: WidgetForm) -> Self {
-        Widget { name: name.into(), label: String::new(), at, state: None, ends: None, now: String::new(), read: None, every: None, form, how_far: HowFar::default() }
+        Widget { name: name.into(), label: String::new(), at, state: None, ends: None, now: String::new(), read: None, every: None, page: None, made: None, form, how_far: HowFar::default() }
     }
 
     /// The widget as the wire may carry it: the one function of its bounds, which the reader of a widget's file and every
     /// reader of a peer's widget applies. A label is cut to `MAX_WIDGET_LABEL` characters, a text to `MAX_WIDGET_TEXT`, a unit to `MAX_WIDGET_UNIT` (an empty one is none), and a series keeps its last
     /// `MAX_WIDGET_POINTS` points; a cut is never a refusal. A number JSON cannot carry (not finite) never reaches the wire:
     /// a series drops that point (before it keeps its last ones). `None` for those that have nothing to cut to: a progress
-    /// with such a number, an image or a page whose path is empty or longer than `MAX_WIDGET_FILE`, a page of the release whose name has
-    /// anything but letters, digits, `-` and `_`, and a name longer than `MAX_WIDGET_NAME`.
+    /// with such a number, an image whose path is empty or longer than `MAX_WIDGET_FILE`, and a name longer than `MAX_WIDGET_NAME`. A page
+    /// of such a path, or one of the release whose name has anything but letters, digits, `-` and `_`, is no page, and a widget of the form
+    /// `page` is none without one.
     pub fn bounded(self) -> Option<Widget> {
         if self.name.chars().count() > MAX_WIDGET_NAME {
             return None;
         }
         let unit_of = |unit: Option<String>| unit.filter(|u| !u.is_empty()).map(|u| cut(u, MAX_WIDGET_UNIT));
+        let named = |page: &String| (1..=MAX_WIDGET_FILE).contains(&page.chars().count())
+            && (!is_ready_page(page) || page.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')));
+        let page = self.page.filter(named);
         let form = match self.form {
             WidgetForm::Value { text, unit } => WidgetForm::Value { text: cut(text, MAX_WIDGET_TEXT), unit: unit_of(unit) },
             WidgetForm::Progress { value, of } if value.is_finite() && of.is_finite() => WidgetForm::Progress { value, of },
@@ -211,17 +202,15 @@ impl Widget {
                 WidgetForm::Series { points, unit: unit_of(unit) }
             }
             WidgetForm::Image { file } if (1..=MAX_WIDGET_FILE).contains(&file.chars().count()) => WidgetForm::Image { file },
-            WidgetForm::Page { page, size, made }
-                if (1..=MAX_WIDGET_FILE).contains(&page.chars().count())
-                    && (!is_ready_page(&page) || page.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))) => WidgetForm::Page { page, size, made },
-            WidgetForm::Image { .. } | WidgetForm::Page { .. } => return None,
+            WidgetForm::Page if page.is_some() => WidgetForm::Page,
+            WidgetForm::Image { .. } | WidgetForm::Page => return None,
         };
         let finite = |n: Option<f64>| n.filter(|n| n.is_finite());
         let how_far = HowFar { value: finite(self.how_far.value), of: finite(self.how_far.of) };
         Some(Widget {
             name: self.name, label: cut(self.label, MAX_WIDGET_LABEL), at: self.at, state: self.state, ends: self.ends, now: said(&self.now),
             // nothing was read after the file that says so was written: a later second is of another clock, or no count of seconds
-            read: self.read.map(|read| read.min(self.at)), every: self.every.filter(|secs| *secs > 0), form, how_far,
+            read: self.read.map(|read| read.min(self.at)), every: self.every.filter(|secs| *secs > 0), made: self.made.filter(|_| page.is_some()), page, form, how_far,
         })
     }
 
@@ -243,12 +232,6 @@ impl Widget {
         let bound = self.every.map_or(WIDGET_RUNS_SECS, |secs| secs.saturating_mul(MISSED).max(LEAST_SECS));
         self.state.is_none() && now.saturating_sub(self.read_at()) > bound
     }
-
-    /// Whether it is one of earlier at the Unix second `now`. One that failed is not, until it is written again or taken away.
-    pub fn earlier(&self, now: u64) -> bool {
-        let seldom = self.every.filter(|_| self.state.is_none()).unwrap_or(0).saturating_mul(SELDOM);
-        self.state != Some(WidgetState::Failed) && now.saturating_sub(self.at) > WIDGET_EARLIER_SECS.max(seldom)
-    }
 }
 
 fn keep_last(points: &mut Vec<f64>, max: usize) {
@@ -260,7 +243,7 @@ fn keep_last(points: &mut Vec<f64>, max: usize) {
 /// draws, which an image and a page are not: the first by name of those written within [`WIDGET_RUNS_SECS`] of the last written, so it stays
 /// the same one while a job writes several in turn, and after the job.
 pub fn one_widget(widgets: &[Widget]) -> Option<Widget> {
-    let drawn = || widgets.iter().filter(|w| !matches!(w.form, WidgetForm::Image { .. } | WidgetForm::Page { .. }));
+    let drawn = || widgets.iter().filter(|w| !matches!(w.form, WidgetForm::Image { .. } | WidgetForm::Page));
     let last = drawn().map(|w| w.at).max()?;
     drawn().filter(|w| last - w.at < WIDGET_RUNS_SECS).min_by(|a, b| a.name.cmp(&b.name)).cloned()
 }
@@ -363,9 +346,9 @@ fn lenient_seconds_up<'de, D: Deserializer<'de>>(d: D) -> Result<Option<u64>, D:
     Ok(lenient_number(d)?.filter(|secs| *secs > 0.0).map(|secs| secs.ceil() as u64))
 }
 
-/// `deserialize_with` for a page's size, read as a widget's state is.
-fn lenient_size<'de, D: Deserializer<'de>>(d: D) -> Result<WidgetSize, D::Error> {
-    Ok(serde_json::from_value(serde_json::Value::deserialize(d)?).unwrap_or_default())
+/// `deserialize_with` for a page's name: what is no text is none.
+fn lenient_text<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    Ok(serde_json::Value::deserialize(d)?.as_str().map(String::from))
 }
 
 fn read_widget(raw: serde_json::Value) -> Option<Widget> {

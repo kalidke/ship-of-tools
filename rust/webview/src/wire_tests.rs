@@ -24,7 +24,7 @@ fn every_command_and_event_is_one_json_line_that_reads_back() {
     ] {
         round_trip(command);
     }
-    for event in [Event::Chord(2), Event::Named(2), Event::Answered { framed: true }, Event::TookKeys, Event::Outside("http://elsewhere/".into()), Event::Gone("it ended".into())] {
+    for event in [Event::Chord(2), Event::Named(2), Event::Titled("Widgets\n\u{e9}".into()), Event::Answered { framed: true }, Event::TookKeys, Event::Outside("http://elsewhere/".into()), Event::Gone("it ended".into())] {
         round_trip(event);
     }
     round_trip(Hello { protocol: PROTOCOL, webkit: "2.52.6".into() });

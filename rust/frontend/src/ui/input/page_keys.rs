@@ -110,8 +110,8 @@ impl KeyBindings {
         serde_json::json!(told.map(|s| (s.name, keys(s))).collect::<BTreeMap<_, _>>()).to_string()
     }
 
-    /// What the Widgets page's title leaves to it: named `back`, while a widget is shown large or its page has the keys, the keys that
-    /// would leave the drawer, which then only come back to the tiles.
+    /// What the Widgets page's title leaves to it: named `back`, while a widget's full card shows, the keys that would leave the drawer,
+    /// which then only lead one level out.
     pub(in crate::ui) fn widgets_by_title(&self) -> sot_webview::ByTitle {
         let back = [Action::ReturnNav, Action::RestoreLayout].iter().flat_map(|a| self.view_chords(*a)).collect();
         vec![("back".to_string(), back)]

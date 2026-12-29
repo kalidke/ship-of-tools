@@ -129,8 +129,7 @@ actions! {
     WidgetsDown, "widgets.down", ["ArrowDown"], "Widget below", "Mark the widget below in the Widgets drawer.", "Widgets", Widgets;
     WidgetsUp, "widgets.up", ["ArrowUp"], "Widget above", "Mark the widget above in the Widgets drawer.", "Widgets", Widgets;
     WidgetsPrev, "widgets.prev", ["ArrowLeft"], "Previous widget", "Mark the previous widget in the Widgets drawer.", "Widgets", Widgets;
-    WidgetsOpen, "widgets.open", ["Enter"], "Go to the session", "Show the session of the marked widget, and of a picture its file in the preview.", "Widgets", Widgets;
-    WidgetsLarge, "widgets.large", ["Space"], "One widget, large", "Show the marked widget alone, as large as the drawer or the window, and back.", "Widgets", Widgets;
+    WidgetsOpen, "widgets.open", ["Enter"], "Open the card", "Show the marked widget's full card over the whole window; on a full card, go to its session, and of a picture to its file in the preview. A window that draws the widgets itself goes to the session at once.", "Widgets", Widgets;
     ScrollLineUp, "view.scroll_line_up", ["Alt+ArrowUp"], "Scroll up one line", "Scroll without moving the input cursor.", "Scroll", Scroll;
     ScrollLineDown, "view.scroll_line_down", ["Alt+ArrowDown"], "Scroll down one line", "Scroll without moving the input cursor.", "Scroll", Scroll;
     TableLeft, "preview.table_left", ["h", "ArrowLeft"], "Scroll left", "Move horizontally through a wide text table.", "Text", Text;

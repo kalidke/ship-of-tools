@@ -14,7 +14,7 @@ _widget_usage() {
         echo "       sot-fe widget series <number>... [--unit <u>]"
         echo "       sot-fe widget image <file>"
         echo "       sot-fe widget page <file.html | name of a ready-made page> [--data <file.json> | --stdin] [--size s|m|l]"
-        echo "       each also takes --label <l>, --name <n> and --state done|failed; a text that starts with '-' follows --"
+        echo "       each also takes --label <l>, --name <n> and --state done|failed|asks; a text that starts with '-' follows --"
         echo "       and says of its job: --now <what runs>, --value <n> and --of <n> (how far), --read <Unix second>, --every <seconds>"
         echo "       sot-fe widget clear [--name <n>]"
     } >&2
@@ -43,7 +43,7 @@ _widget_file() {
 # `sot-fe widget <form> ...`: $@ is the verb's whole argument list after `widget`.
 set_widget() {
     local form="" label="" unit="" name="" state="" size="" data="" flags_done=false arg n
-    local now="" value="" of="" read="" every="" facts_out=""
+    local now="" value="" of="" read="" every="" facts_out="" long=""
     local args=() good=() left_out=0 first_left=""
     local re='^-?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?$'
     while [ $# -gt 0 ]; do
@@ -73,7 +73,7 @@ set_widget() {
                         [ "${#2}" -le 200 ] || _widget_usage "a name is at most 200 characters"
                         name="$2" ;;
                     --state)
-                        case "$2" in done|failed) state="$2" ;; *) _widget_usage "a state is done or failed; a job with none runs" ;; esac ;;
+                        case "$2" in done|failed|asks) state="$2" ;; *) _widget_usage "a state is done, failed or asks (it waits for its person); a job with none runs" ;; esac ;;
                 esac
                 shift 2 ;;
             # A negative number is an argument, not a flag, and so is a measured -inf or -nan: it is content, left out below.
@@ -214,5 +214,11 @@ set_widget() {
         echo "widget kept without $left_out word(s) that are not finite numbers (the first is '$first_left')." >&2
     fi
     [ -z "$facts_out" ] || echo "widget kept without ${facts_out#, }: that takes a finite number." >&2
+    # In characters, whatever the locale: a byte that goes on with one is none of its own.
+    for arg in label now; do
+        n="$(printf '%s' "${!arg}" | LC_ALL=C tr -d '\200-\277' | wc -c | tr -d ' ')"
+        [ "$n" -le 40 ] || long="${long:+$long, }--$arg has $n"
+    done
+    [ -z "$long" ] || echo "widget kept; its card shows 40 characters: $long." >&2
     exit 0
 }

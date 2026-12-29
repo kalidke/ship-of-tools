@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use super::*;
 use crate::{Chord, ChordKey};
 
-const HELLO: &str = r#"echo '{"protocol":4,"webkit":"2.52.6"}'"#;
+const HELLO: &str = r#"echo '{"protocol":5,"webkit":"2.52.6"}'"#;
 const BOUND: Duration = Duration::from_secs(10);
 
 static FOLDERS: AtomicU32 = AtomicU32::new(0);
@@ -125,7 +125,7 @@ fn another_protocol_is_refused_with_words() {
     let folder = Folder::new();
     let helper = folder.helper(&format!("echo $$ > $DIR/pid\necho '{{\"protocol\":99,\"webkit\":\"x\"}}'\nexec sleep 30"));
     let Err(Unavailable(words)) = open_at(&helper, BOUND) else { panic!("a helper of another protocol started") };
-    assert!(words.contains("protocol 99") && words.contains("this window 4"), "{words}");
+    assert!(words.contains("protocol 99") && words.contains("this window 5"), "{words}");
     assert!(gone(folder.pid()), "the refused helper was left running");
 }
 

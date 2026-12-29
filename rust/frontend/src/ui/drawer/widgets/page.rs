@@ -12,25 +12,29 @@ use crate::ui::release_page::{escape, Effect, Page};
 use crate::ui::*;
 use super::body::Group;
 
-/// The fragments: every session's widgets, and none, at which the page takes its frames away.
+/// The fragments: every session's widgets, and none, at which the page takes its frame away; and what the page is told beside one session's
+/// while the window gives it its whole room for one full card.
 const ALL: &str = "all";
 const CLOSED: &str = "closed";
+const CARD: &str = "&card";
+/// How the page's title begins while a full card shows (`sayTitle` in `widgets.js`).
+const CARD_TITLE: &str = "Widgets: one card";
 /// While the page shows it is asked every so often whether it answers.
 const ASK: Duration = Duration::from_secs(2);
 /// The first ask it has not answered is this old when the drawer says so.
 const LATE: Duration = Duration::from_secs(5);
-/// A page whose drawer was closed has this long to say that its frames are gone, and is asked this often.
+/// A page whose drawer was closed has this long to say that its frame is gone, and is asked this often.
 const LEAVE: Duration = Duration::from_millis(1500);
 const ASK_LEAVING: Duration = Duration::from_millis(100);
 
-/// Whether the page answers. Every widget's page runs in one process with it, so one whose script does not end stops them all, and would
+/// Whether the page answers. A widget's own page runs in one process with it, so one whose script does not end stops the cards, and would
 /// go on behind a closed drawer.
 #[derive(Default)]
 pub(super) struct Answers {
     asked: Option<Instant>,
     /// The first ask since its last answer.
     since: Option<Instant>,
-    /// When the drawer was closed, until the page has said that its frames are gone.
+    /// When the drawer was closed, until the page has said that its frame is gone.
     leaving: Option<Instant>,
 }
 
@@ -59,7 +63,7 @@ impl Answers {
         *self = Self { leaving: Some(now), ..Self::default() };
     }
 
-    /// It has not said in time that its frames are gone.
+    /// It has not said in time that its frame is gone.
     fn stuck(&self, now: Instant) -> bool {
         self.leaving.is_some_and(|at| now.saturating_duration_since(at) >= LEAVE)
     }
@@ -130,15 +134,21 @@ impl State {
         self.layout_help.row_drawer().content == DrawerContent::Widgets
     }
 
-    /// What the page is told to show, the wall, the shown session's widgets or nothing, and how often it was told to come back to its tiles.
+    /// The page shows one widget in full, as its title last said.
+    pub(in crate::ui) fn widgets_card_open(&self) -> bool {
+        self.widgets_paged() && self.widgets.card
+    }
+
+    /// What the page is told to show, every session's widgets, the shown session's or nothing, and how often it was told to go one level out.
     fn widgets_fragment(&self, keys: bool) -> String {
         if !self.widgets_open() {
             return CLOSED.to_string();
         }
-        let what = if self.layout_help.wall() {
+        let what = if self.layout_help.every_session() {
             format!("{ALL}&order={}", self.widget_order())
         } else {
-            format!("session={}", self.page_id(&self.active_ws_key()).unwrap_or_default())
+            let card = if self.layout_help.card() { CARD } else { "" };
+            format!("session={}{card}", self.page_id(&self.active_ws_key()).unwrap_or_default())
         };
         format!("{what}{}&back={}", if keys { KEYS } else { "" }, self.widgets.back)
     }
@@ -188,9 +198,9 @@ impl State {
         }
     }
 
-    /// Run in the frame after the other views are placed: the page fills `drawer`, over the whole window on the wall, or is hidden where a
+    /// Run in the frame after the other views are placed: the page fills `drawer`, on the wall the whole window, or is hidden where a
     /// dialog or the help's box would be under it. It is told once what it shows and whether it has the keys, and asked whether it
-    /// answers, while it shows: covered it is told nothing, so what a person typed in a widget's page is there after. Closed, it is told to take its frames away.
+    /// answers, while it shows: covered it is told nothing, so what a person typed in a widget's page is there after. Closed, it is told to take its frame away.
     pub(in crate::ui) fn place_widgets_page(&mut self, drawer: ScreenRect, dialog: bool, help: Option<ScreenRect>) {
         let paged = self.widgets_paged();
         let at = pane_page_bounds(paged, drawer, dialog, help);
@@ -206,7 +216,7 @@ impl State {
         }
     }
 
-    /// Ends the view of a page that was to leave with its drawer and has not said that it did, whatever its frames do; the drawer's next
+    /// Ends the view of a page that was to leave with its drawer and has not said that it did, whatever its frame does; the drawer's next
     /// frame, or its next opening, makes another.
     pub(in crate::ui) fn end_unanswered_widgets_page(&mut self) {
         if self.widgets.answers.leaving.is_some() && self.widgets_web.ended() {
@@ -222,8 +232,8 @@ impl State {
         self.widgets.answers.next()
     }
 
-    /// The key that would leave the drawer was pressed while a widget is large or its page has the keys, as the page's title says: the
-    /// page comes back to its tiles. No widget's page has seen the key, nor can one give the keys back by itself.
+    /// The key that would leave the drawer was pressed while a full card shows, as the page's title says: the page goes one level out, from a
+    /// widget's own page that has the keys to its card, else to the small cards. No widget's page has seen the key.
     pub(in crate::ui) fn widgets_page_goes_back(&mut self) {
         self.widgets.back = self.widgets.back.wrapping_add(1);
         self.tell_widgets_page();
@@ -243,7 +253,8 @@ impl State {
         }
     }
 
-    /// What the page's view said: its chords are kept to run (`run_page_chords`), its end has the window draw the drawer, and a person's
+    /// What the page's view said: its chords are kept to run (`run_page_chords`), its title that a full card opened or closed, which has the
+    /// whole window while it shows, its end has the window draw the drawer, and a person's
     /// click into the page gave it the keys. It opens no address outside its own.
     pub(in crate::ui) fn drain_widgets_view(&mut self) {
         let said = self.widgets_page.drain(false);
@@ -251,8 +262,15 @@ impl State {
             let open = self.widgets_open();
             self.widgets.answers.answered(framed, open);
         }
+        if let Some(title) = said.titled {
+            self.widgets.card = title.starts_with(CARD_TITLE);
+            self.layout_help.show_card(self.widgets.card);
+            self.window.request_redraw();
+        }
         for words in said.ended {
             self.widgets.answers = Answers::default();
+            self.widgets.card = false;
+            self.layout_help.show_card(false);
             self.widgets_page.ended();
             self.widgets_web.gone(words);
         }

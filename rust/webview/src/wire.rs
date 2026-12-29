@@ -7,9 +7,9 @@ use serde::{Deserialize, Serialize};
 use crate::{Bounds, ByTitle, Chord};
 
 /// Changes with any change to the lines below; the window refuses a helper that says another. It counts from the first
-/// release that carries the helper, so a helper and a window of one release always agree. 4 since `Open` has `named_are_told`
-/// and there is `Ask`.
-pub const PROTOCOL: u32 = 4;
+/// release that carries the helper, so a helper and a window of one release always agree. 5 since the page's title
+/// is told.
+pub const PROTOCOL: u32 = 5;
 
 /// What the helper says first, and the whole of what `sot-webview --probe` prints: the protocol it speaks and the
 /// WebKitGTK it is linked to.

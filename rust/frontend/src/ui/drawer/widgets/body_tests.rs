@@ -101,30 +101,32 @@ fn a_few_tiles_are_larger_and_words_larger_only_where_they_fit() {
     assert_eq!((shown(&body, (60, 9))[1].trim(), body.figures((60, 9)).len()), (long, 1));
 }
 
-/// The wall is in parts: what failed first, then what is updated no more, then those whose session asks, those that run, those that are done
-/// and those of earlier, each left out where it is empty. In a part the tiles are in the sessions' order, and each says whose it is, on
+/// The wall is in parts: what failed first, then what waits for its person, by its session's question or its own word, then what is updated no
+/// more, those that run and those that were done today, each left out where it is empty; one done on another day is not there. In a part the tiles are in the sessions' order, and each says whose it is, on
 /// which computer, and how old what it says is.
 #[test]
 fn the_wall_is_in_parts_and_its_title_counts_them() {
     use WidgetState::{Done, Failed};
     let body = wall(vec![
-        group("alpha", None, vec![bar("a1", 1.0, 2.0), ended(Done, aged(7200, bar("a2", 2.0, 2.0))), aged(15 * 60 + 1, value("a3")), ended(Done, bar("a4", 2.0, 2.0))]),
+        group("alpha", None, vec![bar("a1", 1.0, 2.0), ended(Done, aged(86_400, bar("a2", 2.0, 2.0))), aged(15 * 60 + 1, value("a3")), ended(Done, bar("a4", 2.0, 2.0))]),
         group("beta", Some("box-b"), vec![ended(Failed, aged(16 * 60, value("b1"))), Widget { read: Some(NOW - 15 * 60), ..bar("b2", 1.0, 4.0) }]),
         asks(group("gamma", None, vec![value("c1"), ended(Done, value("c2"))])),
     ]);
-    assert_eq!(body.title(), "every session · 1 failed · 1 stopped updating · 1 asks you · 2 running · 1 done · 1 earlier", "one session asks, beside two tiles");
+    assert_eq!(body.title(), "every session · 1 failed · 1 waits for you · 1 stopped updating · 2 running · 1 done", "one session asks, beside two tiles");
     let both = wall(vec![asks(group("a", None, vec![value("v")])), asks(group("b", None, vec![value("v"), value("w")]))]);
-    assert_eq!((both.title().as_str(), shown(&both, (58, 9))[0].as_str()), ("every session · 2 ask you", "ask you"));
+    assert_eq!((both.title().as_str(), shown(&both, (58, 9))[0].as_str()), ("every session · 2 wait for you", "wait for you"));
+    let own = wall(vec![group("a", None, vec![ended(WidgetState::Asks, aged(80_000, value("v")))])]);
+    assert_eq!(own.title(), "every session · 1 waits for you", "however long its job waits already");
     let size = (58, 40);
     let lines = shown(&body, size);
     let at = |what: &str| lines.iter().position(|line| line.contains(what)).unwrap_or_else(|| panic!("no {what:?} in {lines:#?}"));
-    assert_eq!([0, 6, 12, 18, 25, 31].map(|row| lines[row].as_str()), ["failed", "stopped updating", "asks you", "running", "done", "earlier"]);
+    assert_eq!([0, 6, 12, 18, 25].map(|row| lines[row].as_str()), ["failed", "waits for you", "stopped updating", "running", "done"]);
     assert_eq!(lines[1], format!(" beta box-b{}16 min ago", " ".repeat(6)));
     assert!(lines[2].starts_with(" b1 ") && lines[2].ends_with(&format!("failed {}", clock(NOW - 16 * 60, NOW)[0])), "{:?}", lines[2]);
-    assert!(lines[8].starts_with(" a3 ") && lines[8].ends_with(&format!(" since {}", clock(NOW - 15 * 60 - 1, NOW)[0])), "{:?}", lines[8]);
+    assert!(lines[14].starts_with(" a3 ") && lines[14].ends_with(&format!(" since {}", clock(NOW - 15 * 60 - 1, NOW)[0])), "{:?}", lines[14]);
     assert_eq!(lines[19], format!(" alpha{}now   beta box-b{}15 min ago", " ".repeat(18), " ".repeat(6)));
-    assert_eq!((lines[21].as_str(), at("c1"), at("a4"), at("a2")), (" 1 of 2                       1 of 4", 14, 27, 33));
-    assert!(lines[32].ends_with("2 h ago"));
+    assert_eq!((lines[21].as_str(), at("c1"), at("a4")), (" 1 of 2                       1 of 4", 8, 27));
+    assert!(!lines.iter().any(|line| line.contains("a2")));
     let ground = |failed| CellSpan { x: 0, y: if failed { 1 } else { 19 }, w: 28, h: if failed { 4 } else { 5 } };
     let figures = body.figures(size);
     assert_eq!(figures[0], (Figure::Ground { marked: true, failed: true }, ground(true), (0xF1, 0x4C, 0x4C)));
@@ -169,8 +171,8 @@ fn a_tile_says_how_its_job_ended_or_how_old_it_is() {
         assert_eq!(of(aged(secs, epoch())), (format!("no update since {}", clock(NOW - secs, NOW)[0]), dim));
     }
     assert_eq!(of(Widget { read: Some(NOW - 61), every: Some(5), ..epoch() }), (format!("no update since {}", clock(NOW - 61, NOW)[0]), dim), "by what it says of its readings");
+    assert_eq!(of(ended(Done, epoch())), (format!("done {}", clock(NOW, NOW)[0]), done));
     for secs in [0, 3600] {
-        assert_eq!(of(aged(secs, ended(Done, epoch()))), (format!("done {}", clock(NOW - secs, NOW)[0]), done));
         assert_eq!(of(aged(secs, ended(Failed, epoch()))), (format!("failed {}", clock(NOW - secs, NOW)[0]), failed));
     }
 }
@@ -254,10 +256,13 @@ fn the_time_left_is_no_more_exact_than_its_pace() {
     }
 }
 
-/// Where the window draws the drawer itself, a web page says that it cannot be shown, in a tile of its own among the others.
+/// Where the window draws the drawer itself, a widget that is a web page alone says that it cannot be shown, in a tile of its own among the
+/// others; one with a graphic beside its page shows that.
 #[test]
 fn a_page_says_that_this_window_cannot_show_it() {
-    let page = widget("run", WidgetForm::Page { page: "w/run.html".into(), size: sot_protocol::WidgetSize::L, made: None });
+    let page = Widget { page: Some("w/run.html".into()), ..widget("run", WidgetForm::Page) };
+    let bar = Widget { page: page.page.clone(), ..bar("epoch", 3.0, 10.0) };
+    assert!(drawer(vec![bar]).figures((60, 8)).iter().any(|(figure, ..)| *figure == Figure::Bar(0.3)));
     let lines = shown(&drawer(vec![page.clone(), value("stage")]), (60, 8));
     assert_eq!(lines[1], " this window cannot show it");
     assert!(shown(&wall(vec![group("alpha", None, vec![page])]), (60, 12)).concat().contains("this window cannot show it"));

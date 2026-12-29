@@ -115,8 +115,13 @@ pub(crate) fn open(window: &dyn HasWindowHandle, spec: Spec) -> Result<WindowsVi
             }
         })
         .with_document_title_changed_handler({
-            let left = left.clone();
-            move |title| left.borrow_mut().titled(&spec.by_title, &title)
+            let (left, events) = (left.clone(), events.clone());
+            move |title| {
+                left.borrow_mut().titled(&spec.by_title, &title);
+                if named_are_told {
+                    events.push(Event::Titled(title));
+                }
+            }
         })
         .build_as_child(&window)
         .map_err(|e| build_failed(&e))?;

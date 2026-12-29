@@ -160,24 +160,22 @@ fn widget_of(name: &str, stamp: Stamp, json: Value) -> Option<Widget> {
         members.extend(said);
     }
     let mut widget = serde_json::from_value::<Widget>(Value::Object(members)).ok()?.bounded()?;
-    if let WidgetForm::Page { made, .. } = &mut widget.form {
-        *made = Some(stamp.changed);
-    }
+    widget.made = widget.page.is_some().then_some(stamp.changed);
     Some(widget)
 }
 
-/// The widget with the file it names as it is in the folder now, or none where that is no file for it. A page of the folder is made anew
-/// by each change of its data or of itself.
+/// The widget with the picture and the page it names as they are in the folder now, or none where the picture is no file for it. A page that
+/// is none is left out, and with it a widget that has nothing else. A page of the folder is made anew by each change of its data or of itself.
 fn placed(files: &FilesMode, mut widget: Widget) -> Option<Widget> {
-    match &mut widget.form {
-        WidgetForm::Image { file } => *file = inside(files, file, &["png", "jpg", "jpeg", "svg"])?,
-        WidgetForm::Page { page, made, .. } if !sot_protocol::is_ready_page(page) => {
-            *page = inside(files, page, &["html"])?;
-            *made = (*made).max(std::fs::metadata(files.root_path().join(&*page)).ok().map(|of| Stamp::of(&of).changed));
-        }
-        _ => {}
+    if let WidgetForm::Image { file } = &mut widget.form {
+        *file = inside(files, file, &["png", "jpg", "jpeg", "svg"])?;
     }
-    Some(widget)
+    if let Some(named) = widget.page.take_if(|page| !sot_protocol::is_ready_page(page)) {
+        widget.page = inside(files, &named, &["html"]);
+        let written = widget.page.as_ref().and_then(|page| std::fs::metadata(files.root_path().join(page)).ok());
+        widget.made = widget.made.max(written.map(|of| Stamp::of(&of).changed)).filter(|_| widget.page.is_some());
+    }
+    Some(widget).filter(|widget| widget.form != WidgetForm::Page || widget.page.is_some())
 }
 
 /// The path of the file a widget names, from the folder, with `/`: of one of `kinds` by its name, and inside the folder with every
@@ -205,9 +203,9 @@ pub(crate) fn sessions(rows: &[Arc<Workspace>], agents: Option<&Value>, host: &s
 }
 
 /// The widget `name` that the running row `row` shows, whole and read now: with its file's `data`, which no list carries, and where the picture
-/// or the page of the folder it names stands, its path from there with every link followed. A folder that has not answered the look that is
+/// of its small card, or for its full card (`page`) the page of the folder it names stands, its path from there with every link followed. A folder that has not answered the look that is
 /// out for longer than a look waits is not asked a second time. Blocks.
-pub(crate) fn whole(rows: &[Arc<Workspace>], row: &str, name: &str) -> Result<WidgetFile, NoWidget> {
+pub(crate) fn whole(rows: &[Arc<Workspace>], row: &str, name: &str, page: bool) -> Result<WidgetFile, NoWidget> {
     let row = rows.iter().find(|ws| ws.workspace_id == row).filter(|ws| ws.widgets().iter().any(|widget| widget.name == name)).ok_or(NoWidget::NotShown)?;
     if row.held_widgets().asked.is_some_and(|since| since.elapsed() > ANSWER) {
         return Err(NoWidget::FolderOut);
@@ -215,15 +213,15 @@ pub(crate) fn whole(rows: &[Arc<Workspace>], row: &str, name: &str) -> Result<Wi
     let files = row.files_mode().map_err(|_| NoWidget::NotShown)?;
     let (stamp, file) = open_file(&files, name).ok_or(NoWidget::NotShown)?.map_err(|_| NoWidget::InAWrite)?;
     let json = json_in(file).ok_or(NoWidget::InAWrite)?;
-    given(row, &files, name, stamp, json).ok_or(NoWidget::NotShown)
+    given(row, &files, name, page, stamp, json).ok_or(NoWidget::NotShown)
 }
 
-fn given(row: &Workspace, files: &FilesMode, name: &str, stamp: Stamp, json: Value) -> Option<WidgetFile> {
+fn given(row: &Workspace, files: &FilesMode, name: &str, page: bool, stamp: Stamp, json: Value) -> Option<WidgetFile> {
     let data = json.get("data").filter(|data| data.is_object()).cloned().unwrap_or_else(|| serde_json::json!({}));
     let widget = placed(files, widget_of(name, stamp, json)?)?;
     let named = match &widget.form {
+        _ if page => widget.page.as_ref().filter(|page| !sot_protocol::is_ready_page(page)),
         WidgetForm::Image { file } => Some(file),
-        WidgetForm::Page { page, .. } if !sot_protocol::is_ready_page(page) => Some(page),
         _ => None,
     };
     let file = match named {

@@ -87,6 +87,21 @@ case_each_form_is_one_file() {
     [ "$bad" = 0 ]
 }
 
+# A job that waits for its person says so, and a label or a `now` past the 40 characters a card shows is kept whole and said in one line,
+# counted in characters whatever the locale; 40 are not.
+case_a_card_shows_40_characters_and_a_job_may_wait_for_its_person() {
+    local e40 e41 loc bad=0
+    e40="$(printf '\303\251%.0s' $(seq 40))"; e41="${e40}x"
+    widget -- value ok --name w --state asks --label "$e40" --now "$e40"
+    quiet && [ "$(jq -r .state "$DIR/w.json")" = asks ] || { said; bad=1; }
+    for loc in C C.UTF-8; do
+        widget LC_ALL=$loc -- value ok --name w --label "$e41" --now "$e41$e40"
+        [ "$SH_RC" = 0 ] && [ -z "$SH_OUT" ] && [ "$SH_ERR" = "widget kept; its card shows 40 characters: --label has 41, --now has 81." ] \
+            && [ "$(jq -r .now "$DIR/w.json")" = "$e41$e40" ] || { echo "$loc: $(said)"; bad=1; }
+    done
+    [ "$bad" = 0 ]
+}
+
 # The folder the verb makes is not seen by git, and no file of the project is changed for it.
 case_the_folder_is_kept_out_of_git() {
     git -C "$ROOT" init -q || return 2
@@ -125,7 +140,7 @@ case_a_name_is_made_of_the_label() {
     local run=train_lr0.001_bs64_hidden256_dropout0.1_seed
     for c in "latest fit|latest-fit" "../../etc|etc" "|main" "${run}1|${run}1" "${run}2|${run}2"; do
         widget -- value ok --label "${c%%|*}"
-        quiet && [ -f "$DIR/${c#*|}.json" ] || { echo "$c: $(said) $(ls "$DIR")"; bad=1; }
+        [ "$SH_RC" = 0 ] && [ -z "$SH_OUT" ] && [ -f "$DIR/${c#*|}.json" ] || { echo "$c: $(said) $(ls "$DIR")"; bad=1; }
     done
     widget -- value ok --label "a label" --name a..b_1
     quiet && [ "$(jq -r .label "$DIR/a..b_1.json")" = "a label" ] || { said; bad=1; }
@@ -402,6 +417,7 @@ SH
 }
 
 check "each form is one file"                                                    case_each_form_is_one_file
+check "a card shows 40 characters, and a job may wait for its person"          case_a_card_shows_40_characters_and_a_job_may_wait_for_its_person
 check "the folder is kept out of git"                                            case_the_folder_is_kept_out_of_git
 check "the project is the session's folder or the one it is run in"              case_the_project_is_the_sessions_folder_or_the_one_it_is_run_in
 check "free text arrives as typed"                                               case_free_text_arrives_as_typed

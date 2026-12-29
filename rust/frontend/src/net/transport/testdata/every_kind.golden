@@ -64,7 +64,7 @@
 > {"v":4,"id":65,"kind":"req","op":"workspace.create","payload":{"label":"","project_root":"","reopen":"roc.chat"}}
 > {"v":4,"id":66,"kind":"req","op":"workspace.delete_chat","payload":{"chat":"dch.chat"}}
 > {"v":4,"id":67,"kind":"req","op":"widgets.page","payload":{}}
-> {"v":4,"id":68,"kind":"req","op":"fe.widgets","payload":{"sessions":[{"handle":"fw.handle","host":"fw.host","name":"fw.name","row":"fw.row","state":"fw.state","widgets":[{"at":121,"ends":122,"every":125,"form":"page","label":"fww.label","made":123,"name":"fww.name","now":"fww.now","of":127.0,"page":"fww.html","read":124,"size":"s","value":126.0}]}]}}
+> {"v":4,"id":68,"kind":"req","op":"fe.widgets","payload":{"sessions":[{"handle":"fw.handle","host":"fw.host","name":"fw.name","row":"fw.row","state":"fw.state","widgets":[{"at":121,"ends":122,"every":125,"form":"page","label":"fww.label","made":123,"name":"fww.name","now":"fww.now","of":127.0,"page":"fww.html","read":124,"value":126.0}]}]}}
 < golden Connected { session_id: "sess-1", revision: 0, host: None, project_root: None, proxy: false, resolved: Local, backend_version: "", repl_running: [], repl_text: [], posts_as_person: false, keeps_page_slots: true, keeps_projects: false }
 < golden TreeChildrenFailed { workspace_id: Some("tc.ws"), parent_id: "tc.parent", error: "err-tree.children" }
 < golden Event { op: "nav.toggle_hidden", payload: Object {"code": String("code-nav.toggle_hidden"), "error": String("err-nav.toggle_hidden")} }

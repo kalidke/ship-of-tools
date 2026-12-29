@@ -34,7 +34,7 @@ pub use ops::{
     HostLatest, HostSeries, ImageCropReq, ImageCropRes, KernelRequestReq, LaneConnectReq,
     LaneConnectRes, MathRenderReq, MathRenderRes, MonitorHistoryReq, MonitorHistoryRes,
     MonitorSample, MonitorSubscribeReq,
-    MonitorSubscribeRes, MonitorTickEvt, MonitorUnsubscribeReq, PingReq, PingRes, PlutoOpenReq, ProjectRef, MAX_PROJECT_ID, fit_widgets, is_ready_page, one_widget, Widget, WidgetForm, WidgetSize, WidgetState, HowFar, WIDGET_RUNS_SECS, WIDGET_EARLIER_SECS, MAX_WIDGET_NOW, MAX_WIDGETS, MAX_WIDGETS_BYTES, MAX_WIDGET_FILE, MAX_WIDGET_LABEL, MAX_WIDGET_NAME, MAX_WIDGET_POINTS, MAX_WIDGET_TEXT, MAX_WIDGET_UNIT, PlutoOpenRes,
+    MonitorSubscribeRes, MonitorTickEvt, MonitorUnsubscribeReq, PingReq, PingRes, PlutoOpenReq, ProjectRef, MAX_PROJECT_ID, fit_widgets, is_ready_page, one_widget, Widget, WidgetForm, WidgetState, HowFar, WIDGET_RUNS_SECS, MAX_WIDGET_NOW, MAX_WIDGETS, MAX_WIDGETS_BYTES, MAX_WIDGET_FILE, MAX_WIDGET_LABEL, MAX_WIDGET_NAME, MAX_WIDGET_POINTS, MAX_WIDGET_TEXT, MAX_WIDGET_UNIT, PlutoOpenRes,
     PreviewGetReq, PreviewGetRes, PreviewSetScaleReq, ProcSample, ProxyConnectReq, ProxyConnectRes,
     PtyCursor, PtyEnter, PtyEvt, PtyInputReq, PtyInputRes, PtyOpenReq, PtyOpenRes, PtyResizeReq,
     PtyScreenReq, PtyScreenRes, PtyScrollReq, PtyWriteReq, QuartoOpenReq, QuartoOpenRes,

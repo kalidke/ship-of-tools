@@ -393,33 +393,38 @@ fn the_kept_chat_fields_default_and_are_written_only_when_they_say_something() {
     assert_eq!((trashed(None), trashed(Some("/t"))), (json!({"chat": "c"}), json!({"chat": "c", "trash_path": "/t"})));
 }
 
-/// A page is named with its size, the middle one where none or an unknown one is said, and its `data` is not in the widget, so no list
-/// carries it. A page of the folder is an HTML file's path, one of the release's a bare name, and any other name is no widget.
+/// Any graphic may have a page beside it, and the form `page` is a widget with nothing else. Its `data` is not in the widget, so no list
+/// carries it, and a size, which a page once had, is read by nobody. A page of the folder is an HTML file's path, one of the release's a bare
+/// name; any other name is no page, which leaves a graphic as it is and a widget of the form `page` nothing.
 #[test]
-fn a_page_is_named_with_its_size_and_its_data_travels_in_no_list() {
-    let read = |extra: serde_json::Value| {
-        let mut file = json!({"form": "page", "label": "l", "at": 7, "page": "w/run.html", "data": {"loss": [1, 2]}});
-        file.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
-        serde_json::from_value::<Widget>(file).unwrap()
+fn any_widget_may_have_a_page_and_its_data_travels_in_no_list() {
+    let read = |form: serde_json::Value, page: serde_json::Value| {
+        let mut file = json!({"label": "l", "at": 7, "page": page, "size": "l", "data": {"loss": [1, 2]}});
+        file.as_object_mut().unwrap().extend(form.as_object().unwrap().clone());
+        read_widget(file)
     };
-    for (said, size) in [
-        (json!({}), WidgetSize::M), (json!({"size": "s"}), WidgetSize::S), (json!({"size": "l"}), WidgetSize::L),
-        (json!({"size": "xl"}), WidgetSize::M), (json!({"size": 7}), WidgetSize::M), (json!({"size": null}), WidgetSize::M),
-    ] {
-        assert_eq!(read(said.clone()).form, WidgetForm::Page { page: "w/run.html".into(), size, made: None }, "{said}");
+    let (own, bar) = (json!({"form": "page"}), json!({"form": "progress", "value": 1.0, "of": 2.0}));
+    for form in [&own, &bar] {
+        let widget = read(form.clone(), json!("w/run.html")).unwrap();
+        assert_eq!((widget.page.as_deref(), widget.form == WidgetForm::Page), (Some("w/run.html"), form == &own));
+        let mut wire = json!({"label": "l", "at": 7, "page": "w/run.html"});
+        wire.as_object_mut().unwrap().extend(form.as_object().unwrap().clone());
+        assert_eq!(serde_json::to_value(&widget).unwrap(), wire);
+        assert_eq!(read_widget(wire), Some(widget));
     }
-    assert_eq!(serde_json::to_value(read(json!({"size": "l"}))).unwrap(), json!({"form": "page", "label": "l", "at": 7, "page": "w/run.html", "size": "l"}));
-
     let long = "x".repeat(MAX_WIDGET_FILE);
     for (page, ready, kept) in [
         ("w/run.html", false, true), ("RUN.HTML", false, true), ("training", true, true), ("my-page_2", true, true),
         ("w/run", true, false), ("../run", true, false), ("a b", true, false), ("", true, false), (&format!("{long}.html"), false, false), (&long, true, true),
     ] {
-        assert_eq!((is_ready_page(page), read(json!({"page": page})).bounded().is_some()), (ready, kept), "{page:?}");
+        assert_eq!((is_ready_page(page), read(own.clone(), json!(page)).is_some()), (ready, kept), "{page:?}");
+        assert_eq!(read(bar.clone(), json!(page)).unwrap().page.is_some(), kept, "{page:?}: the graphic stands");
     }
-    let bar = widget("epoch", 5, WidgetForm::Progress { value: 1.0, of: 2.0 });
-    assert_eq!(one_widget(&[Widget { at: 9, ..read(json!({})) }, bar.clone()]), Some(bar), "a page that draws one widget is given no page");
-    assert_eq!(one_widget(&[read(json!({}))]), None);
+    assert_eq!((read(own.clone(), json!(7)), read(bar.clone(), json!(7)).unwrap().page), (None, None), "what is no text is no page");
+    let epoch = widget("epoch", 5, WidgetForm::Progress { value: 1.0, of: 2.0 });
+    let alone = read(own, json!("training")).unwrap();
+    assert_eq!(one_widget(&[Widget { at: 9, ..alone.clone() }, epoch.clone()]), Some(epoch), "a page that draws one widget is given no page alone");
+    assert_eq!(one_widget(&[alone]), None);
 }
 
 /// What a window tells of other computers' sessions reads as any list of widgets does: one this build cannot read is left out, and its
@@ -483,27 +488,22 @@ fn every_form_says_what_runs_how_far_it_is_and_when_that_was_read() {
 }
 
 /// A job that runs has stopped being read after three times what lies between two readings and never before a minute, or after 15 minutes where
-/// it does not say; one that ended, or was not written, for an hour, or for ten times that long, is one of earlier, but for one that failed.
+/// it does not say. One that ended, or that waits for its person, is not read and has not stopped.
 #[test]
-fn a_reading_that_stopped_and_what_is_earlier_are_told_by_the_time() {
+fn a_reading_that_stopped_is_told_by_the_time() {
     const NOW: u64 = 1_000_000;
     let of = |written: u64, read: Option<u64>, every: Option<u64>, state: Option<WidgetState>| {
-        let w = Widget { read: read.map(|ago| NOW - ago), every, state, ..widget("l", NOW - written, WidgetForm::Value { text: "x".into(), unit: None }) };
-        (w.stopped(NOW), w.earlier(NOW))
+        Widget { read: read.map(|ago| NOW - ago), every, state, ..widget("l", NOW - written, WidgetForm::Value { text: "x".into(), unit: None }) }.stopped(NOW)
     };
-    use WidgetState::{Done, Failed};
+    use WidgetState::{Asks, Done, Failed};
     for (written, read, every, state, want) in [
-        (900, None, None, None, (false, false)), (901, None, None, None, (true, false)),
-        (0, Some(900), None, None, (false, false)), (0, Some(901), None, None, (true, false)),
-        (0, Some(60), Some(2), None, (false, false)), (0, Some(61), Some(2), None, (true, false)),
-        (0, Some(1800), Some(600), None, (false, false)), (0, Some(1801), Some(600), None, (true, false)),
-        (3600, None, None, None, (true, false)), (3601, None, None, None, (true, true)),
-        (6000, None, Some(600), None, (true, false)), (6001, None, Some(600), None, (true, true)),
-        (3600, None, None, Some(Done), (false, false)), (3601, None, Some(600), Some(Done), (false, true)),
-        (80_000, None, None, Some(Failed), (false, false)),
+        (900, None, None, None, false), (901, None, None, None, true), (0, Some(900), None, None, false), (0, Some(901), None, None, true),
+        (0, Some(60), Some(2), None, false), (0, Some(61), Some(2), None, true), (0, Some(1800), Some(600), None, false), (0, Some(1801), Some(600), None, true),
+        (80_000, None, None, Some(Done), false), (80_000, None, None, Some(Failed), false), (80_000, None, Some(5), Some(Asks), false),
     ] {
         assert_eq!(of(written, read, every, state), want, "written {written} s ago, read {read:?}, every {every:?}, {state:?}");
     }
     let ahead = widget("l", NOW + 50, WidgetForm::Value { text: "x".into(), unit: None });
     assert!(!ahead.stopped(NOW), "the clock of the computer that keeps the folder is ahead");
+    assert_eq!(serde_json::to_value(Asks).unwrap(), json!("asks"));
 }

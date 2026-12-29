@@ -178,7 +178,9 @@ fn every_request_kind(download_dest: &std::path::Path) -> Vec<OutgoingReq> {
                 read: Some(124),
                 every: Some(125),
                 how_far: sot_protocol::HowFar { value: Some(126.0), of: Some(127.0) },
-                ..sot_protocol::Widget::new(s("fww.name"), 121, sot_protocol::WidgetForm::Page { page: s("fww.html"), size: sot_protocol::WidgetSize::S, made: Some(123) })
+                page: Some(s("fww.html")),
+                made: Some(123),
+                ..sot_protocol::Widget::new(s("fww.name"), 121, sot_protocol::WidgetForm::Page)
             }],
         }]),
     ]

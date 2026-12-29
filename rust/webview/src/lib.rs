@@ -42,6 +42,8 @@ pub enum Event {
     Chord(usize),
     /// A chord the view took that the page's title names, where the window has such a chord told so ([`Spec::named_are_told`]).
     Named(usize),
+    /// The page's title is another now, told where the window has the chords it names told as named ([`Spec::named_are_told`]).
+    Titled(String),
     /// The page answered [`View::ask`]: whether it holds a frame.
     Answered { framed: bool },
     /// The view has the keys by a pointer press in it, which the window did not see: the window's record of which pane has the

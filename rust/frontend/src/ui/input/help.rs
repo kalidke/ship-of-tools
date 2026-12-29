@@ -72,6 +72,8 @@ pub struct Context {
     pub placing: bool,
     /// The Widgets drawer shows every session's, over the whole window.
     pub wall: bool,
+    /// It shows one widget in full, over the whole window.
+    pub card: bool,
 }
 /// Who the drawer's keys, paste, wheel and line scroll reach: the one decision every handler matches, with no
 /// wildcard. Only `Repl` reaches the REPL's draft and scrollback; `Chat` reaches the chat's reading keys and its draft;
@@ -278,13 +280,16 @@ impl Context {
         }
     }
     /// What `action` is called here and what it does, for the help box and the Help drawer: the catalog's words, but for the way
-    /// back to the tree, which over the Queue or every session's widgets closes them, and the widgets' own key among them.
+    /// back to the tree, which over the Queue or every session's widgets closes them and from a widget's full card leads to the small ones,
+    /// and the widgets' own keys among them.
     pub fn words(&self, action: Action) -> (&'static str, &'static str) {
         if self.queue && action == Action::ReturnNav {
             return ("Close the decision page or the Queue", "Close the open decision page; with none open close the Queue and give the keys back to the pane that had them.");
         }
         match action {
             Action::ToggleWidgetsDrawer if self.pane == Pane::Widgets && !self.wall => ("Every session", "Show every session's widgets, over the whole window."),
+            Action::ReturnNav if self.card => ("Back to the cards", "Close the full card and show the small ones, with the same one marked."),
+            Action::WidgetsOpen if self.card => ("Go to the session", "Show the widget's session, and of a picture its file in the preview."),
             Action::ToggleWidgetsDrawer | Action::ReturnNav if self.wall => ("Close", "Close the widgets and give the keys back to the pane that had them."),
             _ => (action.spec().label, action.spec().detail),
         }

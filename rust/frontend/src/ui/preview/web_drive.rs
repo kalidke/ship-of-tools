@@ -39,6 +39,8 @@ pub(in crate::ui) struct Said {
     pub(in crate::ui) took_keys: bool,
     /// The addresses outside its own the page asked to leave for, where they are heard.
     pub(in crate::ui) outside: Vec<String>,
+    /// The page's title, where the view tells it (`Spec::named_are_told`) and it is another now.
+    pub(in crate::ui) titled: Option<String>,
     /// The page answered the window's ask (`PaneView::ask`): whether it holds a frame, as it last said.
     pub(in crate::ui) answered: Option<bool>,
 }
@@ -99,6 +101,7 @@ impl PaneView {
             match event {
                 sot_webview::Event::Chord(index) => self.told.push((index, false)),
                 sot_webview::Event::Named(index) => self.told.push((index, true)),
+                sot_webview::Event::Titled(title) => said.titled = Some(title),
                 sot_webview::Event::Answered { framed } => said.answered = Some(framed),
                 sot_webview::Event::Gone(words) => said.ended.push(words),
                 sot_webview::Event::TookKeys => said.took_keys = true,
@@ -398,7 +401,7 @@ impl State {
     }
 
     /// Runs each window key the page told, as if typed in the page's pane (the window's focus moves there). One told as named is the
-    /// Widgets page's, for it to come back to its tiles with.
+    /// Widgets page's, for it to go one level out with.
     pub(in crate::ui) fn run_page_chords(&mut self, event_loop: &ActiveEventLoop) {
         // one at a time: the page has the keys as each of its chords runs, whatever the one before it did with the focus
         while let Some((pane, (chord, named))) = self.next_page_chord() {

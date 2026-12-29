@@ -881,6 +881,7 @@ async fn the_widgets_verbs_are_the_widgets_pages_alone_and_name_the_calling_page
     let (root, project) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     std::fs::write(root.path().join("index.html"), "<p>page</p>").unwrap();
     std::fs::write(project.path().join("run.html"), "<p>run</p>").unwrap();
+    std::fs::write(project.path().join("fit.png"), "x").unwrap();
     let site = || Site::plain(root.path().to_path_buf());
     let all = set_root_scoped(OWNER, site(), "index.html", ReplyScope::All, false).unwrap();
     let row = set_root_scoped(OWNER, site(), "index.html", ReplyScope::Row { workspace_id: "ws-a".into() }, false).unwrap();
@@ -896,7 +897,8 @@ async fn the_widgets_verbs_are_the_widgets_pages_alone_and_name_the_calling_page
         Arc::new(|_| Some(crate::clients::ActiveFrontend { serial: 42, handle: "fe@test".into() })), fe,
     ).with_widgets(verbs::WidgetOps {
         list: Arc::new(move |owner| { assert_eq!(owner, OWNER); (vec![session("host-a", "ws-a"), session("host-b", "ws-b")], "host-a".into()) }),
-        one: Arc::new(move |row, name| {
+        one: Arc::new(move |row, name, page_| {
+            if (row, name) == ("ws-a", "run") && !page_ { return Ok(verbs::WidgetFile { widget: page("run", "run.html"), data: json!({}), root: folder.clone(), file: Some("fit.png".into()) }); }
             let file = match name {
                 "run" => "run.html", "gone" => "gone.html", "odd" => "no-such", "torn" => return Err(verbs::NoWidget::InAWrite), "out" => return Err(verbs::NoWidget::FolderOut),
                 _ => return Err(verbs::NoWidget::NotShown),
@@ -906,7 +908,7 @@ async fn the_widgets_verbs_are_the_widgets_pages_alone_and_name_the_calling_page
         }),
     }));
     let addr = serve_posts(verbs).await;
-    let asks = [json!({"verb": "widgets"}), json!({"verb": "widget", "row": "ws-a", "name": "run"}), json!({"verb": "goto", "host": "host-a", "row": "ws-a", "name": "run"})];
+    let asks = [json!({"verb": "widgets"}), json!({"verb": "widget", "row": "ws-a", "name": "run", "page": true}), json!({"verb": "goto", "host": "host-a", "row": "ws-a", "name": "run"})];
     for (nonce, ask) in [&row, &shared].into_iter().flat_map(|nonce| asks.iter().map(move |ask| (nonce, ask))) {
         let (status, answer) = post_json(addr, nonce, ask.clone()).await;
         assert_eq!((status, answer["code"].as_str()), (403, Some("no_widgets_scope")), "{ask}: {answer}");
@@ -919,12 +921,14 @@ async fn the_widgets_verbs_are_the_widgets_pages_alone_and_name_the_calling_page
     assert_eq!((status, &run["data"], &run["widget"]["page"]), (200, &json!({"loss": [1]}), &json!("run.html")), "{run}");
     let url = run["url"].as_str().unwrap();
     assert!(url.starts_with('/') && url.contains("/run.html?written=") && !url.contains(&all), "a path on the page's own origin, by a grant of its own: {url}");
+    let (_, small) = post_json(addr, &all, json!({"verb": "widget", "row": "ws-a", "name": "run"})).await;
+    assert!(small["url"].as_str().is_some_and(|url| url.contains("/fit.png?written=")), "the picture of its small card: {small}");
     for (name, words) in [("gone", "no such file"), ("odd", "computers, control, training")] {
-        let (status, answer) = post_json(addr, &all, json!({"verb": "widget", "row": "ws-a", "name": name})).await;
+        let (status, answer) = post_json(addr, &all, json!({"verb": "widget", "row": "ws-a", "name": name, "page": true})).await;
         assert!(status == 200 && answer.get("url").is_none() && answer["refused"].as_str().is_some_and(|said| said.contains(words)), "{name}: {answer}");
     }
     for (name, code) in [("torn", "in_a_write"), ("out", "folder_out")] {
-        let (status, answer) = post_json(addr, &all, json!({"verb": "widget", "row": "ws-a", "name": name})).await;
+        let (status, answer) = post_json(addr, &all, json!({"verb": "widget", "row": "ws-a", "name": name, "page": true})).await;
         assert_eq!((status, answer["code"].as_str()), (503, Some(code)), "a widget that is there is not said to be gone: {answer}");
     }
     assert!(commands.try_recv().is_err());
@@ -955,7 +959,7 @@ async fn stalled_reads_of_widgets_hold_up_one_another_alone() {
     let count = stalled.clone();
     let verbs = Arc::new(plain_verbs().with_widgets(verbs::WidgetOps {
         list: Arc::new(|_| (Vec::new(), "host-a".into())),
-        one: Arc::new(move |_, _| {
+        one: Arc::new(move |_, _, _| {
             count.fetch_add(1, SeqCst);
             let open = held.1.wait_timeout_while(held.0.lock().unwrap(), Duration::from_secs(20), |open| !*open).unwrap();
             drop(open);

@@ -62,8 +62,8 @@ pub(crate) struct WidgetFile {
     pub widget: sot_protocol::Widget,
     /// The file's `data`, an object: what a widget's page draws.
     pub data: Value,
-    /// The session's folder, and the path from there of the picture or of the page of its own that the widget names; a page of the
-    /// release's is no file of the folder.
+    /// The session's folder, and the path from there of the picture, or of the page of its own, that was asked for; a page of the release's
+    /// is no file of the folder.
     pub root: PathBuf,
     pub file: Option<String>,
 }
@@ -99,8 +99,8 @@ fn ready_page(name: &str) -> std::result::Result<(PathBuf, String), String> {
 pub(crate) struct WidgetOps {
     /// Every session with widgets, for the page of this owner, and the name of this daemon's computer, whose rows alone `one` answers.
     pub list: Arc<dyn Fn(u64) -> (Vec<sot_protocol::SessionWidgets>, String) + Send + Sync>,
-    /// The widget of this name of this daemon's row of this id.
-    pub one: Arc<dyn Fn(&str, &str) -> std::result::Result<WidgetFile, NoWidget> + Send + Sync>,
+    /// The widget of this name of this daemon's row of this id, with its picture or, at `true`, with its page.
+    pub one: Arc<dyn Fn(&str, &str, bool) -> std::result::Result<WidgetFile, NoWidget> + Send + Sync>,
 }
 
 /// A handle resolved to a row of the serving daemon, with its freshly read question's page.
@@ -489,15 +489,15 @@ impl PageVerbs {
 impl PageVerbs {
     /// What the release's Widgets page asks, of an entry that answers every session (the scope `all`) and no other, since an answer
     /// opens a folder's files to its caller. `widgets` lists the sessions that have any, `host` being this daemon's computer and `now` its Unix second, by which the page reckons every age. `widget {row,
-    /// name}` answers one of its rows whole, `url` being the path on the caller's own origin of the page or picture it names, or `refused`
-    /// why that cannot be shown; a widget that is there and does not read now is a 503, and what the page shows of it stands. `goto {host, row, name}`, a listed session and a widget's name, has the window go to that widget as its
+    /// name, page}` answers one of its rows whole, `url` being the path on the caller's own origin of the picture it names, or where `page` is
+    /// true of its page, or `refused` why that cannot be shown; a widget that is there and does not read now is a 503, and what the page shows of it stands. `goto {host, row, name}`, a listed session and a widget's name, has the window go to that widget as its
     /// own key does (`goto_widget`): a session of another computer too, which the window reaches itself.
     async fn widget_verb(&self, capability: &Capability, reply_scope: &sot_protocol::ReplyScope, verb: &str, body: &Value, permit: Arc<OwnedSemaphorePermit>) -> Result<(&'static str, Value)> {
         let (Some(ops), sot_protocol::ReplyScope::All) = (&self.widgets, reply_scope) else {
             return Ok(("403 Forbidden", error("no_widgets_scope", "the widgets of every session are shown by Ship of Tools' own Widgets page")));
         };
         let text = |name: &str| body.get(name).and_then(Value::as_str).unwrap_or_default().to_string();
-        let (row, name) = (text("row"), text("name"));
+        let (row, name, page) = (text("row"), text("name"), body.get("page").and_then(Value::as_bool).unwrap_or(false));
         if verb == "widget" {
             let Capability::Prefix { owner, nonce } = capability else { return Ok(bad_request_value()) };
             let (one, owner, nonce) = (ops.one.clone(), *owner, nonce.clone());
@@ -505,10 +505,10 @@ impl PageVerbs {
             // verb's bound, so that the other folders have it
             let _permit = permit;
             let answer = tokio::task::spawn_blocking(move || {
-                let WidgetFile { widget, data, root, file } = one(&row, &name)?;
+                let WidgetFile { widget, data, root, file } = one(&row, &name, page)?;
                 let mut answer = json!({"ok": true, "widget": widget, "data": data});
-                let shown = match (&widget.form, file) {
-                    (sot_protocol::WidgetForm::Page { page, .. }, None) => Some(ready_page(page)),
+                let shown = match (&widget.page, file) {
+                    (Some(ready), None) if page => Some(ready_page(ready)),
                     (_, file) => file.map(|file| Ok((root, file))),
                 };
                 match shown.map(|shown| shown.and_then(|(root, file)| super::widget_room_path(owner, &nonce, &root, &file))) {
@@ -525,8 +525,8 @@ impl PageVerbs {
                 Err(NoWidget::FolderOut) => ("503 Service Unavailable", error("folder_out", "the session's folder does not answer")),
             });
         }
-        let (list, page) = (ops.list.clone(), capability.owner());
-        let (sessions, computer) = tokio::task::spawn_blocking(move || { let _permit = permit; list(page) }).await?;
+        let (list, owner) = (ops.list.clone(), capability.owner());
+        let (sessions, computer) = tokio::task::spawn_blocking(move || { let _permit = permit; list(owner) }).await?;
         if !capability.live() { return Ok(grant_gone()); }
         if verb == "widgets" {
             let now = std::time::UNIX_EPOCH.elapsed().map_or(0.0, |now| now.as_secs_f64());

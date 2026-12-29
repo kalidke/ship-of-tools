@@ -154,7 +154,8 @@ impl State {
 
     /// Where the hub gives its page and a view can be made, that page is the drawer and the wall: made at the drawer's first need, told by
     /// its fragment the shown session or all of them in the strip's order, each by its computer and its row there, whether it has the keys, and
-    /// to come back to its tiles at the key its title names, which then does not leave the drawer; told to take its frames away as the drawer
+    /// to go one level out at the key its title names, which then does not leave the drawer; given the whole window while its title says that a
+    /// full card shows, and told so; told to take its frame away as the drawer
     /// closes, and ended where it does not say in time that it did; and told nothing while something covers it. One that does not answer is
     /// said to, with what to do. The hub is told the widgets of the other computers' sessions once at each
     /// change and only while the page draws. The window draws nothing itself then, and again where the page's view ends, until the
@@ -180,7 +181,7 @@ impl State {
         // written once, so that a list that comes again a second later is the same one
         let written = unix_now();
         let stage = |text: &str| Widget { at: written, ..widget("stage", WidgetForm::Value { text: text.into(), unit: None }) };
-        let run = || widget("run", WidgetForm::Page { page: "run.html".into(), size: sot_protocol::WidgetSize::M, made: Some(5) });
+        let run = || Widget { page: Some("run.html".into()), made: Some(5), ..widget("run", WidgetForm::Page) };
         let (own, other) = (|| vec![row("project", vec![run()]), row("other", vec![])], |text: &str| vec![row("distant", vec![stage(text)]), row("bare", vec![])]);
         let id = |host: &str, slug: &str| crate::ui::release_page::escape(&format!("{host}/id-{slug}"));
         let (project, distant) = (id(HUB, "project"), id(FAR, "distant"));
@@ -232,6 +233,16 @@ impl State {
         self.run_page_chords(event_loop);
         self.redraw()?;
         anyhow::ensure!(last(&made) == at(&format!("session={project}&keys&back=1")) && self.focus_prompts.focus() == PaneFocus::Repl, "the way back told the page {}", last(&made));
+        let titled = |s: &mut State, title: &str| -> Result<()> {
+            made.borrow()[0].events.push(sot_webview::Event::Titled(title.into()));
+            s.drain_widgets_view();
+            s.redraw()
+        };
+        let whole = |s: &State| (s.layout_help.wall(), s.pane_rects.nav.width == 0, s.widgets_page.shown());
+        titled(self, "Widgets: one card (keys: back)")?;
+        anyhow::ensure!(whole(self) == (true, true, true) && last(&made) == at(&format!("session={project}&card&keys&back=1")), "a full card: {:?}, {}", whole(self), last(&made));
+        titled(self, "Widgets")?;
+        anyhow::ensure!(whole(self) == (false, false, true) && last(&made) == at(&format!("session={project}&keys&back=1")), "a full card closed: {:?}, {}", whole(self), last(&made));
         let heard = made.borrow()[0].probe.calls().len();
         self.open_help_drawer(crate::ui::input::help::Context::default());
         self.redraw()?;
