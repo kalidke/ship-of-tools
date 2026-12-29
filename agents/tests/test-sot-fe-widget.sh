@@ -178,10 +178,11 @@ image a.png --unit GB
 page
 page a.html b.html
 page a.html --unit GB
-page a.html --size xl
+page a.html --page b.html
 page a.html --data d.json --stdin
-value ok --size s
 image a.png --data d.json
+value ok --page
+clear --page a.html
 clear --stdin
 clear now
 clear --state done
@@ -226,10 +227,10 @@ case_every_form_says_what_runs_and_how_far() {
     [ "$(facts d)" = '{"every":5,"now":null,"of":null,"read":null,"value":null}' ] || { echo "d: $(facts d)"; bad=1; }
     widget -- value ok --name e --now fitting --value nan --of 3 --read 5
     [ "$SH_RC" = 0 ] && [ "$SH_ERR" = "widget kept without --value: that takes a finite number." ] && [ "$(facts e)" = '{"every":null,"now":"fitting","of":3,"read":5,"value":null}' ] || { echo "e: $(said) $(facts e)"; bad=1; }
-    widget -- image "$ROOT/fit.png" --name f --now "fitting block 5" --value 5 --of 12; widget -- image "$ROOT/fit.png" --name f --state failed
-    quiet && [ "$(jq -S -c . "$DIR/f.json")" = '{"file":"fit.png","form":"image","now":"fitting block 5","of":12,"state":"failed","value":5}' ] || { echo "ended: $(said) $(cat "$DIR/f.json")"; bad=1; }
-    widget -- value ok --name f --state done --now "all blocks"
-    [ "$(jq -c '[.now, .value, .state]' "$DIR/f.json")" = '["all blocks",null,"done"]' ] || { echo "ended with words: $(cat "$DIR/f.json")"; bad=1; }
+    widget -- image "$ROOT/fit.png" --name g --now "fitting block 5" --value 5 --of 12; widget -- image "$ROOT/fit.png" --name g --state failed
+    quiet && [ "$(jq -S -c . "$DIR/g.json")" = '{"file":"fit.png","form":"image","now":"fitting block 5","of":12,"state":"failed","value":5}' ] || { echo "ended: $(said) $(cat "$DIR/g.json")"; bad=1; }
+    widget -- value ok --name g --state done --now "all blocks"
+    [ "$(jq -c '[.now, .value, .state]' "$DIR/g.json")" = '["all blocks",null,"done"]' ] || { echo "ended with words: $(cat "$DIR/g.json")"; bad=1; }
     [ "$bad" = 0 ]
 }
 
@@ -333,16 +334,16 @@ case_an_image_is_a_file_of_the_project() {
 }
 
 # A page is an HTML file of the project's folder, named from there, or the bare name of one of the release's; its name is its own where no
-# label says another. Its data is one JSON object, from a file or standard input; with none given, the data and the size its file had
-# stay. What cannot be a page, or its data, is not kept, and the widget that was there stands.
+# label says another. Its data is one JSON object, from a file or standard input; with none given, the data its file had
+# stays. A size is of no use any more and in no one's way. What cannot be a page, or its data, is not kept, and the widget that was there stands.
 case_a_page_keeps_its_data_until_it_is_given_other() {
     local bad=0 c args want
     mkdir "$ROOT/w"; : > "$ROOT/w/run.html"; : > "$ROOT/a.txt"; : > "$WORK/out.html"
     echo '{"loss": [1, 2]}' > "$WORK/one.json"; echo '[1]' > "$WORK/list.json"; printf '{"loss":' > "$WORK/half.json"; : > "$WORK/empty.json"
     local steps=(
         "page $ROOT/w/run.html"'|run|{"form":"page","page":"w/run.html"}'
-        "page $ROOT/w/run.html --data $WORK/one.json --size l"'|run|{"data":{"loss":[1,2]},"form":"page","page":"w/run.html","size":"l"}'
-        "page $ROOT/w/run.html --state done"'|run|{"data":{"loss":[1,2]},"form":"page","page":"w/run.html","size":"l","state":"done"}'
+        "page $ROOT/w/run.html --data $WORK/one.json --size l"'|run|{"data":{"loss":[1,2]},"form":"page","page":"w/run.html"}'
+        "page $ROOT/w/run.html --state done"'|run|{"data":{"loss":[1,2]},"form":"page","page":"w/run.html","state":"done"}'
         "page training --data $WORK/one.json --label net"'|net|{"data":{"loss":[1,2]},"form":"page","label":"net","page":"training"}'
     )
     for c in "${steps[@]}"; do
@@ -364,6 +365,39 @@ case_a_page_keeps_its_data_until_it_is_given_other() {
     { printf '{"a":"'; head -c 1000100 /dev/zero | tr '\0' x; printf '"}'; } > "$WORK/large.json"
     widget -- page "$ROOT/w/run.html" --data "$WORK/large.json"
     [ "$SH_RC" = 0 ] && contains "$SH_ERR" "larger than 1 MB" && [ "$(file_of run)" = "$want" ] || { echo "large: rc=$SH_RC $SH_ERR"; bad=1; }
+    [ "$bad" = 0 ]
+}
+
+# Any graphic takes a page beside it, which a card opens, by the rules of a page's own form. A call that names neither the page nor its data
+# leaves them as the file had them, so a job writes the graphic often and the page now and then; a series goes on under both.
+case_a_graphic_has_a_page_beside_it() {
+    local bad=0 c args want
+    : > "$ROOT/mine.html"; : > "$ROOT/fit.png"; echo '{"a": 1}' > "$WORK/one.json"; echo '{"a": 2}' > "$WORK/two.json"; echo '[1]' > "$WORK/list.json"
+    local steps=(
+        "series 0.9 --name s --page $ROOT/mine.html --data $WORK/one.json"'|s|{"data":{"a":1},"form":"series","page":"mine.html","points":[0.9]}'
+        'series 0.8 --name s|s|{"data":{"a":1},"form":"series","page":"mine.html","points":[0.9,0.8]}'
+        "series 0.7 --name s --page $ROOT/mine.html --data $WORK/two.json"'|s|{"data":{"a":2},"form":"series","page":"mine.html","points":[0.9,0.8,0.7]}'
+        'series 0.6 --name s --page training|s|{"data":{"a":2},"form":"series","page":"training","points":[0.9,0.8,0.7,0.6]}'
+        'series --name s --state done|s|{"data":{"a":2},"form":"series","page":"training","points":[0.9,0.8,0.7,0.6],"state":"done"}'
+        'progress 3 10 --name p --page training|p|{"form":"progress","of":10,"page":"training","value":3}'
+        "image $ROOT/fit.png --name i --page training --data $WORK/one.json"'|i|{"data":{"a":1},"file":"fit.png","form":"image","page":"training"}'
+        "value ok --name v --page training --data $WORK/one.json"'|v|{"data":{"a":1},"form":"value","page":"training","text":"ok"}'
+    )
+    for c in "${steps[@]}"; do
+        args="${c%%|*}"; c="${c#*|}"; want="${c#*|}"
+        # shellcheck disable=SC2086
+        widget -- $args
+        quiet && [ "$(file_of "${c%%|*}")" = "$want" ] || { echo "$args: $(said) $(file_of "${c%%|*}")"; bad=1; }
+    done
+    want="$(file_of v)"
+    for args in "--page $ROOT/none.html" "--page ../run" "--page training --data $WORK/list.json"; do
+        # shellcheck disable=SC2086
+        widget -- value new --name v $args
+        [ "$SH_RC" = 0 ] && contains "$SH_ERR" "widget not kept: " && [ "$(file_of v)" = "$want" ] || { echo "$args: $(said) $(file_of v)"; bad=1; }
+    done
+    printf '{"form": "series", "poi' > "$DIR/s.json"
+    widget -- series 1 --name s --page training --data "$WORK/one.json"
+    quiet && [ "$(file_of s)" = '{"data":{"a":1},"form":"series","page":"training","points":[1]}' ] || { echo "over a torn file: $(said) $(file_of s)"; bad=1; }
     [ "$bad" = 0 ]
 }
 
@@ -431,6 +465,7 @@ check "a series goes on until it ends"                                          
 check "many numbers cost one jq process and the last 500 are kept"               case_many_numbers_cost_one_jq_process
 check "an image is a file of the project"                                        case_an_image_is_a_file_of_the_project
 check "a page keeps its data until it is given other"                             case_a_page_keeps_its_data_until_it_is_given_other
+check "a graphic has a page beside it"                                          case_a_graphic_has_a_page_beside_it
 check "clear takes one or all"                                                   case_clear_takes_one_or_all
 check "a write replaces the file whole"                                          case_a_write_replaces_the_file_whole
 check "a folder that cannot be written is one true line"                         case_a_folder_that_cannot_be_written_is_one_true_line

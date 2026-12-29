@@ -46,7 +46,8 @@
 #   sot-fe widget progress <value> <of> [--label <l>] [--name <n>] [--state done|failed|asks|idle]
 #   sot-fe widget series <number>... [--unit <u>] [--label <l>] [--name <n>] [--state done|failed|asks|idle]
 #   sot-fe widget image <file> [--label <l>] [--name <n>] [--state done|failed|asks|idle]
-#   sot-fe widget page <file.html | ready-made name> [--data <file.json> | --stdin] [--size s|m|l] [--label <l>] [--name <n>] [--state done|failed|asks|idle]
+#   sot-fe widget page <file.html | ready-made name> [--data <file.json> | --stdin] [--label <l>] [--name <n>] [--state done|failed|asks|idle]
+#     the four before it also: [--page <file.html | ready-made name> [--data <file.json> | --stdin]]
 #     each also: [--now <what runs>] [--value <n>] [--of <n>] [--read <Unix second>] [--every <seconds>]
 #   sot-fe widget clear [--name <n>]
 #
@@ -292,9 +293,10 @@
 #   widget   - shows how a job is going, by writing `.sot-widgets/<name>.json` in the session's project folder, or in the folder it
 #              is run in outside a session: one `value` (a text of at most 40 characters and an optional unit), one `progress`
 #              (a number of a whole), a `series` of numbers (a line of the last 500), one `image` (a PNG, a JPEG or an SVG in the
-#              project's folder) or one live web `page` (an HTML file there, or the bare name of one that comes with the release:
-#              training, computers, control) with its data, one JSON object from --data <file> or --stdin, and its --size s, m or l;
-#              with neither, a page keeps the data and the size its file had. Each has a label, and says of
+#              project's folder), the graphic of the widget's small card; and with --page a live web page, its full card, which opens from
+#              it: an HTML file there, or the bare name of one that comes with the release (training, computers, control), with its data,
+#              one JSON object from --data <file> or --stdin. `page` is a widget with such a page and no graphic. A page that is not named
+#              again, and its data where none is given, stay as the file had them. Each has a label, and says of
 #              its job what every card shows: --now, what runs, --value and --of, how far it is
 #              (a progress has them as its two numbers), --read, the Unix second at which the job's own state was read (without it the
 #              time the file is written counts), and --every, the seconds between two readings, so that one that
@@ -419,7 +421,7 @@ FORCE=false    # repl interrupt: force the interrupt into code with no safepoint
 FRESH=false    # repl run: restart the persistent REPL first
 ENTER=false    # type: append Enter after the literal text (the daemon types a CR on the capsule row)
 POS=()         # positional args for the subcommand
-# widget takes flags of its own (--unit, --label, --name, --state, --size, --data, --stdin, --now, --value, --of, --read, --every), reads a negative number as an argument and exits 2 for arguments it
+# widget takes flags of its own (--unit, --label, --name, --state, --page, --data, --stdin, --now, --value, --of, --read, --every), reads a negative number as an argument and exits 2 for arguments it
 # cannot read, so it keeps its own arguments (sot-fe-widget.sh reads them) and the loop below sees none.
 WIDGET_ARGS=()
 if [ "$CMD" = widget ]; then WIDGET_ARGS=("$@"); set --; fi

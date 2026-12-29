@@ -1,4 +1,4 @@
-// What every widget of the wall shares: a sharp canvas that follows its size, a clock that rests when nobody looks, the
+// What the ready-made pages share: a sharp canvas that follows its size, a clock that rests when nobody looks, the
 // data as it comes, small WebGL helpers, colors. Plain script, no build, nothing from the internet. Use: kit.<name>.
 (() => {
   const css = getComputedStyle(document.documentElement), v = (n) => css.getPropertyValue(n).trim();
@@ -64,7 +64,7 @@
     el.addEventListener('pointerdown', (e) => { held = [e.clientX, e.clientY]; el.setPointerCapture(e.pointerId); });
     el.addEventListener('pointermove', (e) => { if (!held) return; s.yaw += (e.clientX - held[0]) * .008; s.pitch = clamp(s.pitch + (e.clientY - held[1]) * .008, -1.5, 1.5); held = [e.clientX, e.clientY]; });
     const drop = () => { held = null; s.free = 4; }; el.addEventListener('pointerup', drop); el.addEventListener('pointercancel', drop);
-    el.addEventListener('wheel', (e) => { if (!e.ctrlKey && !document.documentElement.classList.contains('large')) return; e.preventDefault(); s.far = clamp(s.far * Math.exp(e.deltaY * .001), .8, 12); }, { passive: false });
+    el.addEventListener('wheel', (e) => { e.preventDefault(); s.far = clamp(s.far * Math.exp(e.deltaY * .001), .8, 12); }, { passive: false });
     s.step = (dt) => { if (held) return; s.free -= dt; if (s.free <= 0) s.yaw += s.spin * dt; }; return s; };
 
   // Words on a canvas in the wall's letters: kit.text(ctx, 'loss', x, y, {size, color, weight, align, mono})
@@ -73,6 +73,5 @@
   const glow = (c, path, hex, w = 2) => { c.lineJoin = c.lineCap = 'round'; for (const [k, a] of [[5, .08], [2.6, .18], [1, 1]]) { c.lineWidth = w * k; c.strokeStyle = alpha(hex, a); c.stroke(path); } };
   const left = (s) => s < 90 ? `${Math.max(0, Math.round(s))} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`;
 
-  addEventListener('message', (e) => { if (e.source === parent && e.data && 'large' in e.data) document.documentElement.classList.toggle('large', e.data.large); });
   window.kit = { color, clamp, lerp, ease, glide, random, rgb, alpha, ramp, depth, heat, canvas, loop, data, answer, gl, program, mat, orbit, text, glow, left };
 })();
