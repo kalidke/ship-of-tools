@@ -106,9 +106,9 @@ impl State {
     }
 
     /// The preview's and the agent pane's cells as the last frame laid them out, joined as the overview fills them, and whether
-    /// the agent pane is one of the panes it covers. The open Queue's are its own.
+    /// the agent pane is one of the panes it covers. The open Queue covers every pane.
     pub(in crate::ui) fn overview_cells(&self) -> (ratatui::layout::Rect, bool) {
-        if self.overview.queue_open() { self.pane_rects.queue } else { overview::overview_rect(self.pane_rects.preview, self.pane_rects.llm) }
+        if self.overview.queue_open() { (self.pane_rects.queue, true) } else { overview::overview_rect(self.pane_rects.preview, self.pane_rects.llm) }
     }
 
     /// The overview has the keys while the focus is on the preview's place, which is the overview's while it is up.

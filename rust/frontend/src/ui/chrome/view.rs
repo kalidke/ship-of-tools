@@ -61,10 +61,8 @@ pub(super) struct ChromeView<'a> {
     /// The open drawer stands the whole height of the columns it spans (`compute`'s `drawer_full`).
     pub(super) drawer_full: bool,
     pub(super) maximize_slot: Option<Slot>,
-    /// The slot above is the drawer's alone: every session's widgets, over the whole window.
-    pub(super) wall: bool,
-    /// The Queue is open, over the panes that the fields above lay out.
-    pub(super) queue: bool,
+    /// The slot the open Queue has the whole window in, over the panes that the fields above lay out.
+    pub(super) queue: Option<Slot>,
     pub(super) nav_logo_row: bool,
     pub(super) focus: PaneFocus,
     /// The Projects mode's overview is wanted: it is drawn as one pane over the preview's and the agent pane's, and the flag
@@ -146,12 +144,13 @@ impl ChromeView<'_> {
     ) {
         let ChromeView { focus, .. } = *self;
         let area = frame.area();
-        // The open Queue is drawn in the panes as they are with no drawer. Beneath it the preview and the agent pane keep the
-        // cells they have with the drawer, so neither is scrolled or resized by it.
-        let (laid, bare) = self.geometry(area);
+        // The open Queue is drawn as a maximized pane is. Beneath it the preview and the agent pane keep the cells they have, so
+        // neither is scrolled or resized by it.
+        let laid = compute(area, self.layout_preset, self.drawer_open, self.drawer_full, self.maximize_slot);
         let kept = [Slot::Preview, Slot::Llm].map(|slot| laid.rect_for(slot));
-        let queue = crate::ui::overview::queue_rect(bare.rect_for(Slot::Preview), bare.rect_for(Slot::Llm));
-        let (geom, nav_frame_rect, nav_rect, preview_rect, llm_rect, repl_rect) = self.pane_rects(if self.queue { bare } else { laid });
+        let drawn = if self.queue.is_some() { compute(area, self.layout_preset, false, false, self.queue) } else { laid };
+        let (geom, nav_frame_rect, nav_rect, preview_rect, llm_rect, repl_rect) = self.pane_rects(drawn);
+        let overview_at = crate::ui::overview::overview_rect(preview_rect, llm_rect);
 
         // Style palette: borders are uniform gray; focus is
         // signalled only through title colour (cyan when the
@@ -167,7 +166,7 @@ impl ChromeView<'_> {
         // Body widgets. No Block / borders
         // — we paint the frame ourselves below so the math is
         // exact and there are no double walls.
-        self.export_pane_rects(nav_frame_rect, kept, repl_rect, queue);
+        self.export_pane_rects(nav_frame_rect, kept, repl_rect, overview_at.0);
 
         let repl_focus = focus == PaneFocus::Repl;
         let (repl_split, scroll_para, input_para) = self.repl_drawer_body(repl_rect, repl_focus);
@@ -179,7 +178,7 @@ impl ChromeView<'_> {
         // vlines/hlines drive the inner borders + corner
         // junctions; outer perimeter is always drawn. Each
         // border cell is written exactly once. The overview is one pane: no divider between the two panes it covers.
-        let overview = self.overview.map(|keys| (if self.queue { queue } else { crate::ui::overview::overview_rect(preview_rect, llm_rect) }, keys));
+        let overview = self.overview.map(|keys| (overview_at, keys));
         let divider = overview.filter(|((_, covers), _)| *covers).and_then(|_| [preview_rect, llm_rect].iter().map(|r| r.x + r.width).min());
         let vlines: Vec<u16> = geom.vlines.iter().copied().filter(|x| Some(*x) != divider).collect();
         let buf = frame.buffer_mut();
@@ -209,7 +208,7 @@ impl ChromeView<'_> {
                 _ => (rect, None),
             };
             if rect.width > 0 {
-                let status = status.as_ref().filter(|_| slot == PaneFocus::Repl).map(|(w, held)| (w.as_str(), *held));
+                let status = status.as_ref().filter(|_| slot == PaneFocus::Repl || self.queue.is_some()).map(|(w, held)| (w.as_str(), *held));
                 self.paint_border_row(buf, area, rect, slot, overview, &reserved, status, focus_title_style, idle_title_style);
             }
         }
@@ -219,13 +218,6 @@ impl ChromeView<'_> {
         self.paint_version_stamp(buf, area, idle_title_style);
 
         self.paint_pane_terminals(buf, llm_rect, repl_rect, overview.is_some_and(|((_, covers), _)| covers));
-    }
-
-    /// The panes with the drawer as it is, and with none, where a maximized pane's place is the preview's. The widgets over the
-    /// whole window are a drawer here and no maximized pane.
-    fn geometry(&self, area: ratatui::layout::Rect) -> (LayoutGeom, LayoutGeom) {
-        let ChromeView { layout_preset, drawer_open, drawer_full, maximize_slot, wall, .. } = *self;
-        (compute(area, layout_preset, drawer_open, drawer_full, maximize_slot), compute(area, layout_preset, false, false, maximize_slot.filter(|_| !wall).map(|_| Slot::Preview)))
     }
 
     fn pane_rects(
@@ -282,7 +274,7 @@ impl ChromeView<'_> {
         nav_frame_rect: ratatui::layout::Rect,
         [preview, llm]: [ratatui::layout::Rect; 2],
         repl_rect: ratatui::layout::Rect,
-        queue: (ratatui::layout::Rect, bool),
+        queue: ratatui::layout::Rect,
     ) {
         // The preview slot still needs its content cell rect
         // exported for the wgpu preview-layer surface.
@@ -392,7 +384,7 @@ impl ChromeView<'_> {
     }
 
     /// One pane's top border row: its name, its title and, with the keys in the pane, the hint of its keys, and for the
-    /// drawer, while the nav pane that carries it is not laid out (a full-height or maximized drawer), the status line. The
+    /// drawer and the Queue, while the nav pane that carries it is not laid out (a full-height or maximized drawer), the status line. The
     /// cells are the pane's interior less what `reserved` (the clock and the battery) takes of the row; `border_row::fit`
     /// says what shows. Nothing is written over a cell no piece covers.
     fn paint_border_row(

@@ -186,7 +186,8 @@ impl ChromeView<'_> {
         }
         self.owed_drawn = owed_drawn;
         self.leaving_drawn = leaving_drawn;
-        self.nav_scroll = nav_scroll;
+        // A pane that is not laid out keeps its place in the tree, so what covers it (a maximized pane, the Queue) gives it back as it was.
+        if nav_h > 0 { self.nav_scroll = nav_scroll; }
         NavBody {
             list_h: nav_list_h,
             pinned: nav_pinned,

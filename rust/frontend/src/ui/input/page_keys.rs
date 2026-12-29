@@ -84,18 +84,22 @@ impl KeyBindings {
     }
 
     /// What the page's title leaves to it: by each scope's name the chords of the scope's actions, and by an arrow's the arrow with Ctrl, which
-    /// is what the page of a hub older than the window names.
+    /// is what the page of a hub older than the window names. Escape is the page's too where the Queue of its key has a decision page open, which
+    /// it shuts there: that title names the Queue's scopes and no overview's, and has an entry of its own.
     pub(in crate::ui) fn page_by_title(&self) -> sot_webview::ByTitle {
         use sot_webview::Arrow;
         let scope = |scope: Scope| {
             let chords = ACTIONS.iter().filter(|s| s.scope == scope).flat_map(|s| self.told_chords(s.action)).filter_map(Chord::to_view);
-            (scope.in_title().unwrap_or_default().to_string(), chords.collect())
+            (scope.in_title().unwrap_or_default().to_string(), chords.collect::<Vec<_>>())
         };
         let arrow = |(name, arrow): (&str, Arrow)| {
             (name.to_string(), vec![sot_webview::Chord { ctrl: true, alt: false, shift: false, super_: false, key: sot_webview::ChordKey::Arrow(arrow) }])
         };
         let arrows = [("up", Arrow::Up), ("down", Arrow::Down), ("left", Arrow::Left), ("right", Arrow::Right)];
-        [Scope::Overview, Scope::Queue, Scope::QueuePage].into_iter().map(scope).chain(arrows.into_iter().map(arrow)).collect()
+        let [overview, queue, page] = [Scope::Overview, Scope::Queue, Scope::QueuePage].map(scope);
+        let escape = sot_webview::Chord { ctrl: false, alt: false, shift: false, super_: false, key: sot_webview::ChordKey::Escape };
+        let alone = (format!("{} {}", queue.0, page.0), [&queue.1[..], &page.1, &[escape]].concat());
+        [overview, queue, page, alone].into_iter().chain(arrows.into_iter().map(arrow)).collect()
     }
 
     /// The keys the Widgets page is told, spelled as [`page_bindings`](Self::page_bindings) spells them: those of the drawer's own actions

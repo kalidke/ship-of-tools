@@ -953,6 +953,17 @@ fn the_widgets_key_steps_the_drawer_the_whole_window_and_closed() {
     } } }
 }
 
+/// The open Queue has the whole window, so the maximize key does nothing there: no pane is maximized once the Queue closes.
+#[test]
+fn the_maximize_key_does_nothing_over_the_queue() {
+    for queue in [false, true] {
+        let mut h = Harness::new(DrawerContent::Closed, PaneFocus::Preview, false);
+        h.context = help::Context { queue, ..help::Context::overview_chords() };
+        assert!(h.action(Action::MaximizePane), "the key is the layout's");
+        assert_eq!(h.layout.maximized(), !queue, "over the Queue: {queue}");
+    }
+}
+
 /// The wall ends when the focus is on a pane it covers, by whatever path, and never stands at a switch of session: the entered
 /// row has its own drawer, and the keys are where they were before the widgets.
 #[test]

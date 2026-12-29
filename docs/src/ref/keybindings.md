@@ -56,7 +56,7 @@ and `Ctrl+ArrowLeft` or `Escape` gives them back to the tree. The overview's pag
 the keys, `Ctrl+ArrowUp` and `Ctrl+ArrowDown` go along the cards, `Ctrl+ArrowRight` shows the card's decision page and `Ctrl+ArrowLeft` shuts it;
 with no page shown `Ctrl+ArrowLeft` gives the keys back to the tree, as `Escape` does with a page shown too. Text selected in the shown page is not copied. The two covered panes are one stop for the arrow keys that move the focus, and
 while the focus is on the agent pane the overview does not cover it. In [the Queue](../guide/modes.md#the-queue) opened with `Ctrl+q` a `Ctrl+Arrow` key
-its page has no use for does nothing, and `Escape` closes it.
+its page has no use for does nothing, and `Escape` closes the decision page that is open there, or with none open the Queue.
 
 Limits, which a page loses to the window: Ctrl+Arrow (so it does not move the cursor by word in the page's text fields; the overview's page alone can keep it and the window's other keys, as [its keys](#page-keys) say),
 F5, Ctrl+`p` (so it does not print the page), and Ctrl+`=`, Ctrl+`-` and Ctrl+`0` (the window's text size, not the page's zoom).

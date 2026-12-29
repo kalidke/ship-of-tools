@@ -281,7 +281,7 @@ impl Context {
     /// back to the tree, which over the Queue or every session's widgets closes them, and the widgets' own key among them.
     pub fn words(&self, action: Action) -> (&'static str, &'static str) {
         if self.queue && action == Action::ReturnNav {
-            return ("Close the Queue", "Close the Queue and give the keys back to the pane that had them.");
+            return ("Close the decision page or the Queue", "Close the open decision page; with none open close the Queue and give the keys back to the pane that had them.");
         }
         match action {
             Action::ToggleWidgetsDrawer if self.pane == Pane::Widgets && !self.wall => ("Every session", "Show every session's widgets, over the whole window."),

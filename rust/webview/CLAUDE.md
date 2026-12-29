@@ -389,7 +389,7 @@ URL (a URL carries a grant).
 21. **A page may keep some of the window's chords by its title, where the window gives it any.** `Spec::by_title` holds, by name, the
    chords of `Spec::chords` that a title can leave to the page. A title that ends with ` (keys: <names>)`, names of that table in any order
    with one space between, leaves those of each to the page while it stands; ` (arrows: <names>)` is read the same way, for the page of a
-   hub older than the window; any other title, and one with a name that is not in the table, leaves none (`rules::left_by_title`). The crate
+   hub older than the window; an entry of the table may be a whole list of names, and a title with exactly that list leaves the entry's chords and no others; any other title, and one with a name that is not in the table, leaves none (`rules::left_by_title`). The crate
    knows no name and no key: which chords a name stands for is the window's (input's contract, "The keys of the Projects page"). The window
    gives the table to its overview alone, so no page a person opens keeps the window's keys. The title is read where the engine tells of its change: WebKit's `title` property, which it empties when the next
    page or the empty one is committed, and WebView2's `DocumentTitleChanged`. So the chords end with the page that named them, and

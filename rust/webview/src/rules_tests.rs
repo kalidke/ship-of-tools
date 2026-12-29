@@ -141,4 +141,9 @@ fn a_title_names_the_chords_it_leaves_to_its_page() {
         assert_eq!(left_by_title(&by_title, title), leaves, "{title:?}");
         assert!(left_by_title(&Vec::new(), title).is_empty(), "{title:?}, a page that is given none");
     }
+    // an entry of the names as they stand, and of no others
+    let own = [by_title, vec![("queue queue.page".to_string(), vec![up])]].concat();
+    for (names, leaves) in [("queue queue.page", vec![up]), ("overview queue queue.page", vec![tasks, down, moved, left]), ("queue.page queue", vec![left, down, moved]), ("queue", vec![down, moved])] {
+        assert_eq!(left_by_title(&own, &format!("Projects (keys: {names})")), leaves, "{names:?}");
+    }
 }

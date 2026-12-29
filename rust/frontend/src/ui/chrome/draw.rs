@@ -61,10 +61,12 @@ impl State {
         let help_context = self.help_context();
         let placing = self.placing_words();
         let cursor_row = self.projects_cursor_row();
-        // What is beneath the open Queue is laid out as with the keys in the pane that gets them back.
-        let (queue, beneath) = (self.overview.queue_open(), self.focus_beneath());
-        let maximize_slot =
-            self.layout_help.maximize_slot(beneath, self.leaving.as_ref().and_then(|l| l.line()).is_some());
+        // What is beneath the open Queue is laid out as with the keys in the pane that gets them back; the Queue has the whole
+        // window over it, as a maximized pane has.
+        let beneath = self.focus_beneath();
+        let leave_line = self.leaving.as_ref().and_then(|l| l.line()).is_some();
+        let queue = maximize_slot(self.overview.queue_open(), focus, leave_line);
+        let maximize_slot = self.layout_help.maximize_slot(beneath, leave_line);
         // State-nav selected-session contrast lever, snapshotted for the draw
         // closure (it mustn't borrow `self`).
         let contrast_dim = self.contrast_dim;
@@ -152,7 +154,7 @@ impl State {
         let help_state = self.layout_help.help();
         let help_bindings = &self.bindings;
         let mut view = ChromeView {
-            layout_preset: &layout_preset, drawer_open, drawer_full, maximize_slot, wall: self.layout_help.wall(), queue, nav_logo_row, focus, overview, mode, placing: &placing, cursor_row: &cursor_row,
+            layout_preset: &layout_preset, drawer_open, drawer_full, maximize_slot, queue, nav_logo_row, focus, overview, mode, placing: &placing, cursor_row: &cursor_row,
             nav_prompt_line: &nav_prompt_line, lease_notice, nav_line: &nav_line, owed_line: &owed_line,
             status: &status, status_held: self.status.is_held(std::time::Instant::now()), tree_empty, contrast_dim, concept_status: &concept_status,
             last_key: &last_key, nav_spill_active, preview_name: &preview_name,

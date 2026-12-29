@@ -152,8 +152,6 @@ struct NavFrame<'a> {
     overview: Option<bool>,
     /// The bottom drawer is closed, so the preview and the agent pane stand side by side at one height.
     drawer_closed: bool,
-    /// The maximized slot is the drawer's, with every session's widgets.
-    wall: bool,
     /// The overview is the open Queue.
     queue: bool,
     /// The words of a session held for placing.
@@ -192,7 +190,7 @@ fn paint_chrome_nav(
     let (help_state, bindings, context) = (
         help::Help::default(),
         KeyBindings::defaults(),
-        nav.context_pane.map(|pane| help::Context { pane, ..help::Context::default() }).unwrap_or_default(),
+        help::Context { pane: nav.context_pane.unwrap_or_default(), queue: nav.queue, ..help::Context::default() },
     );
     let (battery, stamp) = (None, " fe 0 · be 0 ".to_string());
     let screen = crate::ui::agent_pane::blank_pane_screen(80, 24);
@@ -202,8 +200,7 @@ fn paint_chrome_nav(
         drawer_open: !nav.drawer_closed,
         drawer_full: nav.full,
         maximize_slot: nav.maximize,
-        wall: nav.wall,
-        queue: nav.queue,
+        queue: maximize_slot(nav.queue, PaneFocus::Preview, false),
         nav_logo_row: false,
         focus: nav.focus.unwrap_or(if nav.repl_focused { PaneFocus::Repl } else { PaneFocus::NavTree }),
         overview: nav.overview,
@@ -1399,10 +1396,11 @@ fn the_overview_is_one_pane_titled_overview_and_resizes_no_terminal() {
     assert!(!rows[0].contains("overview"), "no overview over a window with no preview: {}", rows[0]);
 }
 
-/// The open Queue is drawn in the place it has with no drawer, whatever the drawer's height and whichever pane is maximized:
-/// its rows are those of a window with no drawer, while the preview and the agent pane keep the cells the drawer leaves them.
+/// The open Queue is drawn over the whole window, in the rectangle every session's widgets have, whatever stands beneath it: its rows are the
+/// same over any drawer and any maximized pane, with no navigation pane, and the status line's words are on its top border. The preview and the
+/// agent pane keep the cells they have without it.
 #[test]
-fn the_queue_is_drawn_as_with_no_drawer_and_the_panes_beneath_it_keep_their_cells() {
+fn the_queue_has_the_whole_window_and_the_panes_beneath_it_keep_their_cells() {
     use crate::ui::persist::settings::Slot;
     let paint = |queue: bool, drawer_closed: bool, full: bool, maximize: Option<Slot>| {
         let panes = std::cell::RefCell::new(PaneRects::default());
@@ -1411,27 +1409,33 @@ fn the_queue_is_drawn_as_with_no_drawer_and_the_panes_beneath_it_keep_their_cell
         let (rows, ..) = paint_chrome_nav((200, 50), "ready", Vec::new(), (String::new(), Vec::new(), 0, drawer), None, nav);
         (rows, panes.into_inner())
     };
-    let (whole, alone) = paint(true, true, false, None);
-    assert_eq!(alone.queue.0, ratatui::layout::Rect { width: alone.preview.width + 1 + alone.llm.width, ..alone.preview }, "the two panes with no drawer");
-    for full in [false, true] {
-        let (_, plain) = paint(false, false, full, None);
-        let (rows, over) = paint(true, false, full, None);
-        assert_eq!(rows, whole, "drawn as with no drawer, the drawer full: {full}");
-        assert_eq!((over.queue, over.preview, over.llm, over.nav, over.repl.height), (alone.queue, plain.preview, plain.llm, alone.nav, 0), "full: {full}");
-        assert_eq!(plain.queue, alone.queue, "its place is known before it opens");
+    let whole = paint(false, false, false, Some(Slot::Repl)).1.repl;
+    let (alone, _) = paint(true, true, false, None);
+    assert!(alone[0].contains(" queue "), "its title: {}", alone[0]);
+    assert!(alone[0].contains(" ready "), "the status line's words: {}", alone[0]);
+    for (full, maximize) in [(false, None), (true, None), (false, Some(Slot::Llm)), (false, Some(Slot::Preview)), (false, Some(Slot::Repl)), (false, Some(Slot::Nav))] {
+        let (_, plain) = paint(false, false, full, maximize);
+        let (rows, over) = paint(true, false, full, maximize);
+        assert_eq!(rows, alone, "the drawer full: {full}, {maximize:?} maximized");
+        assert_eq!((over.queue, over.preview, over.llm), (whole, plain.preview, plain.llm), "the drawer full: {full}, {maximize:?} maximized");
+        assert_eq!((over.nav.area(), over.repl.area()), (0, 0), "the drawer full: {full}, {maximize:?} maximized");
     }
-    for slot in [Slot::Llm, Slot::Repl] {
-        let (_, plain) = paint(false, false, false, Some(slot));
-        let (rows, over) = paint(true, false, false, Some(slot));
-        assert_eq!((over.queue.0.width, over.queue.0.height, over.queue.1), (198, 48, true), "{slot:?} maximized: the whole window");
-        assert_eq!((over.preview, over.llm), (plain.preview, plain.llm), "{slot:?} maximized");
-        assert!(!rows.iter().any(|r| r.contains("AA12")), "{slot:?} maximized: nothing of the agent pane is drawn");
+}
+
+/// A navigation pane that is not laid out, under the Queue, a drawer at full height or a maximized pane, keeps its place in the tree.
+#[test]
+fn a_covered_navigation_pane_keeps_its_place_in_the_tree() {
+    use crate::ui::persist::settings::Slot;
+    let tree = |cursor: usize| (0..200).map(|i| (format!("row {i}"), i == cursor, false, false, None, 0.0, false, false, None, false)).collect::<Vec<NavRow>>();
+    let scroll = |from: u16, queue: bool, maximize: Option<Slot>, full: bool| {
+        let nav = NavFrame { overview: queue.then_some(true), queue, maximize, scroll: from, drawer_closed: !full, full, ..NavFrame::default() };
+        paint_chrome_nav((200, 50), "ready", tree(100), (String::new(), Vec::new(), 0, DrawerContent::Closed), None, nav).8
+    };
+    let stands = scroll(80, false, None, false);
+    assert_eq!(scroll(stands, false, None, false), stands);
+    for (queue, maximize, full) in [(true, None, false), (false, Some(Slot::Llm), false), (false, Some(Slot::Repl), false), (false, None, true)] {
+        assert_eq!(scroll(stands, queue, maximize, full), stands, "the Queue {queue}, {maximize:?} maximized, a full drawer {full}");
     }
-    // Over every session's widgets, which have the whole window as a maximized drawer has, its place is a drawer's.
-    let panes = std::cell::RefCell::new(PaneRects::default());
-    let nav = NavFrame { panes: Some(&panes), overview: Some(true), queue: true, maximize: Some(Slot::Repl), wall: true, focus: Some(PaneFocus::Preview), ..NavFrame::default() };
-    let (rows, ..) = paint_chrome_nav((200, 50), "ready", Vec::new(), (String::new(), Vec::new(), 0, DrawerContent::Closed), None, nav);
-    assert_eq!((rows, panes.into_inner().queue), (whole, alone.queue));
 }
 
 /// A session held for placing in Projects mode is the navigation pane's title on its top border, with the keys in the pane and

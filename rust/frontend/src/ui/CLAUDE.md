@@ -1318,7 +1318,8 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   hands over as selected, so the picker's header rows count) held in the middle third of the rows the tree has with nothing at
   the foot: what stands there covers the tree's last rows, and the scroll moves for it only where the cursor's own row would be
   covered. The cursor is drawn on every
-  frame, the scroll a frame ends on standing on the next (`no_row_of_the_tree_moves_for_the_words_above_and_below_it`,
+  frame, the scroll a frame ends on standing on the next, and a pane that is not laid out, beneath a maximized pane, a full drawer, the wall or the
+  Queue, keeps its own (`no_row_of_the_tree_moves_for_the_words_above_and_below_it`, `a_covered_navigation_pane_keeps_its_place_in_the_tree`,
   `a_status_longer_than_its_two_rows_is_whole_at_the_foot`, `the_status_at_the_top_is_two_rows`); the spill's segments are the tree rows drawn there, at the
   rows they are drawn on, from the rows whole; what the pane draws of a line wider than the pane is `nav_body::fit_line`'s,
   which keeps the line's marks (the cursor, the tree's signs, a badge, a session's count) and cuts its widest span, the
@@ -1972,7 +1973,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   drawer's key opens that drawer at its own height, and another's full height never makes the wall. Pinned by
   `the_widgets_key_steps_the_drawer_the_whole_window_and_closed`, `the_wall_ends_as_the_focus_leaves_it_or_the_row`,
   `the_widgets_drawer_goes_along_over_each_rows_own` and `help_and_the_other_drawers_over_the_widgets`. The Queue opened over the wall has
-  the place it has over any drawer, and the wall is there as it was when the Queue closes; the Widgets' key over the Queue ends it, as any
+  the same rectangle, and the wall is there as it was when the Queue closes; the Widgets' key over the Queue ends it, as any
   drawer's does, and the pane that had the keys before the Queue has them once the widgets close. Pinned by the Queue's two fixtures of the
   drawers beneath it.
 - A drawer's own key cycles it (`LayoutHelp::cycle_drawer`, called by `drawer_chords` alone): closed opens it at the
@@ -1999,8 +2000,8 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   keeps it for the drawer Help covers, which is drawn at the normal height meanwhile. Maximize over a full drawer shows
   the drawer alone and restores to the full height; the wide-preview key over one hides the agent column, so the
   covered columns are all of them and the drawer fills the window. A full drawer covers the nav pane, which carries the
-  status line, so while the nav is not laid out (a full-height or a maximized drawer; a maximized agent pane or preview
-  still shows it nowhere) the status line is drawn on the drawer's own top border by the one function that fits a border row (below): the
+  status line, so while the nav is not laid out (a full-height or a maximized drawer, and the open Queue; a maximized agent pane or preview
+  still shows it nowhere) the status line is drawn on the drawer's or the Queue's own top border by the one function that fits a border row (below): the
   same words, in the one place that owns their holding and rewriting (`StatusLine`), without the nav's `status: `
   label, as one row (`cell_row`) at the right of the border, cut with `…` where the room is short, and nothing where
   fewer than 4 cells of it would show. A message longer than that is cut there for good once its 10-second
@@ -2914,19 +2915,20 @@ with its test:
   escaped and with `&keys` as a row's is, and the third press closes it. While it is open (`Overview::queue`, the one record: the session
   and the pane that had the keys) the decider `overview_wanted` says yes in every mode, so everything the overview has holds
   of it: no terminal sized, one view at a time, the page that stays loaded with the words typed in it, the keys that
-  reach the window and act on nothing beneath. Its rectangle is its own: the one it has with no drawer, whatever drawer is open at whatever
-  height, or the whole window over a maximized pane (`PaneRects::queue`, `overview::queue_rect`, from a layout of the same frame with no
-  drawer, which also draws the tree and the borders). One rule for what is beneath: no drawer is drawn (`State::drawer_drawn`), and the
+  reach the window and act on nothing beneath. It has the whole window but for the strip and the bottom line, by the rule that gives it to a
+  maximized pane and to the wall (`panes::maximize_slot`, with the preview's slot; a leave with a line to show has the panes back), whatever is open or maximized
+  beneath it (`PaneRects::queue`); so the maximize key does nothing on it. One rule for what is beneath: no drawer is drawn (`State::drawer_drawn`), and the
   layout beneath goes on as if the keys were still in the pane that gets them back (`State::focus_beneath`, which the frame's layout and a
-  row's parking read), so the drawer's tenant and height are never touched, the preview and the agent pane keep their cells, and nothing is
+  row's parking read), so the drawer's tenant and height are never touched, the preview and the agent pane keep their cells, the tree its scroll, and nothing is
   put back at the close. The Terminal's shell and a REPL run go on; the Chat drawer is covered and not hidden (`ChatDrawer::cover`): its
   screen, thread, draft, place, mark and selection stand, and no post counts as seen. Its pane and the help over it are titled `queue`. Its fragment, and the row's after it,
   wait for no cursor to settle, so the page never shows the one under the other's name (`Overview::queue_told`). Each press gives the page the keys, also
-  after a press on the window took them (`PaneView::keys_again`). It has the keys while it is open: `State::set_focus` to any other pane ends it, with
-  the keys where they went (a drawer's key, a press on an agent pane that stands beside it); a press on the tree moves no focus and leaves it open, and a letter typed
-  then does nothing, in the tree, in the Queue or in the agent pane, until its key or a click gives the page the keys: the first letter gives
-  them to no page, since there the next could answer a question; Ctrl with an arrow that its page's title does not name moves nothing. Help's box over it says that Escape closes
-  the Queue (`help::Context::words`; no layer beneath is offered to Escape meanwhile, `Context::restore`), and Escape at the box leaves the Queue with the keys. Help's drawer
+  where a press on the window had taken them from the overview (`PaneView::keys_again`). It has the keys while it is open: `State::set_focus` to any other pane ends it, with
+  the keys where they went (a drawer's key); a press on what it leaves of the window, the strip and the borders, takes none (`State::take_keys_from_page`), and a letter that reaches the window
+  before the page has the keys does nothing, in the tree, in the Queue or in the agent pane; Ctrl with an arrow that its page's title does not name moves nothing.
+  Escape goes one level out: with a decision page open it is the page's, which shuts that page (its title then names `queue queue.page` and no `overview`; input's contract, `page_by_title`), and with none
+  open the window's, which closes the Queue; one held down shuts the page alone. Help's box over it says both
+  (`help::Context::words`; no layer beneath is offered to Escape meanwhile, `Context::restore`), and Escape at the box leaves the Queue with the keys. Help's drawer
   takes the keys, so it ends the Queue, also where it was open beneath it, and it closes with the keys in the pane that had them before the
   Queue and the drawer as it was. `close_queue` gives the keys back to the pane that had them, where the layout still has it
   (`pane_laid_out`), and what the overview was in Projects mode stands (`Overview::looked` records nothing meanwhile). A switch of session beneath
@@ -2938,15 +2940,16 @@ with its test:
   `queue · it cannot show: ` and the overview's cause, or that the hub is not dialed, not connected or has not answered, which the overview
   itself does not say; a view that ended is made again at the next press. It asks for no joined workspace. Limits: another
   computer's session has in it at most the text of its question, declared by a window connected to both (pages' contract, `states`); and a hub whose page is older than the `queue` fragment
-  shows that page whole, as with no fragment. Tests (State fixtures, `nav/queue_native_fixture_tests.rs`):
+  shows that page whole, as with no fragment; and with a hub older than the names of the page's keys Escape closes the Queue at once. Tests (State fixtures, `nav/queue_native_fixture_tests.rs`):
   `the_queues_key_shows_one_sessions_questions_then_every_sessions_then_closes` (from eleven places, in Files and in Projects mode),
   `the_queue_has_its_whole_place_over_any_drawer` (each drawer at both heights, the keys in it and in the agent pane, in three modes),
   `the_drawer_beneath_the_queue_is_back_as_it_was` (each way it ends, and the switches), `the_chat_drawer_beneath_the_queue_stays_as_it_was`
   (`drawer/chat/native_fixture_tests.rs`), the last part of `the_terminal_drawer_says_only_that_its_shell_has_ended`,
   `the_queue_over_the_overview_gives_it_back_its_row`, `what_closes_the_queue_and_what_leaves_it_open`, `words_typed_over_the_queue_reach_no_agent`,
   `help_over_the_queue_gives_the_keys_back_to_the_pane_beneath_it`,
-  `where_the_queue_cannot_show_its_key_says_why`, and the unit tests `the_queue_steps_from_one_session_to_every_session_to_closed`
-  and `the_queue_is_drawn_as_with_no_drawer_and_the_panes_beneath_it_keep_their_cells` (`chrome/view_tests.rs`).
+  `where_the_queue_cannot_show_its_key_says_why`, and the unit tests `the_queue_steps_from_one_session_to_every_session_to_closed`,
+  `the_queue_has_the_whole_window_and_the_panes_beneath_it_keep_their_cells` (`chrome/view_tests.rs`), `the_maximize_key_does_nothing_over_the_queue`
+  (`input/layout_help_tests.rs`) and `a_title_leaves_the_page_the_chords_its_scopes_win` (`input/page_keys_tests.rs`).
 - Places: a project's repositories and folders, opened as files beside its chat. The owner is `nav/places.rs` (`Places`, a private
   field of `ProjectsView`, no `impl State`): what the hub said of each open, the listings of what is open, and every word and row
   made of them; `nav/places_tree.rs` is the glue. A place opens only by a key a person presses on its row, only once a frame has

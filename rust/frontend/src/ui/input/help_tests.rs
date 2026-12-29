@@ -277,7 +277,7 @@ fn help_names_the_overview_and_a_web_page_as_what_they_are() {
     // the box says what Escape does there
     let b = KeyBindings::defaults();
     let says = |c: &Context, words: &str| peek_lines(c, &b).contains(&format!("{}  ·  {words}", b.first_label(Action::ReturnNav)));
-    assert!(says(&queue, "Close the Queue") && !says(&queue, "Return to navigation"), "{:?}", peek_lines(&queue, &b));
+    assert!(says(&queue, "Close the decision page or the Queue") && !says(&queue, "Return to navigation"), "{:?}", peek_lines(&queue, &b));
     assert!(says(&page, "Return to navigation"));
     assert_eq!(Context { pane: Pane::Preview, ..Default::default() }.title(), "Preview · text");
 }

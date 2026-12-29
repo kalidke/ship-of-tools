@@ -23,11 +23,11 @@ has no full height (it would cover the agent pane), and there the key goes from 
 drawer closes, and the next open is at the preset's height again. A layout whose column just left of the agent is
 under 2 cells wide (a very narrow window, or a column set to about 1 percent) has no full height either: the second
 press changes nothing, and the third closes the drawer. Another drawer's key swaps that drawer in and keeps
-the height. While [the Queue](modes.md#the-queue) is open no drawer shows; it is back as it was when the Queue closes. Help is always at the preset's height, over a full drawer too, and the full drawer is there when Help
+the height. [The Queue](modes.md#the-queue) covers the whole window, a drawer too, which is back as it was when the Queue closes. Help is always at the preset's height, over a full drawer too, and the full drawer is there when Help
 closes. A full drawer is drawn only while the keys are in the drawer or in a pane it leaves visible: moving to a pane it
 hides (Escape gives the navigation tree the keys) shows the drawer at the preset's height, and the next press of its
 key makes it full again. A full drawer, and a maximized one, cover the navigation pane, so the status line, which lives there, is shown on the
-drawer's top border instead, at the right of its title (a message answering a key you pressed is shown before the title, and the connection line gives way to the title); a message too long for the room is cut with `…`, and its end is lost once the
+drawer's top border instead, and on the Queue's while that covers the window, at the right of the title (a message answering a key you pressed is shown before the title, and the connection line gives way to the title); a message too long for the room is cut with `…`, and its end is lost once the
 message's ten seconds are over (until then the drawer at its own height shows it whole). Only something that appears in
 the preview brings the panes back, full height and maximize alike: opening a picture from the chat (at the press or
 click, and again when the picture arrives), and `Ctrl+u`, whose first press in a covered Chat shows the preview it would
@@ -91,6 +91,7 @@ context while you read; switching away leaves Julia and terminal processes runni
 | Switch to the first / last session of the shown session's computer, as the strip orders them | `Ctrl+Alt+ArrowLeft` / `Ctrl+Alt+ArrowRight` |
 | Go into [Projects mode](@ref projects-mode) from any pane / out of it again | `Ctrl+p` |
 | Show the questions that wait on you, [the Queue](modes.md#the-queue): this session's / every session's / closed | `Ctrl+q` / press again / press again |
+| Close the decision page open in the Queue, or with none open the Queue | `Esc` |
 | Close the window, asking whether to [keep the sessions running](../start/running.md) | `Ctrl+Shift+q` |
 | Temporary pane actions / promote to Help drawer | `Ctrl+?` / press again |
 | Open Help directly | `F1` |

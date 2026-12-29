@@ -31,6 +31,16 @@ impl State {
         self.redraw()
     }
 
+    /// A press on what the open Queue leaves of the window: a border, then the strip of sessions beneath the panes.
+    fn press_beside_the_queue(&mut self, event_loop: &ActiveEventLoop) {
+        for at in [(1.0, 1.0), (self.gpu.config().width as f32 / 2.0, self.gpu.config().height as f32 - 2.0)] {
+            self.pointer.moved_to(at);
+            for state in [winit::event::ElementState::Pressed, winit::event::ElementState::Released] {
+                crate::ui::input::mouse::mouse_input(self, event_loop, state, winit::event::MouseButton::Left);
+            }
+        }
+    }
+
     /// What closing the Queue has to put back.
     fn queue_beneath(&self) -> (Mode, PaneFocus, RowDrawer, bool, Option<(u16, u16)>, bool) {
         (self.nav.mode(), self.focus_prompts.focus(), self.layout_help.row_drawer(), self.layout_help.maximized(), self.agent_pane.size(), self.overview_shown())
@@ -55,8 +65,8 @@ impl State {
     }
 
     /// With any drawer open, at its own height or at full height, and the keys in it or in the agent pane, in Files, Sessions
-    /// and Projects mode: the open Queue has the place it has with no drawer, the drawer is out of sight, and no terminal is sized
-    /// nor the preview's or the agent pane's cells changed. Closed, all of it is as it was.
+    /// and Projects mode: the open Queue has the whole window, the rectangle of every session's widgets, the navigation pane and the drawer
+    /// are out of sight, and no terminal is sized nor the preview's or the agent pane's cells changed. Closed, all of it is as it was.
     #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
     pub(in crate::ui) fn the_queue_has_its_whole_place_over_any_drawer(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
         for mode in [Mode::Files, Mode::Sessions, Mode::Projects] {
@@ -67,6 +77,10 @@ impl State {
                 }
                 // the page's rectangle in the window, given as it is shown again
                 let bounds = || made.borrow()[0].probe.calls().into_iter().rev().find(|c| matches!(c, Call::SetBounds(_)));
+                s.drawer_beneath(DrawerContent::Widgets, true);
+                s.redraw()?;
+                let window = s.pane_rects.repl;
+                let _ = s.layout_help.close_widgets(&s.settings.resolve_preset(s.monitor_aspect).clone());
                 s.set_focus(PaneFocus::Llm);
                 s.redraw()?;
                 s.press_queue(event_loop, false)?;
@@ -74,7 +88,7 @@ impl State {
                 let (w, h) = (s.canvas.cell_w(), s.canvas.cell_h());
                 let px = ScreenRect { x: s.canvas.origin_x() + f32::from(whole.0.x) * w, y: s.canvas.origin_y() + f32::from(whole.0.y) * h, w: f32::from(whole.0.width) * w, h: f32::from(whole.0.height) * h };
                 let view = crate::ui::preview::web_drive::pane_rect(px).map(Call::SetBounds);
-                ensure!(whole.1 && whole.0.height == s.pane_rects.llm.height, "{mode:?} mode, no drawer: the Queue has {whole:?}");
+                ensure!(whole == (window, true) && window.width > s.pane_rects.llm.width, "{mode:?} mode, no drawer: the Queue has {whole:?}, and every session's widgets {window:?}");
                 let _ = s.close_queue();
                 for tenant in [DrawerContent::Repl, DrawerContent::Terminal, DrawerContent::Monitor, DrawerContent::Chat, DrawerContent::Widgets] {
                     for (full, keys) in [(false, PaneFocus::Repl), (false, PaneFocus::Llm), (true, PaneFocus::Repl), (true, PaneFocus::Llm)] {
@@ -91,7 +105,7 @@ impl State {
                         for press in ["the first press", "the second press"] {
                             s.press_queue(event_loop, false)?;
                             ensure!(s.overview_shown() && s.overview_cells() == whole && bounds() == view, "{what}, {press}: the Queue has {:?} and its page {:?}, not {whole:?} and {view:?}", s.overview_cells(), bounds());
-                            ensure!(s.pane_rects.repl.height == 0, "{what}, {press}: a drawer is drawn");
+                            ensure!((s.pane_rects.repl.area(), s.pane_rects.nav.area()) == (0, 0), "{what}, {press}: a drawer or the navigation pane is drawn");
                             ensure!((s.agent_pane.size(), s.term_drawer.screen().map(|t| t.size())) == (beneath.4, shell), "{what}, {press}: a terminal was sized");
                             ensure!((s.pane_rects.preview, s.pane_rects.llm) == (panes.preview, panes.llm), "{what}, {press}: the panes beneath are {:?} and {:?}", s.pane_rects.preview, s.pane_rects.llm);
                         }
@@ -364,13 +378,22 @@ impl State {
                 let row = if keys { "projects&keys" } else { "projects" };
                 ensure!(last() == Some(at(row)) && s.overview_shown() && s.overview_page.keys() == keys, "closed over the overview: {:?}, its keys {}", last(), s.overview_page.keys());
             }
-            // over an overview a click took the keys to, a press on the tree goes back to no pane
+            // over an overview that has the focus and whose keys a press on the tree took, the key gives them to the page
+            s.set_focus(PaneFocus::Preview);
+            s.redraw()?;
+            s.press_the_tree(event_loop);
+            s.redraw()?;
+            ensure!(!s.overview_page.keys() && s.focus_prompts.focus() == PaneFocus::Preview, "the press on the tree: the focus on {:?}", s.focus_prompts.focus());
+            s.press_queue(event_loop, false)?;
+            ensure!(s.overview_page.keys(), "the key did not give the page the keys");
+            let _ = s.close_queue();
+            // over an overview a click took the keys to, a press on the window goes back to no pane
             s.set_focus(PaneFocus::NavTree);
             s.redraw()?;
             s.click_into_the_overview(made);
             s.press_queue(event_loop, false)?;
-            s.press_the_tree(event_loop);
-            ensure!(s.overview.queue_open() && s.focus_prompts.focus() == PaneFocus::Preview, "the press on the tree closed the Queue: the focus on {:?}", s.focus_prompts.focus());
+            s.press_beside_the_queue(event_loop);
+            ensure!(s.overview.queue_open() && s.focus_prompts.focus() == PaneFocus::Preview, "a press beside the Queue closed it: the focus on {:?}", s.focus_prompts.focus());
             let _ = s.close_queue();
             s.set_focus(PaneFocus::NavTree);
             s.overview_cursor("projects:t/delta")?;
@@ -392,8 +415,8 @@ impl State {
         })
     }
 
-    /// Escape closes the Queue before it undoes a layer beneath it. A press on the tree takes the keys and leaves it open, and its
-    /// key gives them back. An arrow the page leaves to the window moves nothing. A drawer's key ends it with the keys in the
+    /// Escape closes the Queue before it undoes a layer beneath it. A press on what is left of the window, the strip and the borders, leaves
+    /// it open with the keys. An arrow the page leaves to the window moves nothing, and the maximize key leaves no pane maximized. A drawer's key ends it with the keys in the
     /// drawer, the Projects mode's key with the mode entered, and a go-to with its session shown. Another computer's session is named by its handle.
     #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
     pub(in crate::ui) fn what_closes_the_queue_and_what_leaves_it_open(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
@@ -415,17 +438,16 @@ impl State {
 
             s.press_queue(event_loop, false)?;
             let probe = made.borrow()[0].probe.clone();
-            s.press_the_tree(event_loop);
+            let told = navigations(&probe).len();
+            s.press_beside_the_queue(event_loop);
             s.redraw()?;
-            ensure!(s.overview_shown() && !s.overview_page.keys() && navigations(&probe).last() == Some(&at("queue=ws-alpha-0000")), "a press on the tree: shown {}, {:?}", s.overview_shown(), navigations(&probe).last());
+            ensure!(s.overview_shown() && s.overview_page.keys() && navigations(&probe).len() == told, "a press beside the Queue: shown {}, with the keys {}, told {:?}", s.overview_shown(), s.overview_page.keys(), navigations(&probe).last());
+            press(s, Key::Character("=".into()), Modifiers { alt: true, ..Modifiers::default() })?;
+            ensure!(s.overview_shown() && !s.layout_help.maximized(), "the maximize key over the Queue: shown {}", s.overview_shown());
             for arrow in [NamedKey::ArrowLeft, NamedKey::ArrowRight, NamedKey::ArrowUp, NamedKey::ArrowDown] {
                 press(s, Key::Named(arrow), CTRL)?;
                 ensure!(s.overview_shown() && s.focus_prompts.focus() == PaneFocus::Preview, "Ctrl with {arrow:?} moved the focus to {:?}", s.focus_prompts.focus());
             }
-            let given = probe.calls().iter().filter(|c| **c == Call::FocusView).count();
-            s.press_queue(event_loop, false)?;
-            ensure!(s.overview_page.keys() && probe.calls().iter().filter(|c| **c == Call::FocusView).count() == given + 1, "the key did not give the page the keys again");
-
             press(s, Key::Character("j".into()), CTRL)?;
             ensure!(!s.overview_shown() && s.focus_prompts.focus() == PaneFocus::Repl && s.layout_help.drawer() == DrawerContent::Repl, "a drawer's key: shown {}, the focus on {:?}", s.overview_shown(), s.focus_prompts.focus());
             s.press_queue(event_loop, false)?;
@@ -468,8 +490,8 @@ impl State {
         })
     }
 
-    /// Words typed after a press on the tree took the keys from the open Queue were meant for the Queue: they reach no agent,
-    /// change nothing in the tree and leave the Queue open, and its key gives the page the keys again.
+    /// Words that reach the window while the Queue is open, as those typed before its page has the keys do, were meant for the Queue: they reach
+    /// no agent, change nothing in the tree and leave the Queue open.
     #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
     pub(in crate::ui) fn words_typed_over_the_queue_reach_no_agent(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
         self.overview_wide(|s, _w, _made| {
@@ -479,8 +501,6 @@ impl State {
                 s.redraw()?;
                 s.agent_pane.restore_snapshot_target(A.to_string(), Some("alpha-session".into()));
                 s.press_queue(event_loop, false)?;
-                s.press_the_tree(event_loop);
-                s.redraw()?;
                 let to_program = s.held_press.to_program;
                 for c in "yes,ship m".chars() {
                     let key = if c == ' ' { Key::Named(NamedKey::Space) } else { Key::Character(c.to_string().into()) };
@@ -490,15 +510,13 @@ impl State {
                 let held = s.agent_pane.view(None).1.into_iter().find(|l| l.starts_with("held, not sent"));
                 ensure!(held.is_none() && s.held_press.to_program == to_program, "{mode:?} mode: the agent was given {held:?}, a program {}", s.held_press.to_program - to_program);
                 ensure!(s.overview.queue_open() && s.overview_shown() && s.nav.mode() == mode, "{mode:?} mode: the words closed the Queue, or left {:?}", s.nav.mode());
-                s.press_queue(event_loop, false)?;
-                ensure!(s.overview_page.keys(), "{mode:?} mode: the key did not give the page the keys again");
                 let _ = s.close_queue();
             }
             Ok(())
         })
     }
 
-    /// Help over the Queue: its box says that Escape closes the Queue, with a layer beneath it or none, and Escape at the box
+    /// Help over the Queue: its box says that Escape closes a decision page or the Queue, with a layer beneath it or none, and Escape at the box
     /// leaves the Queue open; its drawer, opened by its key or from the box, ends the Queue, and Escape there gives the keys back
     /// to the pane that had them before it.
     #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
@@ -526,7 +544,7 @@ impl State {
                 let beneath = s.queue_beneath();
                 s.press_queue(event_loop, false)?;
                 let says = help::peek_lines(&s.help_context(), &s.bindings);
-                ensure!(says.iter().any(|l| l.contains("Close the Queue")) && !says.iter().any(|l| l.contains("navigation")), "{what}: the box says {says:?}");
+                ensure!(says.iter().any(|l| l.contains("Close the decision page or the Queue")) && !says.iter().any(|l| l.contains("navigation")), "{what}: the box says {says:?}");
                 s.layout_help.start_peek(s.help_context(), std::time::Instant::now());
                 escape(s)?;
                 ensure!(s.layout_help.peek().is_none() && s.overview.queue_open() && s.overview_page.keys(), "{what}: Escape at the box closed the Queue, or left it without the keys");

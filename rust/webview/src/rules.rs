@@ -86,14 +86,15 @@ impl Loads {
 }
 
 /// The chords a page's title leaves to the page: a title that ends with ` (keys: <names>)`, names of `by_title` in any order with one
-/// space between, leaves those of each; so does ` (arrows: <names>)`, which a page older than the window says. Any other title leaves
-/// none, and so does one with a name that is not in `by_title`.
+/// space between, leaves those of each; so does ` (arrows: <names>)`, which a page older than the window says. Where `by_title` has the
+/// names as they stand, the whole of them as one entry, they leave that entry's instead. Any other title leaves none, and so does one with a
+/// name that is not in `by_title`.
 #[cfg_attr(not(any(windows, feature = "helper")), allow(dead_code))]
 pub(crate) fn left_by_title(by_title: &ByTitle, title: &str) -> Vec<Chord> {
     let ending = title.strip_suffix(')').and_then(|t| t.rsplit_once(" (")).map_or("", |(_, ending)| ending);
     let names = ending.strip_prefix("keys: ").or_else(|| ending.strip_prefix("arrows: ")).unwrap_or_default();
     let chords = |name| by_title.iter().find(|(n, _)| n == name).map(|(_, chords)| chords.as_slice());
-    names.split(' ').map(chords).collect::<Option<Vec<_>>>().unwrap_or_default().concat()
+    chords(names).map_or_else(|| names.split(' ').map(chords).collect::<Option<Vec<_>>>().unwrap_or_default().concat(), <[Chord]>::to_vec)
 }
 
 /// What `View::ask` runs in the page. It throws where the page holds a frame, which an engine tells from a script that ran.

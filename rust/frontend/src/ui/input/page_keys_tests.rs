@@ -106,6 +106,12 @@ fn a_title_leaves_the_page_the_chords_its_scopes_win() {
     let bound = "overview.tasks = \"Ctrl+t\"\nqueue.next = [\"Ctrl+q\", \"Ctrl+j\"]\nqueue.previous = \"Ctrl+Shift+/\"\nhelp.toggle = \"Ctrl+?\"\nqueue.page.open = \"Alt+=\"\n";
     assert_eq!(left(bound, "overview"), [ctrl(ChordKey::Char('t'))]);
     assert_eq!(left(bound, "queue"), [ctrl(ChordKey::Char('j')), sot_webview::Chord { ctrl: false, alt: true, ..ctrl(ChordKey::Char('=')) }], "Ctrl+q and Ctrl+? stay the window's");
+    // the Queue of its key with a decision page open: that page's Escape too, and nowhere else
+    let escape = sot_webview::Chord { ctrl: false, ..ctrl(ChordKey::Escape) };
+    for file in ["", bound] {
+        assert_eq!(left(file, "queue queue.page"), [left(file, "queue"), left(file, "queue.page"), vec![escape]].concat(), "{file:?}");
+        assert!(["overview", "queue", "queue.page"].iter().all(|name| !left(file, name).contains(&escape)), "{file:?}");
+    }
     for (name, a) in [("up", Arrow::Up), ("down", Arrow::Down), ("left", Arrow::Left), ("right", Arrow::Right)] {
         assert_eq!((left("", name), left(bound, name)), (vec![arrow(a)], vec![arrow(a)]), "{name}");
     }

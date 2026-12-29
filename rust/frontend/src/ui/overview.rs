@@ -1,5 +1,5 @@
 //! The Projects mode's overview: the Projects page of the hub's own release, shown on the right side of the window and told
-//! which row the tree's cursor is on; and the Queue, which is the same page in the same place, told `queue`. The owner holds what the window knows of it (what the hub answered for the page, the
+//! which row the tree's cursor is on; and the Queue, which is the same page over the whole window, told `queue`. The owner holds what the window knows of it (what the hub answered for the page, the
 //! address the view holds and the fragment last given, whether a view stands, what has been said since the mode was entered)
 //! and returns what to do; it draws nothing and touches no view. No `impl State` lives here (`overview_drive.rs`).
 
@@ -23,7 +23,7 @@ pub(in crate::ui) struct Overview {
     queue: Option<Queue>,
 }
 
-/// The Queue as its key opened it: the page in the overview's place in any mode, with the keys, until they go elsewhere.
+/// The Queue as its key opened it: the page over the whole window in any mode, with the keys, until they go elsewhere.
 struct Queue {
     /// The one session whose questions it shows, by its workspace id, or another computer's by its handle; `None` for every session's.
     session: Option<String>,
@@ -206,13 +206,6 @@ pub(in crate::ui) fn overview_rect(preview: Rect, llm: Rect) -> (Rect, bool) {
     }
     let x = preview.x.min(llm.x);
     (Rect { x, width: preview.width + llm.width + 1, ..preview }, true)
-}
-
-/// The rectangle the Queue fills, of the two panes as they are with no drawer, and whether no agent pane is drawn beside it: it
-/// covers that pane, or the layout has it nowhere (another pane is maximized).
-pub(in crate::ui) fn queue_rect(preview: Rect, llm: Rect) -> (Rect, bool) {
-    let (rect, covers_agent) = overview_rect(preview, llm);
-    (rect, covers_agent || llm.width == 0)
 }
 
 #[cfg(test)]

@@ -352,8 +352,12 @@ impl State {
 
     /// A press on the window outside a page, the preview's or the overview: the keys are the window's again, and the focus a click
     /// into the page moved is back on the pane it was taken from, where that pane is still drawn; a pane the press is in then takes
-    /// it as at any press.
+    /// it as at any press. The open Queue keeps them: it covers every pane, so what a press on the strip or a border finds has no
+    /// use for them.
     pub(in crate::ui) fn take_keys_from_page(&mut self) {
+        if self.overview.queue_open() {
+            return self.overview_page.focus_regained();
+        }
         let from = self.page_clicked_from();
         for page in [&mut self.pane_page, &mut self.overview_page, &mut self.widgets_page] {
             page.took_back();
