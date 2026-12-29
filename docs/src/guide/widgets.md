@@ -226,7 +226,7 @@ folder, wherever the job runs; outside one, in the folder you run it in.
   `done` or `failed`. `--state` says how the job stands (`done`, `failed`, `asks` or `idle`), for any form; `sot-fe widget series --label loss --state done`
   ends a series and adds nothing.
 - `--page <file.html or name>` gives the widget its page, for any form, and `--data data.json` the page's data, or `--stdin` in place of `--data` with the data on
-  standard input. A call with the same label that names no page, or gives no data, leaves what the file had. To take the page away, clear the widget and write it again.
+  standard input. A call that names no label, no page or no data leaves what the file had of it; one with another label is another job's and starts anew. To take the page away, clear the widget and write it again.
   `sot-fe widget page <file.html or name>` sets one with no graphic; with no `--name` and no `--label` it is named for the page.
 - `sot-fe widget clear --name epoch` takes one widget away, and `sot-fe widget clear` every one of the folder.
 - It never ends a job that runs it under `set -e` for what the job measured: a `nan` is left out, and where nothing could

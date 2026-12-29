@@ -10,12 +10,12 @@ const until = async (test, ms = 8000) => { for (const end = Date.now() + ms; Dat
 const text = (name, more = {}) => ({ name, label: name, at: now(), form: 'value', text: 'x', ...more }), bar = (name, more = {}) => ({ name, label: name, at: now(), form: 'progress', value: 3, of: 10, ...more });
 const page = (name, more = {}) => ({ name, label: name, at: now(), form: 'page', page: `${name}.html`, made: 1, ...more });
 const session = (host, name, widgets, state = 'working') => ({ host, row: `ws-${name}`, handle: `${name}@${host}`, name, state, widgets });
-let hubClock = null, sessions = [], data = {}, outcome = 'sent', detail = 'its prompt is not open', written = 1, fails = {};
+let hubClock = null, sessions = [], data = {}, outcome = 'sent', detail = 'its prompt is not open', written = 1, held = 0, fails = {};
 
 const channel = (q) => {
   if (q.verb === 'widgets') return [200, { ok: true, host: 'hub', sessions: q.shown === undefined ? sessions.map(({ group, ...s }) => s) : sessions, ...(hubClock !== null && { now: Date.now() / 1000 + hubClock }) }];
   if (q.verb === 'goto') return [202, { ok: true }];
-  if (q.verb === 'reply') return [200, { ok: true, receipt: { outcome, detail } }];
+  if (q.verb === 'reply') return new Promise((ok) => setTimeout(ok, held, [200, { ok: true, receipt: { outcome, detail } }]));
   const widget = sessions.find((s) => s.host === 'hub' && s.row === q.row)?.widgets.find((w) => w.name === q.name); if (!widget) return [409, { error: 'the session shows no widget of this name' }];
   if (fails[q.name]) return fails[q.name];
   if (!q.page) return [200, { ok: true, widget, data: {}, url: widget.file === 'gone.png' ? '/none.png?w=1' : '/fit.gif?w=1' }];
@@ -200,7 +200,13 @@ for (const [what, run] of [['on a timer', `setInterval(() => { if (!document.has
   const one = [await opened(), await P.evaluate(`document.activeElement.tagName`)]; await escape(); const two = await opened(); let moved = 0; for (let i = 0; i < 6; i++) { const m = await marked(); await P.key(i % 2 ? 'ArrowRight' : 'ArrowLeft'); if (await marked() !== m) moved++; }
   check(`a page that takes the keys again ${what} has them no more after an Escape, and the next one closes its card`, same(one, ['line', 'BODY']) && two === '' && moved === 6, [one, two, moved]); }
 data.line = {}; await fresh(); await typeIn('line'); await escape(); await tap(box); await until(() => P.evaluate(`document.activeElement === ${box_}`)); told.length = 0; await P.type('again'); await until(() => heard('line').some((w) => w.endsWith('again'))); check('a press in the page after an Escape gives it the keys again', heard('line').some((w) => w.endsWith('again')), heard('line')); await escape(); check('and the next Escape closes the card', await opened() === '', await opened());
-sessions = before_; await until(async () => (await names()).length === 3); while (await marked() !== 'talk') await P.key('ArrowLeft'); await P.key('Enter'); await live(); }
+// A press on the bar's Send or No is an act of the person's on the card, which has the keys from then on, also while the hub has not said yet what became of the answer.
+for (const [what, on, tabs] of [['Send', '.ask .send'], ['No', '.ask button:not(.send)'], ['No, by the keys', '.ask button:not(.send)', true]]) {
+  told.length = 0; data.line = { say: `mine, ${what}` }; line.made++; written++; await fresh(); await typeIn('line'); await until(async () => (await ask()).includes('mine')); const at_ = goes(); held = 1500;
+  if (tabs) { await open_(); for (let i = 0; i < 4 && !await P.evaluate(`document.activeElement.matches(${JSON.stringify(on)})`); i++) await P.key('Tab'); await P.key('Enter'); } else await press(on);
+  await pause(300); await P.key('Enter'); await until(() => goes() > at_); await P.key('ArrowRight'); const got_ = [goes() - at_, (await full()).hint.slice(0, 5), await opened()]; await escape(); held = 0;
+  check(`after a press on ${what} the card has the keys at once`, same([...got_, await opened()], [1, 'Enter', 'drawn', '']), [got_, await opened()]); await until(async () => await ask() === ''); }
+data.line = {}; sessions = before_; await until(async () => (await names()).length === 3); while (await marked() !== 'talk') await P.key('ArrowLeft'); await P.key('Enter'); await live(); }
 const seen_ = () => heard('shown of talk').map((what) => what === 'true'), was_ = seen_().length; await to('all&keys&back=30'); await to('all&keys&back=31'); await until(() => seen_().length > was_); await P.key('Enter'); await until(() => seen_().length > was_ + 1); check('a page is told when its card is put away and when it is shown again', same(seen_().slice(was_ - 1), [true, false, true]) && await opened() === 'talk', [seen_(), was_, await opened()]);
 const cover = (on) => P.evaluate(`Object.defineProperty(document, 'hidden', { configurable: true, get: () => ${on} }); document.dispatchEvent(new Event('visibilitychange'))`); await cover(true); await pause(2500); const then = P.posted.length; await pause(3000); const asks = P.posted.length - then; await cover(false); await until(() => P.posted.length > then && seen_().length > was_ + 3);
 check('covered, nothing is asked and the page stays, told that it is not seen; shown again it goes on', same(seen_().slice(was_ + 1), [true, false, true]) && asks === 0 && await frames() === 1 && P.posted.length > then, [asks, await frames()]);

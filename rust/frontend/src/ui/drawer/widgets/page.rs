@@ -138,12 +138,12 @@ impl State {
         self.layout_help.row_drawer().content == DrawerContent::Widgets
     }
 
-    /// The page shows one widget in full, as its title last said.
     /// Whether what draws the drawer opens a full card at Enter, or goes to the session.
     pub(in crate::ui) fn widgets_have_cards(&self) -> bool {
         self.widgets_paged() && self.widgets.cards
     }
 
+    /// The page shows one widget in full, as its title last said.
     pub(in crate::ui) fn widgets_card_open(&self) -> bool {
         self.widgets_paged() && self.widgets.card
     }

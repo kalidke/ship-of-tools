@@ -170,7 +170,7 @@ set_widget() {
     # and an exponent, so they go in as a JSON list of strings and jq reads them as numbers (a number outside the range of a
     # double is not finite, and is left out as the reader leaves it). Then comes what the file had, and last, where it is given, a page's data,
     # one JSON object. A series goes on with the points its file had, unless that is another series (another label or unit) or one that had
-    # ended. A page that is not named again, and its data where none is given, stay as the file had them, unless the label is another job's. And a job that ends with nothing more
+    # ended. A label, a page and its data that are not given stay as the file had them, the page and the data unless the label is another job's. And a job that ends with nothing more
     # to say keeps what its file last said.
     if [ "${#good[@]}" -gt 0 ]; then
         numbers="$(printf '"%s",' "${good[@]}")"
@@ -183,8 +183,9 @@ set_widget() {
               elif [ -f "$file" ]; then cat -- "$file" 2>/dev/null || true; fi; } \
         | jq -cn --arg form "$form" --arg state "$state" --arg data "$data" \
             --arg value "$value" --arg of "$of" --arg read "$read" --arg every "$every" 'def finite: if . == "" then null else (tonumber | . + 0 | select(isinfinite | not)) // null end;
-            input as $lab | input as $unit | input as $text | input as $now | input as $named | input as $words
+            input as $given_lab | input as $unit | input as $text | input as $now | input as $named | input as $words
             | (try input catch null | if type == "object" then . else {} end) as $had | (if $data == "" then null else (try input catch null) end) as $given
+            | (if $given_lab == "" then ($had.label | strings) // "" else $given_lab end) as $lab
             | ($words | map(tonumber | . + 0 | select(isinfinite | not))) as $nums
             | (if $had.form == "series" and ($had.label // "") == $lab and ($had.unit // "") == $unit
                   and ($nums == [] or ($had.state != "done" and $had.state != "failed")) then [$had.points[]? | numbers | select(isnan or isinfinite | not)] else [] end) as $before

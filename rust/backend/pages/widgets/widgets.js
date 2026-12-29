@@ -214,7 +214,7 @@ const full = new class {
     bar.rest = () => { clearTimeout(rests); rests = setTimeout(() => { rests = 0; ready(); }, REST); end(); ready(); }; bar.rest(); span.addEventListener('scroll', ready);
     const done = (sent) => { bar.remove(); clearTimeout(rests); if (this.bar !== bar) return; this.bar = null; if (bar.missed) this.tell({ sent: false, answer: bar.missed }); this.tell({ sent, answer: words }); }; no.onclick = () => done(false);
     send.onclick = async (e) => { if (!e.isTrusted) return; if (!seen) return span.scrollBy({ top: span.clientHeight - 20, behavior: 'smooth' }); if (!bar.open) return; const line = `${words} (pressed ${pressedAt(now())})`;
-      bar.rest = () => {}; bar.open = null; send.classList.add('wait'); no.disabled = true;
+      bar.rest = () => {}; bar.open = null; send.classList.add('wait'); send.blur(); no.disabled = true;
       const r = await post({ verb: 'reply', handle: s.handle, text: line, request_id: crypto.randomUUID?.() || `w-${Date.now()}-${Math.floor(Math.random() * 1e9)}` }, 16000).catch(() => null), told = r?.a.receipt;
       // words that were typed and not entered come as a refusal whose reason begins so: they lie in the prompt, and the next Enter there sends them
       const got = told?.outcome === 'refused' && told.detail?.startsWith('typed_not_sent') ? 'typed_not_sent' : told?.outcome;
@@ -246,7 +246,7 @@ function draw() {
   // closed in the drawer, it stands until the window has taken its room back, so the small cards are not laid out in that first
   const shown = full.is || !!full.key && view.kind === 'session' && view.card, was = full.shown; full.shown = shown; const c = `full ${item ? item.state : ''}${shown ? '' : ' away'}`; if (full.el.className !== c) full.el.className = c; room.classList.toggle('away', shown); full.see();
   if (shown) full.put(item); if (was && !shown) reveal('instant');
-  pictures(); empty(order.length); document.documentElement.classList.toggle('keys', view.keys); say(typing && !full.is ? 'The widget you typed in is gone: Escape gives the keys to the cards' : '', true);
+  pictures(); empty(order.length); document.documentElement.classList.toggle('keys', view.keys); say(typing && !full.is ? 'The widget that had the keys is gone: Escape gives the keys to the cards' : '', true);
   const title = `Widgets: ${full.is ? 'one card' : 'small cards'}${full.is || typing ? ' (keys: back)' : ''}`; if (document.title !== title) document.title = title;
 }
 function empty(n) {
@@ -290,13 +290,13 @@ const KEYS = { 'widgets.next': ['ArrowRight'], 'widgets.prev': ['ArrowLeft'], 'w
 try { const told = JSON.parse(new URLSearchParams(location.search).get('bindings') || '{}'); for (const name of Object.keys(KEYS)) if (Array.isArray(told[name])) KEYS[name] = told[name]; } catch (_) { /* the keys as they come */ }
 const spelled = (e) => { const letter = e.key.toLowerCase() !== e.key.toUpperCase() && [...e.key].length === 1, named = [...e.key].length > 1 || e.key === ' '; return (e.ctrlKey ? 'Ctrl+' : '') + (e.altKey ? 'Alt+' : '') + (e.shiftKey && (letter || named) ? 'Shift+' : '') + (e.metaKey ? 'Super+' : '') + (e.key === ' ' ? 'Space' : letter ? e.key.toLowerCase() : e.key); };
 addEventListener('keydown', (e) => {
-  if (e.target.closest?.('.ask') && ['Enter', 'Space'].includes(spelled(e))) return;
+  if (e.target.closest?.('.ask') && ['Enter', 'Space'].includes(spelled(e))) { typing = false; full.fill(); return; }
   if (typing) { if (e.key !== 'Tab') e.preventDefault(); return; }
   const name = Object.keys(KEYS).find((n) => KEYS[n].includes(spelled(e))); if (!name) return; e.preventDefault(); if (!e.repeat || name !== 'widgets.open') DO[name]();
 });
 addEventListener('message', (e) => { const m = e.data; if (!full.frame || e.source !== full.frame.el.contentWindow || !m || typeof m !== 'object') return; if (m.press === true) full.bar?.rest(); if (typeof m.answer === 'string') full.answer(m.answer.slice(0, 4 * ANSWER)); });
 // Every press here has the bar's Send wait anew, but the one on a Send that waits no more.
-const pressed = (e) => { if (full.bar && !full.bar.open?.contains(e.target)) full.bar.rest(); }; addEventListener('pointerdown', (e) => { typing = false; pressed(e); if (!e.target.closest?.('.ask')) take(); draw(); }, true); addEventListener('keydown', pressed, true);
+const pressed = (e) => { if (full.bar && !full.bar.open?.contains(e.target)) full.bar.rest(); }; addEventListener('pointerdown', (e) => { typing = false; pressed(e); take(); draw(); }, true); addEventListener('keydown', pressed, true);
 // A page that takes the keys while its card is closed gives them back; not from within the event: Chrome ends its own change of the focus after it.
 addEventListener('blur', () => setTimeout(() => { look(); if (full.is) full.fill(); else take(); })); addEventListener('focus', () => setTimeout(() => full.fill()));
 room.addEventListener('scroll', () => pictures(), { passive: true });

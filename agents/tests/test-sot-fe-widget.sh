@@ -370,7 +370,8 @@ case_a_page_keeps_its_data_until_it_is_given_other() {
 }
 
 # Any graphic takes a page beside it, which a card opens, by the rules of a page's own form. A call that names neither the page nor its data
-# leaves them as the file had them, so a job writes the graphic often and the page now and then; a series goes on under both.
+# leaves them as the file had them, so a job writes the graphic often and the page now and then; a series goes on under both. One that names no
+# label leaves that too, and only another label begins a widget anew.
 case_a_graphic_has_a_page_beside_it() {
     local bad=0 c args want
     : > "$ROOT/mine.html"; : > "$ROOT/fit.png"; echo '{"a": 1}' > "$WORK/one.json"; echo '{"a": 2}' > "$WORK/two.json"; echo '[1]' > "$WORK/list.json"
@@ -382,6 +383,10 @@ case_a_graphic_has_a_page_beside_it() {
         'series --name s --state done|s|{"data":{"a":2},"form":"series","page":"training","points":[0.9,0.8,0.7,0.6],"state":"done"}'
         'progress 3 10 --name p --page training|p|{"form":"progress","of":10,"page":"training","value":3}'
         "image $ROOT/fit.png --name i --page training --data $WORK/one.json"'|i|{"data":{"a":1},"file":"fit.png","form":"image","page":"training"}'
+        "value 0.9 --name l --label loss --page $ROOT/mine.html --data $WORK/one.json"'|l|{"data":{"a":1},"form":"value","label":"loss","page":"mine.html","text":"0.9"}'
+        'value 0.8 --name l|l|{"data":{"a":1},"form":"value","label":"loss","page":"mine.html","text":"0.8"}'
+        "page $ROOT/mine.html --name l --state done"'|l|{"data":{"a":1},"form":"page","label":"loss","page":"mine.html","state":"done"}'
+        'value 0.7 --name l --label loss|l|{"data":{"a":1},"form":"value","label":"loss","page":"mine.html","text":"0.7"}'
         "value ok --name v --page training --data $WORK/one.json"'|v|{"data":{"a":1},"form":"value","page":"training","text":"ok"}'
     )
     for c in "${steps[@]}"; do
