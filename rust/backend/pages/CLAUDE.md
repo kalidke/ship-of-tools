@@ -28,7 +28,7 @@ that `open` answered. The verbs:
 | `select` | `node`, `open` | the person moved to a project, or back to the line (`node` empty), in the page |
 | `states` | none | every 3 s, for the sessions and their questions; every 30 s before the first answer; and at once when the address comes to `#queue` or `#queue=<session>` |
 | `goto` | `handle` | a person goes to a session |
-| `open` | `handle`, `embed` (true) | a person shows a card's decision page, or moves to the next card while one is shown |
+| `open` | `handle`, `embed` (true) | a person shows a card's decision page, or moves to the next card while one is shown; or the question of the page shown is asked again and its page changed |
 | `reply` | `handle`, `text`, `request_id` | a person answers a session's question, or asks it for a decision page |
 
 A hidden page asks nothing. Members of an answer that the page does not know are ignored.
@@ -167,9 +167,17 @@ again." until the person does something on the card other than open its decision
 words typed go, since a reply is sent without the tick on "I understand".
 
 The same question may be asked again, with a later `status_at`. On the card only the tick on "I understand" clears then, as at every
-asking; words typed, the caret and the keys stay, and nothing waits. A decision page shown is loaded again each time its question is
-asked, the same one or a new one, since the session may have written its file again: `open` is sent once more, and the page starts at
-its top. The keys stay where they were; where the page itself had them, they go to the card, and the second starts.
+asking; words typed, the caret and the keys stay, and nothing waits. The session may have written the decision page again meanwhile, so
+a page shown is read once more at the address `open` answered, with the files of the same origin that it shows. Where all of it is as it
+was, the page stays as it is and nothing is sent. Where any of it changed, or that address answers no more, `open` is sent once more
+and the page starts at its top. The keys stay where they were; where the page itself had them, they go to the card, and the second starts.
+
+**A decision page stays until the person shuts it.** Its question may stop waiting while the page is read: the session works again, asks
+something else, asks nothing more, or is gone. The page then stays as it is, its card stays beside it in the list, and a line at the
+foot of the page says which of these it is. Until the question is asked again the card answers nothing: its answers, "I understand" and
+the key that dismisses do nothing, words typed in the reply stay and are not sent, and the count leaves the card out. Once the same
+question is asked again the line goes and the card answers. Once the page is shut, by the person or by a move to another card, the card
+goes, or shows what its session asks now. A question that the person answered or dismissed shuts its page as always.
 
 After any number of clicks in a decision page shown, and after a drag that selects words in it, the keys go back to where they were on
 the card, and the second starts. What is selected in the page stays selected, and a button of the page does its work; a field of the

@@ -204,9 +204,33 @@ mod slot_tests {
         let second = open(OWNER, PageSlot::HomeBase, "other.html");
         assert!(root_for(&first).is_none() && root_for(&framed).is_none(), "the old page and its frame answer 404");
         assert!(!EMBED_OF.read().unwrap().contains_key(&first));
-        assert!(OWNER_NONCE.read().unwrap().get(&OWNER).is_none_or(|q| !q.contains(&framed)), "its place in the eight is free");
         assert!(root_for(&second).is_some());
         remove_root(OWNER);
+    }
+
+    /// What a page shows in its frames is held for that page and by nothing else: no later open ends it, and it goes with the page,
+    /// also with one that is itself an ordinary open, which the ninth after it ends.
+    #[test]
+    fn a_framed_page_outlives_eight_later_opens_and_ends_with_the_page_that_shows_it() {
+        const OWNER: u64 = 8_000_000_211;
+        let folder = release();
+        let frames = |caller: &str| {
+            let embed = embed_grant_path(OWNER, caller, Site::plain(PathBuf::from("/site")), "frame.html").unwrap();
+            let room = widget_room_path(OWNER, caller, folder.path(), "index.html").unwrap();
+            [embed, room].map(|path| path.split('/').nth(1).unwrap().to_string())
+        };
+        let queue = grant_release_page(OWNER, Place::Projects, folder.path()).unwrap();
+        let ordinary = set_root(OWNER, Site::plain(PathBuf::from("/site"))).unwrap();
+        let (held, gone) = (frames(&queue), frames(&ordinary));
+        assert!(held.iter().chain(&gone).all(|nonce| root_for(nonce).is_some()));
+        for _ in 0..SITES_PER_WINDOW {
+            set_root(OWNER, Site::plain(PathBuf::from("/site"))).unwrap();
+        }
+        assert!(held.iter().all(|nonce| root_for(nonce).is_some()), "a page being read goes on answering");
+        assert!(root_for(&ordinary).is_none() && gone.iter().all(|nonce| root_for(nonce).is_none()), "the page and its frames ended together");
+        assert_eq!(embed_grant_path(OWNER, &ordinary, Site::plain(PathBuf::from("/site")), "frame.html"), None, "a page that ended frames nothing more");
+        remove_root(OWNER);
+        assert!(held.iter().all(|nonce| root_for(nonce).is_none()), "and with its window");
     }
 
     #[test]

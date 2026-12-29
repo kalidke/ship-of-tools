@@ -453,6 +453,12 @@ until you have pressed no key for one second, so a key you meant for something e
 If the card you were typing a reply to goes, the next card says so, and those keys wait there until you press `Ctrl` with the up or down arrow, or `Escape`, or click;
 where you gave both of those moves a letter, they wait for one second with no key pressed.
 
+A decision page you are reading stays until you close it, also when its question stops waiting. A line at its foot then says what became of the question: the
+session is working and may ask it again, it asks something else now, it does not ask it any more, or the session is gone. The card stays beside the page and looks switched off:
+its answers, its `I understand` box and the key that dismisses do nothing, what you type in its reply stays and is not sent, and the count leaves it out. When the same question is asked again the line goes and the card answers;
+the page stays where you were in it, unless the session has changed it or a figure it shows, and then it starts at its top. Once you close the page or go to another card, the card goes, with what you typed on it, or shows
+what its session asks now. A question that you answer or dismiss closes its page at once.
+
 A picture or a plain text file shown as a decision page is not scrolled by the keys, nor is a page that forbids scripts in its own content policy, one that
 scrolls a part of itself and not the whole page, or one saved in UTF-16; the mouse wheel scrolls them.
 

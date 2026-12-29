@@ -12,7 +12,8 @@
 // the drawer is above and the page below (queue.css). Ship of Tools gives its address (the verb open, with
 // embed), one at a time, served in a sandbox: the framed page cannot read this page or answer for it. The keys stay in the
 // Queue, and a click into the framed page, whose own document would have them, gives them back at once. The pane follows the
-// current card, and shuts when that card goes or has no page, when the Queue shuts, and when the keys go to the skin.
+// current card, and shuts when that card is answered or has no page, when the Queue shuts, and when the keys go to the skin. Where the question
+// of the page shown goes away by itself, the page stays, and a line at the pane's foot says what became of it (card.left, queue-common.js).
 // While it is shown, the keys that scroll a decision page (scrollKey in queue-common.js) scroll the framed page when pressed in the
 // Queue, and do nothing else there: the frame is told, once a key event, with the message { type: 'sot-scroll', by: 'line' or 'page', dir: 1 or -1 }, and what Ship of Tools
 // puts in a web page it serves for a frame does the scrolling. A picture or plain text has none of it, and is not scrolled.
@@ -59,7 +60,7 @@ async function mount(o) {
   // the pane a card's decision page is shown in
   const pane = make('section', { id: 'queue-page', 'aria-labelledby': 'queue-page-name' });
   pane.hidden = true;
-  pane.innerHTML = '<header><h2 id="queue-page-name"></h2><button type="button" id="queue-page-close" aria-label="Close the page" title="Close the page">&#215;</button></header><p role="status">Opening the page\u2026</p>';
+  pane.innerHTML = '<header><h2 id="queue-page-name"></h2><button type="button" id="queue-page-close" aria-label="Close the page" title="Close the page">&#215;</button></header><p role="status">Opening the page\u2026</p><p id="queue-page-line" role="status" hidden></p>';
   frame.appendChild(pane);
   // beside the Queue alone, while no page is shown: the key that shows the current card's page
   const room = make('p', { id: 'queue-room' });
@@ -92,17 +93,20 @@ async function mount(o) {
     else if (e.key === 'Escape' && ALONE && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); shutPage(true); }
     else if ([' ', 'ArrowUp', 'ArrowDown', 'PageUp', 'PageDown'].includes(e.key) && (t.type === 'checkbox' || !editable(t)) && !WQ.ticks(e) && !WQ.given(e)) e.preventDefault();
   }, true);
-  const list = WQ.createList({ blocked: $('queue-blocked'), prompts: $('queue-prompts'), promptCards: $('queue-prompt-cards'), empty: $('queue-empty'),
+  const list = WQ.createList({ blocked: $('queue-blocked'), prompts: $('queue-prompts'), promptCards: $('queue-prompt-cards'), empty: $('queue-empty'), shownPage: () => PAGE.card,
     scrollRoot: $('queue-body'), reply: true, isActive: active, around: [drawer, pane], snapshotTitle: o.title || '', person: o.person, openPage: showPage, onCurrent: followCard, onCount: (n, all) => { COUNT = { shown: n, all }; count.textContent = String(n); } });
   // card: the card whose page is shown or on its way, or null; key: which page; n: the last one asked for; turn: the asks, one
   // after another, since each answer ends the page of the one before; said: the card that was told why its page is not shown
-  const PAGE = { card: null, key: '', n: 0, turn: Promise.resolve(), said: null };
+  // about: whose page, and of which question; file: what it is made of (sameFile, queue-common.js), once it is shown
+  const PAGE = { card: null, key: '', n: 0, turn: Promise.resolve(), said: null, about: '', file: null };
   // the question and when it was asked are part of it, since a session may have written the page again for a new one, or for the same one asked again
-  const pageKey = (card) => JSON.stringify([card.handle, card.page, card.data.question || card.data.summary, card.statusAt]);
-  function showPage(card) {
-    const key = pageKey(card), n = PAGE.n + 1;
-    if (PAGE.card && PAGE.key === key) return;
-    PAGE.n = n; PAGE.card = card; PAGE.key = key;
+  // (its file tells whether it did: a page whose file is as it was stays as it is, and one that changed is loaded again, at its top)
+  function showPage(card, again = false) {
+    const about = JSON.stringify([card.handle, card.page, card.data.question || card.data.summary]), key = about + card.statusAt, n = PAGE.n + 1;
+    if (PAGE.card && PAGE.key === key && !again) return;
+    PAGE.key = key;
+    if (PAGE.card && PAGE.file && PAGE.about === about && !again) { WQ.sameFile(PAGE.file).then((same) => { if (!same && n === PAGE.n + 1 && key === PAGE.key) showPage(card, true); }); return; }
+    PAGE.n = n; PAGE.card = card; PAGE.about = about; PAGE.file = null;
     if (PAGE.said) { list.say(PAGE.said, ''); PAGE.said = null; }
     const old = pane.querySelector('iframe'), had = !!old && old === document.activeElement; if (old) old.remove();
     if (had) giveKeys();   // a click into it a moment ago: the keys would fall to nothing
@@ -121,7 +125,7 @@ async function mount(o) {
         if (n !== PAGE.n) return;
         if (!r.ok) throw new Error(`its file could not be read (${r.status}).`);
         if (!/^(text\/(html|plain)|application\/xhtml\+xml|image\/)/.test(r.headers.get('content-type') || '')) throw new Error('only a web page, a picture or plain text can be shown here. Go to the session to read it.');
-        pane.querySelector('p').hidden = true;
+        pane.querySelector('p').hidden = true; PAGE.file = [url, WQ.pageFile(url)];
         pane.appendChild(make('iframe', { title: 'The decision page of ' + card.handle, sandbox: 'allow-scripts allow-forms allow-popups', referrerpolicy: 'no-referrer', src: url }));
       } catch (err) {
         if (n !== PAGE.n) return;
@@ -135,16 +139,19 @@ async function mount(o) {
     if (!PAGE.card) return;
     setTimeout(sayKeys, 0);
     const at = document.activeElement, lost = !at || at === document.body || pane.contains(at);
-    PAGE.card = null; PAGE.key = ''; PAGE.n++;
+    PAGE.card = null; PAGE.key = ''; PAGE.file = null; PAGE.n++;
     if (keys && lost) list.focusCurrent();
     pane.hidden = true; frame.classList.remove('lq-paged');
     const f = pane.querySelector('iframe'); if (f) f.remove();
+    list.pageShut();
   }
   // told the Queue's current card each time it is set: the pane shows that card's page, or shuts
   function followCard(card, moved) {
     now = card; sayRoom(); if (ALONE && moved) ALONE.to = card;
     if (!PAGE.card) return;
-    if (!card || !card.page || !PAGE.card.node.isConnected) shutPage(true); else showPage(card);
+    if (!card || !card.page || !PAGE.card.node.isConnected) { shutPage(true); return; }
+    const line = pane.querySelector('#queue-page-line'); line.hidden = !card.left; if (line.textContent !== card.left) line.textContent = card.left || '';
+    showPage(card);
   }
   function sayRoom() {
     room.hidden = !ALONE || !now || !now.page;

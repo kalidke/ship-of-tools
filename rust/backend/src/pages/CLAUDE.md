@@ -65,7 +65,7 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   the grant's own (`Grant::place`, a type of pages' own with the wire's two slots and the Projects page's place), outside the eight (ordinary opens never evict it), and lasts as long as its window
   (`remove_root`). A slot open made for the same page, reply scope, shared right and site roots answers the grant held
   (a page with no reply scope has no entry to compare, so another page of the same site answers it too); any other
-  ends the old URL (it answers 404) and the page that grant framed (its embed grant, its place in the eight), and mints a new one
+  ends the old URL (it answers 404) and the page that grant framed (its embed grant), and mints a new one
   (`site::set_place_root`). A slot's open takes its scope and
   right from `direct` and `shared` and is refused as any open is (`not_a_window`); the window asks `all` and `shared`
   for the home base and neither for the preview, which is also what lets an older daemon's home page answer. A slot
@@ -122,7 +122,7 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   - `goto {host, row, name}` for a widget of the list sends the window that opened the page, and no other, `goto_widget {host, workspace, name}`; 409 `no_widget` for one not listed.
 - **A widget's page is a closed room.** `site::widget_room_path` gives the file of a session's folder an ordinary framed grant of that folder (`Framed::Widgets`, no right), confined as a question's page is
   (`Site::decision`), a ready-made page one of the release's `pages/widgets`. One room serves a folder for one calling page (`ROOMS_OF`), at most 32, the one asked for longest ago ending for the next; rooms are outside the window's
-  eight, and end with the calling page's window. Every response of a room carries `room_headers`: `sandbox allow-scripts`, so the document has an opaque origin, reads neither its parent nor any storage, and what it posts is refused as
+  eight, and end with the calling page's grant. Every response of a room carries `room_headers`: `sandbox allow-scripts`, so the document has an opaque origin, reads neither its parent nor any storage, and what it posts is refused as
   `Origin: null`; and a policy that lets it load that grant's own address, `data:` and `blob:`, inline scripts and styles, and nothing else: no other address, no form, no frame, no window. The address
   carries the file's last write (`?written=`), so a page written again is another address and a frame of it loads again. A room's HTML documents have `ROOM_SCRIPT` before any script of their own, right after their doctype (`after_doctype`), so that none can keep it from its work: it lets a message through from the page around the document and from the document itself
   alone, since every frame of that page can reach every other through it. The keys come to the document by a person's press, at which it takes them itself, whatever its page does with the press, or by Tab, and by no call of its page: `focus()`, `click()`, a dialog's or a popover's opening and closing, `select()` and `reportValidity()` take none while the document has not got them (`guard`), and are what they always were while it has; what the page makes of `inert` in such a call stays. And it tells that page, through a port that no other script gets, of a press,
@@ -327,9 +327,13 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   locally and through a remote window's proxy. Every response of an embed grant carries
   `Content-Security-Policy: sandbox allow-scripts` (no `allow-same-origin`), so the framed document has an opaque origin:
   it cannot read `parent`, and its own POSTs carry `Origin: null`, which the channel refuses, so a framed page calls no
-  verb, neither with its own grant nor with its parent's. Each calling page holds one embed, so a new one replaces its last
-  (`site::embed_grant_path`, `EMBED_OF`) and embeds never evict the caller from its window's eight slots; a pool page
-  (its own origin) is answered `409 embed_unsupported`. Nothing forbids framing; the header isolates the frame
+  verb, neither with its own grant nor with its parent's. Each calling page holds one embed, outside its window's eight
+  (`site::embed_grant_path`, `EMBED_OF`). The next one it is given ends it, and so does the end of the calling page's own grant (`end_grant`), and nothing else
+  does: its URL goes on answering, with the page and the files beside it as they are at each request, once the question is over, while the session
+  asks about another page, however many pages are opened since, and once the session is closed, so the Queue reads there whether a page being read was
+  written again (`site/tests.rs::a_framed_page_outlives_eight_later_opens_and_ends_with_the_page_that_shows_it`,
+  `tests/page_channel.rs::a_decision_page_being_read_goes_on_answering_until_the_queue_opens_another`). An `open` that is refused leaves it. The Queue asks for no end when the
+  person closes the page, so the last one is held until then. A pool page (its own origin) is answered `409 embed_unsupported`. Nothing forbids framing; the header isolates the frame
   (`tests/page_channel.rs::an_embedded_question_page_is_on_the_callers_origin_and_one_per_caller`, which posts with `Origin: null` at
   the frame's address and at its caller's). An embed's HTML documents, and nothing else that is served, end with one script (`site::SCROLL_SCRIPT`), since
   the page that frames one cannot scroll a document of another origin and keeps the keys for the answer: on the message `{type: "sot-scroll", by: "line" | "page",

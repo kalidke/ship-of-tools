@@ -337,6 +337,59 @@ async fn an_embedded_question_page_is_on_the_callers_origin_and_one_per_caller()
     caller.post(json!({"verb": "open", "handle": HANDLE, "embed": true})).await.code(409, "no_page");
 }
 
+/// A person may read a question's page in the release's Queue after the question went, and the page asks its address again when the
+/// question is back. So the address goes on answering, with the files the page shows and as they are then, until the Queue asks for another
+/// page: while the question is over, while the session asks about another page, after more opens than a window keeps, and once the session
+/// is closed. A refused open leaves it too.
+#[tokio::test]
+async fn a_decision_page_being_read_goes_on_answering_until_the_queue_opens_another() {
+    let _serial = SERIAL.lock().await;
+    let release = release_with_a_page();
+    let (env, mut a) = setup_with_env("page-stays", ROW, &[("SOT_RESOURCE_ROOT", release.path().to_str().unwrap())]).await;
+    let folder = &env.workspace_project_root;
+    let page = folder.join("decision.html");
+    std::fs::write(folder.join("figure.svg"), "<svg>first</svg>").unwrap();
+    std::fs::write(folder.join("other.html"), "<p>Another question</p>").unwrap();
+    let asks = |state: &str, question: String| set_entry(&env, HANDLE, json!({"host": TEST_STATE_HOST, "workspace_id": ROW, "state": state, "question": question}));
+    asks("blocked", format!("Land it? Page: {}", page.display()));
+    let granted = call(&mut a, 10, op::PROJECTS_PAGE, json!({})).await.payload;
+    let queue = SiteUrl::parse(granted["url"].as_str().unwrap_or_else(|| panic!("{granted}")));
+    let embed = json!({"verb": "open", "handle": HANDLE, "embed": true});
+    let opened = queue.post(embed.clone()).await;
+    assert_eq!(opened.status, 200, "{:?}", opened.json());
+    let framed = SiteUrl { target: opened.json()["url"].as_str().unwrap().into(), ..queue.clone() };
+    let figure = SiteUrl { target: framed.target.replace("decision.html", "figure.svg"), ..queue.clone() };
+    let still = async |when: &str, words: &str, drawn: &str| {
+        let (text, picture) = (framed.raw("GET", None, "", "").await, figure.raw("GET", None, "", "").await);
+        assert_eq!((text.status, picture.status), (200, 200), "{when}");
+        assert!(text.body.starts_with(words.as_bytes()), "{when}: {}", String::from_utf8_lossy(&text.body));
+        assert_eq!(picture.body, drawn.as_bytes(), "{when}");
+    };
+    still("while the question waits", "<p>Decision</p>", "<svg>first</svg>").await;
+    asks("idle", String::new());
+    still("once the question is over", "<p>Decision</p>", "<svg>first</svg>").await;
+    queue.post(embed.clone()).await.code(409, "no_page");
+    still("after a refused open", "<p>Decision</p>", "<svg>first</svg>").await;
+    asks("blocked", format!("And this? Page: {}", folder.join("other.html").display()));
+    still("while the session asks something else", "<p>Decision</p>", "<svg>first</svg>").await;
+    for _ in 0..9 {
+        open(&mut a, &env.daemon_project_root.join("queue/index.html")).await;
+    }
+    still("after nine other opens", "<p>Decision</p>", "<svg>first</svg>").await;
+    std::fs::write(&page, "<p>Decision, again</p>").unwrap();
+    std::fs::write(folder.join("figure.svg"), "<svg>second</svg>").unwrap();
+    still("written anew", "<p>Decision, again</p>", "<svg>second</svg>").await;
+    let again = queue.post(embed.clone()).await;
+    assert_eq!(again.status, 200, "{:?}", again.json());
+    assert_eq!(framed.raw("GET", None, "", "").await.status, 404, "the next page ends it");
+    let framed = SiteUrl { target: again.json()["url"].as_str().unwrap().into(), ..queue.clone() };
+    let closed = call(&mut a, 30, op::WORKSPACE_DESTROY, json!({"workspace_id": ROW})).await.payload;
+    assert_eq!(closed["toml_removed"], true, "{closed}");
+    support::write_registry(&env.comm_root, |doc| { doc["agents"].as_object_mut().unwrap().remove(HANDLE); });
+    queue.post(embed).await.code(409, "not_a_row");
+    assert_eq!(framed.raw("GET", None, "", "").await.status, 200, "once the session is closed");
+}
+
 /// A grant with a reply scope or the shared right is served on a port of its own, and every other grant on the plain one:
 /// two ports are two origins. Every URL is a literal 127.0.0.1 address, as a root-relative page's pool URL is.
 #[tokio::test]

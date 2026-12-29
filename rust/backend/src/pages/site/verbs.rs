@@ -391,9 +391,9 @@ impl PageVerbs {
                     return Ok(("409 Conflict", error("embed_unsupported",
                         "only a page served under a /<nonce>/ prefix can embed: this page has its own origin")));
                 };
-                if !capability.live() { return Ok(grant_gone()); }
                 let (site, relative) = prepared;
                 let Some(url) = super::embed_grant_path(*owner, nonce, site, &relative) else {
+                    if !capability.live() { return Ok(grant_gone()); }
                     anyhow::bail!("could not mint a secure page grant");
                 };
                 return Ok(("200 OK", json!({"ok": true, "url": url})));

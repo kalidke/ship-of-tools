@@ -103,6 +103,19 @@ const channel = async (verb, handle, text, id, embed = false) => {
     throw error;
   } finally { clearTimeout(timer); }
 };
+// What a decision page at that address is made of now, to tell whether it changed since it was shown: its text, and the files of its own that it
+// shows, since a session may draw a figure again and leave the page's text as it is. '' where that cannot be told.
+const pageFile = async (url) => {
+  const read = async (address) => { const r = await fetch(address, { cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(8000) }); if (!r.ok) throw new Error(); return [await r.text(), r.headers.get('Content-Type') || '']; };
+  try {
+    const [text, type] = await read(url), base = new URL(url, location.href);
+    if (!/html/.test(type)) return /!\[[^\]]*\]\(/.test(text) ? '' : JSON.stringify([type, text]);   // Markdown with pictures: not told
+    const own = [...new DOMParser().parseFromString(text, 'text/html').querySelectorAll('[src], [data], link[href], image[href]')].map((e) => new URL(e.getAttribute('src') || e.getAttribute('data') || e.getAttribute('href') || '', base)).filter((u) => u.origin === base.origin && u.pathname !== base.pathname);
+    return JSON.stringify([type, text, ...await Promise.all(own.map((u) => read(u).then((x) => x[0], () => '')))]);
+  } catch (_) { return ''; }
+};
+// a page shown, whose question is asked again: file, what it was made of ([address, a promise of pageFile]); whether it is still that
+const sameFile = async ([url, was]) => { const [a, b] = await Promise.all([was, pageFile(url)]); return !!a && a === b; };
 const element = (tag, cls, text) => {
   const node = document.createElement(tag);
   if (cls) node.className = cls;
@@ -138,8 +151,9 @@ const scrollKey = (event) => {
   return (SCROLLS.find(([action]) => KEYS.is('queue.page.' + action, event)) || [])[1] || null;
 };
 // person: () => the name of the person the page belongs to, or ''. openPage(card): asked to show the page of a card that has
-// one. onCurrent(card): told the current card (or null) each time it is set or drawn again.
-const createList = ({ around = [], openPage, onCurrent = () => {}, blocked: blockedGroup, prompts, promptCards, empty, scrollRoot = null, reply = false, onCount = () => {}, isActive = () => true,
+// one. onCurrent(card): told the current card (or null) each time it is set or drawn again. shownPage(): the card whose page is shown, or
+// null; pageShut is called once it was shut, and card.left says what became of the question of a page being read.
+const createList = ({ around = [], openPage, shownPage = () => null, onCurrent = () => {}, blocked: blockedGroup, prompts, promptCards, empty, scrollRoot = null, reply = false, onCount = () => {}, isActive = () => true,
   person = () => '', snapshotTitle = 'Ship of Tools has not answered yet' }) => {
   const cards = new Map(), answered = new Map(), pendingCards = new Set();
   let live = false, latestRows = [], latestState = {}, direct = false, scopeRefused = false, freshStates = 0;
@@ -171,7 +185,7 @@ const createList = ({ around = [], openPage, onCurrent = () => {}, blocked: bloc
   const focusCurrent = (to = null, typed = false) => { focusCard(to); setHold({ at: performance.now(), typed: typed || !!hold && hold.typed }); };
   // the words go once the click is done: the buttons would move from under it
   window.addEventListener('pointerdown', () => setHold(null, false), true);
-  for (const up of ['pointerup', 'pointercancel']) window.addEventListener(up, () => setTimeout(() => { if (!hold) setHold(null); }, 0), true);
+  for (const up of ['pointerup', 'pointercancel']) window.addEventListener(up, () => setTimeout(() => { if (!hold) setHold(null); pageShut(); }, 0), true);
   window.addEventListener('keydown', (event) => {
     const key = event.key, writes = KEYS.writes(event), inField = editable(event.target), dismisses = KEYS.is('queue.dismiss', event);
     if (!isActive() || event.isComposing || ['Control', 'Shift', 'Alt', 'Meta'].includes(key)) return;
@@ -220,7 +234,7 @@ const createList = ({ around = [], openPage, onCurrent = () => {}, blocked: bloc
   const move = (step) => {
     if (!current) return activate();
     selectCurrent(visible[Math.max(0, Math.min(visible.length - 1, visible.indexOf(current) + step))]);
-    setHold(null);
+    pageShut(); setHold(null);
   };
   const confineTab = (event) => {
     if (event.key !== 'Tab' || event.ctrlKey || event.altKey || event.metaKey || event.isComposing || !isActive()) return false;
@@ -274,21 +288,24 @@ const createList = ({ around = [], openPage, onCurrent = () => {}, blocked: bloc
     return new RegExp('^\\s*' + (names.length ? '(?:(?:' + names.join('|') + '),\\s*)?' : '') + '(?:May|Can|Could|Shall|Should|Do|Does|Did|Is|Are|Was|Will|Would|OK|Okay|Proceed|Ready)\\b', 'i').test(text) && !/ or /i.test(text);
   };
   const gateHint = 'Tick “I understand” first (Space).';
-  const answerReady = (card) => live && direct && !card.busy && !card.pending;
+  const answerReady = (card) => live && direct && !card.busy && !card.pending && !card.left;
   const gated = (card) => answerReady(card) && !!card.caution && !card.check.checked;
   const canAnswer = (card) => answerReady(card) && !gated(card);
   const controls = (card) => {
     card.dismiss.disabled = !live || !direct || card.busy || !!card.pending;
+    card.dismiss.setAttribute('aria-disabled', String(!!card.left && !card.offered));
     card.goto.disabled = !live || card.busy;
     card.open.disabled = !live || card.busy || (!card.page && (!direct || card.making || !!card.pending));
     // The "I understand" tick guards the answer buttons, where one stray click would count. A typed reply takes no tick:
     // writing and sending it is deliberate already.
+    // Under a page whose question is away they look off and do nothing, and are not disabled, since a control that is loses the keys. The
+    // reply takes words all the while, and looks it; only Send is off.
     for (const control of [card.input, card.send]) {
-      control.disabled = !answerReady(card);
-      control.setAttribute('aria-disabled', String(!answerReady(card)));
+      control.disabled = !answerReady(card) && !card.left;
+      control.setAttribute('aria-disabled', String(!answerReady(card) && !(card.left && control === card.input)));
     }
     for (const control of card.options.querySelectorAll('button')) {
-      control.disabled = !answerReady(card);
+      control.disabled = !answerReady(card) && !card.left;
       control.setAttribute('aria-disabled', String(!canAnswer(card)));
     }
     if (!gated(card) && card.feedback.textContent === gateHint) card.feedback.textContent = '';
@@ -466,6 +483,25 @@ const createList = ({ around = [], openPage, onCurrent = () => {}, blocked: bloc
   for (const { handle, statusAt, until, shown } of readKept()) { if (until) hideSent(handle, statusAt, until); if (shown) questionStamps.set(handle, statusAt); }
   const offered = (row) => !!offeredPage(row) && !seenPages.has(pageKey(row)) && questionStamps.get(row.handle) !== row.status_at;
   const waits = (row) => ['blocked', 'prompt', 'dialog'].includes(row.state) || offered(row);
+  const asksOf = (row) => JSON.stringify([row.question || row.summary, row.options, row.recommend, row.irreversible, row.paneOnly]);   // the question itself
+  // A page that is read stays until the person shuts it. Where its question does not wait any more (its session works, asks something else
+  // or is gone), the card stays beside it as it was, with the row it had, and card.left says what became of the question; it answers
+  // nothing and is not counted. Asked again, it is an ordinary card again. One the person answered or dismissed goes as ever.
+  let reading = null;   // { card, asks: whether its session asks something else }
+  const pageOf = shownPage;
+  const readOn = (rows) => {
+    const card = live ? pageOf() : null, row = card && rows.find((item) => item.handle === card.handle), asks = !!row && waits(row);
+    if (reading) reading.card.left = ''; reading = null;
+    if (!card || !cards.has(card.handle) || card.sending || card.pending || card.unsure || sentFor(card.data) || seenPages.has(pageKey(card.data)) ||
+      asks && (card.offered ? offeredPage(row) === card.page : asksOf(row) === card.asks)) return rows;
+    card.left = card.offered ? 'Its session has gone on. This page stays until you close it.' : !row ? 'This question has ended: its session is gone.' :
+      asks ? 'This question has ended: its session asks something else now. Close this page to see it.' :
+      ['idle', 'done'].includes(row.state) ? 'This question has ended: its session does not ask it any more.' : 'The session is working now. Its question may come back.';
+    reading = { card, asks };
+    return [...rows.filter((item) => item !== row), card.data];
+  };
+  // its page is shut, or another is shown in its place: the card goes, or shows what its session asks now
+  const pageShut = () => { if (!reading || drawing || pageOf() === reading.card) return false; render(latestRows, live); return true; };
   const forgetPage = (card) => {
     seenPages.add(pageKey(card.data));
     try { localStorage.setItem(seenKey, JSON.stringify(Array.from(seenPages).slice(-200))); } catch (_) {}
@@ -480,6 +516,7 @@ const createList = ({ around = [], openPage, onCurrent = () => {}, blocked: bloc
     const who = element('div', 'who');
     who.append(element('span', 'h', handle));
     card.since = element('span', 's');
+    card.place = element('span'); card.when = element('span', 'when'); card.since.append(card.place, card.when);
     who.append(card.since);
     card.question = element('p');
     card.notice = element('div', 'notice'); card.notice.hidden = true;
@@ -536,7 +573,7 @@ const createList = ({ around = [], openPage, onCurrent = () => {}, blocked: bloc
     card.offered = !!offeredPage(row);
     if (card.page) card.making = false;
     const acknowledgement = JSON.stringify([card.statusAt, parsed.question, card.irreversible, card.paneOnly]);
-    const asks = JSON.stringify([row.question || row.summary, row.options, row.recommend, card.irreversible, card.paneOnly]), questionKey = row.status_at + asks;
+    const asks = asksOf(row), questionKey = row.status_at + asks;
     const other = card.asks !== undefined && card.asks !== asks;   // another question, and not the same one asked again
     card.changed = row.state === 'blocked' && other; card.asks = asks;
     if (card.questionKey !== questionKey) { clearNotice(card, false); card.feedback.textContent = card.result.textContent = ''; card.questionKey = questionKey; card.stood = false; }
@@ -554,8 +591,10 @@ const createList = ({ around = [], openPage, onCurrent = () => {}, blocked: bloc
     setText(card.retry, 'Not picked up yet: answer again or use Go to.');
     card.node.classList.toggle('prompt', row.state !== 'blocked' && !card.offered);
     card.node.classList.toggle('offered', card.offered);
+    card.node.classList.toggle('left', !!card.left);
     const stamp = row.status_at || row.last_seen;
-    setText(card.since, (row.host || 'unknown host') + (card.offered ? ' · page sent ' : ' · waiting since ') + localTime(stamp) + ' (' + age(stamp) + ')');
+    setText(card.place, row.host || 'unknown host');
+    setText(card.when, (card.offered ? ' · page sent ' : ' · waiting since ') + localTime(stamp) + ' (' + age(stamp) + ')');   // not seen while the question is away (.q.left); its room stays, so that nothing moves
     setText(card.question, parsed.question || 'Waiting for your attention.');
     const options = (Array.isArray(row.options) ? row.options : parsed.options).slice().sort((a, b) => String(a.key).localeCompare(String(b.key)));
     const approve = asksYes(card.question.textContent);
@@ -579,7 +618,7 @@ const createList = ({ around = [], openPage, onCurrent = () => {}, blocked: bloc
     card.input.title = card.send.title = live ? '' : snapshotNote;
     card.check.title = live ? '' : snapshotNote;
     for (const chip of card.options.querySelectorAll('button')) chip.title = live ? '' : snapshotNote;
-    setText(card.note, live ? direct ? 'Your click is the answer; it goes straight to the session.' : noScopeNote : snapshotNote);
+    setText(card.note, card.left || (live ? direct ? 'Your click is the answer; it goes straight to the session.' : noScopeNote : snapshotNote));
     setText(card.waiting, row.waiting ? 'Meanwhile: ' + row.waiting : '');
     card.waiting.hidden = !row.waiting;
   };
@@ -588,7 +627,7 @@ const createList = ({ around = [], openPage, onCurrent = () => {}, blocked: bloc
   // its tick and an answer on its way are there when it is shown again.
   const render = (rows, isLive, state, inScope = scope) => {
     scope = inScope;
-    const previous = current, previousIndex = visible.indexOf(current), previousOrder = visible;
+    const previous = current, was = reading, previousIndex = visible.indexOf(current), previousOrder = visible;
     const freshState = state && state !== latestState;
     if (live && !isLive) { keep(); tookUp = false; for (const card of cards.values()) card.stood = true; }
     live = isLive; latestRows = rows;
@@ -614,7 +653,7 @@ const createList = ({ around = [], openPage, onCurrent = () => {}, blocked: bloc
     const selection = focused instanceof HTMLInputElement && focused.type === 'text' ? [focused.selectionStart, focused.selectionEnd, focused.selectionDirection] : null;
     const stamp = (row) => Date.parse(row.status_at || row.last_seen) || 0;
     for (const row of rows) if (row.state === 'blocked') questionStamps.set(row.handle, row.status_at);
-    const allWaiting = rows.filter((row) => waits(row) || cards.get(row.handle)?.pending)
+    const asking = readOn(rows), allWaiting = asking.filter((row) => waits(row) || cards.get(row.handle)?.pending)
       .map((row) => cards.get(row.handle)?.pending ? cards.get(row.handle).pending.row : row)
       .sort((a, b) => stamp(b) - stamp(a) || String(a.handle).localeCompare(String(b.handle)));   // newest first
     const present = new Set(allWaiting.map((row) => row.handle));
@@ -645,7 +684,8 @@ const createList = ({ around = [], openPage, onCurrent = () => {}, blocked: bloc
     const blocked = shown.filter((row) => row.state === 'blocked' || offered(row)).length;
     prompts.hidden = shown.length === blocked;
     empty.hidden = shown.length !== 0;
-    onCount(shown.length, waiting.length);
+    const away = reading && !reading.asks ? 1 : 0;   // the card of a page still read whose question does not wait
+    onCount(shown.length - (away && shown.includes(reading.card.data) ? 1 : 0), waiting.length - away);
     if (focused && focused.isConnected && document.activeElement !== focused) {
       focused.focus({ preventScroll: true });
       if (selection) focused.setSelectionRange(...selection);
@@ -662,14 +702,14 @@ const createList = ({ around = [], openPage, onCurrent = () => {}, blocked: bloc
     const successor = previousOrder.slice(previousIndex + 1).find((card) => visible.includes(card)) ||
       previousOrder.slice(0, previousIndex).reverse().find((card) => visible.includes(card)) || visible[0];
     drawing = true; selectCurrent(lostCurrent ? successor : previous, false); drawing = false;
-    const asked = had && current === previous && current.changed;   // the person may be answering the question that was there
-    if (isActive() && (lostCurrent || asked || (current && focused === current.node))) {
-      focusCurrent(asked ? focused : null, typed);
+    const asked = had && current === previous && current.changed, back = had && !!was && !reading && was.card === current;   // the person may be answering the question that was there
+    if (isActive() && (lostCurrent || asked || back || (current && focused === current.node))) {
+      focusCurrent(asked || back ? focused : null, typed);
       if (asked && !hold.typed) tell(current, CHANGED);
     }
     return shown.length;
   };
-  return { render, activate, shownAgain, say: showResult, focusCurrent, restoreCurrent };
+  return { render, activate, pageShut, shownAgain, say: showResult, focusCurrent, restoreCurrent };
 };
-window.WaitingQueue = { parseQuestion, offeredPage, localTime, age, channel, use, ticks, given, scrollKey, createList };
+window.WaitingQueue = { parseQuestion, offeredPage, localTime, age, channel, pageFile, sameFile, use, ticks, given, scrollKey, createList };
 })();

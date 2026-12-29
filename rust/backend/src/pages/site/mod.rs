@@ -283,23 +283,11 @@ pub(super) fn set_root_scoped(owner: u64, site: Site, entry: &str, scope: ReplyS
 pub(super) fn set_place_root(owner: u64, place: Place, site: Site, entry: &str, scope: ReplyScope, shared: bool) -> Option<String> {
     let grant = Grant::new(site, entry, scope, shared).at(place);
     let nonce = random_token()?;
-    let mut queue = OWNER_NONCE.write().unwrap_or_else(|p| p.into_inner());
     let mut roots = SITE_ROOTS.write().unwrap_or_else(|p| p.into_inner());
     let held = roots.iter().find(|(_, (held_owner, g))| *held_owner == owner && g.place() == place).map(|(n, (_, g))| (n.clone(), g.same_as(&grant)));
     match held {
         Some((held, true)) => return Some(held),
-        Some((held, false)) => {
-            roots.remove(&held);
-            for (_, room) in ROOMS_OF.write().unwrap_or_else(|p| p.into_inner()).remove(&held).into_iter().flatten() {
-                roots.remove(&room);
-            }
-            if let Some(framed) = EMBED_OF.write().unwrap_or_else(|p| p.into_inner()).remove(&held) {
-                roots.remove(&framed);
-                if let Some(nonces) = queue.get_mut(&owner) {
-                    nonces.retain(|n| *n != framed);
-                }
-            }
-        }
+        Some((held, false)) => end_grant(&mut roots, &held),
         None => {}
     }
     roots.insert(nonce.clone(), (owner, Arc::new(grant)));
@@ -332,10 +320,21 @@ fn set_grant(owner: u64, grant: Grant) -> Option<String> {
     let mut g = SITE_ROOTS.write().unwrap_or_else(|p| p.into_inner());
     while nonces.len() > SITES_PER_WINDOW {
         let old = nonces.pop_front().expect("past the bound");
-        g.remove(&old);
+        end_grant(&mut g, &old);
     }
     g.insert(nonce.clone(), (owner, Arc::new(grant)));
     Some(nonce)
+}
+
+/// End the grant of `nonce` and those of what its page shows in frames, a question's page and the rooms of widgets: all of their
+/// URLs answer 404 from now on.
+fn end_grant(roots: &mut BTreeMap<String, (u64, Arc<Grant>)>, nonce: &str) {
+    roots.remove(nonce);
+    let embed = EMBED_OF.write().unwrap_or_else(|p| p.into_inner()).remove(nonce);
+    let rooms = ROOMS_OF.write().unwrap_or_else(|p| p.into_inner()).remove(nonce);
+    for framed in embed.into_iter().chain(rooms.into_iter().flatten().map(|(_, room)| room)) {
+        roots.remove(&framed);
+    }
 }
 
 /// Drop `owner`'s site root AND free any pool port it holds.
@@ -481,21 +480,26 @@ impl Capability {
 }
 
 /// The one embedded page each calling page holds, by the caller's nonce: a new embed replaces the last, so a page that
-/// embeds as often as it likes spends one of its window's `SITES_PER_WINDOW` slots and never evicts itself.
+/// embeds as often as it likes holds one. It is outside the window's `SITES_PER_WINDOW`: a page being read goes on answering
+/// whatever else is opened, and ends with the page that shows it (`end_grant`).
 static EMBED_OF: RwLock<BTreeMap<String, String>> = RwLock::new(BTreeMap::new());
 
 /// An ordinary grant (no reply scope, no shared right) for an already-confined page that the prefix page `caller` shows
 /// in a frame, replacing that caller's last embed: the path its own origin resolves, `/<nonce>/<relative>`, so the frame
 /// is served on the caller's origin locally and through a remote window's proxy alike. Every response of it is sandboxed
 /// (`SANDBOX_HEADERS`), so the framed document has an opaque origin: it cannot read its
-/// parent, and its POSTs carry `Origin: null`, which the page channel refuses.
+/// parent, and its POSTs carry `Origin: null`, which the page channel refuses. `None` when the caller's own grant has ended, or
+/// with no CSPRNG; the last embed then stands.
 pub(super) fn embed_grant_path(owner: u64, caller: &str, site: Site, relative: &str) -> Option<String> {
-    let old = EMBED_OF.write().unwrap_or_else(|p| p.into_inner()).remove(caller);
-    if let Some(old) = old {
-        forget_nonce(owner, &old);
+    let nonce = random_token()?;
+    let mut roots = SITE_ROOTS.write().unwrap_or_else(|p| p.into_inner());
+    if !roots.contains_key(caller) {
+        return None;
     }
-    let nonce = set_grant(owner, Grant::framed(site, Framed::Page))?;
-    EMBED_OF.write().unwrap_or_else(|p| p.into_inner()).insert(caller.to_string(), nonce.clone());
+    if let Some(old) = EMBED_OF.write().unwrap_or_else(|p| p.into_inner()).insert(caller.to_string(), nonce.clone()) {
+        roots.remove(&old);
+    }
+    roots.insert(nonce.clone(), (owner, Arc::new(Grant::framed(site, Framed::Page))));
     Some(format!("/{nonce}/{}", encode_url_path(relative)))
 }
 
@@ -548,15 +552,6 @@ fn room_headers(host: &str, nonce: &str) -> String {
          connect-src {own} data: blob:; worker-src blob:; form-action 'none'; base-uri 'none'; frame-ancestors http://{host}\r\n\
          Access-Control-Allow-Origin: *\r\n"
     )
-}
-
-/// Drop one of `owner`'s prefix grants: its links answer 404 from now on.
-fn forget_nonce(owner: u64, nonce: &str) {
-    let mut sn = OWNER_NONCE.write().unwrap_or_else(|p| p.into_inner());
-    if let Some(nonces) = sn.get_mut(&owner) {
-        nonces.retain(|n| n != nonce);
-    }
-    SITE_ROOTS.write().unwrap_or_else(|p| p.into_inner()).remove(nonce);
 }
 
 /// Pass an already-confined page through the existing docs command/reply route, which arms remote proxies.

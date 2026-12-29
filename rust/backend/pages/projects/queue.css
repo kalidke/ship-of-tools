@@ -21,6 +21,7 @@
 #queue-page button { flex: none; width: 32px; height: 32px; border: 1px solid #cfc6b0; border-radius: 4px; background: #fff; color: inherit; font-size: 18px; line-height: 1; cursor: pointer; }
 #queue-page p { margin: 16px; }
 #queue-page p[hidden] { display: none; }
+#queue-page #queue-page-line { order: 1; flex: none; margin: 0; padding: 10px 16px; border-top: 2px solid #b98a2f; background: #f6e7c4; font-size: 15px; }   /* what became of the question of the page shown, at its foot */
 #queue-page iframe { flex: 1; min-height: 0; width: 100%; border: 0; background: #fff; }
 @media (max-width: 920px) {
   .lq-frame.lq-paged > #queue-drawer { width: auto; right: 0; bottom: 55%; }
