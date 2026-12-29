@@ -762,10 +762,13 @@ addEventListener("message", (e) => {
 
 /// What a widget's page begins with, before any script of its own, so that none can keep it from its work: it tells the page around it of each
 /// press of a person's, after which an answer waits before it can be sent, and has the page take the keys at it. One that cancels the press,
-/// works long at it or is dragged by touch would not get them from the engine, which finds them there else.
+/// works long at it or is dragged by touch would not get them from the engine, which finds them there else. And told `{keys: false}`, which its
+/// person's Escape brings, the page takes no keys by a `focus()` of its own while the document has not got them, until a press or `{keys: true}`.
 const ROOM_SCRIPT: &str = r#"<script>(() => {
-const tell = parent.postMessage.bind(parent), take = window.focus.bind(window);
-addEventListener("pointerdown", (e) => { if (!e.isTrusted) return; tell({ press: true }, "*"); if (!document.hasFocus()) take(); }, true);
+const tell = parent.postMessage.bind(parent), take = window.focus.bind(window); let may = true;
+addEventListener("message", (e) => { if (e.source !== parent || typeof e.data?.keys !== "boolean") return; may = e.data.keys; e.stopImmediatePropagation(); }, true);
+addEventListener("pointerdown", (e) => { if (!e.isTrusted) return; may = true; tell({ press: true }, "*"); if (!document.hasFocus()) take(); }, true);
+for (const of of [window, HTMLElement.prototype, SVGElement.prototype]) { const focus = of.focus; of.focus = function (...how) { if (may || document.hasFocus()) focus.apply(this ?? window, how); }; }
 })()</script>"#;
 
 /// The script a framed document is served with and the byte of the file it stands at: none for what is no HTML, nor for a page saved in

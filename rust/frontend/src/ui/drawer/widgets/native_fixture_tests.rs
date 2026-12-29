@@ -243,7 +243,7 @@ impl State {
         anyhow::ensure!(high >= row && high < row + 2.0 * self.canvas.cell_h(), "the drawer is {high} high, one row of cards {row}");
         titled(self, "Widgets: one card (keys: back)")?;
         anyhow::ensure!(whole(self) == (true, true, true) && last(&made) == at(&format!("session={project}&card&keys&back=1")), "a full card: {:?}, {}", whole(self), last(&made));
-        titled(self, "Widgets")?;
+        titled(self, "Widgets: small cards")?;
         anyhow::ensure!(whole(self) == (false, false, true) && last(&made) == at(&format!("session={project}&keys&back=1")), "a full card closed: {:?}, {}", whole(self), last(&made));
         let heard = made.borrow()[0].probe.calls().len();
         self.open_help_drawer(crate::ui::input::help::Context::default());

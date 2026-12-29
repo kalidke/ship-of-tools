@@ -5,9 +5,9 @@
 //   #closed         nothing: the drawer is closed, no page of a widget lives and nothing is asked. The window ends a page that does not get there
 //   &keys           the keys are here, so the mark shows
 //   &card           beside one session's: the window gives the room it has for the full card that shows. It takes the room back by leaving this out
-//   &back=<n>       a count of the window's: for each one more one level out, from a widget's own page that has the keys to its card, else from that to the small cards. The
+//   &back=<n>       a count of the window's: for each one more one level out, from a widget's own page to its card, else from that to the small cards. The
 //                   window takes the key for it before any page and tells it so while the title says (keys: back)
-// Its title begins with `Widgets: one card` while a full card shows, by which the window gives it the room. Which room that is the window says
+// Its title begins with `Widgets: ` always, and with `Widgets: one card` while a full card shows, by which the window gives it the room. Which room that is the window says
 // alone, today its own whole: this page and a widget's draw themselves to the one they get.
 // Covered by what the window draws over the drawer, it is told nothing and asks nothing, and a widget's page stays.
 // The hub answers a POST to the page's own address: widgets {shown} (its own name and every session's widgets, without the data of a page), widget
@@ -144,16 +144,17 @@ function pictures() {
 const UNREAD = /[\p{Cc}\p{Cs}\p{Default_Ignorable_Code_Point}\u2028\u2029\u2800\ufff9-\ufffb\ufffe\uffff]/gu, readable = (text) => text.replace(/\s+/g, ' ').replace(UNREAD, '').replace(/ +/g, ' ').trim();
 const full = new class {
   constructor() {
-    this.el = $('full'); this.key = ''; this.is = false; this.shown = false; this.frame = null; this.bar = null; this.trouble = ''; this.seen = false;
+    this.el = $('full'); this.key = ''; this.is = false; this.shown = false; this.frame = null; this.bar = null; this.trouble = ''; this.seen = false; this.quit = false;
     this.name = el('b'); this.who = el('span', 'who'); this.now = el('span', 'now'); this.far = el('span', 'far'); this.left = el('span', 'left'); this.age = el('span', 'age'); this.line = el('i', 'bar'); this.view = el('div', 'view'); this.hint = el('span'); this.late = el('span', 'late');
     const head = el('header'), facts = el('p'), foot = this.foot = el('footer'), back = el('button'); back.type = 'button'; back.tabIndex = -1; back.title = 'Back to the cards'; back.append(svg('svg', { viewBox: '0 0 14 14' }, svg('path', { d: 'M2 2l10 10M12 2L2 12', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round' })));
     head.append(el('i', 'dot'), this.name, this.who, this.age, back); facts.append(this.now, this.far, this.left); foot.append(this.hint, this.late); this.el.append(head, facts, this.line, this.view, foot);
-    back.addEventListener('click', () => close()); this.el.addEventListener('pointerdown', (e) => { if (!e.target.closest('.ask')) out(); }); this.el.addEventListener('dblclick', (e) => { if (!e.target.closest('button, .ask')) go(); });
+    back.addEventListener('click', () => close()); this.el.addEventListener('dblclick', (e) => { if (!e.target.closest('button, .ask')) go(); });
   }
-  // The widget of `key` in full. Another than the last one ends that one's page.
+  // The widget of `key` in full. Another than the last one ends that one's page. It may take the keys by itself until its person has left it by
+  // Escape once (`quit`): the next Escape closes the card, whatever the page did.
   open(key) {
     if (key !== this.key) { this.end(); this.key = key; this.view.replaceChildren(); this.view.dataset.drawn = ''; this.url = ''; this.trouble = ''; this.ask = new Ask((got) => { if (this.key === key) this.got(got); }); }
-    this.is = true; this.bar?.rest();
+    this.is = true; this.leave(false); this.bar?.rest();
   }
   put(item) {
     Object.assign(this, item); const { widget: w, session: s, state } = item, part = partOf(w), does = STATES[s.state];
@@ -163,12 +164,13 @@ const full = new class {
     const status = { now: w.now || '', value: w.value ?? null, of: w.of ?? null, left: this.left.textContent, read: readAt(w), every: w.every ?? null, state: w.state || '', old: stopped(w) }, told = JSON.stringify(status); if (told !== this.told) { this.told = told; this.status = status; this.tell({ status }); }
     this.has = !!w.page && s.host === hub; this.fill();
   }
+  leave(quit) { this.quit = quit; this.tell({ keys: !quit }); }
   // Its own page, where it has one that this hub can show, else its graphic.
   fill() {
     if (!this.shown || !this.widget) return;
     const { widget: w, session: s } = this, mine = inside(), key = KEYS['widgets.open'][0];
-    this.hint.textContent = mine ? 'The page has the keys; Escape gives them back' : [key && `${key}: to ${s.name}`, order.length > 1 && 'Left and Right: the next card', 'Escape: back to the cards'].filter(Boolean).join('   ');
-    if (this.next && !(view.keys && mine)) { this.trouble = ''; this.come(this.next); }
+    this.hint.textContent = mine ? `The page has the keys; Escape ${this.quit ? 'leads back to the cards' : 'gives them back'}` : typing ? 'The page let go of the keys: a press in it gives them back, Escape gives them to the card' : [key && `${key}: to ${s.name}`, order.length > 1 && 'Left and Right: the next card', 'Escape: back to the cards'].filter(Boolean).join('   ');
+    if (this.next && !(view.keys && (mine || typing))) { this.trouble = ''; this.come(this.next); }
     if (this.has) this.ask.for(w.made ?? w.at, { row: s.row, name: w.name, page: true });
     else { this.end(); const g = graphicOf(w), far = s.host !== hub; this.trouble = w.page && far ? `its web page is on ${s.host}: only those of ${hub}'s own sessions can be shown here` : '';
       if (w.form === 'page' && far) words(this.view, this.trouble), this.trouble = ''; else if (!Forms[g.form]) words(this.view, 'a form this page does not know');
@@ -184,17 +186,18 @@ const full = new class {
   fails(why) { this.trouble = why; if (!this.frame && !this.url) words(this.view, why); this.fill(); }
   // A page written anew waits while the person is in the one that runs, which keeps what they typed.
   come({ url, data }) {
-    this.next = null; if (this.frame && this.frame.url !== url && view.keys && inside()) { this.next = { url, data }; this.trouble = 'a new version waits until you leave this page'; return; }
+    this.next = null; if (this.frame && this.frame.url !== url && view.keys && (inside() || typing)) { this.next = { url, data }; this.trouble = 'a new version waits until you leave this page'; return; }
     this.data = data; if (this.frame?.url === url) return this.tell({ widget: data });
     this.unframe(); const f = el('iframe'); f.setAttribute('sandbox', 'allow-scripts'); f.referrerPolicy = 'no-referrer'; f.title = nameOf(this.widget);
     const frame = this.frame = { el: f, url, come: false, late: setTimeout(() => { this.unframe(); this.ask.fails(`did not load in ${LOADS / 1000} s`); }, LOADS) };
-    f.onload = () => { if (this.frame !== frame || frame.come) return; frame.come = true; clearTimeout(frame.late); f.className = 'come'; for (const what of [{ large: true }, { shown: this.seen }, { status: this.status }, { widget: this.data }]) this.tell(what); };
+    // a page that loads itself again is given all of it again
+    f.onload = () => { if (this.frame !== frame) return; frame.come = true; clearTimeout(frame.late); f.className = 'come'; for (const what of [{ keys: this.is && !this.quit }, { large: true }, { shown: this.seen }, { status: this.status }, { widget: this.data }]) this.tell(what); };
     f.src = url; this.view.dataset.drawn = ''; this.view.replaceChildren(f);
   }
   // Whether a person sees its page now, told at each change.
   see() { const seen = this.is && !document.hidden; if (seen !== this.seen) { this.seen = seen; this.tell({ shown: seen }); } }
   tell(what) { if (this.frame?.come) this.frame.el.contentWindow.postMessage(what, '*'); }
-  unframe() { if (this.frame) { clearTimeout(this.frame.late); if (inside()) out(); this.frame.el.remove(); this.frame = null; } }
+  unframe() { const { frame } = this; if (!frame) return; const had = inside(); this.frame = null; clearTimeout(frame.late); if (had) { frame.el.blur(); window.focus(); } frame.el.remove(); }
   end() { this.unframe(); this.next = null; this.bar?.remove(); this.bar = null; }
   // What the widget's page would say to its session: the words whole, as they are sent, whose they are, and a button that is not the page's.
   // The bar stands as it came until the person says No or Send; what the page answers meanwhile is told to be not sent then, and so is what it
@@ -232,7 +235,7 @@ function place(list) {
   });
 }
 function draw() {
-  const list = wanted(); order = list.flatMap((g) => g.items.map((t) => t.key)); const keys = new Set(order);
+  look(); const list = wanted(); order = list.flatMap((g) => g.items.map((t) => t.key)); const keys = new Set(order);
   for (const [key, c] of cards) if (!keys.has(key)) { c.el.remove(); cards.delete(key); }
   // the mark stays on its widget; where that is gone, on the one now in its place
   const i = order.indexOf(mark); if (i >= 0) markAt = i; else { markAt = clamp(markAt, 0, Math.max(0, order.length - 1)); mark = order[markAt] || ''; }
@@ -242,22 +245,31 @@ function draw() {
   // closed in the drawer, it stands until the window has taken its room back, so the small cards are not laid out in that first
   const shown = full.is || !!full.key && view.kind === 'session' && view.card, was = full.shown; full.shown = shown; const c = `full ${item ? item.state : ''}${shown ? '' : ' away'}`; if (full.el.className !== c) full.el.className = c; room.classList.toggle('away', shown); full.see();
   if (shown) full.put(item); if (was && !shown) reveal('instant');
-  pictures(); empty(order.length); document.documentElement.classList.toggle('keys', view.keys); const title = full.is ? 'Widgets: one card (keys: back)' : 'Widgets'; if (document.title !== title) document.title = title;
+  pictures(); empty(order.length); document.documentElement.classList.toggle('keys', view.keys); say(typing && !full.is ? 'The widget you typed in is gone: Escape gives the keys to the cards' : '', true);
+  const title = `Widgets: ${full.is ? 'one card' : 'small cards'}${full.is || typing ? ' (keys: back)' : ''}`; if (document.title !== title) document.title = title;
 }
 function empty(n) {
   const words = n ? '' : lost || (!sessions ? '' : view.kind === 'all' ? 'No session has a widget. A job sets one in its project\'s folder with a line such as' : 'This session has no widget. A job sets one in its project\'s folder with a line such as');
   none.hidden = !words; if (none.dataset.words === words) return; none.dataset.words = words; none.replaceChildren(words); if (words && !lost) none.append(el('code', '', 'sot-fe widget progress 3 10 --label epoch'));
 }
-let quiet = 0; function say(words) { said.textContent = words; said.hidden = false; clearTimeout(quiet); quiet = setTimeout(() => { said.hidden = true; }, 5000); }
+// For 5 s, or `stays` until it is said no more.
+let quiet = 0, stood = false; function say(words, stays = false) { if (stays && !words && !stood) return; stood = stays && !!words; said.textContent = words; said.hidden = !words; clearTimeout(quiet); if (!stays) quiet = setTimeout(() => { said.hidden = true; }, 5000); }
 
 // ---- The person ----
 function setMark(key) { if (mark === key) return; mark = key; draw(); }
 function open(key) { if (!cards.has(key)) return; mark = key; full.open(key); draw(); }
-function close() { if (!full.is) return; out(); full.is = false; draw(); }
-// The widget's own page has the keys: a person pressed or tabbed into it, or it took them. They come back to this page's own.
+function close() { if (!full.is) return; full.is = false; full.leave(true); take(); draw(); }
 const inside = () => !!full.frame && document.activeElement === full.frame.el;
-function out() { if (inside()) { document.activeElement.blur(); window.focus(); full.fill(); } }
-function goBack() { if (full.is && inside()) out(); else close(); }
+// The keys come back to this page's own.
+function take() { if (inside()) { document.activeElement.blur(); window.focus(); full.fill(); } }
+// The person is in the widget's own page: from its having the keys, however it got them, until an act of theirs leads out, which is Escape, a press
+// here or a key of the window's. Where the page lets go of the keys by itself, is loaded again or ends, they type on, not knowing: so these keys
+// are nobody's, and not the cards', whose Enter leads into an agent's prompt.
+let typing = false; function look() { if (full.is && inside() && document.hasFocus()) typing = true; }
+function goBack() {
+  const was = typing || inside(); typing = false; if (!full.is) return draw();
+  if (was && !full.quit) { full.leave(true); take(); draw(); } else close();
+}
 // The next card, in the order they stand; up and down the nearest in the row that way.
 function step(dx, dy) {
   if (full.is) { const to = order[order.indexOf(full.key) + dx]; if (dx && to) open(to); return; }
@@ -278,21 +290,22 @@ try { const told = JSON.parse(new URLSearchParams(location.search).get('bindings
 const spelled = (e) => { const letter = e.key.toLowerCase() !== e.key.toUpperCase() && [...e.key].length === 1, named = [...e.key].length > 1 || e.key === ' '; return (e.ctrlKey ? 'Ctrl+' : '') + (e.altKey ? 'Alt+' : '') + (e.shiftKey && (letter || named) ? 'Shift+' : '') + (e.metaKey ? 'Super+' : '') + (e.key === ' ' ? 'Space' : letter ? e.key.toLowerCase() : e.key); };
 addEventListener('keydown', (e) => {
   if (e.target.closest?.('.ask') && ['Enter', 'Space'].includes(spelled(e))) return;
+  if (typing) { if (e.key !== 'Tab') e.preventDefault(); return; }
   const name = Object.keys(KEYS).find((n) => KEYS[n].includes(spelled(e))); if (!name) return; e.preventDefault(); if (!e.repeat || name !== 'widgets.open') DO[name]();
 });
 addEventListener('message', (e) => { const m = e.data; if (!full.frame || e.source !== full.frame.el.contentWindow || !m || typeof m !== 'object') return; if (m.press === true) full.bar?.rest(); if (typeof m.answer === 'string') full.answer(m.answer.slice(0, 4 * ANSWER)); });
 // Every press here has the bar's Send wait anew, but the one on a Send that waits no more.
-const pressed = (e) => { if (full.bar && !full.bar.open?.contains(e.target)) full.bar.rest(); }; addEventListener('pointerdown', pressed, true); addEventListener('keydown', pressed, true);
+const pressed = (e) => { if (full.bar && !full.bar.open?.contains(e.target)) full.bar.rest(); }; addEventListener('pointerdown', (e) => { typing = false; pressed(e); if (!e.target.closest?.('.ask')) take(); draw(); }, true); addEventListener('keydown', pressed, true);
 // A page that takes the keys while its card is closed gives them back; not from within the event: Chrome ends its own change of the focus after it.
-addEventListener('blur', () => setTimeout(() => { if (full.is) full.fill(); else out(); })); addEventListener('focus', () => setTimeout(() => full.fill()));
+addEventListener('blur', () => setTimeout(() => { look(); if (full.is) full.fill(); else take(); })); addEventListener('focus', () => setTimeout(() => full.fill()));
 room.addEventListener('scroll', () => pictures(), { passive: true });
 new ResizeObserver(() => { draw(); reveal('instant'); full.bar?.rest(); }).observe(document.documentElement);
 
 function told() {
-  const [what, ...flags] = location.hash.slice(1).split('&'), [kind, id = ''] = what.split('='), had = `${view.kind} ${view.id}`, card = view.card;
+  const [what, ...flags] = location.hash.slice(1).split('&'), [kind, id = ''] = what.split('='), had = `${view.kind} ${view.id}`, card = view.card, keys = view.keys;
   if (!['session', 'all', 'closed'].includes(kind)) return; view.kind = kind; try { view.id = decodeURIComponent(id); } catch (_) { view.id = ''; } view.keys = flags.includes('keys'); view.card = flags.includes('card');
   const shown = (flags.find((f) => f.startsWith('shown=')) || '').slice(6); try { view.shown = decodeURIComponent(shown); } catch (_) { view.shown = ''; }
-  const back = flags.find((f) => f.startsWith('back=')) || '', another = had !== `${view.kind} ${view.id}`; if (another || card && !view.card) close();
+  const back = flags.find((f) => f.startsWith('back=')) || '', another = had !== `${view.kind} ${view.id}`; if (another || keys && !view.keys) typing = false; if (another || card && !view.card) close();
   // two quick ones can come as one change of the address; a count that begins anew is one more
   if (back !== view.back) { const levels = back.slice(5) - view.back.slice(5) > 1 && view.back ? 2 : 1; view.back = back; if (!another) for (let i = 0; i < levels; i++) goBack(); }
   if (another) { markAt = 0; room.scrollTop = 0; draw(); reveal('instant'); poll(); } else draw();

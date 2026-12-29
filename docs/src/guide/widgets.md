@@ -173,8 +173,9 @@ example of its data. A name that is no ready-made page says on its card which th
 - It is told what the frame above it says, which it can neither change nor leave out, as `{status: {now, value, of, left, read, every, state, old}}`, where `old` says that nothing was heard for too long.
 - It is a closed room. It loads files of the project by a relative path, such as a script or a picture beside it; it reaches no
   address on the network, keeps nothing, and cannot act in Ship of Tools, see another widget or send it a message. Put into it all it needs.
-- It has the keys when you press in it or go to it with `Tab`, and a page may take them itself while its card is open. Then it has every key you press but Ship of Tools' own chords and `Escape`, which always gives the keys back to the card; so a page cannot use
-  `Escape` for anything of its own.
+- It has the keys when you press in it or go to it with `Tab`, and a page may take them itself while its card is open. Then it has every key you press but Ship of Tools' own chords and `Escape`, which gives the keys back to the card; so a page cannot use
+  `Escape` for anything of its own. After that it has them again only when you press in it or go to it, and the next `Escape` closes the card, whatever the page does.
+- Where a page lets go of the keys while you type, is loaded again or is gone with its widget, what you type on goes nowhere: neither to the cards nor to a session. The card says so, and `Escape` or a press goes on.
 - It may ask you something: `parent.postMessage({answer: 'gain 300'}, '*')` shows the words on its card with a button that names the session. Only your press on
   that button sends them, as a line in the session's agent pane that starts with `[sot-page]` and ends with the second of your press, such as `(pressed 2026-12-29 14:03:27 -07:00)`, so that the session can tell an answer that arrives late. The button waits a moment after your last press, and says `Read on` until you have
   seen a long answer to its end. The page is then told `{sent: true}`, or `{sent: false}` when you said no or they did not arrive, with the words as `answer`. While one answer
