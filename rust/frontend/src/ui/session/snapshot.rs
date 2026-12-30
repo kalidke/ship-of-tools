@@ -90,6 +90,8 @@ impl WorkspaceUiSnapshot {
     pub(in crate::ui) fn forget_attachment(&mut self) { self.bl_pane_target = None; }
 
     pub(in crate::ui) fn edit(&mut self) -> Option<&mut EditState> { self.edit_state.as_mut() }
+
+    pub(in crate::ui) fn drawer(&self) -> RowDrawer { self.drawer }
 }
 
 impl State {

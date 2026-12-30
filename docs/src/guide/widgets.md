@@ -166,8 +166,8 @@ example of its data. A name that is no ready-made page says on its card which th
 
 - It is drawn for the whole window, and lays itself out in the room it gets, whatever its size, as that changes. The small card never shows any of it.
 - It gets its data as a message, `{widget: <data>}`, when it starts and after each write of the job:
-  `addEventListener('message', (e) => { if (e.source === parent && e.data.widget) draw(e.data.widget); })`. The data comes whole each time. One page lives at a time: it goes on, unseen, when its card is closed, with what you typed in it, and it ends when the
-  page of another card opens or the drawer is closed. So it draws all it shows from that one object.
+  `addEventListener('message', (e) => { if (e.source === parent && e.data.widget) draw(e.data.widget); })`. The data comes whole each time. One page lives at a time: it goes on, unseen, when its card is closed and while you are in another session, with what you typed in it, and it ends when the
+  page of another card opens, or when you close the Widgets drawer or open another drawer in its place. So it draws all it shows from that one object.
 - It is told `{shown: true}` and `{shown: false}` as its card opens, closes, or is covered by the Queue, Help or the home page. A page that ends is told nothing, so one that holds something for the person who looks, such as a light it asked for, gives it up at
   `{shown: false}`, and what serves it gives it up as well when it hears nothing more of the page.
 - It is told what the frame above it says, which it can neither change nor leave out, as `{status: {now, value, of, left, read, every, state, old}}`, where `old` says that nothing was heard for too long.

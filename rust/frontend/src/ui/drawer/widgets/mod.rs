@@ -41,6 +41,8 @@ pub(in crate::ui) struct WidgetsPane {
     paged: bool,
     /// The other computers' sessions as the hub was last told them for that page, `None` where its connection was told none.
     told: Option<Vec<sot_protocol::SessionWidgets>>,
+    /// The session whose drawer that page drew last.
+    of: Option<WsKey>,
     /// How often that page has been told to go one level out, whether it shows a full card, whether it answers, and the words of one that
     /// does not.
     back: u32,
@@ -54,7 +56,7 @@ pub(in crate::ui) struct WidgetsPane {
 impl WidgetsPane {
     pub(in crate::ui) fn new(wake: impl Fn() + Send + Sync + 'static) -> Self {
         let none = ScreenRect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 };
-        Self { body: Body::default(), pictures: Pictures::new(wake, small_copy::child()), large: LargeWords::default(), placed: Vec::new(), clip: none, paged: false, told: None, back: 0, card: false, cards: false, answers: page::Answers::default(), held_up: None }
+        Self { body: Body::default(), pictures: Pictures::new(wake, small_copy::child()), large: LargeWords::default(), placed: Vec::new(), clip: none, paged: false, told: None, of: None, back: 0, card: false, cards: false, answers: page::Answers::default(), held_up: None }
     }
 
     /// The drawer's text in `size`.

@@ -297,6 +297,20 @@ impl State {
         self.go_to_paged_widget(FAR, "id-distant", "stage");
         self.redraw()?;
         anyhow::ensure!((self.active_ws_key(), self.focus_prompts.focus()) == ((FAR.to_string(), "distant".to_string()), PaneFocus::Llm), "the page's go to went to {:?}", self.active_ws_key());
+        // Its session is away and its drawer is not closed: the page puts the card away and is asked nothing, so what was typed in a widget's page
+        // is there at the return, in the same view and at the same address. It is told that the drawer is closed once that session has ended.
+        let away = at(&format!("session={project}&back=1"));
+        let asks = || made.borrow()[0].probe.calls().iter().filter(|call| matches!(call, Call::Ask)).count();
+        let asked = asks();
+        self.redraw()?;
+        anyhow::ensure!(last(&made) == away && asks() == asked && self.widgets_page_due().is_none() && !self.widgets_page.shown(), "the page of a session that is away is at {}", last(&made));
+        for (host, slug) in [(HUB, "project"), (FAR, "distant")] {
+            self.switch_to_workspace(host.to_string(), Some(slug.into()), None, true);
+            self.redraw()?;
+            anyhow::ensure!(last(&made) == away && made.borrow().len() == 1 && self.widgets_page.shown() == (slug == "project"), "in {slug} the page is at {}", last(&made));
+        }
+        self.parked_views.forget(&(HUB.to_string(), "project".to_string()));
+        self.redraw()?;
         anyhow::ensure!(last(&made) == at("closed") && made.borrow()[0].probe.calls().last() == Some(&Call::Ask), "the closed drawer's page got {:?}", made.borrow()[0].probe.calls().last());
         let answer = |s: &mut State, framed: bool| -> Result<bool> {
             made.borrow().last().expect("a view").events.push(sot_webview::Event::Answered { framed });
@@ -344,6 +358,8 @@ impl State {
         };
         let (here, there) = ((HUB, "project"), (FAR, "distant"));
         let low = height(self, there)?;
+        height(self, here)?;
+        toggle(self)?;
         anyhow::ensure!(height(self, here)? == low && low.0 == DrawerContent::Widgets, "two sessions with the drawer: {low:?}");
         send_key(self, event_loop, Key::Character("t".into()), Modifiers { ctrl: !cfg!(target_os = "macos"), super_: cfg!(target_os = "macos"), ..Default::default() }, false);
         let terminal = height(self, here)?;

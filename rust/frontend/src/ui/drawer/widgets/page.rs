@@ -12,7 +12,7 @@ use crate::ui::release_page::{escape, Effect, Page};
 use crate::ui::*;
 use super::body::Group;
 
-/// The fragments: every session's widgets, and none, at which the page takes its frame away; and what the page is told beside one session's
+/// The fragments: every session's widgets, and none, the drawer closed, at which the page takes its frame away; and what the page is told beside one session's
 /// while the window gives it its whole room for one full card.
 const ALL: &str = "all";
 const CLOSED: &str = "closed";
@@ -148,17 +148,26 @@ impl State {
         self.widgets_paged() && self.widgets.card
     }
 
-    /// What the page is told to show, every session's widgets with the shown one, that one's or nothing, and how often it was told to go one
-    /// level out.
-    fn widgets_fragment(&self, keys: bool) -> String {
-        if !self.widgets_open() {
-            return CLOSED.to_string();
+    /// The session whose drawer the page is for: the shown one's, or, where that has none, that of the one it drew last while it is away
+    /// with its drawer open.
+    fn widgets_page_of(&self) -> Option<WsKey> {
+        let shown = self.active_ws_key();
+        if self.widgets_open() {
+            return Some(shown);
         }
+        let away = |of: &&WsKey| **of != shown && self.parked_views.view(of).is_some_and(|view| view.drawer().content == DrawerContent::Widgets);
+        self.widgets.of.as_ref().filter(away).cloned()
+    }
+
+    /// What the page is told to show, every session's widgets with the shown one, one session's or nothing, and how often it was told to go
+    /// one level out.
+    fn widgets_fragment(&self, keys: bool) -> String {
+        let Some(of) = self.widgets_page_of() else { return CLOSED.to_string() };
         let what = if self.layout_help.every_session() {
-            format!("{ALL}&shown={}", self.page_id(&self.active_ws_key()).unwrap_or_default())
+            format!("{ALL}&shown={}", self.page_id(&of).unwrap_or_default())
         } else {
             let card = if self.layout_help.card() { CARD } else { "" };
-            format!("session={}{card}", self.page_id(&self.active_ws_key()).unwrap_or_default())
+            format!("session={}{card}", self.page_id(&of).unwrap_or_default())
         };
         format!("{what}{}&back={}", if keys { KEYS } else { "" }, self.widgets.back)
     }
@@ -213,7 +222,8 @@ impl State {
 
     /// Run in the frame after the other views are placed: the page fills `drawer`, on the wall the whole window, or is hidden where a
     /// dialog or the help's box would be under it. It is told once what it shows and whether it has the keys, and asked whether it
-    /// answers, while it shows: covered it is told nothing, so what a person typed in a widget's page is there after. Closed, it is told to take its frame away.
+    /// answers, while it shows: covered it is told nothing, so what a person typed in a widget's page is there after, and as another session is shown only
+    /// that its card is closed. Its own drawer closed, it is told to take its frame away.
     pub(in crate::ui) fn place_widgets_page(&mut self, drawer: ScreenRect, dialog: bool, help: Option<ScreenRect>) {
         let paged = self.widgets_paged();
         let at = pane_page_bounds(paged, drawer, dialog, help);
@@ -253,13 +263,15 @@ impl State {
     }
 
     fn tell_widgets_page(&mut self) {
-        let open = self.widgets_open();
-        if open && !self.widgets_page.shown() {
-            return;
+        if self.widgets_open() {
+            if !self.widgets_page.shown() {
+                return;
+            }
+            self.widgets.of = Some(self.active_ws_key());
         }
         let fragment = self.widgets_fragment(self.widgets_page.keys());
         if let Some(Effect::Navigate(url)) = self.widgets_web.settled(&fragment) {
-            if !open {
+            if fragment == CLOSED {
                 self.widgets.answers.leave(Instant::now());
             }
             self.widgets_page.navigate(&url);
