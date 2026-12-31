@@ -206,6 +206,9 @@ impl State {
             tracing::warn!(error = %e, %id, "drop preview.get request — channel closed");
             return;
         }
+        if self.preview_source.node_id() != Some(id.as_str()) {
+            self.preview_requests.is_opening();
+        }
         self.preview_requests.record_fired(id);
         self.shaped.arm_anchor(anchor_line);
     }

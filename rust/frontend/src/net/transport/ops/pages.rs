@@ -49,18 +49,16 @@ pub(crate) async fn send_docs_open<W: AsyncWrite + Unpin>(
     mut tx: W,
     pending: &mut HashMap<u64, PendingKind>,
     id: u64,
-    path: String,
-    direct: sot_protocol::ReplyScope,
-    shared: bool,
-    slot: sot_protocol::PageSlot,
+    open: DocsOpenReq,
 ) -> Result<()> {
-    tracing::info!(%path, id, "→ docs.open");
+    tracing::info!(path = %open.path, id, "→ docs.open");
+    let slot = open.slot;
     codec::write_frame(
         &mut tx,
         &Frame::req(
             id,
             op::DOCS_OPEN,
-            serde_json::to_value(DocsOpenReq { path, direct, shared, slot, keeps: Vec::new() })?,
+            serde_json::to_value(open)?,
         ),
         None,
     )
@@ -195,7 +193,7 @@ pub(crate) fn on_docs_open(
     let payload = frame.payload;
     let result = if payload.get("url").is_some() {
         match serde_json::from_value::<DocsOpenRes>(payload) {
-            Ok(r) => Ok(r.url),
+            Ok(r) => Ok(r),
             Err(e) => Err(format!("docs.open res parse: {e}")),
         }
     } else {
@@ -207,7 +205,7 @@ pub(crate) fn on_docs_open(
         Err(msg)
     };
     if slot.is_none() {
-        emit(IncomingEvt::DocsOpened { result });
+        emit(IncomingEvt::DocsOpened { result: result.map(|r| r.url) });
     } else {
         emit(IncomingEvt::DocsSlotOpened { slot, result });
     }

@@ -238,7 +238,11 @@ URL (a URL carries a grant).
    A parked view is settled by its page's draw or at `PARK_BOUND`, 2 s after the document of the address given came (its `Committed`), one timer for both:
    a page that never finishes loading, an image of it never answered, is moved in as far as it has come at the bound if a
    show asks; a parked view no show asks for is unmapped at the bound, as a settled one is, so a page loaded behind
-   a covered pane slows as a hidden page does. A document that has not come has no bound: a view asked to show stays out of the window, which shows its own frame, until it has,
+   a covered pane slows as a hidden page does.
+   A view that keeps its page and is given another size while it is hidden is parked at its show too: WebKit holds the frame of the size before, and the
+   map draws that first, over a part of the rectangle with black beside it (seen in the built window for 20 to 30 ms). The first draw after the map is of that frame, 0.3 to 1.2 ms
+   after it, and the second, 11 to 20 ms after it, is at the new size, for a page that stands still as for one that draws: the view moves in at the second, or 300 ms after the show
+   where none comes (`FIRST_DRAW`). Shown at the size it was drawn at, it is mapped in its rectangle at once. A document that has not come has no bound: a view asked to show stays out of the window, which shows its own frame, until it has,
    however long the server takes, and the window's chords still work. A show of a page that never finishes, asked more than 2 s after its document came, finds the
    view unmapped with the empty page's frame or the page as far as it had come, and shows that. A load that fails ends the helper (guarantee 18), so no frame of the
    failed page is shown. Under a virtual display (a debug build), with the rectangle read from the X screen: a page that
@@ -267,7 +271,7 @@ URL (a URL carries a grant).
    `a_settle_queued_for_one_address_does_nothing_for_the_next`, `a_bound_set_for_one_address_does_nothing_for_the_next`,
    `the_load_of_another_address_is_not_the_pages`, `a_redirect_of_the_load_makes_its_address_the_pages`,
    `a_view_settles_once_for_each_address`, `a_first_page_waits_out_of_the_window_from_its_document_on_and_briefly_for_its_draw`,
-   `the_bound_counts_from_the_document_and_once`, `an_empty_page_no_page_follows_has_a_bound_and_no_draw_that_settles_it`,
+   `a_page_shown_at_another_size_comes_in_at_its_draw_at_that_size`, `the_bound_counts_from_the_document_and_once`, `an_empty_page_no_page_follows_has_a_bound_and_no_draw_that_settles_it`,
    `a_new_fragment_on_the_way_ends_the_load_and_shows_nothing_yet`, `a_page_under_another_name_shows_late_and_not_never`; and in `tests/next_page_frame.rs` (the
    rectangle read from the X screen at short intervals from the show on, with the tight times printed and only the order,
    the absence and a margin of 1.5 s asserted): `the_next_page_shows_no_frame_of_the_page_left` (12 page changes: six in
@@ -280,6 +284,7 @@ URL (a URL carries a grant).
    `a_navigation_inside_the_same_page_is_shown_at_once`, `helper_moves_inside_the_page_on_a_new_fragment` (three moves
    while shown and two while hidden: the page is asked for once, it hears one `hashchange` for each move, a variable it set
    at load is still set and the document is the same one),
+   `a_page_kept_while_the_pane_took_another_size_shows_no_frame_at_the_old_one` (four rounds, the row read from the hide on: the window's frame, then the page whole),
    `a_hidden_view_given_the_same_address_and_fragment_shows_the_page_as_it_changed`,
    `a_parked_view_that_no_show_asks_for_is_unmapped_at_the_bound` (counts a page's asks of its server),
    `a_rectangle_given_to_a_parked_view_does_not_bring_it_into_the_window`,
@@ -414,6 +419,20 @@ URL (a URL carries a grant).
 22. **A page that does not answer can be told from one that does.** `ask` has the engine run one line in the page (`rules::ASKED`) and queues `Answered` when it has run, with whether the page holds a frame, which the line says by failing, so that no engine's value is read; a page, or a frame that shares its process, whose script does not end answers nothing, and the
    engine says nothing of it by itself. The window's chords are told from such a page as before, and the view's end ends it: WebKit's web process ends itself within 1 to 10 s of the helper's end (seen by hand). How long to wait for an answer is the window's to say. The
    helper asks WebKit and not wry, which keeps scripts back until a first page has loaded. Test with the helper: `a_page_whose_script_does_not_end_does_not_answer`. On Windows compiled and not run.
+23. **A page kept behind another is quiet, and is itself again when it is shown.** Where the window says so (`Spec::quiet`, for the pages of the
+   preview alone), a view makes no sound from its build to its first show and from each hide to the next show, and nothing of the page is
+   lost. On Linux the page is muted (`webkit_web_view_set_is_muted`), and WebKit does the rest for any view that is not mapped: no frame is
+   drawn or asked of a script, and timers run once a second. Measured with the helper: a page that draws with WebGL2 at every frame
+   takes 0.25 to 0.3 s of processor time in 30 s hidden (15 to 20 s shown), alone and with two others hidden beside it; one that plays
+   a sound 0.4 to 0.5 s; a timer of 16 ms that asks its server asks it 30 times in 30 s. A page that plays gave a sink of its own nothing
+   while hidden, and the level of before at the next show. What WebKit does not stop is a script that waits for no timer: a worker
+   that computes without end takes a whole core, and a script that asks for a file as soon as the last one has come goes on at full speed (1.3 cores).
+   On Windows the page is muted (`put_IsMuted`) and WebView2 is asked to suspend it (`TrySuspend`, once it is not visible), which by its documentation pauses the
+   page's scripts, timers and drawing once a running script has ended, and lets the system take its memory; a show, or an address, resumes it,
+   which WebView2 does by itself. It is best effort: a page that plays a sound, or holds a web lock or an open database transaction, is not
+   suspended, by the documentation of the browser's sleeping tabs, and is then only muted and slowed; no one is told. Compiled and not run. A page loaded into a
+   hidden view that no show follows, under a drawer over the whole window, is not suspended until its next hide. The protocol is 6 since.
+   No test hears the sound; the window's test reads that the preview's views are built so (`a_return_to_a_page_shows_it_as_it_was_left`).
 
 
 The neutral chord (`Chord`) is a lowercase letter or another character, F1 to F24, an arrow or Escape, with Ctrl, Alt, Shift and
@@ -432,7 +451,7 @@ XSETTINGS, Ubuntu 22.04 and 24.04.
 
 Limits of the Windows view:
 - Frames: the navigation handler sees the main frame only, so a frame's own navigation is not checked against the origin.
-- The build holds the window for about 0.4 s: wry pumps its messages in `wait_with_pump`, which has no bound, and it
+- The build holds the window for about 0.4 s, and the preview builds one for each of the first pages it keeps (fe-ui's contract; how long a build takes beside one that stands is not measured): wry pumps its messages in `wait_with_pump`, which has no bound, and it
   converts them as ANSI.
 - A page's own downloads: a `blob:` address is refused, and Export in a page does nothing.
 - A popup of the engine's own (a menu, a picker) is placed after the window moves only if the view is told

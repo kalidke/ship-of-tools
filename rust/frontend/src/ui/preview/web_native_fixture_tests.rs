@@ -16,6 +16,15 @@ const FILE: &str = "/projects/project/site/a.html";
 type Sent = tokio::sync::mpsc::UnboundedReceiver<OutgoingReq>;
 type Made = std::rc::Rc<std::cell::RefCell<Vec<crate::ui::home_drive::Made>>>;
 
+/// The daemon's answer for a page whose file stands as it did at every other answer.
+fn granted(url: &str) -> Result<sot_protocol::DocsOpenRes, String> {
+    changed(url, "as it was")
+}
+
+fn changed(url: &str, stands: &str) -> Result<sot_protocol::DocsOpenRes, String> {
+    Ok(sot_protocol::DocsOpenRes { url: url.into(), stands: Some(stands.into()) })
+}
+
 /// The `docs.open` asks sent since the last call, in order; the window's other requests are not the glue's.
 fn docs_asks(sent: &mut Sent) -> Vec<OutgoingReq> {
     std::iter::from_fn(|| sent.try_recv().ok()).filter(|req| matches!(req, OutgoingReq::DocsOpen { .. })).collect()
@@ -39,7 +48,7 @@ impl State {
         let (mut sent, made) = self.pane_web_fixture(true);
         self.sync_pane_web();
         let _ = docs_asks(&mut sent);
-        self.on_pane_opened(HUB.to_string(), Ok(URL.to_string()));
+        self.on_pane_opened(HUB.to_string(), granted(URL));
         let probe = made.borrow().first().map(|m| m.probe.clone()).ok_or_else(|| anyhow::anyhow!("the grant built no view"))?;
         self.redraw()?;
         Ok((sent, made, probe))
@@ -66,7 +75,7 @@ impl State {
         self.sync_pane_web();
         let asked = docs_asks(&mut sent);
         anyhow::ensure!(
-            matches!(asked.as_slice(), [OutgoingReq::DocsOpen { path, direct: sot_protocol::ReplyScope::None, shared: false, slot: sot_protocol::PageSlot::Preview }] if path == FILE),
+            matches!(asked.as_slice(), [OutgoingReq::DocsOpen { path, direct: sot_protocol::ReplyScope::None, shared: false, slot: sot_protocol::PageSlot::Preview, keeps }] if path == FILE && keeps.is_empty()),
             "the asks were {asked:?}: one was due, for the file, with no scope and no shared right"
         );
         anyhow::ensure!(
@@ -74,7 +83,7 @@ impl State {
             "the pane held the file's text or the page before the grant: {:?}",
             self.preview_shows()
         );
-        self.on_pane_opened(HUB.to_string(), Ok(URL.to_string()));
+        self.on_pane_opened(HUB.to_string(), granted(URL));
         anyhow::ensure!(self.preview_shows().web && !self.preview_shows().md, "the grant did not make the pane decide on the page");
         self.switch_to_workspace(HUB.to_string(), Some("other".into()), None, false);
         self.sync_pane_web();
@@ -155,6 +164,7 @@ impl State {
         // a change of the file loads the page again
         self.preview_source.install("text/html".into(), b"<p>changed".to_vec(), Some("files:site/a.html".into()), None, None);
         self.redraw()?;
+        self.on_pane_opened(HUB.to_string(), changed(URL, "changed"));
         anyhow::ensure!(probe.calls().last() == Some(&Call::Navigate(URL.into())), "the change did not reload the page: {:?}", probe.calls());
         // a cut back hides it before the full view shows
         self.the_cut_back_hides_the_page_first(&probe, want)?;
@@ -185,61 +195,93 @@ impl State {
         self.the_cut_back_hides_the_page_first(&probe, want)
     }
 
-    /// A row switch empties the view, hidden: the page stops, where a hidden page would go on fetching and playing, and the
-    /// view stays for the next.
+    /// Sessions with a page each: the switch hides the page of the one left in its own view, quiet, and the return shows it in the first
+    /// frame, with nothing loaded and no text of the file, and asks the daemon once whether the file stands as it did. Where it does not
+    /// the view is emptied before the page loads again.
     #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
-    pub(in crate::ui) fn a_row_switch_empties_the_pane_page(&mut self) -> Result<()> {
-        let (_sent, _made, probe) = self.pane_page_shown()?;
-        anyhow::ensure!(probe.calls().last() == Some(&Call::Show), "the page was not shown: {:?}", probe.calls());
+    pub(in crate::ui) fn a_return_to_a_page_shows_it_as_it_was_left(&mut self) -> Result<()> {
+        let (mut sent, made, probe) = self.pane_page_shown()?;
+        let _ = docs_asks(&mut sent);
         self.switch_to_workspace(HUB.to_string(), Some("other".into()), None, false);
         self.redraw()?;
+        anyhow::ensure!(probe.calls().last() == Some(&Call::Hide) && made.borrow()[0].quiet, "the switch did not hide the page, quiet: {:?}", probe.calls());
+        self.preview_source.install("text/html".into(), b"<p>b".to_vec(), Some("files:site/b.html".into()), None, None);
+        self.redraw()?;
+        anyhow::ensure!(
+            matches!(docs_asks(&mut sent).as_slice(), [OutgoingReq::DocsOpen { keeps, .. }] if *keeps == ["nonce"]),
+            "the ask for the other session's page did not name the one kept"
+        );
+        let (second, moved) = ("http://127.0.0.1:1236/second/b.html", sot_webview::Bounds { x: 7, y: 8, width: 90, height: 60 });
+        self.on_pane_opened(HUB.to_string(), granted(second));
+        self.redraw()?;
+        anyhow::ensure!(made.borrow().len() == 2 && made.borrow()[1].url == second && self.preview_shows().web, "the other session's page has no view of its own");
+        self.pane_page.pane_is(Some(moved));
+        anyhow::ensure!(probe.calls().last() == Some(&Call::Hide), "a page behind the shown one was laid out anew: {:?}", probe.calls());
+        made.borrow()[0].events.push(sot_webview::Event::Chord(0));
+        self.drain_pane_view();
+        anyhow::ensure!(self.pane_page.told.is_empty(), "a chord of a page that is not shown was kept to run");
+
+        let before = probe.calls().len();
+        self.switch_to_workspace(HUB.to_string(), Some("project".into()), None, false);
+        self.redraw()?;
+        let shows = self.preview_shows();
+        anyhow::ensure!(shows.web && !shows.md && !shows.coming && self.shown_seen_is_a_page_now(), "the first frame of the return did not hold the page: {shows:?}");
+        anyhow::ensure!(docs_asks(&mut sent).len() == 1, "the return did not ask the daemon once");
+        self.on_pane_opened(HUB.to_string(), granted(URL));
+        self.redraw()?;
+        let calls = probe.calls().split_off(before);
+        anyhow::ensure!(calls == [Call::Show], "the return did more than show the page: {calls:?}");
+        let other = made.borrow()[1].probe.clone();
+        anyhow::ensure!(other.stamp_of(&Call::Hide) < probe.stamp_of(&Call::Show) && other.stamp_of(&Call::Show) < other.stamp_of(&Call::Hide), "the other page was not hidden before this one showed: {:?}", other.calls());
+        anyhow::ensure!(made.borrow().len() == 2, "a view was built for a page kept");
+
+        // the file changed while its session was off screen
+        self.switch_to_workspace(HUB.to_string(), Some("other".into()), None, false);
+        self.redraw()?;
+        self.switch_to_workspace(HUB.to_string(), Some("project".into()), None, false);
+        self.redraw()?;
+        self.on_pane_opened(HUB.to_string(), changed(URL, "changed"));
+        self.redraw()?;
         let blank = Call::Navigate(sot_webview::BLANK.into());
-        anyhow::ensure!(probe.calls().ends_with(&[Call::Hide, blank]), "a row switch left the page running: {:?}", probe.calls());
+        anyhow::ensure!(
+            probe.calls().ends_with(&[Call::Show, Call::Hide, blank, Call::Navigate(URL.into()), Call::Show]),
+            "the changed page was not emptied and loaded again: {:?}",
+            probe.calls()
+        );
+        // a session closed ends its page
+        self.forget_destroyed_row_views(&HUB.to_string(), "other");
+        anyhow::ensure!(made.borrow()[1].probe.calls().last() == Some(&Call::Ended), "the page of a closed session stands: {:?}", made.borrow()[1].probe.calls());
+
+        // a refused page leaves the text, with no wait
+        self.pane_web_event(crate::ui::preview::web::Event::Reconnected(HUB.to_string()));
+        self.on_pane_opened(HUB.to_string(), Err("root_relative_links".into()));
+        anyhow::ensure!(self.preview_shows().md && !self.preview_shows().coming, "a refused page did not leave the text");
         Ok(())
     }
 
-    /// The return to a session that shows a page: from the frame that holds the file again until the page is granted, the
-    /// pane holds none of the file's text (`coming`), the shown report names the page, and the view stays hidden; the grant
-    /// then shows the page. The same after a link comes back (the home base's end is the cut back's fixture).
+    /// A page the tree's cursor comes to from another file loads again, though the window keeps it; one a session has the window show does not.
     #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
-    pub(in crate::ui) fn a_return_to_a_page_draws_none_of_its_files_text(&mut self) -> Result<()> {
+    pub(in crate::ui) fn a_page_opened_in_the_tree_loads_again(&mut self) -> Result<()> {
         let (mut sent, _made, probe) = self.pane_page_shown()?;
+        let shown = |s: &mut Self, node: &str, by_hand: bool| -> Result<()> {
+            let generation = s.next_preview_gen();
+            if by_hand {
+                s.preview_requests.is_opening();
+            }
+            let (workspace_id, mime) = (s.selected.workspace_id().clone(), if node.ends_with("html") { "text/html" } else { "text/plain" });
+            s.on_preview(HUB.to_string(), Some(node.into()), workspace_id, mime.into(), b"<p>a".to_vec(), None, generation);
+            s.redraw()?;
+            s.on_pane_opened(HUB.to_string(), granted(URL));
+            s.redraw()
+        };
         let _ = docs_asks(&mut sent);
-        // the other session has a page of its own, asked and granted while it is shown
-        self.switch_to_workspace(HUB.to_string(), Some("other".into()), None, false);
-        self.preview_source.install("text/html".into(), b"<p>b".to_vec(), Some("files:site/b.html".into()), None, None);
-        self.redraw()?;
-        let asked = docs_asks(&mut sent);
-        anyhow::ensure!(asked.len() == 1, "the other session's page was asked {asked:?}");
-        self.on_pane_opened(HUB.to_string(), Ok(URL.to_string()));
-        self.redraw()?;
-        self.switch_to_workspace(HUB.to_string(), Some("project".into()), None, false);
-        // the return's first frames, before the grant: asked once, no text, the view out of the window
-        for frame in 0..2 {
-            self.redraw()?;
-            let shows = self.preview_shows();
-            anyhow::ensure!(!shows.md && !shows.web && shows.coming, "frame {frame} of the return held the file's text or the page: {shows:?}");
-            anyhow::ensure!(self.shown_seen_is_a_page_now(), "frame {frame} of the return: the shown report did not name the page that is coming");
-            anyhow::ensure!(probe.calls().last() != Some(&Call::Show), "the view was shown before its grant: {:?}", probe.calls());
+        let loads = || probe.calls().iter().filter(|c| **c == Call::Navigate(URL.into())).count();
+        for (by_hand, loaded) in [(false, 0), (true, 1), (false, 1)] {
+            shown(self, "files:site/notes.txt", true)?;
+            anyhow::ensure!(probe.calls().last() == Some(&Call::Hide), "the page was not hidden behind the text: {:?}", probe.calls());
+            shown(self, "files:site/a.html", by_hand)?;
+            anyhow::ensure!(loads() == loaded && self.preview_shows().web, "by hand {by_hand}: the page was loaded again {} times", loads());
         }
-        anyhow::ensure!(docs_asks(&mut sent).len() == 1, "the return did not ask for the page once");
-        self.on_pane_opened(HUB.to_string(), Ok(URL.to_string()));
-        self.redraw()?;
-        anyhow::ensure!(
-            self.preview_shows().web && probe.calls().last() == Some(&Call::Show),
-            "the grant did not show the page: {:?} {:?}",
-            self.preview_shows(),
-            probe.calls()
-        );
-
-        // the link comes back: the page is forgotten and asked again, with no text between
-        self.pane_web_event(crate::ui::preview::web::Event::Reconnected(HUB.to_string()));
-        let shows = self.preview_shows();
-        anyhow::ensure!(!shows.md && shows.coming, "after the link came back the pane held the file's text: {shows:?}");
-
-        // a refused page leaves the text, with no wait
-        self.on_pane_opened(HUB.to_string(), Err("root_relative_links".into()));
-        anyhow::ensure!(self.preview_shows().md && !self.preview_shows().coming, "a refused page did not leave the text");
         Ok(())
     }
 
@@ -278,10 +320,10 @@ impl State {
         wait_it_out(self)?;
         anyhow::ensure!(self.preview_shows().md && !self.preview_shows().coming, "the second file's text did not come back after its bound");
         // the first ask's late answer is for a file left: the one wanted is asked, and its grant brings the page
-        self.on_pane_opened(HUB.to_string(), Ok(URL.to_string()));
+        self.on_pane_opened(HUB.to_string(), granted(URL));
         self.redraw()?;
         anyhow::ensure!(docs_asks(&mut sent).len() == 1, "the file now wanted was not asked when the late answer came");
-        self.on_pane_opened(HUB.to_string(), Ok(URL.to_string()));
+        self.on_pane_opened(HUB.to_string(), granted(URL));
         self.redraw()?;
         anyhow::ensure!(self.preview_shows().web && !self.preview_shows().md, "the late grant did not bring the page: {:?}", self.preview_shows());
         Ok(())
@@ -309,39 +351,15 @@ impl State {
             asks += docs_asks(&mut sent).len();
         }
         anyhow::ensure!(asks == 1, "the changed file was asked {asks} times while its ask was in flight, not once");
-        self.on_pane_opened(HUB.to_string(), Ok(URL.to_string()));
+        self.on_pane_opened(HUB.to_string(), granted(URL));
         self.redraw()?;
         anyhow::ensure!(self.preview_shows().web && !self.preview_shows().md, "the grant did not replace the text: {:?}", self.preview_shows());
         Ok(())
     }
 
-    /// A move between two html files navigates the view that stands: no second view is built and none ends, so the window's
-    /// thread waits for no helper's end or hello, and the page is drawn when the grant is back.
+    /// The home base hides the page and leaves it as it is, and the cut back shows it again with nothing loaded.
     #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
-    pub(in crate::ui) fn a_move_between_two_html_files_navigates_the_standing_view(&mut self) -> Result<()> {
-        let (mut sent, made, probe) = self.pane_page_shown()?;
-        let _ = docs_asks(&mut sent);
-        self.preview_source.install("text/html".into(), b"<p>b".to_vec(), Some("files:site/b.html".into()), None, None);
-        self.redraw()?;
-        anyhow::ensure!(docs_asks(&mut sent).len() == 1, "the second file was not asked");
-        anyhow::ensure!(!self.preview_shows().web, "the pane showed a page for the file it was moving to");
-        let second = "http://127.0.0.1:1236/nonce/b.html";
-        self.on_pane_opened(HUB.to_string(), Ok(second.to_string()));
-        self.redraw()?;
-        let calls = probe.calls();
-        anyhow::ensure!(made.borrow().len() == 1, "a second view was built");
-        anyhow::ensure!(!calls.contains(&Call::Ended), "the view ended: {calls:?}");
-        anyhow::ensure!(
-            calls.len() > 3 && calls[calls.len() - 2] == Call::Navigate(second.into()) && calls.last() == Some(&Call::Show) && self.preview_shows().web,
-            "the second page was not navigated to and shown: {calls:?}"
-        );
-        Ok(())
-    }
-
-    /// The home base empties the page: it stops while the base shows, and the cut back asks for the page again and navigates
-    /// the view that stands, which the frame places.
-    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
-    pub(in crate::ui) fn the_home_base_empties_the_pane_page_and_the_cut_back_asks_again(&mut self) -> Result<()> {
+    pub(in crate::ui) fn the_pane_page_is_kept_under_the_home_base(&mut self) -> Result<()> {
         let (mut sent, made, probe) = self.pane_page_shown()?;
         let _ = docs_asks(&mut sent);
         let (home, _home_made) = ViewHolder::recording(None);
@@ -349,18 +367,13 @@ impl State {
         self.home_event(home::Event::Granted(Ok("http://127.0.0.1:1236/nonce/index.html".into())));
         self.home_event(home::Event::Toggle);
         self.redraw()?;
-        anyhow::ensure!(
-            probe.calls().last() == Some(&Call::Navigate(sot_webview::BLANK.into())),
-            "the home base left the page running: {:?}",
-            probe.calls()
-        );
+        anyhow::ensure!(probe.calls().last() == Some(&Call::Hide), "the home base did not leave the page hidden as it was: {:?}", probe.calls());
         self.home_event(home::Event::Toggle);
         self.redraw()?;
-        anyhow::ensure!(docs_asks(&mut sent).len() == 1, "the cut back did not ask for the page again");
-        anyhow::ensure!(!self.preview_shows().md && self.preview_shows().coming, "the cut back drew the file's text until the page came");
-        self.on_pane_opened(HUB.to_string(), Ok(URL.to_string()));
+        anyhow::ensure!(docs_asks(&mut sent).len() == 1, "the cut back did not ask how the file stands");
+        self.on_pane_opened(HUB.to_string(), granted(URL));
         self.redraw()?;
-        anyhow::ensure!(made.borrow().len() == 1 && probe.calls().last() == Some(&Call::Show), "the cut back did not show the page in the view that stood");
+        anyhow::ensure!(made.borrow().len() == 1 && probe.calls().ends_with(&[Call::Hide, Call::Show]) && self.preview_shows().web, "the cut back did not show the page as it was: {:?}", probe.calls());
         Ok(())
     }
 
@@ -370,11 +383,11 @@ impl State {
         let (mut sent, made) = self.pane_web_fixture(true);
         self.sync_pane_web();
         let _ = docs_asks(&mut sent);
-        self.on_pane_opened("far".to_string(), Ok("http://127.0.0.1:1236/far/b.html".to_string()));
+        self.on_pane_opened("far".to_string(), granted("http://127.0.0.1:1236/far/b.html"));
         anyhow::ensure!(made.borrow().is_empty() && !self.preview_shows().web, "another computer's reply built or showed a page");
         self.sync_pane_web();
         anyhow::ensure!(docs_asks(&mut sent).is_empty(), "the ask that was still in flight was asked again");
-        self.on_pane_opened(HUB.to_string(), Ok(URL.to_string()));
+        self.on_pane_opened(HUB.to_string(), granted(URL));
         anyhow::ensure!(self.preview_shows().web && made.borrow().len() == 1, "the computer's own reply did not show the page");
         Ok(())
     }
@@ -500,7 +513,7 @@ impl State {
     pub(in crate::ui) fn a_click_outside_gives_the_focus_back_after_the_page_was_hidden(&mut self, event_loop: &winit::event_loop::ActiveEventLoop) -> Result<()> {
         let (_sent, made, probe) = self.pane_page_shown()?;
         let hides = || probe.calls().iter().filter(|c| **c == Call::Hide).count();
-        for hidden_by in ["another page", "the close question"] {
+        for hidden_by in ["the close question", "another page"] {
             self.set_focus(PaneFocus::NavTree);
             self.redraw()?;
             self.click_into_the_page(&made);
@@ -510,14 +523,14 @@ impl State {
                 self.preview_source.install("text/html".into(), b"<p>b".to_vec(), Some("files:site/b.html".into()), None, None);
                 self.sync_pane_web();
                 self.redraw()?;
-                self.on_pane_opened(HUB.to_string(), Ok(URL.to_string()));
+                self.on_pane_opened(HUB.to_string(), granted(URL));
             } else {
                 anyhow::ensure!(self.focus_prompts.ask_quit(true), "no close question");
                 self.redraw()?;
                 let _ = self.focus_prompts.cancel();
             }
             self.redraw()?;
-            anyhow::ensure!(hides() > before && self.pane_page.shown(), "{hidden_by} did not hide the page and show it again: {:?}", probe.calls());
+            anyhow::ensure!(hides() > before && self.pane_page.shown(), "{hidden_by} did not hide the page and show one again: {:?}", probe.calls());
             anyhow::ensure!(self.focus_prompts.focus() == PaneFocus::Preview, "{hidden_by} moved the focus to {:?}", self.focus_prompts.focus());
             self.press_on(event_loop, self.pane_rects.nav);
             anyhow::ensure!(self.focus_prompts.focus() == PaneFocus::NavTree, "after {hidden_by} a click outside left the focus on {:?}", self.focus_prompts.focus());
@@ -763,7 +776,7 @@ impl State {
         let drawn = |drawn, why: Option<&str>| Some(sot_protocol::ops::ShownWebPage { drawn, why: why.map(Into::into) });
         anyhow::ensure!(web_page == drawn(true, None), "the drawn page was reported as {web_page:?}");
         let before = self.shown_signature_now("r");
-        self.pane_web_event(Event::Gone("the view ended".into()));
+        self.pane_web_event(Event::Gone(1, "the view ended".into()));
         let ShownPreview::File { web_page, .. } = self.shown_preview_now() else {
             anyhow::bail!("the page's text was not reported as a file: {:?}", self.shown_preview_now());
         };

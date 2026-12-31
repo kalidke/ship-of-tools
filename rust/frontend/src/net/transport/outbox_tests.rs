@@ -329,7 +329,7 @@ async fn the_preview_pages_ask_is_not_replayed_and_an_ordinary_open_is() {
     let (out_tx, out_rx) = outgoing_channel();
     let mut outbox = Outbox::new(out_rx);
     let (evt_tx, evt_rx) = std::sync::mpsc::channel();
-    let open = |slot| OutgoingReq::DocsOpen { path: "/p/a.html".into(), direct: sot_protocol::ReplyScope::None, shared: false, slot };
+    let open = |slot| OutgoingReq::DocsOpen { path: "/p/a.html".into(), direct: sot_protocol::ReplyScope::None, shared: false, slot, keeps: Vec::new() };
     assert!(!open(sot_protocol::PageSlot::Preview).replayable());
     assert!(open(sot_protocol::PageSlot::None).replayable());
     out_tx.send(open(sot_protocol::PageSlot::Preview)).unwrap();

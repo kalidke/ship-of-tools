@@ -487,7 +487,7 @@ impl Rig {
         let mut helper = Proc::spawn(cmd);
         let hello = helper.hello();
         assert_eq!(hello.protocol, wire::PROTOCOL);
-        let open = wire::Command::Open { parent: self.xid, url: url.into(), bounds, chords, by_title, named_are_told };
+        let open = wire::Command::Open { parent: self.xid, url: url.into(), bounds, chords, by_title, named_are_told, quiet: false };
         helper.send(&serde_json::to_string(&open).unwrap());
         self.helper = Some(helper);
         hello

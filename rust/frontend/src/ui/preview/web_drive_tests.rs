@@ -71,3 +71,31 @@ fn a_hidden_view_is_given_the_panes_rectangle_when_it_changes() {
     view.place(Some(pane));
     assert_eq!(calls()[4..], [Call::SetBounds(pane)], "a change while shown is told once");
 }
+
+/// Each page kept has a view of its own, and the pane one in front: another comes to the front with the pane's rectangle before it shows,
+/// the one before it is hidden and gives up the keys, the click's pane is remembered, and a view ends alone.
+#[test]
+fn a_kept_view_comes_to_the_front_at_the_panes_rectangle() {
+    use crate::ui::home_drive::recorder::Call;
+    let (pane, moved) = (Bounds { x: 300, y: 40, width: 700, height: 500 }, Bounds { x: 200, y: 30, width: 500, height: 400 });
+    let (mut view, made) = PaneView::recording();
+    for name in [1, 2] {
+        view.bring(name);
+        view.build(format!("http://127.0.0.1:1/n{name}/p.html")).unwrap();
+        view.settle(Some(pane), Some(pane), true);
+    }
+    let calls = |at: usize| made.borrow()[at].probe.calls();
+    assert_eq!(calls(0)[1..], [Call::SetBounds(pane), Call::Show, Call::FocusView, Call::FocusParent, Call::Hide]);
+    view.settle(Some(moved), Some(moved), true);
+    view.bring(1);
+    view.settle(Some(moved), Some(moved), true);
+    assert_eq!(calls(0)[6..], [Call::SetBounds(moved), Call::Show, Call::FocusView], "nothing while it was behind");
+    assert_eq!(calls(1).last(), Some(&Call::Hide));
+    made.borrow()[1].events.push(sot_webview::Event::TookKeys);
+    made.borrow()[1].events.push(sot_webview::Event::Gone("it ended".into()));
+    assert!(view.drain(false).ended.is_empty());
+    assert_eq!(view.ended_behind(), [(2, "it ended".to_string())]);
+    view.end(2);
+    assert_eq!(calls(1).last(), Some(&Call::Ended));
+    assert!(view.shown() && view.keys());
+}

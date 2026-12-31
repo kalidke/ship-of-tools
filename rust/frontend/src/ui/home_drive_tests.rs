@@ -126,7 +126,7 @@ fn the_home_page_has_the_same_rights_in_the_window_and_in_the_browser() {
     for slot in [PageSlot::HomeBase, PageSlot::None] {
         let asked = home_request("/site/home.html".into(), slot);
         assert!(
-            matches!(&asked, OutgoingReq::DocsOpen { path, direct: ReplyScope::All, shared: true, slot: got } if path == "/site/home.html" && *got == slot),
+            matches!(&asked, OutgoingReq::DocsOpen { path, direct: ReplyScope::All, shared: true, slot: got, .. } if path == "/site/home.html" && *got == slot),
             "{asked:?}"
         );
     }

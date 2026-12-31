@@ -6,7 +6,8 @@ use std::rc::Rc;
 
 use raw_window_handle::HasWindowHandle;
 use webview2_com::Microsoft::Web::WebView2::Win32::{
-    ICoreWebView2Controller, ICoreWebView2Controller2, ICoreWebView2Settings5, ICoreWebView2_2, COREWEBVIEW2_COLOR, COREWEBVIEW2_KEY_EVENT_KIND,
+    ICoreWebView2, ICoreWebView2Controller, ICoreWebView2Controller2, ICoreWebView2Settings5, ICoreWebView2_2, ICoreWebView2_3, ICoreWebView2_8, COREWEBVIEW2_COLOR,
+    COREWEBVIEW2_KEY_EVENT_KIND,
     COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN,
     COREWEBVIEW2_PHYSICAL_KEY_STATUS, COREWEBVIEW2_PROCESS_FAILED_KIND, COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED,
     COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED, COREWEBVIEW2_WEB_ERROR_STATUS,
@@ -14,7 +15,7 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
 };
 use webview2_com::{
     take_pwstr, AcceleratorKeyPressedEventHandler, DOMContentLoadedEventHandler, FocusChangedEventHandler, NavigationCompletedEventHandler,
-    NavigationStartingEventHandler, ProcessFailedEventHandler, SourceChangedEventHandler, WindowCloseRequestedEventHandler,
+    NavigationStartingEventHandler, ProcessFailedEventHandler, SourceChangedEventHandler, TrySuspendCompletedHandler, WindowCloseRequestedEventHandler,
 };
 use windows::core::{Interface, BOOL, HRESULT, PWSTR};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -37,6 +38,8 @@ pub(crate) struct WindowsView {
     background: Option<[u8; 3]>,
     /// Where the page's answer to `ask` goes.
     events: Events,
+    /// The page makes no sound and is suspended while the view is hidden (`Spec::quiet`).
+    quiet: bool,
 }
 
 fn rect(b: Bounds) -> Rect {
@@ -47,6 +50,12 @@ fn rect(b: Bounds) -> Rect {
 fn set_background(controller: &ICoreWebView2Controller, [r, g, b]: [u8; 3]) {
     // SAFETY: sets a property of the view's own controller.
     let _ = unsafe { controller.cast::<ICoreWebView2Controller2>().and_then(|c| c.SetDefaultBackgroundColor(COREWEBVIEW2_COLOR { A: 255, R: r, G: g, B: b })) };
+}
+
+/// The page's sound is off or on; a runtime that cannot turn it off leaves it on.
+fn set_muted(core: &ICoreWebView2, muted: bool) {
+    // SAFETY: sets a property of the view's own page.
+    let _ = unsafe { core.cast::<ICoreWebView2_8>().and_then(|core| core.SetIsMuted(muted)) };
 }
 
 fn held(key: VIRTUAL_KEY) -> bool {
@@ -284,15 +293,26 @@ pub(crate) fn open(window: &dyn HasWindowHandle, spec: Spec) -> Result<WindowsVi
     if let Some(color) = background {
         set_background(&controller, color);
     }
-    Ok(WindowsView { view, origin, loads, background, events })
+    set_muted(&core, spec.quiet);
+    Ok(WindowsView { view, origin, loads, background, events, quiet: spec.quiet })
 }
 
 impl View for WindowsView {
+    /// A suspended page goes on where it was: WebView2 resumes it as it turns visible, and one that is sent to an address too.
     fn show(&mut self) {
+        set_muted(&self.view.webview(), false);
         let _ = self.view.set_visible(true);
     }
+    /// The suspension is WebView2's to grant: it stops the page's scripts, timers and drawing once a running script has ended, and
+    /// refuses a page that is playing a sound, for one, which is then only muted. Whether it did is not told on.
     fn hide(&mut self) {
         let _ = self.view.set_visible(false);
+        if self.quiet {
+            let core = self.view.webview();
+            set_muted(&core, true);
+            // SAFETY: a request of the view's own page, which is hidden, as WebView2 asks.
+            let _ = unsafe { core.cast::<ICoreWebView2_3>().and_then(|core| core.TrySuspend(&TrySuspendCompletedHandler::create(Box::new(|_, _| Ok(()))))) };
+        }
     }
     fn set_bounds(&mut self, bounds: Bounds) {
         let _ = self.view.set_bounds(rect(bounds));

@@ -7,10 +7,10 @@ use crate::ui::*;
 use sot_webview::{Bounds, ByTitle, Chord, Events, Spec, Unavailable, View};
 
 /// Makes the view for a spec: the window's own, or a test's.
-type Opener = Box<dyn Fn(Spec) -> Result<Box<dyn View>, Unavailable>>;
+type Opener = std::rc::Rc<dyn Fn(Spec) -> Result<Box<dyn View>, Unavailable>>;
 
-/// One web view of the window and the queue it fills; nothing else touches either. The home page has one and the preview's
-/// page another, each its own.
+/// One web view of the window and the queue it fills; nothing else touches either. The home page has one, and each page the preview
+/// keeps another, each its own.
 pub(in crate::ui) struct ViewHolder {
     open: Opener,
     wake: sot_webview::Wake,
@@ -19,11 +19,17 @@ pub(in crate::ui) struct ViewHolder {
     events: Events,
     view: Option<Box<dyn View>>,
     bounds: Bounds,
+    /// The rectangle the view was last given by `give`, none while it holds another.
+    given: Option<Bounds>,
     scale: f64,
     /// What the page may keep of the chords by its title (`Spec::by_title`): the overview's alone.
     pub(in crate::ui) by_title: ByTitle,
     /// The window has those chords told as named, and leaves the page none (`Spec::named_are_told`): the Widgets page's.
     pub(in crate::ui) named_are_told: bool,
+    /// The page is quiet while its view is hidden (`Spec::quiet`): the preview's.
+    quiet: bool,
+    /// The chords the view took from its page, in the order its events index them: the window's own keys.
+    chords: Vec<Chord>,
     /// Why no view can be made on this window at all (the platform's answer, asked once): the window then asks for no grant.
     unavailable: Option<String>,
 }
@@ -40,7 +46,17 @@ pub(in crate::ui) struct Ran {
 
 impl ViewHolder {
     fn new(open: Opener, wake: sot_webview::Wake, bounds: Bounds, scale: f64, unavailable: Option<String>) -> Self {
-        Self { open, events: Events::new(wake.clone()), wake, view: None, bounds, scale, by_title: Vec::new(), named_are_told: false, unavailable }
+        Self { open, events: Events::new(wake.clone()), wake, view: None, bounds, given: None, scale, by_title: Vec::new(), named_are_told: false, quiet: false, chords: Vec::new(), unavailable }
+    }
+
+    /// One for a page kept beside others in the same window, with no view yet: its page is quiet while it is hidden.
+    pub(in crate::ui) fn another(&self) -> Self {
+        Self { quiet: true, ..Self::new(self.open.clone(), self.wake.clone(), self.bounds, self.scale, self.unavailable.clone()) }
+    }
+
+    /// The chord the view tells of by `index`.
+    pub(in crate::ui) fn chord(&self, index: usize) -> Option<Chord> {
+        self.chords.get(index).copied()
     }
 
     /// Why no view can be made here, when none can.
@@ -53,7 +69,7 @@ impl ViewHolder {
         let (made_on, wake) = (window.clone(), wake.clone());
         let size = window.inner_size();
         Self::new(
-            Box::new(move |spec| sot_webview::open(&*made_on, spec)),
+            std::rc::Rc::new(move |spec| sot_webview::open(&*made_on, spec)),
             std::sync::Arc::new(move || wake.wake()),
             fill(size),
             window.scale_factor(),
@@ -107,11 +123,20 @@ impl ViewHolder {
     /// once, as it loads, measures this one.
     pub(in crate::ui) fn build_at(&mut self, url: String, chords: &[Chord], at: Option<Bounds>) -> Result<(), String> {
         self.events = Events::new(self.wake.clone());
-        let spec = Spec { url, bounds: at.unwrap_or(self.bounds), chords: chords.to_vec(), by_title: self.by_title.clone(), named_are_told: self.named_are_told, background: SURFACE_RGB.into(), events: self.events.clone() };
+        let spec = Spec { url, bounds: at.unwrap_or(self.bounds), chords: chords.to_vec(), by_title: self.by_title.clone(), named_are_told: self.named_are_told, quiet: self.quiet, background: SURFACE_RGB.into(), events: self.events.clone() };
+        self.chords = chords.to_vec();
         let mut view = (self.open)(spec).map_err(|Unavailable(words)| words)?;
         view.set_zoom(self.scale);
-        self.view = Some(view);
+        (self.view, self.given) = (Some(view), at);
         Ok(())
+    }
+
+    /// The view's rectangle, told at a change.
+    pub(in crate::ui) fn give(&mut self, rect: Bounds) {
+        if self.view.is_some() && self.given != Some(rect) {
+            self.given = Some(rect);
+            self.with_view(|v| v.set_bounds(rect));
+        }
     }
 
     /// A view stands (it may be hidden, or empty).
@@ -259,6 +284,7 @@ pub(in crate::ui) struct Made {
     pub(in crate::ui) chords: Vec<Chord>,
     pub(in crate::ui) by_title: ByTitle,
     pub(in crate::ui) named_are_told: bool,
+    pub(in crate::ui) quiet: bool,
     pub(in crate::ui) events: Events,
 }
 
@@ -278,12 +304,12 @@ impl ViewHolder {
     fn recording_with(unavailable: Option<&'static str>, never: Option<String>) -> (Self, std::rc::Rc<std::cell::RefCell<Vec<Made>>>) {
         let made = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
         let record = std::rc::Rc::clone(&made);
-        let open: Opener = Box::new(move |spec| {
+        let open: Opener = std::rc::Rc::new(move |spec: Spec| {
             if let Some(words) = unavailable {
                 return Err(Unavailable(words.into()));
             }
             let probe = recorder::Probe::default();
-            record.borrow_mut().push(Made { url: spec.url, probe: probe.clone(), bounds: spec.bounds, chords: spec.chords, by_title: spec.by_title, named_are_told: spec.named_are_told, events: spec.events });
+            record.borrow_mut().push(Made { url: spec.url, probe: probe.clone(), bounds: spec.bounds, chords: spec.chords, by_title: spec.by_title, named_are_told: spec.named_are_told, quiet: spec.quiet, events: spec.events });
             Ok(Box::new(recorder::Recorder(probe)))
         });
         let area = winit::dpi::PhysicalSize::new(1000, 600);
@@ -299,7 +325,7 @@ fn fill(size: winit::dpi::PhysicalSize<u32>) -> Bounds {
 /// The home page's `docs.open`, with the rights the page has wherever it opens: every session's replies and the shared
 /// right. Only the slot differs between the window's view and the browser.
 fn home_request(path: String, slot: sot_protocol::PageSlot) -> OutgoingReq {
-    OutgoingReq::DocsOpen { path, direct: sot_protocol::ReplyScope::All, shared: true, slot }
+    OutgoingReq::DocsOpen { path, direct: sot_protocol::ReplyScope::All, shared: true, slot, keeps: Vec::new() }
 }
 
 impl State {

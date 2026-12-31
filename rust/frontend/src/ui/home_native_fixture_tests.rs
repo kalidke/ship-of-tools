@@ -57,7 +57,7 @@ impl State {
         self.ask_home_grant(&HUB.to_string());
         let asked = sent.try_recv().map_err(|_| anyhow::anyhow!("the hub's hello asked for nothing"))?;
         anyhow::ensure!(
-            matches!(&asked, OutgoingReq::DocsOpen { path, direct: sot_protocol::ReplyScope::All, shared: true, slot: sot_protocol::PageSlot::HomeBase } if path == PAGE),
+            matches!(&asked, OutgoingReq::DocsOpen { path, direct: sot_protocol::ReplyScope::All, shared: true, slot: sot_protocol::PageSlot::HomeBase, .. } if path == PAGE),
             "the ask was {asked:?}"
         );
         self.on_home_opened(HUB.to_string(), Err("the page is outside every session".into()));
@@ -163,7 +163,7 @@ impl State {
         self.home_event(home::Event::Toggle);
         let asked = sent.try_recv().map_err(|_| anyhow::anyhow!("the press asked for no page"))?;
         anyhow::ensure!(
-            matches!(&asked, OutgoingReq::DocsOpen { path, direct: sot_protocol::ReplyScope::All, shared: true, slot: sot_protocol::PageSlot::None } if path == PAGE),
+            matches!(&asked, OutgoingReq::DocsOpen { path, direct: sot_protocol::ReplyScope::All, shared: true, slot: sot_protocol::PageSlot::None, .. } if path == PAGE),
             "the ask was {asked:?}"
         );
         anyhow::ensure!(
@@ -198,7 +198,7 @@ impl State {
         self.evt_rx = receiver;
         let moved = "http://127.0.0.1:1236/restarted/index.html";
         events_in
-            .send((HUB.to_string(), IncomingEvt::DocsSlotOpened { slot: sot_protocol::PageSlot::HomeBase, result: Ok(moved.into()) }))
+            .send((HUB.to_string(), IncomingEvt::DocsSlotOpened { slot: sot_protocol::PageSlot::HomeBase, result: Ok(sot_protocol::DocsOpenRes { url: moved.into(), stands: None }) }))
             .map_err(|_| anyhow::anyhow!("the fixture's event channel closed"))?;
         self.redraw()?;
         anyhow::ensure!(
@@ -305,7 +305,7 @@ impl State {
         self.home_event(home::Event::Toggle);
         let asked = sent.try_recv().map_err(|_| anyhow::anyhow!("the press asked for no page"))?;
         anyhow::ensure!(
-            matches!(&asked, OutgoingReq::DocsOpen { path, direct: sot_protocol::ReplyScope::All, shared: true, slot: sot_protocol::PageSlot::None } if path == PAGE),
+            matches!(&asked, OutgoingReq::DocsOpen { path, direct: sot_protocol::ReplyScope::All, shared: true, slot: sot_protocol::PageSlot::None, .. } if path == PAGE),
             "the ask was {asked:?}"
         );
         anyhow::ensure!(

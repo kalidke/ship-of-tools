@@ -181,7 +181,7 @@ impl State {
     }
 
     /// Clean up per-workspace snapshot maps so a recreated workspace with the same slug doesn't inherit stale
-    /// UI/REPL state; the tree slots and row metadata go with them. The key is `(host, slug)` as given: a row that is
+    /// UI/REPL state; the tree slots, the web pages it showed last and row metadata go with them. The key is `(host, slug)` as given: a row that is
     /// destroyed is never a default row, and collapsing its slug against the selected computer's default slug would
     /// purge another computer's default row.
     pub(in crate::ui) fn forget_destroyed_row_views(&mut self, host: &HostKey, slug: &str) {
@@ -189,6 +189,7 @@ impl State {
         self.parked_views.forget(&ws_key);
         self.repl_model.forget_destroyed_row(&ws_key);
         self.nav.purge_workspace(&ws_key);
+        self.pane_web_event(crate::ui::preview::web::Event::Closed(ws_key.clone()));
         self.row_presentation.forget_destroyed_metadata(&ws_key);
     }
 

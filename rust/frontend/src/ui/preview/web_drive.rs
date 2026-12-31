@@ -1,15 +1,19 @@
-//! The preview's web page's glue to the window: what the installed preview asks for, the ask for its `preview` grant on the
-//! row's computer and the reply, the view the owner's effects drive and where the frame places it. The owner is `web.rs`;
-//! the view is `sot-webview`'s, held as the home page's is (`home_drive::ViewHolder`).
+//! The preview's web pages' glue to the window: what the installed preview asks for, the ask for its `preview` grant on the
+//! row's computer and the reply, the views the owner's effects drive and where the frame places the one in front. The owner is `web.rs`;
+//! a view is `sot-webview`'s, held as the home page's is (`home_drive::ViewHolder`).
 
 use crate::ui::home_drive::ViewHolder;
-use crate::ui::preview::web::{Effect, Event, Page};
+use crate::ui::preview::web::{Effect, Event, Grant, Page, ViewId, Want};
 use crate::ui::*;
 use sot_webview::Bounds;
 
-/// The preview's page's view, and where it was last placed.
+/// A pane's page view, and where it was last placed. The preview keeps more than one: the one in front is the pane's, and those
+/// behind it are hidden with the pages they hold.
 pub(in crate::ui) struct PaneView {
     holder: ViewHolder,
+    /// The number of the view in front, 0 before the first and where the pane has one view for good.
+    front: ViewId,
+    behind: Vec<(ViewId, ViewHolder)>,
     /// The pane the view is in: the page has the keys while the window's focus is there.
     pane: PaneFocus,
     /// Where the view fills the window while it shows; `None` while it is hidden.
@@ -17,9 +21,7 @@ pub(in crate::ui) struct PaneView {
     /// The preview pane's rectangle as the last frame laid it out, shown or not: where a view is built and what it is given
     /// while hidden, so a page that loads into it measures the pane.
     rect: Option<Bounds>,
-    /// The rectangle the view was last given, `None` while no view stands or it holds the build's whole client area.
-    given: Option<Bounds>,
-    /// The chords the view took from its page, in the order its events index them: the window's own keys.
+    /// The chords the next view built takes from its page: the window's own keys.
     chords: Vec<sot_webview::Chord>,
     /// The chords told since the last frame ran them, and whether each was told as one the page's title names.
     told: Vec<(usize, bool)>,
@@ -47,7 +49,7 @@ pub(in crate::ui) struct Said {
 
 impl PaneView {
     pub(in crate::ui) fn of_window(window: &MainWindow, wake: &MainWake, pane: PaneFocus) -> Self {
-        Self { holder: ViewHolder::of_window(window, wake), pane, placed: None, rect: None, given: None, chords: Vec::new(), told: Vec::new(), focused: false, keys: false, clicked_from: None }
+        Self { holder: ViewHolder::of_window(window, wake), front: 0, behind: Vec::new(), pane, placed: None, rect: None, chords: Vec::new(), told: Vec::new(), focused: false, keys: false, clicked_from: None }
     }
 
     #[cfg(test)]
@@ -82,10 +84,51 @@ impl PaneView {
         self.holder.with_view(|v| v.ask());
     }
 
-    /// The view is hidden first, so nothing of the empty page shows, then emptied.
-    pub(in crate::ui) fn blank(&mut self) {
+    /// The view `view` is the pane's: the one before it is hidden, without the keys and what it told, and stands behind. A number no
+    /// view has yet is a new view's, which `build` then makes, quiet while it is hidden.
+    pub(in crate::ui) fn bring(&mut self, view: ViewId) {
+        if self.front == view {
+            return;
+        }
         self.place(None);
-        self.holder.navigate(sot_webview::BLANK);
+        self.told.clear();
+        let at = self.behind.iter().position(|(kept, _)| *kept == view);
+        let next = at.map_or_else(|| self.holder.another(), |at| self.behind.swap_remove(at).1);
+        let (left, holder) = (std::mem::replace(&mut self.front, view), std::mem::replace(&mut self.holder, next));
+        if holder.has_view() {
+            self.behind.push((left, holder));
+        }
+    }
+
+    fn holder_of(&mut self, view: ViewId) -> Option<&mut ViewHolder> {
+        if self.front == view { Some(&mut self.holder) } else { self.behind.iter_mut().find(|(kept, _)| *kept == view).map(|(_, holder)| holder) }
+    }
+
+    /// The view `view` is sent to `url`, in front or behind.
+    pub(in crate::ui) fn send(&mut self, view: ViewId, url: &str) {
+        self.holder_of(view).into_iter().for_each(|holder| holder.navigate(url));
+    }
+
+    /// A view is hidden first, so nothing of the empty page shows, then emptied.
+    pub(in crate::ui) fn blank(&mut self, view: ViewId) {
+        if self.front == view {
+            self.place(None);
+        }
+        self.send(view, sot_webview::BLANK);
+    }
+
+    /// The view `view` is gone.
+    pub(in crate::ui) fn end(&mut self, view: ViewId) {
+        if self.front == view {
+            self.ended();
+        }
+        self.behind.retain(|(kept, _)| *kept != view);
+    }
+
+    /// The pages of the views behind are kept: each is hidden, and says nothing the window hears but its end.
+    pub(in crate::ui) fn ended_behind(&mut self) -> Vec<(ViewId, String)> {
+        let said = |(view, holder): &mut (ViewId, ViewHolder)| holder.take_events(false).into_iter().map(|event| (*view, event)).collect::<Vec<_>>();
+        self.behind.iter_mut().flat_map(said).filter_map(|(view, event)| if let sot_webview::Event::Gone(words) = event { Some((view, words)) } else { None }).collect()
     }
 
     /// Why no view can be made on this window, when none can.
@@ -116,7 +159,7 @@ impl PaneView {
     pub(in crate::ui) fn take_told(&mut self) -> Option<(sot_webview::Chord, bool)> {
         while !self.told.is_empty() {
             let (index, named) = self.told.remove(0);
-            if let Some(chord) = self.chords.get(index).copied() {
+            if let Some(chord) = self.holder.chord(index) {
                 (self.focused, self.keys) = (true, true);
                 return Some((chord, named));
             }
@@ -213,32 +256,28 @@ impl PaneView {
 
     pub(in crate::ui) fn rescaled(&mut self, scale: f64) {
         self.holder.rescaled(scale);
+        self.behind.iter_mut().for_each(|(_, holder)| holder.rescaled(scale));
     }
 
     /// Makes the view, hidden, on `url` at the pane's rectangle where the frames have laid it out.
     pub(in crate::ui) fn build(&mut self, url: String) -> Result<(), String> {
         self.placed = None;
-        self.given = None;
-        self.holder.build_at(url, &self.chords, self.rect)?;
-        self.given = self.rect;
-        Ok(())
+        self.holder.build_at(url, &self.chords, self.rect)
     }
 
     /// The view is gone.
     pub(in crate::ui) fn ended(&mut self) {
         self.holder.end();
-        (self.placed, self.given) = (None, None);
+        self.placed = None;
     }
 
-    /// The pane's rectangle this frame (`None` where it has none, which leaves the last): a view that stands is given it
-    /// at once, shown or hidden, so the next page loaded into a hidden view is laid out at the pane's size.
+    /// The pane's rectangle this frame (`None` where it has none, which leaves the last): the view in front is given it at once, shown or
+    /// hidden, so the next page loaded into a hidden view is laid out at the pane's size. One behind keeps its own until it is in front:
+    /// the pane is another size for a session with another drawer, and a page left at a size and shown at it again is not laid out anew.
     fn pane_is(&mut self, rect: Option<Bounds>) {
         let Some(rect) = rect else { return };
         self.rect = Some(rect);
-        if self.given != Some(rect) && self.holder.has_view() {
-            self.given = Some(rect);
-            self.holder.with_view(|v| v.set_bounds(rect));
-        }
+        self.holder.give(rect);
     }
 }
 
@@ -261,27 +300,32 @@ pub(in crate::ui) fn pane_rect(preview: ScreenRect) -> Option<Bounds> {
 impl State {
     /// The page the installed preview asks for: a `text/html` file of a project, on a computer whose daemon keeps a
     /// window's page place (an older one would spend one of the window's eight grants at each ask), with the generation
-    /// of the install that asks. None while the home base shows: the page stops, and the cut back asks again.
-    fn pane_page_wanted(&self) -> Option<(Page, u64)> {
+    /// of the install that asks. None while the home base shows: the page is quiet, and the cut back asks for it again.
+    fn pane_page_wanted(&self) -> Option<Want> {
         let host = self.selected.host();
         (self.preview_source.mime() == Some("text/html") && self.home_slot_hosts.contains(host) && !self.home.shown())
             .then(|| self.previewed_files_path())
             .flatten()
-            .map(|path| (Page { host: host.clone(), path }, self.preview_source.generation()))
+            .map(|path| Want { page: Page { host: host.clone(), path }, generation: self.preview_source.generation(), row: self.active_ws_key() })
     }
 
     /// Run in the frame's upkeep: tells the owner what the preview asks for now.
     pub(in crate::ui) fn sync_pane_web(&mut self) {
         let want = self.pane_page_wanted();
+        let opened = want.is_some() && self.preview_source.take_opened();
         self.pane_web_event(Event::Wants(want));
+        if opened {
+            self.pane_web_event(Event::Opened);
+        }
         self.pane_web.tick(std::time::Instant::now());
     }
 
     /// The daemon's answer for the preview's slot.
-    pub(in crate::ui) fn on_pane_opened(&mut self, event_host: HostKey, result: Result<String, String>) {
+    pub(in crate::ui) fn on_pane_opened(&mut self, event_host: HostKey, result: Result<sot_protocol::DocsOpenRes, String>) {
         let result = match result {
-            Ok(url) => self
+            Ok(sot_protocol::DocsOpenRes { url, stands }) => self
                 .ensure_proxy_for_url(&event_host, &url, crate::ui::page_proxy::PageSource::Served)
+                .map(|url| Grant { url, stands })
                 .ok_or_else(|| "the page proxy to the computer is not open".to_string()),
             Err(words) => Err(words),
         };
@@ -292,12 +336,13 @@ impl State {
     pub(in crate::ui) fn pane_web_event(&mut self, event: Event) {
         for effect in self.pane_web.on(event) {
             match effect {
-                Effect::Ask(Page { host, path }) => {
+                Effect::Ask(Page { host, path }, keeps) => {
                     let ask = crate::net::transport::OutgoingReq::DocsOpen {
                         path,
                         direct: sot_protocol::ReplyScope::None,
                         shared: false,
                         slot: sot_protocol::PageSlot::Preview,
+                        keeps,
                     };
                     if let Err(e) = self.send_to(&host, ask) {
                         tracing::warn!(error = %e, "failed to dispatch the preview page's docs.open");
@@ -305,18 +350,20 @@ impl State {
                     }
                 }
                 Effect::Say(words) => self.preview_says(words),
-                Effect::Build(url) => {
+                Effect::Front(view) => self.pane_page.bring(view),
+                Effect::Build(view, url) => {
+                    self.pane_page.bring(view);
                     // the window's own keys, as the one decider lets them run in the page's pane
                     let context = crate::ui::input::help::Context::web_chords();
                     let chords = self.bindings.view_chords_where(|a| context.allows(a));
                     self.pane_page.set_chords(chords, Vec::new(), false);
                     if let Err(words) = self.pane_page.build(url) {
-                        self.pane_web_event(Event::Gone(words));
+                        self.pane_web_event(Event::Gone(view, words));
                     }
                 }
-                Effect::Navigate(url) => self.pane_page.navigate(&url),
-                Effect::Blank => self.pane_page.blank(),
-                Effect::End => self.pane_page.ended(),
+                Effect::Navigate(view, url) => self.pane_page.send(view, &url),
+                Effect::Blank(view) => self.pane_page.blank(view),
+                Effect::End(view) => self.pane_page.end(view),
             }
         }
     }
@@ -329,14 +376,14 @@ impl State {
         self.pane_page.settle(pane_rect(preview), at, self.focus_prompts.focus() == PaneFocus::Preview);
     }
 
-    /// The frame's drain of what the pane's view said: a chord is one of the window's own keys pressed inside the page
+    /// The frame's drain of what the pane's views said: a chord is one of the window's own keys pressed inside the page
     /// (`run_page_chords` runs it once the frame is done), and its end falls back to the text with its words. A page in the preview sends nothing to the browser: an address off its
     /// origin, a new window and a download are refused in the view, and what it says of them is not heard (`o` opens the
     /// file in the browser).
     pub(in crate::ui) fn drain_pane_view(&mut self) {
-        let said = self.pane_page.drain(false);
-        for words in said.ended {
-            self.pane_web_event(Event::Gone(words));
+        let (said, front) = (self.pane_page.drain(false), self.pane_page.front);
+        for (view, words) in said.ended.into_iter().map(|words| (front, words)).chain(self.pane_page.ended_behind()) {
+            self.pane_web_event(Event::Gone(view, words));
         }
         if said.took_keys {
             self.pane_page_took_keys();
@@ -443,7 +490,7 @@ impl PaneView {
     }
 
     fn holding((holder, made): (ViewHolder, std::rc::Rc<std::cell::RefCell<Vec<crate::ui::home_drive::Made>>>)) -> (Self, std::rc::Rc<std::cell::RefCell<Vec<crate::ui::home_drive::Made>>>) {
-        (Self { holder, pane: PaneFocus::Preview, placed: None, rect: None, given: None, chords: Vec::new(), told: Vec::new(), focused: false, keys: false, clicked_from: None }, made)
+        (Self { holder, front: 0, behind: Vec::new(), pane: PaneFocus::Preview, placed: None, rect: None, chords: Vec::new(), told: Vec::new(), focused: false, keys: false, clicked_from: None }, made)
     }
 }
 

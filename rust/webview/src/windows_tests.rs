@@ -102,7 +102,7 @@ impl Desk {
     fn spec(&self, url: &str, events: &Events, chords: Vec<Chord>) -> Spec {
         let size = self.window().inner_size();
         let bounds = Bounds { x: 0, y: 0, width: size.width, height: size.height };
-        Spec { url: url.into(), bounds, chords, by_title: Vec::new(), named_are_told: false, background: BACKGROUND, events: events.clone() }
+        Spec { url: url.into(), bounds, chords, by_title: Vec::new(), named_are_told: false, quiet: false, background: BACKGROUND, events: events.clone() }
     }
 
     /// A hidden view of `url`, built and loaded.

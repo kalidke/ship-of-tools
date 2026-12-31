@@ -748,7 +748,7 @@ fn an_update_state_evt_decodes_into_its_typed_event() {
 }
 
 fn docs_open(slot: sot_protocol::PageSlot) -> OutgoingReq {
-    OutgoingReq::DocsOpen { path: "/site/index.html".into(), direct: sot_protocol::ReplyScope::None, shared: false, slot }
+    OutgoingReq::DocsOpen { path: "/site/index.html".into(), direct: sot_protocol::ReplyScope::None, shared: false, slot, keeps: Vec::new() }
 }
 
 /// A `docs.open` reply is about the slot its request named, whatever the window shows by the time it lands: the
@@ -766,7 +766,7 @@ async fn docs_open_reply_carries_its_slot() {
         let url = format!("http://127.0.0.1:1/{name}/index.html");
         driver.reply(Frame::res(id, op::DOCS_OPEN, serde_json::json!({ "url": url })));
         let events: Vec<_> = evt_rx.try_iter().map(|(_, evt)| evt).collect();
-        assert!(matches!(events.as_slice(), [IncomingEvt::DocsSlotOpened { slot: got, result: Ok(got_url) }] if *got == slot && *got_url == url), "{events:?}");
+        assert!(matches!(events.as_slice(), [IncomingEvt::DocsSlotOpened { slot: got, result: Ok(got_url) }] if *got == slot && got_url.url == url), "{events:?}");
     }
     // Its refusal is the slot's too: the owner says why.
     written(4, docs_open(PageSlot::HomeBase), &mut driver).await;

@@ -543,11 +543,11 @@ pub enum IncomingEvt {
     DocsOpened {
         result: Result<String, String>,
     },
-    /// `docs.open` reply of a request that named a slot: the loopback URL of the slot's grant, or the daemon's
-    /// refusal. It goes to the slot's owner and never to the browser's open.
+    /// `docs.open` reply of a request that named a slot: the loopback URL of the slot's grant with how the page's file stands, or the
+    /// daemon's refusal. It goes to the slot's owner and never to the browser's open.
     DocsSlotOpened {
         slot: sot_protocol::PageSlot,
-        result: Result<String, String>,
+        result: Result<DocsOpenRes, String>,
     },
     /// A `projects.page`'s reply (`ops/pages.rs`): the address of the daemon's own Projects page, or why there is none.
     ProjectsPage { reply: ProjectsPageReply },

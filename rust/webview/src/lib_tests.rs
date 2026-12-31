@@ -28,6 +28,7 @@ fn spec() -> Spec {
         chords: Vec::new(),
         by_title: Vec::new(),
         named_are_told: false,
+        quiet: false,
         background: [0; 3],
         events: Events::new(Arc::new(|| {})),
     }

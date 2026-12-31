@@ -102,6 +102,9 @@ pub struct Spec {
     /// A chord the title names is taken from the page as any other and told as [`Event::Named`], in place of being left to it: for a page
     /// that holds frames of others, any of which would have the key before it.
     pub named_are_told: bool,
+    /// The page is quiet while the view is hidden: it makes no sound, and WebView2 is asked to suspend it, which stops its scripts too;
+    /// a show brings both back with the page as it was. For the pages of the preview, which the window keeps while others are shown.
+    pub quiet: bool,
     /// The window's own background (red, green, blue): what WebView2 draws where it has no page. The Linux view is not in the window
     /// until its page is, so it has no use for it.
     pub background: [u8; 3],

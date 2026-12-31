@@ -276,7 +276,7 @@ impl State {
                 }
                 // A slot's reply belongs to the slot's owner and never reaches the browser's open.
                 crate::net::transport::IncomingEvt::DocsSlotOpened { slot: sot_protocol::PageSlot::HomeBase, result } => {
-                    self.on_home_opened(event_host, result)
+                    self.on_home_opened(event_host, result.map(|r| r.url))
                 }
                 crate::net::transport::IncomingEvt::DocsSlotOpened { slot: sot_protocol::PageSlot::Preview, result } => {
                     self.on_pane_opened(event_host, result)

@@ -392,7 +392,7 @@ pub enum OutgoingReq {
     /// absolute backend path (deep-links to a built page when applicable, else
     /// the index). Response surfaces as `IncomingEvt::DocsOpened`, ADR 0024, or for a `slot` other than `none` as
     /// `IncomingEvt::DocsSlotOpened`, which the browser's open never sees.
-    DocsOpen { path: String, direct: sot_protocol::ReplyScope, shared: bool, slot: sot_protocol::PageSlot },
+    DocsOpen { path: String, direct: sot_protocol::ReplyScope, shared: bool, slot: sot_protocol::PageSlot, keeps: Vec<String> },
     /// Ask the daemon for the address of its own Projects page (`projects.page`): it names nothing, and asking again
     /// answers the same address, so it is replayable. The reply is `IncomingEvt::ProjectsPage`; a connection that ends first
     /// gives no event, so the owner asks again at `Connected`.
@@ -642,7 +642,7 @@ pub(super) async fn send_request<W: AsyncWrite + Unpin>(
         OutgoingReq::WorkspaceDestroy { workspace_id } => send_workspace_destroy(&mut tx, pending, id, workspace_id).await?,
         OutgoingReq::PlutoOpen { path } => send_pluto_open(&mut tx, pending, id, path).await?,
         OutgoingReq::VideoOpen { path } => send_video_open(&mut tx, pending, id, path).await?,
-        OutgoingReq::DocsOpen { path, direct, shared, slot } => send_docs_open(&mut tx, pending, id, path, direct, shared, slot).await?,
+        OutgoingReq::DocsOpen { path, direct, shared, slot, keeps } => send_docs_open(&mut tx, pending, id, DocsOpenReq { path, direct, shared, slot, keeps }).await?,
         OutgoingReq::ProjectsPage => send_release_page(&mut tx, pending, id, op::PROJECTS_PAGE, PendingKind::ProjectsPage).await?,
         OutgoingReq::WidgetsPage => send_release_page(&mut tx, pending, id, op::WIDGETS_PAGE, PendingKind::WidgetsPage).await?,
         OutgoingReq::PageReply { workspace_id, handle, line } => send_page_reply(&mut tx, pending, id, workspace_id, handle, line).await?,

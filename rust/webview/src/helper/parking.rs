@@ -36,6 +36,8 @@ enum Step {
     Come,
     Finished,
     Drawn,
+    /// It is mapped again at another size: the first draw is of the frame WebKit holds, at the size before.
+    Old,
 }
 
 /// The longest a view stays parked once a document has come: a page that never finishes loading (an image that is
@@ -44,7 +46,7 @@ enum Step {
 pub(super) const PARK_BOUND: Duration = Duration::from_secs(2);
 
 /// The longest a view's first page waits for its draw once it has loaded: on some computers none follows. Of a later page's, which waits
-/// for its draw to `PARK_BOUND`, the view could show the page it left.
+/// for its draw to `PARK_BOUND`, the view could show the page it left. And the longest a page shown at another size waits for its draw at that.
 pub(super) const FIRST_DRAW: Duration = Duration::from_millis(300);
 
 /// Where a parked view is: the rectangle given, moved to this row, which no window of 30000 pixels or fewer reaches.
@@ -76,6 +78,8 @@ pub(super) enum Show {
     Map,
     /// Nothing yet: it moves in when its page has drawn.
     Wait,
+    /// Map it out of the window: it moves in when its page has drawn at its new size, or with this ticket after `FIRST_DRAW`.
+    Draw(u64),
 }
 
 /// What a load event does to a parked view.
@@ -120,8 +124,15 @@ impl Parking {
         self.stand
     }
 
-    pub(super) fn show(&mut self) -> Show {
+    /// `resized` says that the view's page was last drawn at another size: WebKit draws none while it is unmapped, and at the map first the
+    /// frame it holds, over a part of the rectangle, the rest black.
+    pub(super) fn show(&mut self, resized: bool) -> Show {
         match self.stand {
+            Stand::Unmapped if resized => {
+                (self.stand, self.step, self.asked) = (Stand::Parked, Step::Old, true);
+                self.gives += 1;
+                Show::Draw(self.gives)
+            }
             // a parked view waits for the page it was given
             Stand::Parked => {
                 self.asked = true;
@@ -213,6 +224,9 @@ impl Parking {
     /// settled in the next turn of the loop, never from the draw itself; the ticket is the address it is settled for.
     pub(super) fn drew(&mut self) -> Option<u64> {
         if self.step != Step::Finished {
+            if self.step == Step::Old {
+                self.step = Step::Finished;
+            }
             return None;
         }
         self.step = Step::Drawn;

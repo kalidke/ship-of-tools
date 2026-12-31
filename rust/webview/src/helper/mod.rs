@@ -27,7 +27,7 @@ use crate::wire::{Command, Hello, PROTOCOL};
 use crate::rules::{keep_fragment, Left, Repeats, ASKED, BLANK, DEAD_PROXY};
 use crate::{Bounds, ByTitle, Chord, ChordKey, Event, Origin};
 
-use parking::{same_document, Came, Parking, Settle, Show, Stand, PARKED_Y};
+use parking::{same_document, Came, Parking, Settle, Show, Stand, FIRST_DRAW, PARKED_Y};
 use x11::X;
 
 fn say<T: serde::Serialize>(line: &T) {
@@ -209,10 +209,15 @@ struct Live {
     /// The origin the view admits; `Navigate` moves it before it loads, since the handler sees that load too.
     origin: Rc<RefCell<Origin>>,
     page: Rc<Page>,
-    /// The rectangle last given, by `Open` or `Bounds`.
+    /// The rectangle last given, by `Open` or `Bounds`, and the size of the one WebKit last drew at: that of the last given while the
+    /// view was mapped.
     bounds: Bounds,
+    drawn: (u32, u32),
     /// Where the view stands between pages, and what moves it.
     parking: Parking,
+    /// The page makes no sound while the window has the view hidden (`Spec::quiet`). WebKit itself stops an unmapped page's drawing and
+    /// slows its timers.
+    quiet: bool,
     /// The window gave the view the keys before it was mapped: X gives none to a window that is not, so they follow at the map.
     keys_due: bool,
     /// The view has the keys, and whether the page was last told so (`tell_page`).
@@ -228,7 +233,7 @@ fn xid(window: Option<gtk::gdk::Window>) -> Option<u64> {
 impl Live {
     /// Built hidden, in `parent`, with no page and no host channel (no IPC handler, so no `window.ipc`), that loads
     /// `origin` only, takes `chords` from the page (but for those its title leaves it, `by_title`), and reaches this computer only.
-    fn build(parent: u64, bounds: Bounds, origin: Origin, chords: Vec<Chord>, (by_title, named_are_told): (ByTitle, bool)) -> Result<Live, String> {
+    fn build(parent: u64, bounds: Bounds, origin: Origin, chords: Vec<Chord>, (by_title, named_are_told): (ByTitle, bool), quiet: bool) -> Result<Live, String> {
         let x = X::open()?;
         let origin = Rc::new(RefCell::new(origin));
         let page = Rc::new(Page { chords, named_are_told, ..Page::default() });
@@ -258,6 +263,7 @@ impl Live {
         manager.set_network_proxy_settings(NetworkProxyMode::Custom, Some(&mut NetworkProxySettings::new(Some(DEAD_PROXY), &exempt)));
         // The proxy carries http and https only; a page's WebRTC would send UDP to any address, so it is off.
         WebViewExt::settings(&wk).ok_or("the view has no settings")?.set_enable_webrtc(false);
+        wk.set_is_muted(quiet);
         // A navigation off the granted origin and a new window are refused; the window is told only of one a person
         // started with a click, so a frame, a script or a redirect that goes elsewhere is refused and says nothing.
         let admit = origin.clone();
@@ -408,7 +414,7 @@ impl Live {
             with_live(|l| l.drew());
             glib::Propagation::Proceed
         });
-        let live = Live { view, x, parent, container, inner, keyed, origin, page, bounds, parking: Parking::new(), keys_due: false, holds: false, told: false };
+        let live = Live { view, x, parent, container, inner, keyed, origin, page, bounds, drawn: (bounds.width, bounds.height), parking: Parking::new(), quiet, keys_due: false, holds: false, told: false };
         live.keys(false);
         live.x.hear_focus(inner);
         live.x.hear_focus(parent);
@@ -433,13 +439,29 @@ impl Live {
     }
 
     fn show(&mut self) {
-        if self.parking.show() == Show::Map {
-            self.map();
+        self.view.webview().set_is_muted(false);
+        match self.parking.show(self.drawn != (self.bounds.width, self.bounds.height)) {
+            Show::Map => self.map(),
+            Show::Wait => {}
+            Show::Draw(ticket) => {
+                self.park();
+                glib::timeout_add_local_once(FIRST_DRAW, move || with_live(|l| l.settle(ticket)));
+            }
         }
+    }
+
+    /// The view's rectangle is another. A hidden view takes it as it is, and is drawn at it when it is shown.
+    fn set_bounds(&mut self, b: Bounds) {
+        self.bounds = b;
+        if self.parking.stand() != Stand::Unmapped {
+            self.drawn = (b.width, b.height);
+        }
+        let _ = self.view.set_bounds(rect(if self.parking.stand() == Stand::Parked { Self::parked_at(b) } else { b }));
     }
 
     /// The view stands in its rectangle.
     fn map(&mut self) {
+        self.drawn = (self.bounds.width, self.bounds.height);
         self.set_visible(true);
         // A view built at another rectangle than the one it is shown at has its page laid out at the build's size after the
         // show, whatever `Bounds` said meanwhile (measured: built at the window's area, given the pane's, shown); the
@@ -456,6 +478,7 @@ impl Live {
     }
 
     fn hide(&mut self) {
+        self.view.webview().set_is_muted(self.quiet);
         // whatever becomes of the view: a parked one stays mapped, and X would leave it the keys until its unmap
         self.give_up_keys();
         if self.parking.hide() {
@@ -465,6 +488,7 @@ impl Live {
 
     /// The view stands mapped where no part of the window is, drawing.
     fn park(&mut self) {
+        self.drawn = (self.bounds.width, self.bounds.height);
         let away = Self::parked_at(self.bounds);
         // moved before it is mapped, or it is mapped for a moment where the page it left was
         self.x.move_to(self.container, away.x, away.y);
@@ -781,11 +805,11 @@ fn watch(socket: std::os::fd::RawFd) {
 
 fn handle(command: Command) {
     match command {
-        Command::Open { parent, url, bounds, chords, by_title, named_are_told } => {
+        Command::Open { parent, url, bounds, chords, by_title, named_are_told, quiet } => {
             if LIVE.with(|live| live.borrow().is_some()) {
                 return;
             }
-            let built = Origin::of(&url).ok_or("the page's address names no origin".to_string()).and_then(|o| Live::build(parent, bounds, o, chords, (by_title, named_are_told)));
+            let built = Origin::of(&url).ok_or("the page's address names no origin".to_string()).and_then(|o| Live::build(parent, bounds, o, chords, (by_title, named_are_told), quiet));
             match built {
                 Ok(mut live) => {
                     live.load(&url);
@@ -799,10 +823,7 @@ fn handle(command: Command) {
         }
         Command::Show => with_live(|l| l.show()),
         Command::Hide => with_live(|l| l.hide()),
-        Command::Bounds(b) => with_live(|l| {
-            l.bounds = b;
-            let _ = l.view.set_bounds(rect(if l.parking.stand() == Stand::Parked { Live::parked_at(b) } else { b }));
-        }),
+        Command::Bounds(b) => with_live(|l| l.set_bounds(b)),
         Command::Navigate(url) => with_live(|l| l.navigate(&url)),
         Command::FocusView => with_live(|l| l.focus_from_window(l.inner)),
         Command::FocusParent => with_live(|l| l.focus_from_window(l.parent)),

@@ -10,7 +10,7 @@ use crate::net::transport::{IncomingEvt, ProjectsPageReply, SharedProjectsReply}
 use crate::ui::home_drive::{native_fixture::URL, recorder::{Call, Probe}, Made, ViewHolder};
 use crate::ui::input::keybindings::Modifiers;
 use crate::ui::input::keypress::{page_chord, send_key};
-use crate::ui::preview::web::{Event as PageEvent, PaneWeb};
+use crate::ui::preview::web::{Event as PageEvent, Grant, PaneWeb};
 use crate::ui::preview::web_drive::PaneView;
 use anyhow::ensure;
 use winit::event_loop::ActiveEventLoop;
@@ -176,7 +176,7 @@ impl State {
             // the preview's page shows on the shown session's row
             s.projects_follow_shown_session();
             s.sync_pane_web();
-            s.pane_web_event(PageEvent::Granted(A.to_string(), Ok(PAGE.to_string())));
+            s.pane_web_event(PageEvent::Granted(A.to_string(), Ok(Grant { url: PAGE.to_string(), stands: Some("as it was".into()) })));
             s.redraw()?;
             let page = pane_made.borrow().first().map(|m| m.probe.clone()).ok_or_else(|| anyhow::anyhow!("the grant made no page view"))?;
             ensure!(page.calls().last() == Some(&Call::Show) && overview.borrow().is_empty(), "the preview's page does not show alone: {:?}", page.calls());
@@ -490,7 +490,7 @@ impl State {
             s.preview_source.install("text/html".into(), b"<p>a".to_vec(), Some("files:site/a.html".into()), None, None);
             s.projects_follow_shown_session();
             s.sync_pane_web();
-            s.pane_web_event(PageEvent::Granted(A.to_string(), Ok(PAGE.to_string())));
+            s.pane_web_event(PageEvent::Granted(A.to_string(), Ok(Grant { url: PAGE.to_string(), stands: Some("as it was".into()) })));
             s.redraw()?;
             ensure!(s.pane_page.shown(), "the preview's page does not show");
             pane_made.borrow()[0].events.push(outside());

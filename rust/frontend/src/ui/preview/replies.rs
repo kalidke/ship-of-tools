@@ -181,6 +181,9 @@ impl State {
         if self.preview_requests.finish_return_reply() && scale.is_none() && node_id.as_deref() == self.preview_source.node_id()
             && self.preview_source.mime() == Some(&mime) && self.preview_source.bytes() == Some(&bytes) { return; }
         self.ink.install_preview(&mut self.preview_source, mime.clone(), bytes.clone(), node_id.clone(), scale, workspace_id);
+        if self.preview_requests.opened_by(generation) {
+            self.preview_source.mark_opened();
+        }
         // The daemon's word that the text is a summary or a note of its own, not the file's: no lines of the file are told.
         if extras.as_ref().and_then(|e| e.get("generated")).and_then(serde_json::Value::as_bool) == Some(true) {
             self.preview_source.mark_generated();

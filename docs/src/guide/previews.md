@@ -99,9 +99,7 @@ on Linux under X11 when the helper `sot-webview` stands beside `sot` and
 served by the daemon's page server, so the figure and movie beside it load and a
 missing one shows that the page dropped it; a page whose links start with `/` is
 refused there, and the preview then shows the file's text with the reason in its
-box. A page you leave stops (no fetch, script or sound goes on) and nothing of it is kept:
-coming back to the file, or back from the home base, loads it again, and a change of the
-file on disk loads it again. A link off the page does nothing in the preview, as a new
+box. A link off the page does nothing in the preview, as a new
 window and a download do not; `Ctrl+o` opens the file in the browser. The preview's other messages show on the
 status line while a page shows, a help box or the close question over the preview hides
 the page until it ends, and the navigation pane's long names are not drawn over it.
@@ -117,6 +115,26 @@ part) may not load again when the file changes. A page is laid out at the pane's
 its first view and follows the pane when it changes, and a script that measures the view once, as the page
 loads, reads the pane's size (measured on Linux; on Windows not yet known). One that measures before the pane
 has taken its rectangle, such as when the window is resized while the page loads, may read the earlier size.
+
+**A page stays as you left it.** Go to another session or to the home base and come back: the page stands as it was, a
+figure as you turned and zoomed it, at the same step and scroll, with the text you typed, and nothing is loaded again. The window keeps the last four pages you had in the preview, whichever sessions and computers they are
+from; a fifth ends the one you had not looked at for the longest time, and that one loads again when you come back to it.
+Closing a session ends the pages it showed last, and closing the window ends them all.
+
+A kept page loads again, from its start, when
+
+- its file has changed, on your return at the latest (the old page can show for a moment, until the session's computer has
+  said that the file is another one). A change of a picture or data file beside the page does not count;
+- you open it yourself in the navigation tree: move to another file and back to the page. That is how to load a page
+  again when something beside it changed;
+- the service (`sotd`) of its computer was started again. A connection that dropped and came back changes nothing.
+
+While it is not on screen a page is quiet: it draws nothing and makes no sound, and it goes on when you come back. On
+Windows it is put to sleep. On Linux its timers run once a second, which costs about one percent of a processor core for a
+3D page; only a script that computes in the background without pause, or fetches without pause, goes on at full speed.
+Four pages take memory: four 3D pages of 12 MB each took 1.0 GB on Linux, one of them 0.36 GB. The first showing of the
+second, third and fourth page in a window takes about half a second longer than later ones. With a service older than
+the window, one page is held and each return loads it, as before 0.8.
 
 A page that an agent shows you goes to the preview the same way, and no browser tab opens: `show-result <page.html>`,
 `sot-fe preview` and `sot-fe docs` all put it there. `sot-fe docs` opens your browser only where the preview cannot show

@@ -11,7 +11,7 @@ const FIRST: &str = "http://127.0.0.1:1/first/page.html";
 fn hidden() -> Parking {
     let mut p = Parking::new();
     assert!(!p.give(FIRST, None), "a view was to be mapped before the document of its first page had come");
-    assert_eq!(p.show(), Show::Wait, "shown before its first page had come");
+    assert_eq!(p.show(false), Show::Wait, "shown before its first page had come");
     assert!(come(&mut p, FIRST).map);
     let ticket = drawn(&mut p, FIRST).expect("the first page draws");
     assert_eq!(p.settle(ticket), Settle::MoveIn);
@@ -48,7 +48,7 @@ fn a_move_inside_the_page_held_needs_a_new_fragment() {
 fn a_settle_queued_for_one_address_does_nothing_for_the_next() {
     let mut p = hidden();
     assert!(p.give(A, None));
-    assert_eq!(p.show(), Show::Wait);
+    assert_eq!(p.show(false), Show::Wait);
     let ticket = drawn(&mut p, A).expect("a parked view settles when its page has drawn");
     // the next address arrives between the draw and the settle that it queued
     assert!(!p.give(B, None), "a parked view was to be parked again");
@@ -110,7 +110,7 @@ fn a_view_settles_once_for_each_address() {
 fn a_first_page_waits_out_of_the_window_from_its_document_on_and_briefly_for_its_draw() {
     let mut p = Parking::new();
     assert!(!p.give(A, None));
-    assert_eq!(p.show(), Show::Wait);
+    assert_eq!(p.show(false), Show::Wait);
     let came = come(&mut p, A);
     assert_eq!(came, Came { map: true, settle: Some((1, PARK_BOUND)) });
     assert_eq!(p.load(Finished, Some(A), Some(A)), Came { map: false, settle: Some((1, FIRST_DRAW)) }, "on some computers no draw follows");
@@ -126,7 +126,7 @@ fn a_first_page_waits_out_of_the_window_from_its_document_on_and_briefly_for_its
 fn the_bound_counts_from_the_document_and_once() {
     let mut p = hidden();
     p.give(A, None);
-    assert_eq!(p.show(), Show::Wait);
+    assert_eq!(p.show(false), Show::Wait);
     let (ticket, after) = come(&mut p, A).settle.expect("the document set no bound");
     assert_eq!(after, PARK_BOUND);
     assert_eq!(come(&mut p, A), Came::default(), "a second bound for one address");
@@ -149,7 +149,7 @@ fn an_empty_page_no_page_follows_has_a_bound_and_no_draw_that_settles_it() {
 fn a_new_fragment_on_the_way_ends_the_load_and_shows_nothing_yet() {
     for mut p in [Parking::new(), hidden()] {
         p.give(&format!("{A}#one"), None);
-        assert_eq!(p.show(), Show::Wait);
+        assert_eq!(p.show(false), Show::Wait);
         let to = format!("{A}#two");
         assert_eq!(p.load(Finished, Some(&to), Some(&format!("{A}#one"))), Came::default());
         assert_eq!(p.drew(), None, "a load that another replaced was taken for the page");
@@ -175,7 +175,38 @@ fn a_page_under_another_name_shows_late_and_not_never() {
     // a name that nothing told: the bound shows the page
     let mut p = Parking::new();
     p.give(A, None);
-    assert_eq!(p.show(), Show::Wait);
+    assert_eq!(p.show(false), Show::Wait);
     assert_eq!(come(&mut p, B), Came { map: true, settle: Some((1, PARK_BOUND)) });
     assert_eq!(p.settle(1), Settle::MoveIn);
+}
+
+/// A page kept while its pane took another size comes in at its draw at that size: the first draw is of the frame WebKit holds. Where no
+/// other follows, the ticket brings it in. A hide meanwhile takes the ask back.
+#[test]
+fn a_page_shown_at_another_size_comes_in_at_its_draw_at_that_size() {
+    let kept = || {
+        let mut p = Parking::new();
+        p.give("http://127.0.0.1:1/n/a.html", None);
+        let _ = p.load(LoadEvent::Committed, Some("http://127.0.0.1:1/n/a.html"), Some("http://127.0.0.1:1/n/a.html"));
+        assert_eq!(p.show(false), Show::Wait);
+        let _ = p.load(LoadEvent::Finished, Some("http://127.0.0.1:1/n/a.html"), Some("http://127.0.0.1:1/n/a.html"));
+        let drawn = p.drew().unwrap();
+        assert_eq!(p.settle(drawn), Settle::MoveIn);
+        assert!(p.hide());
+        p
+    };
+    let mut p = kept();
+    let Show::Draw(ticket) = p.show(true) else { panic!("mapped with its old frame") };
+    assert_eq!(p.drew(), None, "the frame it held");
+    assert_eq!(p.drew(), Some(ticket));
+    assert_eq!(p.settle(ticket), Settle::MoveIn);
+    assert!(p.hide());
+    assert_eq!(p.show(false), Show::Map, "drawn at this size by now");
+    let mut p = kept();
+    let Show::Draw(ticket) = p.show(true) else { panic!() };
+    assert_eq!(p.settle(ticket), Settle::MoveIn, "no draw came");
+    let mut p = kept();
+    let Show::Draw(ticket) = p.show(true) else { panic!() };
+    assert!(!p.hide());
+    assert_eq!(p.settle(ticket), Settle::Unmap);
 }

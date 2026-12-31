@@ -2,9 +2,9 @@
 //! emptied and given the next page, as the preview pane does with it, shows the window's own frame until the next page has
 //! drawn, never the page it left and never white; and what it shows of a page that fails, and of one that never finishes
 //! loading, of a page that redirects, of an address with a fragment and of a navigation inside the page held, and what
-//! becomes of a parked view no show asks for, and of a rectangle given to one. Run as the helper's tests are:
+//! becomes of a parked view no show asks for, of a rectangle given to one, and of a page hidden while its pane took another size. Run as the helper's tests are:
 //! `scripts/build-webview-helper.sh test -p sot-webview --features helper --test next_page_frame -- --test-threads 1`
-//! (the stand-in window is built with them; alone, build it first with `--example stand_in_window`). The fifteen tests take
+//! (the stand-in window is built with them; alone, build it first with `--example stand_in_window`). The sixteen tests take
 //! about 65 seconds in all, of one thread. They assert the order and the absence of a wrong frame, and a margin against the
 //! bound of 1.5 s; the tight times are printed (`-- --nocapture`).
 #![cfg(target_os = "linux")]
@@ -21,6 +21,7 @@ use std::time::{Duration, Instant};
 
 use common::*;
 use sot_webview::wire::Command as Tell;
+use sot_webview::Bounds;
 
 const ONE: [u8; 3] = [220, 20, 60];
 const TWO: [u8; 3] = [30, 144, 255];
@@ -632,6 +633,30 @@ fn a_rectangle_given_to_a_parked_view_does_not_bring_it_into_the_window() {
     });
     let bad = reads.faults(shown, true);
     assert!(bad.is_empty(), "{}", bad.join(", "));
+}
+
+/// A page kept hidden while its pane took another size is in the rectangle at that size from its first frame, nothing loaded: never the
+/// frame WebKit held, over a part of the rectangle with black beside it.
+#[test]
+fn a_page_kept_while_the_pane_took_another_size_shows_no_frame_at_the_old_one() {
+    let (mut rig, _) = rig_on_one();
+    let mut failed = Vec::new();
+    for round in 0..4 {
+        rig.tell(Tell::Bounds(Bounds { width: RECT.width / 2, ..RECT }));
+        std::thread::sleep(Duration::from_millis(400));
+        let (reads, shown) = observe(&mut rig, TWO, ONE, |rig| {
+            rig.tell(Tell::Hide);
+            std::thread::sleep(Duration::from_millis(300));
+            rig.tell(Tell::Bounds(RECT));
+            let shown = Instant::now();
+            rig.tell(Tell::Show);
+            wait_row(rig, ONE, 5);
+            shown
+        });
+        println!("round {round}: at the new size {:?} ms after the show", reads.first(shown, "next"));
+        failed.extend(reads.faults(shown, true));
+    }
+    assert!(failed.is_empty(), "{}", failed.join(", "));
 }
 
 /// A hidden view given the address and fragment it holds loads the page again (the file changed while the pane was

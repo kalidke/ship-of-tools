@@ -6,7 +6,7 @@ and one wgpu pass draws every pixel the window draws: a web view's rectangle is 
 draw is made over it while it shows. The window's `State` (mod.rs) is driven by one winit loop. `session/row_directory.rs`
 owns authoritative rows and identity; `session/row_presentation.rs` owns their presentation;
 `session/result_ledger.rs` owns owed results and their attempts; `agent_pane::AgentPane` owns the selected agent pane.
-`home::HomeBase` (`home.rs`) owns the home page's grant and whether it shows; `preview::web::PaneWeb` (`preview/web.rs`) owns the grant of the preview pane's page for a `text/html` file. `drawer/repl::ReplModel` owns REPL row state, submissions, history, routing and lifecycle;
+`home::HomeBase` (`home.rs`) owns the home page's grant and whether it shows; `preview::web::PaneWeb` (`preview/web.rs`) owns the grants of the preview pane's pages for `text/html` files, the last four of which it keeps. `drawer/repl::ReplModel` owns REPL row state, submissions, history, routing and lifecycle;
 `drawer/repl/presentation::ReplPresentation` owns window-wide REPL images, layout and scroll anchoring.
 `drawer/repl/colors` owns every color the REPL drawer chooses; where Julia's REPL has a counterpart it is Julia's (Julia 1.13,
 read from `Base/client.jl`, `Base/stacktraces.jl`, `REPL/src/REPL.jl` and `REPL/src/LineEdit.jl`, the source of truth, never
@@ -1478,7 +1478,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   kept, with the hub's name, and is what the next press says. The owner returns effects for each event (`Toggle`,
   `GoTo`, `CloseRequest`, `FocusRegained`, `Gone`): build the view hidden, show it and give it the keys, cut in (the
   window has the keys and the view hides), give the page the keys, say words. `home_drive::ViewHolder` is the one holder of
-  a view (the preview's page has a second, `preview/web_drive.rs`'s `PaneView`; `sot_webview::View`, made by `sot_webview::open` on the window, hidden (on Linux under X11 a helper process beside `sot`, which the window starts and ends with the view and which keeps GTK and WebKit out of the window's own build), with the chords the key table
+  a view (each page the preview keeps has one of its own, in `preview/web_drive.rs`'s `PaneView`; `sot_webview::View`, made by `sot_webview::open` on the window, hidden (on Linux under X11 a helper process beside `sot`, which the window starts and ends with the view and which keeps GTK and WebKit out of the window's own build), with the chords the key table
   resolved for `home.toggle`, so an override reaches it; the table's `view_chords` is the one conversion from a
   resolved chord to the view's neutral one) and applies the effects in order. The key `home.toggle` (`Ctrl+h`, Ctrl on every system and not Primary, since Cmd+H hides the app on a Mac; the agent pane and the Terminal drawer lose it to the window on every system, where they lose the drawers' keys (Ctrl+J, Ctrl+T, Ctrl+M, Ctrl+K) and the other chords spelled Primary on Windows and Linux only, since on a Mac those are Cmd chords and the Ctrl forms reach the program; they lose the F keys, `Alt+=`, `Alt++`, the Shift and Ctrl+Alt arrows everywhere; a terminal's Backspace key still deletes; no default of another action is the same chord as a window key's, whatever its spelling and with Primary as Ctrl and as Cmd, `no_default_repeats_the_chord_of_a_window_key`)
   shows the view and then gives it the keys; pressed again, or the view's own chord from inside the page, it cuts in.
@@ -1538,10 +1538,10 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   setting is `persist/settings_tests.rs::the_shared_right_goes_only_to_the_home_page_the_settings_name`. Not covered by a
   test: the key's own dispatch in `input/global_keys.rs`, which needs a winit key event no test can build.
 - `PaneWeb` (`preview/web.rs`, private fields, no `impl State`; its glue is `preview/web_drive.rs`) owns what the window
-  knows of the web page that can take the preview pane's text for a file typed `text/html` (the daemon's tree types an
+  knows of the web pages that can take the preview pane's text for a file typed `text/html` (the daemon's tree types an
   `.html` or `.htm` file so, and `preview_route` sends that mime to `Other`, the text, which stays the fallback): the file
-  wanted (a computer and an absolute path, with the generation of the install that asks), the grant in flight on each
-  computer, the computers whose link is down, the URL held and the page refused. Each frame's upkeep (`State::sync_pane_web`) tells it what the installed preview asks
+  wanted (a computer and an absolute path, with the generation of the install that asks and the session that shows it), the pages kept, the grant in flight on each
+  computer, the computers whose link is down and the page refused. Each frame's upkeep (`State::sync_pane_web`) tells it what the installed preview asks
   for: the shown `text/html` file of a project, on a computer whose daemon keeps a window's page place (the same hello
   word as the home page's, so an older daemon is asked nothing and spends none of the window's eight grants). A file not
   asked for before sends `docs.open` with the `preview` slot, no reply scope and no shared right, to the row's computer,
@@ -1552,63 +1552,66 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   (`OutgoingReq::replayable`), and the owner is told when a link ends (`Lost`: what it was asked is lost, and nothing is asked
   of that computer until `Reconnected`), so no ask outlives its connection and no reply can answer another file than the one
   asked. The reply (`DocsSlotOpened` with the `preview` slot, through the page proxy for a remote computer) is the owner's
-  `Granted`: its URL builds the view, hidden, at the first grant, and is `Navigate` on the view that stands after it. The owner
+  `Granted`. The owner
   cannot tell a stale reply from a current one (a reply names no file); only the transport's rules above keep one from
   arriving, and a stall of the window's thread between its drain of events and its ask that outlasts the redial would
-  reopen that path (the one such stall known is the drop of a view that reported its own end, up to 1 s). Nothing is parked: a row with no
-  html file in its preview (every row switch installs another source or none), another file, the home base showing
-  (`pane_page_wanted` is none then), a refusal and a reconnect empty the view (`Blank`: hidden, then sent to `about:blank`),
-  so the page stops (no fetch, script or sound goes on in a view that is only hidden: measured with the real helper, a hidden
-  page still fetched about once a second), and the view stays for the next page, where ending it had cost a person the
-  helper's end and a new one's start (measured under a virtual display: the window's thread blocked 51 to 53 ms, the page drawn
-  270 to 277 ms after the grant, and the pane black for about 110 ms at each build). A return asks again and navigates the view
-  that stands (through the client under a virtual display, two navigations returned in under a millisecond and the page was
-  reported 11 to 15 ms after them, where the first page of a built view took 355 ms; the view, shown again, first drew
-  for 8 to 24 ms the page the pane left, and for as long as a slow answer took, until the helper kept a view that is given
-  an address while hidden mapped out of the window and moved it in at the page's first draw, so the pane shows the
-  window's own frame and then the next page, whichever order the window sends Hide, the empty page, the address and
-  Show in, and when it sends no empty page (a re-installed file, a computer's link back, the home page's new grant):
-  PANE-PAGE-SHOWS-THE-LAST-PAGE-FOR-A-FRAME, Closed, whose rule is the webview contract's guarantee 12a and not this
-  window's); a new install of the same file (a change
-  of the file, a reconnect's refetch) is `Navigate` on the URL held; a link that comes back empties the view of that
-  computer's page, since a daemon that restarted keeps no URL it granted (`Reconnected`). The view ends only when the window
-  does or when it reports its own end (`Gone`, which drops it). A refused page, and a view that ended, leave today's text with
+  reopen that path (the one such stall known is the drop of a view that reported its own end, up to 1 s).
+  **Pages are kept.** The window keeps the last four pages of the preview (`KEPT`), the shown one among them, each in a view of its own: a page the pane leaves, for another
+  session, another file or the home base, is hidden with its view as it stands (webview's guarantee 23 has what a hidden page still does), and a return shows it
+  again as it was left, angle, scroll and typed text, with nothing loaded. A page is its file on its computer, so two sessions that show one file share its page.
+  A fifth page takes the view of the one shown longest ago, whose page ends (an empty view first, where one stands: `PaneWeb::keep`), and a view is built only
+  while fewer than four stand; the views stay for the pages to come. A page goes when the session that showed it last is closed (`Event::Closed`, from
+  `forget_destroyed_row_views`, whoever closed it), when its view ends by itself, and with the window.
+  A return asks the daemon once whether the page still is its file's (`answered` is 0 until it has): the ask is the page's own `docs.open`, and the answer the same URL and the same
+  `stands` word where nothing has changed, which loads nothing. The page shows from the return's first frame, before that answer, as a session's text shows before its
+  check; where the answer is another the view is emptied and hidden at once (`Blank`) and loads the page anew (`Navigate`), so from the frame that knows of a change nothing of the old form
+  is drawn. The same question is asked, and the page shown stays meanwhile, when the file is installed again while it shows (a change of the file, a reconnect's refetch), and when a link comes
+  back (`Reconnected`): the daemon that kept the window's grants answers as before and the page stays; one that restarted answers another URL, and the page loads anew, a hidden one at its next return.
+  A changed file whose page shows is sent to the view that shows it, and the page before stands until the new one has come, as before. A file the person opens in the tree, the cursor
+  coming to it from another file (`PreviewRequests::is_opening`, told once with the install, `Event::Opened`), loads anew whatever is kept, and so is the way to load a page again by hand; a session that shows the
+  same file again does not make it load.
+  Each ask names the grants of that computer's other pages the window keeps (`DocsOpenReq.keeps`), and the daemon ends the rest, so a kept page can go on fetching. A daemon that says nothing of how the file stands (before 0.8's
+  pages were kept) ends a page's URL at the next grant: its page is emptied as the pane leaves it and loads at each return, as it did (`an_older_daemons_page_is_emptied_as_the_pane_leaves_it`).
+  Limits: the old form of a changed file shows for the time of one answer at a return (24 and 19 ms with the daemon on the same computer; a far one's round trip more); a change of what a page loads, and not of its file, loads nothing anew;
+  four views take memory for the window's life (measured on Linux with a 12 MB WebGL2 page: 361 MB with one, 584 MB with two, 1.0 GB with four, and up to 1.2 GB once views had taken other pages,
+  since the engine keeps what it had); the second, third and fourth page a window shows wait for a view to start, 0.7 s from the ask where a page into a standing view takes 0.1 to 0.3 s; what a page stored in its
+  session or local storage is its own view's, where every page of the preview shared one.
+  Measured in the built window under a virtual display on Linux, two sessions with a WebGL2 page each, twenty switches: the page was on the screen 16 to 31 ms after the key, where it had been 132 to 363 ms, and each page had been loaded once.
+  A refused page, and a view that ended, leave today's text with
   the words in the preview's box; they are asked again when the file is installed again (a change of the file), and the text
   stays on show while that ask is out, only a grant replacing it (the refusal is remembered with the generation it was made
-  for, `refused`, and dropped by a grant or by the pane leaving the file). `PaneWeb::shows` is true when the page granted is the page wanted;
-  `PaneWeb::coming` is true from the frame that wants a page until it is granted, refused, cannot come (its view ended, no
+  for, `refused`, and dropped by a grant or by the pane leaving the file). `PaneWeb::shows` is true when the window holds the page wanted;
+  `PaneWeb::coming` is true from the frame that wants a page the window does not keep until it is granted, refused, cannot come (its view ended, no
   view can be made, or its computer's link is down) or has waited `PAGE_WAIT_BOUND` (2 s, the helper's bound for a page's first
   draw), and in that time the pane holds neither the page nor the file's text, which the page
   is about to replace: `layout::shows` then gives `coming` and neither `md` nor `web`, so the window's own frame for such a file
-  holds none of its text from the first frame the pane holds the file again (a return to a session, the home page turned off, a
-  link that came back), where it had drawn the text for the frames until the grant, and the readers of `md` (the text's
+  holds none of its text from the first frame the pane holds the file, where it had drawn the text for the frames until the grant, and the readers of `md` (the text's
   selection, the wheel, a share of selected text) are off as they are under a page; the shown report names the page from
-  `coming` on (`a_return_to_a_page_draws_none_of_its_files_text` reads it). The ask has no timer of its own on the wire and the
+  `coming` on. The ask has no timer of its own on the wire and the
   daemon's reply is not bounded on the window's side: a daemon keeps answering pings while its `docs.open` waits on a file
   call that never returns (a stalled mount under a project folder), and one ask runs per computer, so a second page file
   would wait behind the first. Without an end of its own the wait would leave every page file of that computer blank with no
   words until the link ended, which is worse than the text the pane showed before the wait existed, so the owner counts the
   bound itself: `tick`, run in each frame's upkeep, starts the count at the first frame that sees the page wanted and not
-  shown (another page restarts it, a shown page or none wanted clears it, so a return or a link that came back has its whole
+  shown (another page restarts it, a shown page or none wanted clears it, so a page that is loaded anew has its whole
   bound), and past the bound `coming` is false and the file's text is drawn as it was before. `due` gives the instant of
   that frame to the idle loop (`app::owed_frame_due`, with the chat's next watch and the shown report's moment), so an idle
   window draws it with no other event; the page still takes the pane if its answer comes late, and an older ask's late
   reply for a file left asks the file now wanted. The ask otherwise ends by the daemon's reply (the page, or a refusal,
   whose words and text show), or by its connection's end (`Lost`: the text shows, and nothing is asked until the link is
   back), which the window's silence bound (three ping intervals, 90 s) brings about for a daemon that goes silent. What a
-  person sees on a return is the pane's background for the ask's answer (measured on the example page in a release build
-  under a virtual display: 30 ms from the key to the ask, 20 ms to the grant) and the page's load (260 ms, the engine's:
-  the view is hidden, since a page the pane left is emptied and a return loads it again), then the page. The decision is the
+  person sees of a page the window does not keep is the pane's background for the ask's answer (measured on the example page in a release build
+  under a virtual display: 30 ms from the key to the ask, 20 ms to the grant) and the page's load (260 ms, the engine's), then the page. The decision is the
   window's and is the same with the Windows view, whose load time was not measured;
   it reaches the pane only through `preview::layout::shows`' `web`, which `State::preview_shows` calls and nothing else
   decides: the page takes the text's place and loses to the refused-hello overlay, edit mode, the canvas and a shown
   raster, so everything that gates on `preview_shows().md` (selection, the text's shaping, the wheel) is off while it
   holds. `available` is `PaneView::available()`, true when the window can show a web view at all (`sot_webview::available`; the owner asks
-  nothing and the pane stays the text otherwise: macOS, Wayland, no helper). The view is the second `ViewHolder`, made hidden at the
-  grant with the window's own keys (below). The frame places it
+  nothing and the pane stays the text otherwise: macOS, Wayland, no helper). Each view is a `ViewHolder` of its own, made hidden at the
+  grant with the window's own keys (below); `PaneView` holds the one in front, which alone is placed, has the keys and is heard, and those behind it (`PaneView::bring`), of which only their end is heard. The frame places it
   (`State::place_pane_page`, after `prepare_overlays`) by `pane_page_bounds`: the preview's rectangle in physical pixels, rounded to
   lie inside it, when the page is decided and nothing covers it, else hidden: the close dialog, a help box overlapping the preview
-  and a preview with no area (a full-height drawer, another pane maximized) hide it; only changes reach the view. While the Projects overview shows, the page is placed nowhere and kept (`State::place_views`, which hides it before the overview shows; the Projects mode's section). The view's rectangle is the pane's whether it shows or not (`pane_rect`, which `pane_page_bounds` filters by what decides and what covers): the view is built at the last rectangle a frame laid out (`PaneView::build`; the whole client area only before any frame has), and each new rectangle is given to a view that stands, hidden or shown (`PaneView::pane_is`, run first in `place_pane_page`), so a page loaded into it, as a second page or a return to the session, is laid out at the pane's size and a script that measures its view once while it loads reads the pane's (webview's guarantee 12). The keys rule: the view is built with every chord the key table lets run in the page's pane, which
+  and a preview with no area (a full-height drawer, another pane maximized) hide it; only changes reach the view. While the Projects overview shows, the page is placed nowhere and kept (`State::place_views`, which hides it before the overview shows; the Projects mode's section). The view's rectangle is the pane's whether it shows or not (`pane_rect`, which `pane_page_bounds` filters by what decides and what covers): the view is built at the last rectangle a frame laid out (`PaneView::build`; the whole client area only before any frame has), and each new rectangle is given to the view in front, hidden or shown (`PaneView::pane_is`, run first in `place_pane_page`), so a page loaded into it is laid out at the pane's size; a view behind keeps the rectangle it had and is given the pane's as it comes to the front, before it shows, so a session whose drawer gives the pane another size has its page back with no new layout, and one whose pane did change is in the window from its first frame at the new size, about 30 ms later (webview's guarantee 12a); a script that measures its view once while it loads reads the pane's (webview's guarantee 12). The keys rule: the view is built with every chord the key table lets run in the page's pane, which
   is `Context::web_chords()` (`web_page` set: of its keys only Global, Quit and the Workspace scope's, which switch sessions, run, and the preview pane's Escape, Restore and Reading scope, with `restore` set so that `pane.restore`'s own chords, whatever they are bound to, are taken, `Context::allows` the one decider, and
   `view_chords_where` the one conversion, which keeps a chord two actions share once), so an override reaches it and an action added to those scopes does too. Escape is a bare named key like F1, F5 and F11 (`sot_webview::ChordKey::Escape`, converted by `from_virtual_key` and `from_gdk_key`) and the one a view takes from the preview pane's page alone: it reaches only the preview's view, since the home page's view is built with the chords of `home.toggle` alone and keeps Escape as its page's. Told from the page, it resolves as typed in the preview pane: `pane.restore` while a layer is there to undo (maximized pane, then wide preview), else `view.return_nav`, which moves the focus to the navigation tree. A chord the
   page tells waits in `PaneView::told` until the frame has been drawn (`drain_pane_view`), then `run_page_chords` focuses
@@ -1626,10 +1629,10 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   pane stays focused; the workspace-scope keys and `Primary+o` do not pass from a page and do not run while the preview is focused with a page
   shown (`allows`, `web_page`, which follows what the pane decided, `preview_shows().web`, and never whether the view is in the window at that moment: the box a chord told from the page starts hides the view, and a context that followed the view changed under the box that was started for it and closed it in the next frame, so the help chord, pressed with the keys on a page, seemed to do nothing); symbols are the US layout's on both systems; a keybindings change does not reach a view that stands. A system web view is above every pixel the window draws, so over a shown page, the preview's or the Projects overview, `prepare_overlays` draws no
   nav spill and moves the preview's message to the status line, where it is not covered; `render/pass/panes.rs` says the same where
-  it lists what draws above the text. A row switch drops the page with the source, so the owner empties its view. Every press of the home key hides the preview's page and the Projects overview first
+  it lists what draws above the text. A row switch hides the page with the source it goes with. Every press of the home key hides the preview's page and the Projects overview first
   (`State::home_event`; on Windows a pane-sized view made after the full one stays above it), whether or not the press shows
   the home base, so a press the owner refuses leaves the page hidden for one frame, which the next places again; the home
-  base showing then empties the view at the next upkeep, and the cut back navigates it again. A view that ends (`Gone`) is
+  base showing then has the pane want no page, and the cut back shows the page as it was. A view that ends (`Gone`) is
   dropped, and the owner leaves the text with the words. A page in the preview sends nothing to the browser: what the view says of an
   address off its origin, a new window or a download is not heard (`drain_pane_view`), and `Primary+o` opens the file in the browser.
   `sot-fe shown` while a page shows is told the file and no lines (`Seen::Page`: the page has no source lines in view).
@@ -1642,25 +1645,27 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   measurement already taken. Whether a page in a Windows view is laid out at the pane's size while the view is hidden is not known:
   the Windows view is unchanged, builds, and has not been run with the pane's rectangle given while it is hidden.
   Tests: `layout::layout_tests::{an_html_file_shows_as_a_web_page_where_a_view_exists, fatal_edit_and_canvas_win_over_the_web_page}`;
-  `web_drive::tests::{the_view_is_built_at_the_panes_rectangle, a_hidden_view_is_given_the_panes_rectangle_when_it_changes}`;
+  `web_drive::tests::{the_view_is_built_at_the_panes_rectangle, a_hidden_view_is_given_the_panes_rectangle_when_it_changes, a_kept_view_comes_to_the_front_at_the_panes_rectangle}`;
   `web::tests::{a_new_html_file_asks_the_preview_grant_on_its_rows_host, a_computer_has_at_most_one_open_in_flight,
   an_unanswered_ask_of_one_computer_does_not_hold_back_another_and_a_reply_is_of_its_own_computer,
   a_lost_link_loses_its_asks_and_nothing_is_asked_until_it_is_back,
   a_refused_page_falls_back_to_the_text_preview_with_its_words, a_change_of_the_file_reloads_the_page,
-  leaving_the_file_empties_the_view_and_a_return_asks_again,
+  a_return_shows_the_page_that_was_kept_and_loads_nothing, a_return_to_a_page_that_is_another_now_loads_it_again,
+  the_window_keeps_the_last_four_pages_and_a_fifth_ends_the_one_shown_longest_ago, a_page_opened_by_hand_loads_again,
+  a_closed_session_ends_the_pages_it_showed_last, an_older_daemons_page_is_emptied_as_the_pane_leaves_it,
   the_page_is_coming_from_the_frame_that_wants_it_until_it_is_granted_or_cannot_come,
   a_page_not_granted_within_the_bound_leaves_its_text_and_a_late_grant_still_shows_the_page,
   a_second_page_file_behind_an_unanswered_ask_has_its_own_bound,
   a_refused_page_that_changes_keeps_its_text_while_it_is_asked_again, no_view_keeps_todays_text_preview,
   a_view_that_ends_leaves_the_text_with_its_words_until_the_file_changes,
-  a_view_that_ends_while_it_holds_no_page_is_dropped_and_the_next_page_builds_another,
-  a_reconnect_empties_a_page_a_restarted_daemon_forgot_and_asks_again}`; `pane::tests::a_preview_is_routed_by_its_mime_an_svg_to_the_picture_not_the_raster_decoder_or_the_text`
+  a_view_that_ends_behind_the_shown_one_is_dropped_without_words,
+  a_link_that_came_back_leaves_the_page_and_a_restarted_daemon_has_it_load_again}`; `pane::tests::a_preview_is_routed_by_its_mime_an_svg_to_the_picture_not_the_raster_decoder_or_the_text`
   (`text/html` is `Other`); the State fixtures of `window_minimized` (`web_native_fixture_tests.rs`:
   `a_new_html_file_asks_the_preview_grant_on_its_rows_host`, `a_refused_page_falls_back_to_the_text_preview_with_its_words`,
   `no_view_keeps_todays_text_preview_in_the_window`, `html_preview_shows_live` (the step's done test: the page in the pane's
   rectangle, the close dialog and a help box hiding it, a change reloading it, a cut back hiding it before the full view shows),
-  `a_row_switch_empties_the_pane_page`, `a_return_to_a_page_draws_none_of_its_files_text` (the first frames of a return, after the home base, and after a link came back hold none of the file's text), `a_move_between_two_html_files_navigates_the_standing_view`,
-  `the_pane_page_hides_before_the_home_base_shows`, `the_home_base_empties_the_pane_page_and_the_cut_back_asks_again`, `a_reply_of_another_computer_is_dropped`,
+  `a_return_to_a_page_shows_it_as_it_was_left` (two sessions with a page each: the calls each view was given, the asks, a file that changed meanwhile, a session closed), `a_page_opened_in_the_tree_loads_again`,
+  `the_pane_page_hides_before_the_home_base_shows`, `the_pane_page_is_kept_under_the_home_base`, `a_reply_of_another_computer_is_dropped`,
   `a_link_that_ended_loses_its_ask_and_the_return_asks_the_file_now_wanted`,
   `the_pane_view_tells_the_window_its_key_and_its_end`, `a_window_chord_from_the_page_runs_its_action` and `the_help_chord_told_from_a_page_shows_the_actions_box_over_it` (in `native_children.rs`, which holds the loop's handle), `focus_onto_a_page_pane_gives_the_page_the_keys`, `a_click_on_the_window_takes_the_keys_back`, `a_click_into_the_page_moves_the_focus_to_its_pane_and_a_click_outside_moves_it_back` (in `native_children.rs`, which holds the loop's handle: the event through `drain_pane_view`, the presses through `mouse_input`), `a_click_outside_gives_the_focus_back_after_the_page_was_hidden`, `a_click_into_the_page_is_heard_before_the_press_that_follows_it` and `the_pane_a_click_left_is_forgotten_when_the_focus_moves_and_unused_when_not_drawn` (there too), `the_wheel_scrolls_the_pane_a_click_into_the_page_left`, `a_click_into_the_home_page_moves_no_focus`, `the_page_a_click_gave_the_keys_has_them_again_when_the_window_regains_the_focus` (there too, through the window's focus events), `a_page_hidden_and_shown_again_gets_the_keys_back`, `a_page_key_runs_through_the_windows_own_wiring` (in `native_children.rs`: a press through `mouse_input`, frames through `redraw_requested`, the focus event), `a_shown_page_reports_its_file_and_no_lines`,
   `preview_notices_go_to_the_status_line_over_a_page`, `the_nav_spill_is_not_drawn_over_a_shown_page`);
