@@ -352,7 +352,7 @@ async fn a_scoped_reply_is_delivered_directly_and_a_row_scope_answers_only_its_r
         Arc::new(|_| None),
         tokio::sync::broadcast::channel(16).0,
     ).with_direct(
-        Arc::new(move |ws: String, handle: String, line: String, id: String| -> verbs::DirectReply {
+        Arc::new(move |ws: String, handle: String, line: String, id: String, _| -> verbs::DirectReply {
             d.lock().unwrap().push((ws.clone(), line));
             Box::pin(async move { Ok(json!({"request_id": id, "workspace_id": ws, "handle": handle, "outcome": "held", "detail": "busy"})) })
         }),
@@ -726,7 +726,7 @@ async fn only_a_reply_gets_the_longer_deadline_on_a_grant_with_a_reply_scope() {
         Arc::new(|_| None),
         tokio::sync::broadcast::channel(16).0,
     ).with_direct(
-        Arc::new(|_, _, _, id: String| -> verbs::DirectReply {
+        Arc::new(|_, _, _, id: String, _| -> verbs::DirectReply {
             Box::pin(async move { tokio::time::sleep(Duration::from_secs(6)).await; Ok(json!({"request_id": id, "outcome": "sent"})) })
         }),
         Arc::new(|| json!([])),

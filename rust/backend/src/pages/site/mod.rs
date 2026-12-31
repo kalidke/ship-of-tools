@@ -468,6 +468,11 @@ impl Capability {
         match self { Self::Prefix { owner, .. } | Self::Pool { owner, .. } => *owner }
     }
 
+    /// Whether the release's Widgets page asks: what a person sends there comes from a widget.
+    fn is_widgets_page(&self) -> bool {
+        matches!(self, Self::Prefix { nonce, .. } if root_for(nonce).is_some_and(|(_, grant)| grant.place() == Place::Widgets))
+    }
+
     fn live(&self) -> bool {
         match self {
             Self::Prefix { owner, nonce } => root_for(nonce).is_some_and(|(current, _)| current == *owner),

@@ -319,7 +319,7 @@ Waking:
   1.5 s stillness, fresh Stop-mark and run-fenced text/Enter gates. `screen::prompt_of` takes that line for its
   exact-content check; the wake supplies `WAKE_LINE`. A page reply requires an empty box and never completes an
   existing line, even the exact offered line. Unlike a wake, it keeps no owed Enter. A direct reply a busy row holds
-  (rows' `page_reply::release`) gets one more attempt on each tick, after the mail checks, under the same gate and
+  (rows' `page_reply::release`) gets one more attempt on each tick, one a row, after the mail checks, under the same gate and
   per-row exclusion; mail sends stay unqueued.
 - One typing per row in this daemon: `attempt.rs` holds the state folder in a process-wide set from before attach
   through client shutdown, for both callers and for Enter-only wakes too. Contention returns `not_free` with

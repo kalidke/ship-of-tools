@@ -1,6 +1,6 @@
 //! A page reply: confirmed on the window's bar, or sent at once from a page with a direct grant. Identity and text are
-//! checked again before the shared typing attempt. A direct reply to a busy row is held in memory, one per row, and
-//! the wake's tick offers it the row's prompt again (`release`).
+//! checked again before the shared typing attempt. A direct reply to a busy row is held in memory, one answer to the
+//! row's question and one from its widgets, and the wake's tick offers it the row's prompt again (`release`).
 
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Mutex;
@@ -32,7 +32,7 @@ pub(crate) async fn handle_page_reply(req_id: u64, payload: Value, workspaces: &
         })), None)]);
     }
     if req.hold {
-        let receipt = submit(workspaces.clone(), String::new(), req.workspace_id, req.handle, req.line).await?;
+        let receipt = submit(workspaces.clone(), String::new(), req.workspace_id, req.handle, req.line, true).await?;
         return Ok(answer(req_id, receipt.outcome, receipt.detail));
     }
     let rows = workspaces.clone();
@@ -145,15 +145,23 @@ fn with_draft(reason: &'static str, draft: &str) -> String {
     format!("{reason}; the box holds \"{shown}{cut}\"")
 }
 
-/// A direct reply a busy row keeps until its prompt frees, for the question its row asked when the page answered.
+/// A direct reply a busy row keeps until its prompt frees.
 #[derive(Clone)]
 struct Held {
     request_id: String,
     workspace_id: String,
     handle: String,
     line: String,
-    question: String,
+    /// The question its row asked when the page answered, empty for none; `None` for a line from a widget, which answers no question.
+    question: Option<String>,
     last_attempt: Option<(&'static str, String)>,
+}
+
+impl Held {
+    /// Where it waits: an answer to its row's question and a line from a widget are never in each other's place.
+    fn slot(&self) -> (String, bool) {
+        (self.workspace_id.clone(), self.question.is_none())
+    }
 }
 
 /// What a direct reply came to, by its request id: `sent`, `held`, `refused` or `unknown`, and why.
@@ -167,7 +175,7 @@ pub(crate) struct Receipt {
 }
 
 /// Memory only: a daemon restart drops a held reply, and its page then finds no receipt for it and shows unknown.
-static HELD: Mutex<BTreeMap<String, Held>> = Mutex::new(BTreeMap::new());
+static HELD: Mutex<BTreeMap<(String, bool), Held>> = Mutex::new(BTreeMap::new());
 static RECEIPTS: Mutex<VecDeque<Receipt>> = Mutex::new(VecDeque::new());
 const RECEIPTS_KEPT: usize = 64;
 
@@ -177,8 +185,8 @@ pub(crate) fn receipts() -> Vec<Receipt> {
 }
 
 /// A direct reply: typed at once at a free prompt, else held for the wake's tick. A request id already answered gets
-/// its receipt again and types nothing.
-pub(crate) async fn submit(rows: Workspaces, request_id: String, workspace_id: String, handle: String, line: String) -> Result<Receipt> {
+/// its receipt again and types nothing. One that does not say `answers`, a widget's, leaves the row's question as it is.
+pub(crate) async fn submit(rows: Workspaces, request_id: String, workspace_id: String, handle: String, line: String, answers: bool) -> Result<Receipt> {
     let request_id = if request_id.is_empty() { minted_id() } else { request_id };
     if let Some(done) = receipts().into_iter().rev().find(|r| r.request_id == request_id) {
         return Ok(done);
@@ -187,40 +195,42 @@ pub(crate) async fn submit(rows: Workspaces, request_id: String, workspace_id: S
         return Ok(record(Receipt { request_id, workspace_id, handle, outcome: "refused", detail: reason.to_string() }));
     }
     tokio::task::spawn_blocking(move || {
-        let question = question_of(&handle).unwrap_or_default();
+        let question = answers.then(|| question_of(&handle).unwrap_or_default());
         let held = Held { request_id, workspace_id, handle, line, question, last_attempt: None };
         supersede(&held);
-        let (outcome, detail) = attempt(&rows, &held.workspace_id, &held.handle, &held.line, &held.question, None);
+        let (outcome, detail) = attempt(&rows, &held.workspace_id, &held.handle, &held.line, held.question.as_deref().unwrap_or_default(), None);
         settle(held, outcome, detail)
     }).await.context("page reply submission")
 }
 
-/// The wake's tick: each held reply gets one attempt, unless its row's question has changed since the page answered.
+/// The wake's tick: each row's held reply gets one attempt, unless it answers a question that has changed since. Where a
+/// row holds two, the answer to its question goes first, and the other waits for a tick that finds the prompt drawn again.
 pub(crate) async fn release(rows: &Workspaces) {
-    let held: Vec<Held> = HELD.lock().unwrap_or_else(|p| p.into_inner()).values().cloned().collect();
+    let mut held: Vec<Held> = HELD.lock().unwrap_or_else(|p| p.into_inner()).values().cloned().collect();
+    held.dedup_by(|next, first| next.workspace_id == first.workspace_id);
     for held in held {
         let rows = rows.clone();
         let _ = tokio::task::spawn_blocking(move || {
             // An unreadable registry keeps the hold for the next tick.
             let Ok(question) = question_of(&held.handle) else { return };
-            if question != held.question {
+            if held.question.as_ref().is_some_and(|given| *given != question) {
                 tracing::info!(target: "page_reply", handle = %held.handle, workspace = %held.workspace_id,
                     line = ?held.line, "page reply ended: question_changed");
                 settle(held, "refused", "question_changed: the row's question is not the one answered".into());
                 return;
             }
-            let (outcome, detail) = attempt(&rows, &held.workspace_id, &held.handle, &held.line, &held.question, held.last_attempt.as_ref());
+            let (outcome, detail) = attempt(&rows, &held.workspace_id, &held.handle, &held.line, held.question.as_deref().unwrap_or_default(), held.last_attempt.as_ref());
             settle(held, outcome, detail);
         }).await;
     }
 }
 
-/// A newer reply for a row ends the one it holds.
+/// A newer reply for a row ends the one of its kind that it holds.
 fn supersede(new: &Held) {
     let old = {
         let mut map = HELD.lock().unwrap_or_else(|p| p.into_inner());
-        match map.get(&new.workspace_id) {
-            Some(old) if old.request_id != new.request_id => map.remove(&new.workspace_id),
+        match map.get(&new.slot()) {
+            Some(old) if old.request_id != new.request_id => map.remove(&new.slot()),
             _ => None,
         }
     };
@@ -231,23 +241,23 @@ fn supersede(new: &Held) {
     }
 }
 
-/// A busy row keeps the reply (while it is still the row's held one); anything else ends it with its receipt.
+/// A busy row keeps the reply (while it is still the one held in its place); anything else ends it with its receipt.
 fn settle(mut held: Held, outcome: &'static str, detail: String) -> Receipt {
     let busy = stays_held(outcome, &detail);
     let mut map = HELD.lock().unwrap_or_else(|p| p.into_inner());
-    let current = map.get(&held.workspace_id).map(|h| h.request_id.clone());
+    let current = map.get(&held.slot()).map(|h| h.request_id.clone());
     if busy {
         if current.as_ref().is_some_and(|id| *id != held.request_id) {
             drop(map);
             return record(receipt(&held, "refused", "superseded: a newer reply replaced it".into()));
         }
         held.last_attempt = Some((outcome, detail.clone()));
-        map.insert(held.workspace_id.clone(), held.clone());
+        map.insert(held.slot(), held.clone());
         drop(map);
         return record(receipt(&held, "held", detail));
     }
     if current.as_deref() == Some(held.request_id.as_str()) {
-        map.remove(&held.workspace_id);
+        map.remove(&held.slot());
     }
     drop(map);
     let (outcome, detail) = match outcome {

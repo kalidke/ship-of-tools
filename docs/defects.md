@@ -482,6 +482,11 @@ owned by `docs/CLAUDE.md`.
   30 s, though the session had the answer. The page stops waiting after 15 s and reads the outcome from `states`. Every other wait
   on the way has a bound, about 41 s together; on a computer starved of processor time an answer took 2.3 s. Not seen in use.
 
+- **ANSWER-ENDS-A-QUESTION-NOT-YET-SHOWN** [note] Read on 2026-12-30, met by no one. An answer sent from the Queue names no question, so the daemon takes the one that stands as the answer arrives (`submit` in
+  `rust/backend/src/rows/ops/page_reply.rs`). A session that puts another question in place of the one shown, in the up to 3 s before the page reads again, gets the answer meant for the old one, and the new question ends with it. An answer that waits for a busy session keeps its question and is refused once
+  that is replaced, as the page can already say. To mend it the page would send the question its card shows (`channel` in `rust/backend/pages/projects/queue-common.js`), the daemon would compare it with the question it told the page (`question::parts`) and refuse another as `question_changed`, and a question too long for the 4 KiB of a request
+  needs a rule. A page that sends none would be taken as today.
+
 ## capsule
 
 - **PARKED-CLIENT-CUT-COUNT** [note] `fe_attach`'s parked-client test asserts "a parked client was cut" from the
@@ -1531,6 +1536,10 @@ owned by `docs/CLAUDE.md`.
   Widgets drawer takes half of its place: what is shown is a small copy of at most 512 pixels a side, which is never
   enlarged. Seen on 2026-12-26 by a reviewer's probe, met by no person in use.
 
+- **WIDGETS-PAGE-OF-A-SESSION-LEFT-RUNS-ON** [note] A full card's page that is kept while the window shows another session (`widgets_page_of` in `rust/frontend/src/ui/drawer/widgets/page.rs`) is asked nothing and asks nothing, so where its widget goes meanwhile, or its script does not end, it runs on unseen until cards show again. Read on 2026-12-30.
+- **WIDGETS-FOOT-SAYS-KEYS-WITH-NO-BOX** [note] A widget's page that takes the caret out of its own text box still has the keys, so the card's foot says that the page has them, though no box takes the letters. Read on 2026-12-30.
+- **DRAWER-BACK-WITHOUT-THE-KEYS** [note] After a visit to another session a drawer is open again without the keys, as every drawer is, so an `Enter` pressed at once for a card of the Widgets drawer goes to the tree. Read on 2026-12-30.
+
 ## distribution
 
 - **RELEASE-STAMPS-NO-MOD** [note] `scripts/release.sh` stamps the product version into the Julia projects its
@@ -2193,6 +2202,7 @@ owned by `docs/CLAUDE.md`.
 
 ## Closed
 
+- **WIDGET-ANSWER-ENDS-THE-SESSIONS-QUESTION** (rows) [session] Closed on 2026-12-30 by the landing that fixes it. A session trying the 0.8 build on Windows that day had a question standing in the Queue when a person pressed Send in one of its widgets: the words arrived, and the question was gone unanswered, since the daemon took every line from a page for the answer to what the session had asked. A line from the Widgets page answers no question now, and a page of any other kind answers as before. Where the session is busy the two wait side by side, where the later had taken the place of the earlier. Held by two tests through a real daemon with a stand-in for the agent. Not seen: a person's use of it, and Windows.
 - **SESSION-KEYS-DEAD-ON-A-PAGE** (fe-ui) [person] Closed on 2026-12-27 by the landing that fixes it. The maintainer reported that day, using the 0.8 build at a
   window on Windows, that `Shift+ArrowLeft` and `Shift+ArrowRight` do nothing while a web page shows in the preview pane and that pane has the keys. It was a stated limit: the keys
   of the Workspace scope were not among those a page gives up. They are now, all five (`Context::allows`), but for the page of the overview and the Queue, which

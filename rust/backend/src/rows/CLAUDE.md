@@ -489,18 +489,21 @@ Page replies:
   refused as `dialog`, unquoted.
 - An outcome `sent` ends the row's question the reply answered, through `work_state`'s `Answered` event and only if the
   row's question still is the one declared when the answer was asked; every other outcome, `unknown` included, leaves it
-  (work-state, "A question stands through a typed prompt", below).
+  (work-state, "A question stands through a typed prompt", below). What a person sends from a widget answers no question
+  and ends none (`submit` without `answers`, which pages says of the release's Widgets page alone).
 - Behavior proofs: `tests/page_channel.rs::page_reply_rechecks_the_mark_the_handle_and_the_target_without_resuming_it`,
   and the `page_reply` tests in `tests/comm_wake.rs` (real stub-agent input, refused panes, concurrent typings and a
   changed handle). These tests use scratch homes only.
 - A direct reply (`hold`, or a scoped page through `submit`) is typed at once at a free prompt; a row that is only
-  busy (working, its Stop hook running, a moving screen, another typing, not yet Ready) keeps it in memory, one per
-  row, keyed by the question the row declared when the page answered, and the wake's tick offers it the prompt again
-  (`release`). A draft (text in the box, or the cursor past the prompt) or a screen with no input box (a dialog) refuses it (`refused: draft`, `refused: dialog`), as
-  do a gone row, a moved handle and a changed question; a newer reply for the row supersedes a held one. Receipts by
+  busy (working, its Stop hook running, a moving screen, another typing, not yet Ready) keeps it in memory, one answer to
+  its question, with the question the row declared when the page answered, and one line from a widget, and the wake's tick
+  offers it the prompt again (`release`), one line of a row at each tick and the answer first. A draft (text in the box, or the cursor past the prompt) or a screen with no input box (a dialog) refuses it (`refused: draft`, `refused: dialog`), as
+  do a gone row, a moved handle and, for an answer, a changed question; a newer reply for the row supersedes the held one
+  of its kind. Receipts by
   request id (the newest 64) are what pages report; nothing survives a daemon restart. Proofs: `tests/comm_wake.rs::
-  a_direct_reply_to_a_busy_row_is_held_and_typed_when_its_prompt_frees` and
-  `a_direct_reply_is_refused_at_a_draft_and_types_nothing`.
+  a_direct_reply_to_a_busy_row_is_held_and_typed_when_its_prompt_frees`,
+  `a_direct_reply_is_refused_at_a_draft_and_types_nothing`, `an_answer_from_a_widget_leaves_the_question_standing` and
+  `a_widgets_answer_and_the_questions_wait_for_a_session_side_by_side`.
 
 Work-state. A row with a bound handle and a registry entry has one work-state, which the window shows as the color of
 its name:
@@ -569,7 +572,7 @@ its name:
   that a daemon restart dropped ends nothing; the write that ends a sent answer waits 2 s for the registry lock and
   leaves the card when it is held, and the heartbeat removes the dialog's marker before it writes, so neither retries;
   an answer sent from a card of an older question inside the page's refresh interval ends the newer one, since the
-  reply names no question (the page would have to send the one it showed, which is outside this repository); when the
+  reply names no question (`docs/defects.md`, ANSWER-ENDS-A-QUESTION-NOT-YET-SHOWN); when the
   person types the answer into the pane instead of using the card, nothing checks that the session closes the card, so it
   stays until the session closes a turn with a marker or stamps a state (the session is told so in its start line, its
   skill and `AGENTS.md`, and told that a typed side question closed with a marker line other than the question line

@@ -203,7 +203,9 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   scope; no reply is offered to the window's bar, where answers waited unseen and were lost (the maintainer,
   2026-10-27). A reply from a scoped entry needs no window: a `row` scope naming any other row's handle is refused `403 out_of_scope`; otherwise rows' direct delivery
   (`PageVerbs::with_direct`) types it at once or holds it, and the POST answers `200 {ok, receipt}`, the receipt being
-  `{request_id, workspace_id, handle, outcome, detail}` with `outcome` `sent`, `held`, `refused` or `unknown`. The page
+  `{request_id, workspace_id, handle, outcome, detail}` with `outcome` `sent`, `held`, `refused` or `unknown`. Rows is told
+  whether the reply answers the row's question: one from the Widgets page does not, which its grant's place says
+  (`Capability::is_widgets_page`), and one from any other page does; nothing in a request says which. The page
   may name its `request_id` (1 to 64 of `A-Za-z0-9-_`); a repeated id answers its receipt again and types nothing.
   A scoped reply's deadline is 15 s (every other verb's is 5 s); a page that misses it reads the outcome from `states.replies`, rows' newest
   receipts (memory only: after a daemon restart a held reply has none, and its page shows unknown). Every `reply` POST

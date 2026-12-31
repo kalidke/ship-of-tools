@@ -1952,31 +1952,126 @@ async fn a_held_answer_ends_its_question_when_typed_and_never_a_replaced_one() {
     row.env.kill_daemon_bounded().await;
 }
 
-/// A POST from a page opened with no reply scope is refused and offers nothing to its window; even with a free row no
-/// bytes reach the pane.
-#[tokio::test]
-async fn a_page_reply_post_types_nothing() {
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    let _serial = SERIAL.lock().await;
-    let mut row = start_with("pr-post", None, false, &[], &[("SOT_DOCS_PORT", "0"), ("SOT_VIDEO_PORT", "0")]).await;
-    prepare_page_reply(&row).await;
-    set_entry(&row.env, serde_json::json!({"host": TEST_STATE_HOST, "workspace_id": row.ws}));
+/// A daemon's page listeners on ports the system assigns.
+const PAGES: [(&str, &str); 2] = [("SOT_DOCS_PORT", "0"), ("SOT_VIDEO_PORT", "0")];
+
+/// A window's connection to the row's daemon, which may open pages.
+async fn page_window(row: &Row) -> Conn {
     let stream = try_connect(&row.env.socket_path).await.expect("own daemon");
     let mut window = tokio::io::BufReader::new(stream);
     let hello = sot_protocol::HelloReq { name: Some("fe@page-test".into()), instance: Some("reply-window".into()),
         ..sot_protocol::HelloReq::this_process("page-test", "fe", Some("test-window".into())).unwrap() };
     call(&mut window, 1, op::HELLO, serde_json::to_value(hello).unwrap()).await;
-    let page = row.env.workspace_project_root.join("index.html");
-    std::fs::write(&page, "<p>Reply fixture</p>").unwrap();
-    let opened = call(&mut window, 2, op::DOCS_OPEN, serde_json::json!({"path": page})).await;
-    let url = opened.payload["url"].as_str().expect("page URL");
+    window
+}
+
+/// The address a window is answered for a page it asks for with `op`.
+async fn page_url(window: &mut Conn, op: &str, ask: serde_json::Value) -> String {
+    let opened = call(window, 2, op, ask).await.payload;
+    opened["url"].as_str().unwrap_or_else(|| panic!("{op}: {opened}")).to_string()
+}
+
+/// The verb `reply` as the page at `url` posts it to its own address: the whole response.
+async fn post_reply(url: &str, text: &str) -> String {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let (host, path) = url.strip_prefix("http://").unwrap().split_once('/').unwrap();
     let mut http = tokio::net::TcpStream::connect(host).await.unwrap();
-    let body = serde_json::json!({"verb": "reply", "handle": HANDLE, "text": "approve"}).to_string();
+    let body = serde_json::json!({"verb": "reply", "handle": HANDLE, "text": text}).to_string();
     let request = format!("POST /{path} HTTP/1.1\r\nHost: {host}\r\nOrigin: http://{host}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
     http.write_all(request.as_bytes()).await.unwrap();
     let mut response = String::new();
     tokio::time::timeout(BOUND, http.read_to_string(&mut response)).await.unwrap().unwrap();
+    response
+}
+
+/// What became of a reply posted from the page at `url`: its receipt's outcome.
+async fn reply_from(url: &str, text: &str) -> String {
+    let response = post_reply(url, text).await;
+    let answer: serde_json::Value = serde_json::from_str(response.split_once("\r\n\r\n").expect("a body").1).expect(&response);
+    answer["receipt"]["outcome"].as_str().unwrap_or_else(|| panic!("{response}")).to_string()
+}
+
+const WIDGETS_ANSWER: &str = "0.42 (pressed 2026-12-30 09:15:00 -07:00)";
+
+/// What a person sends from a widget is typed into its session and ends no question: the one that stands is another matter
+/// and waits on. An answer from the Queue, which is the overview's page, or from a person's home page ends it, though it
+/// says no more than it ever did.
+#[tokio::test]
+async fn an_answer_from_a_widget_leaves_the_question_standing() {
+    let _serial = SERIAL.lock().await;
+    let question = "Merge? Options: (a) yes; (b) no. Recommend (a).";
+    let mut row = start_with("pr-q-widget", None, false, &[], &PAGES).await;
+    prepare_page_reply(&row).await;
+    let mut window = page_window(&row).await;
+    let widgets = page_url(&mut window, op::WIDGETS_PAGE, serde_json::json!({})).await;
+    ask(&row, question);
+    assert_eq!(reply_from(&widgets, WIDGETS_ANSWER).await, "sent");
+    wait_for("the widget's answer", || !received(&row).is_empty()).await;
+    assert_eq!(received(&row), [format!("[sot-page] {WIDGETS_ANSWER}")]);
+    assert_eq!(question_now(&row).as_deref(), Some(question), "a widget's answer ended the session's question");
+
+    let home = row.env.workspace_project_root.join("home.html");
+    std::fs::write(&home, "<p>Home</p>").unwrap();
+    let home = serde_json::json!({"path": home, "direct": {"scope": "all"}, "slot": "home_base"});
+    for (n, (op, asked)) in [(op::PROJECTS_PAGE, serde_json::json!({})), (op::DOCS_OPEN, home)].into_iter().enumerate() {
+        let url = page_url(&mut window, op, asked).await;
+        ask(&row, question);
+        // held where the stub was still drawing its box again, and typed at the next look
+        let outcome = reply_from(&url, "(a) yes").await;
+        assert!(["sent", "held"].contains(&outcome.as_str()), "{op}: {outcome}");
+        wait_for("the question's end", || question_now(&row).is_none()).await;
+        wait_for("the question's answer", || received(&row).len() == n + 2).await;
+        assert_eq!(received(&row).last().unwrap(), "[sot-page] (a) yes", "{op}");
+    }
+    row.env.kill_daemon_bounded().await;
+}
+
+/// A widget's answer that waits for a session at work is no answer to a question either: it and the answer to the question
+/// wait side by side, neither in the other's place. Each is typed at a look of its own, the question's first, and a question
+/// asked since does not turn the widget's away and stands after it.
+#[tokio::test]
+async fn a_widgets_answer_and_the_questions_wait_for_a_session_side_by_side() {
+    let _serial = SERIAL.lock().await;
+    let mut row = start_full("pr-q-widget-held", None, false, &[], &PAGES, (EVERY, 2), HANDLE).await;
+    prepare_page_reply(&row).await;
+    let mut window = page_window(&row).await;
+    let widgets = page_url(&mut window, op::WIDGETS_PAGE, serde_json::json!({})).await;
+    let queue = page_url(&mut window, op::PROJECTS_PAGE, serde_json::json!({})).await;
+    ask(&row, "Merge? Options: (a) yes; (b) no. Recommend (a).");
+    let working = Working::start(&mut row).await;
+    wait_for_screen(&mut row, "spinner").await;
+    assert_eq!(reply_from(&widgets, WIDGETS_ANSWER).await, "held");
+    assert_eq!(reply_from(&queue, "(a) yes").await, "held");
+    assert!(question_now(&row).is_some(), "a held answer ends nothing yet");
+    working.rest().await;
+    row.final_ok.reached_async(0).await;
+    let looks = row.looked.arrivals();
+    row.final_ok.release(0);
+    wait_for("the end of the question answered", || question_now(&row).is_none()).await;
+    let next = "Tag? Options: (a) now; (b) later. Recommend (b).";
+    ask(&row, next);
+    row.final_ok.reached_async(1).await;
+    assert!(row.looked.arrivals() > looks, "the second was typed at the look that typed the first, into a box that may not be drawn again");
+    row.final_ok.release(1);
+    wait_for("both answers", || received(&row).len() == 2).await;
+    assert_eq!(received(&row), ["[sot-page] (a) yes".to_string(), format!("[sot-page] {WIDGETS_ANSWER}")]);
+    assert_eq!(question_now(&row).as_deref(), Some(next));
+    row.env.kill_daemon_bounded().await;
+}
+
+/// A POST from a page opened with no reply scope is refused and offers nothing to its window; even with a free row no
+/// bytes reach the pane.
+#[tokio::test]
+async fn a_page_reply_post_types_nothing() {
+    let _serial = SERIAL.lock().await;
+    let mut row = start_with("pr-post", None, false, &[], &PAGES).await;
+    prepare_page_reply(&row).await;
+    set_entry(&row.env, serde_json::json!({"host": TEST_STATE_HOST, "workspace_id": row.ws}));
+    let mut window = page_window(&row).await;
+    let page = row.env.workspace_project_root.join("index.html");
+    std::fs::write(&page, "<p>Reply fixture</p>").unwrap();
+    let url = page_url(&mut window, op::DOCS_OPEN, serde_json::json!({"path": page})).await;
+    let response = post_reply(&url, "approve").await;
     assert!(response.starts_with("HTTP/1.1 403") && response.contains("no_reply_scope"), "{response}");
     let offered = tokio::time::timeout(Duration::from_secs(3), async {
         loop {
