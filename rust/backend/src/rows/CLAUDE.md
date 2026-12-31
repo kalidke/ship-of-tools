@@ -764,9 +764,9 @@ its name:
   the checked read's error instead. The window's optional read retains its defensive behavior.
 - Question grammar is rows': `work_state::question::parts` removes `Page:` plus whitespace and a non-space path first
   (one trailing period dropped), splits at the first `Options:`, then extracts `(letter) text` options, trimming
-  whitespace, semicolons and periods. `Recommend` or `Recommended` in any case, optional colon, and a letter with
-  optional parentheses ends the options and supplies the recommendation; an "I" or "We" before it is not the last
-  option's. An option starts only at a mark whose letter follows the one before it (the first any letter), so a letter
+  whitespace, semicolons and periods. A sentence that opens with `Recommend` or `Recommended` in any case, an optional colon, and a letter in
+  parentheses, or a bare one that ends there or stands behind the colon, ends the options and supplies the recommendation; an "I" or "We" before it is not the last
+  option's, and the word among an option's own ends nothing (`recommended`; with a capital it needs no mark before it). An option starts only at a mark whose letter follows the one before it (the first any letter), so a letter
   an option's text repeats stays text, and an option with no text is left out: no card shows a blank or repeated
   button. No `Options:` means no options or recommendation.
   `sotd work-state question` writes nothing and prints as JSON what `parts` makes of the line on its standard input, and as

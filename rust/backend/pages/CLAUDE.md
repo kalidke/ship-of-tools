@@ -147,9 +147,10 @@ presses the button the keys are on, with a page shown or not.
 **The cards keep their places.** The list, in the drawer and alone, is newest first as the person opens it, with the sessions stuck on a prompt
 after the questions. While it is shown the cards stay in the order they have, and a new one comes last, of several the newest the last; one that was gone and is back is a
 new one, and so is one whose session is stuck now, among those. A question asked again, and one put in the place of another, keep the place
-of their card. Each of these is an opening: the drawer opened, the address come to `#queue` or `#queue=<session>`, gone from one to the
-other or from them, or given `&keys` where it had none, as the window does when it opens the Queue again, and another project in front; with an address of the Queue the answer to the next `states` counts too, which is asked
-for at once. A page that was hidden and is shown again is not opened again.
+of their card. Each of these is an opening: the drawer opened, the address come to `#queue` or `#queue=<session>` or gone from one to the
+other or from them, and another project in front; with an address of the Queue the answer to the next `states` counts too, which is asked
+for at once. A page that was hidden and is shown again is not opened again, nor is an address that
+has `&keys` again: the window took the keys away for a box over the Queue.
 
 A card that came at the end can be out of sight, but for one that only stays to say that its question has ended. The head then says how many there are, "1 new, at the end", until each has been in sight, the
 whole card or 120 pixels of it; a press on these words goes to the first of them. They have their own room, so no card moves as they come and go.

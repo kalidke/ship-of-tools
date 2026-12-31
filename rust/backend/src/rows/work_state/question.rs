@@ -28,7 +28,7 @@ pub(crate) fn split_page(text: &str) -> (String, String) {
     (text, path)
 }
 
-/// Page first (`split_page`), then the first Options section, then Recommend[ed][:] [(]letter[)] in any case, a leading
+/// Page first (`split_page`), then the first Options section, then the recommendation ([`recommended`]), a leading
 /// "I" or "We" left out of the last option. An option starts at a mark `(x)` whose letter follows the one before it (the
 /// first mark any letter), so a letter repeated in an option's text stays text; an option with no text is left out.
 pub(crate) fn parts(text: &str) -> Parts {
@@ -43,16 +43,9 @@ pub(crate) fn parts(text: &str) -> Parts {
     let mut options = options;
     // ASCII lowercasing keeps every byte where it was, so an index into `lower` is one into `options`.
     let lower = options.to_ascii_lowercase();
-    for (at, _) in lower.match_indices("recommend") {
-        let after = at + "recommend".len();
-        let rest = &options[after + if lower[after..].starts_with("ed") { 2 } else { 0 }..];
-        let rest = rest.trim_start().strip_prefix(':').unwrap_or(rest.trim_start()).trim_start();
-        let rest = rest.strip_prefix('(').unwrap_or(rest);
-        if let Some(letter) = rest.chars().next().filter(|letter| letter.is_ascii_alphabetic()) {
-            out.recommend = letter.to_ascii_lowercase().to_string();
-            options = without_speaker(&options[..at]);
-            break;
-        }
+    if let Some((at, letter)) = lower.match_indices("recommend").find_map(|(at, _)| Some((at, recommended(options, at, &lower)?))) {
+        out.recommend = letter.to_string();
+        options = without_speaker(&options[..at]);
     }
     let mut marks: Vec<(usize, u8)> = Vec::new();
     for (at, w) in options.as_bytes().windows(3).enumerate() {
@@ -130,6 +123,24 @@ pub(crate) fn addresses_person(text: &str) -> Option<String> {
         return Some((*w).to_string());
     }
     words.windows(2).find(|p| matches!(*p, ["the", "user"] | ["its", "person"] | ["the", "maintainer"])).map(|p| p.join(" "))
+}
+
+/// The letter that the word "recommend" at `at` recommends, where it opens a sentence that does: `Recommend[ed][:] (letter)`, or a bare letter
+/// that ends there or stands behind a colon. The same word among an option's own opens none, and leaves the options after it.
+fn recommended(options: &str, at: usize, lower: &str) -> Option<char> {
+    let head = without_speaker(&options[..at]);
+    if !(options[at..].starts_with('R') || head.is_empty() || head.trim_end().ends_with(['.', ';', '?', '!'])) {
+        return None;
+    }
+    let said = &lower[at + "recommend".len()..];
+    let said = said.strip_prefix("ed").unwrap_or(said).trim_start();
+    let (behind_colon, said) = said.strip_prefix(':').map_or((false, said), |said| (true, said.trim_start()));
+    let (letter, next) = match said.strip_prefix('(') {
+        Some(said) => (said.chars().next(), said.chars().nth(1).filter(|c| *c == ')')?),
+        None => (said.chars().next(), said.chars().nth(1).unwrap_or('.')),
+    };
+    let alone = matches!(next, ')' | '.' | ',' | ';') || behind_colon && !next.is_alphanumeric();
+    letter.filter(|letter| letter.is_ascii_alphabetic() && alone)
 }
 
 /// The options before a recommendation, without the word that opens it ("... measured. I recommend (a)").

@@ -429,7 +429,7 @@ The cards stand side by side, as many as fit, row after row, the newest question
 (in a window too narrow for both it is below them); once it is shut they are in their rows again, with the card you were on in sight.
 
 While the Queue is open the cards keep their order, and a question asked meanwhile comes last, so no card moves from under your hand. Where it is out of sight the head says
-`1 new, at the end` until you have seen it; click those words to go there. Opened again, the Queue is newest first. Cards still move up when one before them goes. After they have
+`1 new, at the end` until you have seen it; click those words to go there. Opened again, the Queue is newest first (in a window that shows no session it keeps the order it had). Cards still move up when one before them goes. After they have
 moved by themselves, a press that answers, sends, dismisses or asks for a page does nothing for 0.7 seconds, and the card says `The cards just moved; press again.`
 
 The keys go to the Queue, on one question's card at a time, along the rows:

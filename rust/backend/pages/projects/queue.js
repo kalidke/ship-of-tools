@@ -316,7 +316,7 @@ async function mount(o) {
       if (was.open) bringBack(was);
       return;
     }
-    const first = !ALONE, came = first || ALONE.session !== session || keys && !ALONE.keys;   // the window takes the keys away as it closes the Queue
+    const first = !ALONE, came = first || ALONE.session !== session;
     if (first) {
       shutPage(); ALONE = { session, open: !drawer.hidden, held: holds(), at: now, last, y: now ? below(now) : 0, to: null };
       if (!ALONE.held && document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
@@ -328,7 +328,6 @@ async function mount(o) {
       if (now) now.node.scrollIntoView({ block: 'nearest' });
       ask();
     }
-    ALONE.keys = keys;
     if (!keys) letGo(); else if (came || !holds()) giveKeys();   // each opening gives them, so that a stray key after it answers nothing
     sayKeys();
   }

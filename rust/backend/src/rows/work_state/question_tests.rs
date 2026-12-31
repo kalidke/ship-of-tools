@@ -44,6 +44,13 @@ fn the_question_line_parses_like_the_queue() {
          "Order?", vec![("a", "you point me to the order list and measure the axis"),
              ("b", "you point me to the order list and I keep the axis from the CAD until it is measured")], "a", ""),
         ("Pick? Options: (a) first; (b) unlike (a), second. We recommend (b)", "Pick?", vec![("a", "first"), ("b", "unlike (a), second")], "b", ""),
+        // "recommend" among an option's own words had been taken for the recommendation, and the options from there on were gone
+        ("Keep it? Options: (a) as you recommended before; (b) the one we recommend now; (c) none. Recommend (c).", "Keep it?",
+         vec![("a", "as you recommended before"), ("b", "the one we recommend now"), ("c", "none")], "c", ""),
+        ("Send it? Options: (a) Recommend a review; (b) what they recommend (see the page); (c) wait", "Send it?",
+         vec![("a", "Recommend a review"), ("b", "what they recommend (see the page)"), ("c", "wait")], "", ""),
+        ("Pick? Options: (a) red; (b) blue. Recommend b.", "Pick?", vec![("a", "red"), ("b", "blue")], "b", ""),
+        ("Pick? Options: (a) red; (b) blue Recommend (b), since it is late", "Pick?", vec![("a", "red"), ("b", "blue")], "b", ""),
         ("Pick? Options: (a); (b) only this one. RECOMMENDED: (b)", "Pick?", vec![("b", "only this one")], "b", ""),
     ];
     for (text, question, options, recommend, page) in cases {
