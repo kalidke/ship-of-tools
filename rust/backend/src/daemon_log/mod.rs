@@ -8,6 +8,9 @@ use tracing_subscriber::EnvFilter;
 
 use crate::paths;
 
+mod typed;
+pub(crate) use typed::{error_for_log, Typed};
+
 /// Writer for `tracing_subscriber::fmt`: mirrors every log line to a private `0600` file under `sot_platform::host::state_dir::daemon_state_dir()` and,
 /// unless stdout is a regular file (a launcher's per-start log, which would grow without a bound beside the file that
 /// rolls), to stdout (a terminal, a pipe or a journal socket). The file half is best-effort: `None` or a write failure

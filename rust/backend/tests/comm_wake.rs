@@ -1952,6 +1952,7 @@ async fn a_held_answer_ends_its_question_when_typed_and_never_a_replaced_one() {
     two_looks(&row).await;
     assert!(received(&row).is_empty(), "an answer to another question was typed");
     assert_eq!(question_now(&row).as_deref(), Some(second));
+    the_log_has_none_of(&row, &["(a) yes"]);
     row.env.kill_daemon_bounded().await;
 }
 
@@ -2055,16 +2056,68 @@ async fn what_widgets_send_a_busy_session_is_typed_in_its_order_behind_the_answe
     assert_eq!(reply_from(&widgets, "gain 300").await, "held", "one sent while another waits");
     two_looks(&row).await;
     assert_eq!(received(&row).len(), 1, "typed behind the text that the box still shows");
-    assert!(!daemon_log(&row.env).contains("the box holds"), "the log has what a person's box holds at each look");
     std::fs::remove_file(row.env._tmp.path().join("ctl/box-held")).unwrap();
     wait_for("the widgets' lines", || received(&row).len() == 3).await;
     assert_eq!(received(&row)[1..], [format!("[sot-page] {WIDGETS_ANSWER}"), "[sot-page] gain 300".into()]);
     assert_eq!(question_now(&row).as_deref(), Some(next));
+    the_log_has_none_of(&row, &["(a) yes", WIDGETS_ANSWER, "gain 300"]);
+    row.env.kill_daemon_bounded().await;
+}
+
+/// Nothing of `typed` is in the daemon's log, whole or as a row of the screen spelled out, a character at a time.
+fn the_log_has_none_of(row: &Row, typed: &[&str]) {
+    let bare = |text: &str| text.replace("U+0020", "").replace("dim:", "").replace([' ', '\n'], "");
+    let log = daemon_log(&row.env);
+    for words in typed {
+        assert!(!bare(&log).contains(&bare(words)), "the log has \"{words}\":\n{log}");
+    }
+}
+
+/// A reply refused for good: its page is told what the box holds, and the daemon's log why and how the box stood, with no word of the box
+/// or of the reply. So it is with a request that does not decode, whose sender is told what was read in it.
+#[tokio::test]
+async fn a_refused_reply_tells_its_page_what_the_box_holds_and_the_log_no_word_of_it() {
+    let _serial = SERIAL.lock().await;
+    let mut row = start_with("pr-log", None, false, &["draft=hunter two"], &PAGES).await;
+    prepare_page_reply(&row).await;
+    wait_for_screen(&mut row, "hunter two").await;
+    let mut window = page_window(&row).await;
+    let queue = page_url(&mut window, op::PROJECTS_PAGE, serde_json::json!({})).await;
+    let response = post_reply(&queue, "use the spare key").await;
+    assert!(response.contains("the box holds \\\"hunter two\\\""), "{response}");
+    let odd = serde_json::json!({ "workspace_id": row.ws, "handle": HANDLE, "line": "[sot-page] a", "hold": "use the spare key" });
+    let told = call(&mut row.conn, row.next_id, "page.reply", odd).await.payload;
+    row.next_id += 1;
+    assert!(told["error"].as_str().unwrap().contains("use the spare key"), "{told}");
+    let log = daemon_log(&row.env);
+    assert!(log.contains("page reply answered") && log.contains("cursor not at the prompt") && log.contains("handler error"), "{log}");
+    the_log_has_none_of(&row, &["hunter two", "use the spare key"]);
+    row.env.kill_daemon_bounded().await;
+}
+
+/// What a person types behind a line of the wake's, before its Enter, is in no line of the log on what the wake typed and why no Enter went,
+/// nor is the suggestion that the agent had drawn in its box.
+#[tokio::test]
+async fn the_log_of_a_wake_has_no_word_that_stood_in_the_box() {
+    let _serial = SERIAL.lock().await;
+    let mut row = start_with("cw-log", None, false, &["echo-held", "suggest"], &[]).await;
+    append_mail(&row.env, 1);
+    row.typed.reached_async(0).await;
+    let typed = serde_json::json!({ "workspace_id": row.ws, "data_b64": base64_of("hunter two"), "enter": false });
+    let res = call(&mut row.conn, row.next_id, op::PTY_INPUT, typed).await;
+    row.next_id += 1;
+    assert_eq!(res.payload["ok"], true, "pty.input failed: {:?}", res.payload);
+    row.draw_the_echo();
+    wait_for_screen(&mut row, "hunter two").await;
+    row.clock.advance(OP_BUDGET);
+    wait_for("the warning", || daemon_log(&row.env).contains("did not show in main's input box")).await;
+    wait_for("the typing's own line", || daemon_log(&row.env).contains("typed into the row")).await;
+    the_log_has_none_of(&row, &["hunter two", "try something"]);
     row.env.kill_daemon_bounded().await;
 }
 
 /// What a person types into a session's box while a line waits for it reaches no log, also where the text wraps, which the gate reads as
-/// no input box at all. The log names the cursor's row character by character, so the words are looked for without what stands between.
+/// no input box at all.
 #[tokio::test]
 async fn the_log_of_a_line_that_waits_holds_nothing_a_person_typed() {
     let _serial = SERIAL.lock().await;
@@ -2077,10 +2130,7 @@ async fn the_log_of_a_line_that_waits_holds_nothing_a_person_typed() {
     assert_eq!(reply_from(&widgets, WIDGETS_ANSWER).await, "held");
     set_entry(&row.env, serde_json::json!({"host": TEST_STATE_HOST, "workspace_id": row.ws}));
     wait_for("a look at the text", || daemon_log(&row.env).contains("not in an input box")).await;
-    let log = daemon_log(&row.env).replace("U+0020", "").replace(' ', "");
-    for typed in ["closetheworktrees", "andpusheverybranch"] {
-        assert!(!log.contains(typed), "{typed}: {}", daemon_log(&row.env));
-    }
+    the_log_has_none_of(&row, &["close the worktrees", "and push every branch", WIDGETS_ANSWER]);
     assert!(received(&row).is_empty());
     row.env.kill_daemon_bounded().await;
 }
@@ -2280,5 +2330,11 @@ async fn a_session_at_rest_with_unread_mail_and_no_wake_typed_is_marked_whatever
     assert!(wait_pings(&row.log, 1, WAKE_WITHIN).await, "no wake within {WAKE_WITHIN:?} of the box emptying");
     assert!(!mark_becomes(&mut row, &ws("wake-wrap"), false, within).await.0, "still marked after the wake");
     assert_eq!((pings(&row.log), others(&row.log)), (1, 0), "a line was typed beside the wrapped draft's wake");
+    // Each refusal that lasted is in the log with its reason, and no word of a box.
+    let log = daemon_log(&row.env);
+    for handle in [HANDLE, "mk-read", "mk-wrap", "mk-newline", "mk-dialog"] {
+        assert!(log.lines().any(|l| l.contains("keeps refusing the wake") && l.contains(handle)), "{handle}: {log}");
+    }
+    the_log_has_none_of(&row, &["close the worktrees", "and push every branch"]);
     row.env.kill_daemon_bounded().await;
 }

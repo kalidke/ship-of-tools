@@ -2,6 +2,7 @@
 //! and whether it shows a dialog that waits on a person, read from the same box test (`dialog_of`).
 
 use super::*;
+use crate::daemon_log::Typed;
 
 /// The rule drawn above and below Claude Code's input box.
 const RULE: char = '\u{2500}';
@@ -367,36 +368,49 @@ pub(crate) fn free_test_lines(screen: &vt100_ctt::Screen) -> Vec<String> {
     lines
 }
 
-/// The cursor's row as the wake's gate read it, before [`free_test_lines`] blanked the dim cells, for the log of a
-/// refusal. Each character of each cell is one token: printable ASCII as itself, anything else as `U+XXXX` (hex,
-/// uppercase, at least four digits), an empty cell as `U+0020`, and a wide character's second half as `cont`. A
-/// dim cell's tokens carry a `dim:` prefix. Trailing undimmed `U+0020` tokens are dropped. The text starts with the
-/// cursor's column, 0-based.
-pub(crate) fn cursor_row_trace(screen: &vt100_ctt::Screen) -> String {
-    let (row, col) = screen.cursor_position();
-    let (_, cols) = screen.size();
-    let mut tokens: Vec<String> = Vec::new();
-    for c in 0..cols {
-        let Some(cell) = screen.cell(row, c) else { continue };
-        let dim = if cell.dim() { "dim:" } else { "" };
-        if cell.is_wide_continuation() {
-            tokens.push(format!("{dim}cont"));
-            continue;
+/// How the input box stood around the cursor, for the log, which has no other word of a screen: what stands there may be what a person typed.
+/// Only [`shape_of`] makes one that says anything.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Shape(String);
+
+impl std::fmt::Display for Shape {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// The box around the cursor as the gate reads it, in counts: the cursor's column, the prompt's own mark with what separates it from the
+/// text, how many characters stand after it on that row and how many of them are dim, as the agent draws its suggestion, and how far the
+/// nearest border is above and below, so that a text of several rows shows as one. No character is named but the mark and its separator.
+pub(crate) fn shape_of(screen: &vt100_ctt::Screen, agent: &str, windows: bool) -> Shape {
+    let (lines, (row, col), (_, cols)) = (wake_lines(screen), screen.cursor_position(), screen.size());
+    let (above, from) = lines.split_at((row as usize).min(lines.len()));
+    let border = |at: Option<usize>| at.map_or("no border".to_string(), |rows| format!("a border {}", rows + 1));
+    let up = border(above.iter().rev().position(|line| is_border(line)));
+    let down = border(from.iter().skip(1).position(|line| is_border(line)));
+    let cells: Vec<char> = from.first().map(|line| line.trim_start_matches(' ').chars().collect()).unwrap_or_default();
+    let (mark, text) = match cells.split_first() {
+        Some((glyph, text)) if prompt_glyphs(agent, windows).contains(glyph) => {
+            let after = match text.first() {
+                Some('\u{a0}') => "U+00A0",
+                Some(' ') => "a space",
+                Some(_) => "text",
+                None => "nothing",
+            };
+            (format!("the prompt U+{:04X} and {after}", u32::from(*glyph)), text)
         }
-        let text = if cell.has_contents() { cell.contents() } else { " " };
-        tokens.extend(text.chars().map(|ch| format!("{dim}{}", char_token(ch))));
-    }
-    while tokens.last().is_some_and(|token| token == "U+0020") {
-        tokens.pop();
-    }
-    format!("col {col}: {}", tokens.join(" "))
+        _ => ("no prompt".to_string(), &cells[..]),
+    };
+    let length = text.iter().collect::<String>().trim_matches([' ', '\u{a0}']).chars().count();
+    let dim = (0..cols).filter_map(|c| screen.cell(row, c)).filter(|cell| cell.dim() && !cell.contents().trim().is_empty()).count();
+    Shape(format!("cursor at {col}, {mark}, {length} characters, {dim} dim, {up} above, {down} below"))
 }
 
 /// What the person reads as unsent text on the cursor's row: the row as [`free_test_lines`] reads it (a dim cell is
 /// blank), after the prompt glyph and the space or no-break space that follows it when the row has one, with blanks
 /// trimmed. Empty when the row holds nothing else. A refusal at a draft quotes it, so the person sees the stray text and
 /// not Claude Code's dim suggestion beside it.
-pub(crate) fn draft_of(screen: &vt100_ctt::Screen, agent: &str, windows: bool) -> String {
+pub(crate) fn draft_of(screen: &vt100_ctt::Screen, agent: &str, windows: bool) -> Typed {
     let row = screen.cursor_position().0 as usize;
     let lines = free_test_lines(screen);
     let line = lines.get(row).map(String::as_str).unwrap_or_default().trim_start_matches(' ');
@@ -404,16 +418,7 @@ pub(crate) fn draft_of(screen: &vt100_ctt::Screen, agent: &str, windows: bool) -
         Some(rest) => rest.strip_prefix(['\u{a0}', ' ']).unwrap_or(rest),
         None => line,
     };
-    line.trim_matches([' ', '\u{a0}']).to_string()
-}
-
-/// One character in [`cursor_row_trace`]: printable ASCII as itself, anything else as its code point.
-fn char_token(ch: char) -> String {
-    if ch.is_ascii_graphic() {
-        ch.to_string()
-    } else {
-        format!("U+{:04X}", u32::from(ch))
-    }
+    line.trim_matches([' ', '\u{a0}']).to_string().into()
 }
 
 /// The rows the wake's hold compares: from the top of the screen through

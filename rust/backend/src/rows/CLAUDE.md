@@ -478,9 +478,10 @@ Page replies:
   `typed_not_sent` (text typed, Enter withheld) or `unknown` (delivery may have occurred). A reply is never owed Enter
   by a wake, and one without `hold` is never retried; a line left unsent is for the person to inspect. The pane's
   width is not asked: a line wider than the box wraps, and Enter goes once the box's rows hold it (messaging's
-  `screen::holds_wrapped`). The wake's screen and read-to-input race limits apply. The first attempt logs the handle,
-  workspace, marked line and outcome, an early refusal (a gone row, a moved handle, not typeable, not Ready) included,
-  and, unless the reply waits on, the cursor's row as the gate read it whenever it read the screen (`cursor_row_trace`). A held reply logs a retry
+  `screen::holds_wrapped`). The wake's screen and read-to-input race limits apply. The first attempt logs the request's id, the
+  handle, the workspace, the line's length and the outcome with the gate's reason, an early refusal (a gone row, a moved handle, not typeable,
+  not Ready) included, and how the box stood whenever it read the screen (`screen::shape_of`), and no word of the reply or of the box
+  (server's guarantee 15). A held reply logs a retry
   when its outcome or detail changes from its last attempt, and always logs its final outcome; a held reply that ends
   untyped (superseded, its question changed) logs that end. A refusal at a draft quotes what the cursor's row holds
   after the prompt (`screen::draft_of`: dim cells blank, cut at 40 characters, a control or direction character shown
@@ -510,9 +511,7 @@ Page replies:
     and its page is not told; and one that waits outlives the agent's run, so it is typed to the next conversation of the
     row, however late, which the time of the press in it tells.
 
-  Of a reply that waits on, an answer too, the log and the receipt have the gate's words and no row of the screen, so
-  nothing that a person types meanwhile reaches them, however the box reads
-  (`tests/comm_wake.rs::the_log_of_a_line_that_waits_holds_nothing_a_person_typed`).
+  Of a reply that waits on, an answer too, the receipt has the gate's words and no quote of a draft.
   Receipts by request id (the newest 64) are what pages report; nothing survives a daemon restart. Proofs: `tests/comm_wake.rs::
   a_direct_reply_to_a_busy_row_is_held_and_typed_when_its_prompt_frees`,
   `a_direct_reply_is_refused_at_a_draft_and_types_nothing`, `an_answer_from_a_widget_leaves_the_question_standing` and

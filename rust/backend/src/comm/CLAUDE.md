@@ -255,6 +255,9 @@ Waking:
   that changes during the hold, the 1.5 s before typing, is a screen that moved, so nothing is typed. A wake, and a
   page's reply that is held, are tried again at a later tick; a reply confirmed on the window's bar is not held: it is
   refused with `moved during the hold`, and the person sends it again.
+- What the log says of a wake: that it typed, and with how the box stood (`screen::shape_of`: counts, no word of it); a typed line that did
+  not show alone; and, once per run of refusals and after a minute of them (`refused_for`), the reason with the box's shape. Nothing that a person
+  typed into the session is in it (server's guarantee 15, which has the rule and its tests).
 - What a wake never touches: a dialog, a menu, a working session, and a person's unsent text. Text a person typed is not
   dim and is not free wherever the cursor sits, on one row or on several (a draft that wraps or holds a newline puts
   the cursor's row out of the box's one line), so the wake types nothing into it, appends nothing to it and sends no

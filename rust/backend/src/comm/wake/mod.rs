@@ -50,8 +50,8 @@
 //! while a typed draft is not dim and reads not free wherever its cursor sits. The input must reach the main
 //! agent: no agents panel below the box, or a panel with no panel cursor and its one dot on main
 //! ([`panel_refusal`]); Claude Code's footer is not read. A line wider than the pane wraps, and the gate before Enter
-//! reads it across its rows ([`holds_wrapped`]). A row with unread mail that the wake refuses for [`REFUSED_FOR`] gets one log line per run of
-//! refusals, naming its handle, the reason, the line above the prompt and the cursor's row as the gate read it ([`cursor_row_trace`]). Known limits: a suggestion drawn by color rather than dim reads as a draft, and so does every
+//! reads it across its rows ([`holds_wrapped`]). A row with unread mail that the wake refuses for a minute ([`refused_for`]) gets one log line per run of
+//! refusals, naming its handle, the reason and how the box stood, in counts and never a word of it ([`screen::shape_of`]). Known limits: a suggestion drawn by color rather than dim reads as a draft, and so does every
 //! suggestion on Windows until a screen read shows SGR 2 survives ConPTY; a statusline that draws `●` or `◯`
 //! below the box refuses the row; with no panel nothing below the box is checked, so a view of another agent
 //! or a focus off the input that drew no panel would read free (every captured view draws the panel); with agent view on, a
@@ -73,8 +73,8 @@
 //! that holds anything but just the line gets nothing and is looked at again every tick, as a row with unread mail is.
 //! Known gap (Windows): the typed line has failed to read alone in main's box within [`OP_BUDGET`] of the typing, though
 //! a later read of the same row matched it; no Windows screen of a box holding typed text has been captured, so whether
-//! the echo came late or something else shared the row is not known. The warning now carries the row the gate read
-//! ([`cursor_row_trace`]), so a Windows log shows what the box held. A later tick sends the Enter once the row rests
+//! the echo came late or something else shared the row is not known. The warning carries how the box
+//! stood ([`screen::shape_of`]), so a Windows log tells the length of what it held. A later tick sends the Enter once the row rests
 //! with just the line in the box.
 //!
 //! A text write that fails after it may have landed (any phase but a stale `input` refusal) is treated as typed: the
@@ -109,7 +109,7 @@ mod unread;
 
 use attempt::{wake_if_free, Owed};
 pub(crate) use attempt::{type_if_free, WakeOutcome};
-use screen::{prompt_glyphs, prompt_of, Prompt};
+use screen::{prompt_glyphs, prompt_of, Prompt, Shape};
 use unread::scan;
 
 pub const TICK: Duration = Duration::from_secs(2);
@@ -123,9 +123,6 @@ pub fn tick() -> Duration {
 }
 /// Mail still unread this long after a wake gets one more line.
 const REPEAT_AFTER: Duration = Duration::from_secs(600);
-/// A row with unread mail, or owed an Enter, that the wake has refused this long is logged, once per run of refusals,
-/// so a prompt the free test does not recognise is not silent.
-const REFUSED_FOR: Duration = Duration::from_secs(60);
 /// A session at rest (no turn running) with unread mail that the daemon has typed no wake for this long without a break is
 /// marked in `workspace.list` ([`Workspace::mail_withheld`]) and named by `sotd status`, whatever refused the wake: a
 /// prompt being written is not a stray key, and one that stays two minutes is. `SOT_TEST_WITHHELD_AFTER_MS` shortens it
@@ -136,6 +133,12 @@ fn withheld_after() -> Duration {
     static OVERRIDE_MS: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
     let ms = *OVERRIDE_MS.get_or_init(|| std::env::var("SOT_TEST_WITHHELD_AFTER_MS").ok().and_then(|s| s.parse().ok()));
     ms.map_or(WITHHELD_AFTER, Duration::from_millis)
+}
+
+/// A row with unread mail, or owed an Enter, that the wake has refused this long, a minute, is logged, once per run of refusals,
+/// so a prompt the free test does not recognise is not silent.
+fn refused_for() -> Duration {
+    withheld_after() / 2
 }
 /// A Complete tick's refusal when main's box is empty: the line has not drawn yet, or has gone.
 const LINE_NOT_SHOWN: &str = "the typed wake line has not shown";
@@ -302,16 +305,14 @@ enum Step {
 }
 
 /// Why the wake did not type into a row with mail: a [`prompt_of`] reason, `stop hook running`, `moved during the
-/// hold` or `text not confirmed`, the line above the cursor's row (the box's top border, when there is a box), and the
-/// cursor's row as the gate read it ([`cursor_row_trace`]).
+/// hold` or `text not confirmed`, and how the box stood as the gate read it ([`screen::shape_of`]).
 #[derive(Debug)]
 struct Refusal {
     reason: &'static str,
-    border: String,
     /// An unconfirmed text write's phase and error text. Warned at once, once per streak: a write that keeps failing
     /// is tried again every tick.
     detail: Option<String>,
-    row: String,
+    shape: Shape,
     /// Whether this refusal counts toward the mark ([`Streak::unwoken_since`]): mail is unread and no turn runs. A Complete
     /// tick for a line owed its Enter can be refused with the mail already read, and a working session reads its mail at
     /// the turn's end.
@@ -372,11 +373,11 @@ fn settle(woken: &mut HashMap<String, Woken>, streaks: &mut HashMap<String, Stre
             }
             if let (Some(detail), false) = (&r.detail, s.warned) {
                 s.warned = true;
-                tracing::warn!(handle = %handle, border = ?r.border, "comm wake: {} ({detail})", r.reason);
+                tracing::warn!(handle = %handle, "comm wake: {} ({detail})", r.reason);
             }
-            if !s.logged && now.duration_since(s.since) >= REFUSED_FOR {
+            if !s.logged && now.duration_since(s.since) >= refused_for() {
                 s.logged = true;
-                tracing::info!(handle = %handle, reason = ?r.reason, border = ?r.border, row = ?r.row, "comm wake: a row with unread mail or an unsent wake line keeps refusing the wake");
+                tracing::info!(handle = %handle, reason = ?r.reason, read = %r.shape, "comm wake: a row with unread mail or an unsent wake line keeps refusing the wake");
             }
         }
         Step::Skip | Step::LookPending(_) => {}
@@ -413,7 +414,7 @@ fn check_row(home: &Path, handle: &str, row: &crate::rows::Workspace, state_dir:
         }
         return Step::Skip;
     }
-    let seen: std::cell::RefCell<(Option<&'static str>, String)> = Default::default();
+    let seen: std::cell::Cell<Option<&'static str>> = Default::default();
     let free = |l: &[String], c: Option<(u16, u16)>, a: &str, completes: bool| -> Option<Prompt> {
         // The registry, then the clock: a mark the read sees was stamped no later than `now`.
         let registry = crate::comm::registry::registry::read_registry_fresh(&home.join("registry.json")).unwrap_or_default();
@@ -425,8 +426,7 @@ fn check_row(home: &Path, handle: &str, row: &crate::rows::Workspace, state_dir:
             Ok(Prompt::Empty) if completes => Some(LINE_NOT_SHOWN),
             Ok(_) => stop_hook_running(&registry, handle, now).then_some("stop hook running"),
         };
-        let border = c.and_then(|(row, _)| l.get((row as usize).checked_sub(1)?)).cloned().unwrap_or_default();
-        *seen.borrow_mut() = (reason, border);
+        seen.set(reason);
         prompt.ok().filter(|_| reason.is_none())
     };
     // A boot look owes the run it finds; a tick owes the run its line was typed into.
@@ -439,13 +439,13 @@ fn check_row(home: &Path, handle: &str, row: &crate::rows::Workspace, state_dir:
     };
     if look {
         if let Some(why) = boot_look_pending(&out) { return Step::LookPending(why); }
-        match (&out, seen.0) {
+        match (&out, seen) {
             (Ok(_), Some(reason)) if reason != LINE_NOT_SHOWN => tracing::info!(handle, reason, "comm wake: boot look left main's box alone"),
             _ => {}
         }
         return Step::Looked;
     }
-    if line_gone(&s, prior.as_ref(), seen.0, Instant::now()) {
+    if line_gone(&s, prior.as_ref(), seen, Instant::now()) {
         tracing::info!(handle, "comm wake: main's input box is empty and the mail is read; the unsent wake line is no longer owed its Enter");
         return Step::Clear;
     }
@@ -482,30 +482,29 @@ fn line_gone(s: &Scan, prior: Option<&Woken>, reason: Option<&str>, now: Instant
 /// ([`WakeOutcome::EnterRefused`]), and so is one whose delivery is unknown: if it was lost the line is still in the box.
 /// An Enter owed for another run's box, with no mail unread, is over ([`WakeOutcome::RunChanged`]).
 /// An attach or checkpoint failure is no row this tick.
-fn step_of(handle: &str, out: Result<WakeOutcome, HeadlessError>, run: &str, seen: (Option<&'static str>, String), total: u64, now: Instant) -> Step {
-    let (reason, border) = seen;
+fn step_of(handle: &str, out: Result<WakeOutcome, HeadlessError>, run: &str, reason: Option<&'static str>, total: u64, now: Instant) -> Step {
     match out {
         Ok(WakeOutcome::Woke) => Step::Woke(Woken { line: total, at: now, enter_owed: false, run: run.to_string() }),
-        Ok(WakeOutcome::NotFree { row, reason: attempt_reason, .. }) => Step::Refused(Refusal { reason: reason.unwrap_or(attempt_reason), border, detail: None, row, counts: false }),
-        Ok(WakeOutcome::TypedNoEnter { reason, border, row }) => {
-            tracing::warn!(handle, border = ?border, row = ?row, "comm wake: typed the line but it did not show in main's input box ({reason}); no Enter sent");
+        Ok(WakeOutcome::NotFree { shape, reason: attempt_reason, .. }) => Step::Refused(Refusal { reason: reason.unwrap_or(attempt_reason), detail: None, shape, counts: false }),
+        Ok(WakeOutcome::TypedNoEnter { reason, shape }) => {
+            tracing::warn!(handle, read = %shape, "comm wake: typed the line but it did not show in main's input box ({reason}); no Enter sent");
             Step::Woke(Woken { line: total, at: now, enter_owed: true, run: run.to_string() })
         }
         Ok(WakeOutcome::TextUnknown { detail }) => {
-            tracing::warn!(handle, border = ?border, "comm wake: text not confirmed ({detail}); the line may have landed, so it is not typed again and its Enter is owed");
+            tracing::warn!(handle, "comm wake: text not confirmed ({detail}); the line may have landed, so it is not typed again and its Enter is owed");
             Step::Woke(Woken { line: total, at: now, enter_owed: true, run: run.to_string() })
         }
         Ok(WakeOutcome::EnterRefused { detail }) => {
-            tracing::warn!(handle, border = ?border, "comm wake: Enter refused ({detail}); the line was typed, so it is not typed again and its Enter is owed");
+            tracing::warn!(handle, "comm wake: Enter refused ({detail}); the line was typed, so it is not typed again and its Enter is owed");
             Step::Woke(Woken { line: total, at: now, enter_owed: true, run: run.to_string() })
         }
         Ok(WakeOutcome::Unconfirmed { step: "enter", detail }) => {
-            tracing::warn!(handle, border = ?border, "comm wake: enter not confirmed ({detail}); the line was typed, so it is not typed again and its Enter is owed");
+            tracing::warn!(handle, "comm wake: enter not confirmed ({detail}); the line was typed, so it is not typed again and its Enter is owed");
             Step::Woke(Woken { line: total, at: now, enter_owed: true, run: run.to_string() })
         }
         // Another run's box owes nothing, and no mail is unread: the debt is over.
         Ok(WakeOutcome::RunChanged) => Step::Clear,
-        Ok(WakeOutcome::Unconfirmed { detail, .. }) => Step::Refused(Refusal { reason: "text not confirmed", border, detail: Some(detail), row: String::new(), counts: false }),
+        Ok(WakeOutcome::Unconfirmed { detail, .. }) => Step::Refused(Refusal { reason: "text not confirmed", detail: Some(detail), shape: Shape::default(), counts: false }),
         Err(e) => {
             tracing::debug!(handle, phase = e.phase, detail = %e.detail, "comm wake: row not typeable this tick");
             Step::Skip

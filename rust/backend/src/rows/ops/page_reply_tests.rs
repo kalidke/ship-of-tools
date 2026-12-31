@@ -4,8 +4,8 @@ use super::*;
 fn delivery_outcomes_never_turn_uncertainty_into_success() {
     for (result, expected) in [
         (Ok(WakeOutcome::Woke), "sent"),
-        (Ok(WakeOutcome::NotFree { reason: "dialog", row: String::new(), draft: String::new() }), "not_free"),
-        (Ok(WakeOutcome::TypedNoEnter { reason: "wrapped", border: String::new(), row: String::new() }), "typed_not_sent"),
+        (Ok(WakeOutcome::NotFree { reason: "dialog", shape: Shape::default(), draft: Typed::default() }), "not_free"),
+        (Ok(WakeOutcome::TypedNoEnter { reason: "wrapped", shape: Shape::default() }), "typed_not_sent"),
         (Ok(WakeOutcome::EnterRefused { detail: "stale".into() }), "typed_not_sent"),
         (Ok(WakeOutcome::Unconfirmed { step: "text", detail: "stale run".into() }), "not_free"),
         (Ok(WakeOutcome::Unconfirmed { step: "enter", detail: "lost answer".into() }), "unknown"),
@@ -14,7 +14,7 @@ fn delivery_outcomes_never_turn_uncertainty_into_success() {
         (Err(HeadlessError { phase: "record", detail: "timeout".into(), submitted: true }), "unknown"),
         (Err(HeadlessError { phase: "attach", detail: "absent".into(), submitted: false }), "not_free"),
     ] {
-        let (outcome, detail, _) = delivery(result);
+        let Tried { outcome, detail, .. } = delivery(result);
         assert_eq!(outcome, expected);
         assert!(!detail.is_empty());
         let frames = answer(42, outcome, &detail);
@@ -27,13 +27,16 @@ fn delivery_outcomes_never_turn_uncertainty_into_success() {
     }
 }
 
-/// A refusal at a draft quotes what the box holds, cut and with a direction character replaced, logs the row the gate
-/// read, and is still a draft: refused, never held. Any other refusal carries the gate's words alone.
+/// A refusal at a draft quotes what the box holds, cut and with a direction character replaced, and is still a draft:
+/// refused, never held. Any other refusal carries the gate's words alone.
 #[test]
 fn a_draft_refusal_quotes_the_box_and_is_still_refused() {
-    let not_free = |reason, draft: &str| delivery(Ok(WakeOutcome::NotFree { reason, row: "col 3: U+276F U+00A0 w".into(), draft: draft.into() }));
-    let (outcome, detail, row) = not_free("cursor not at the prompt", "w");
-    assert_eq!((outcome, detail.as_str(), row.as_str()), ("not_free", "cursor not at the prompt; the box holds \"w\"", "col 3: U+276F U+00A0 w"));
+    let not_free = |reason, draft: &str| {
+        let Tried { outcome, detail, draft, .. } = delivery(Ok(WakeOutcome::NotFree { reason, shape: Shape::default(), draft: draft.to_string().into() }));
+        (outcome, with_draft(detail, draft.words()))
+    };
+    let (outcome, detail) = not_free("cursor not at the prompt", "w");
+    assert_eq!((outcome, detail.as_str()), ("not_free", "cursor not at the prompt; the box holds \"w\""));
     assert_eq!(not_free("input not empty", &"a".repeat(50)).1, format!("input not empty; the box holds \"{}\u{2026}\"", "a".repeat(40)));
     assert_eq!(not_free("input not empty", "x\u{202e}y").1, "input not empty; the box holds \"x\u{fffd}y\"");
     assert_eq!(not_free("stop hook running", "w").1, "stop hook running");
@@ -43,7 +46,7 @@ fn a_draft_refusal_quotes_the_box_and_is_still_refused() {
 }
 
 fn asked(request_id: String, row: &str, question: Option<&str>) -> Held {
-    Held { request_id, workspace_id: row.into(), handle: "h".into(), line: "[sot-page] a".into(), question: question.map(String::from), last_attempt: None }
+    Held { request_id, workspace_id: row.into(), handle: "h".into(), line: "[sot-page] a".to_string().into(), question: question.map(String::from), last_attempt: None }
 }
 
 /// A line from a widget that its page was told waits is kept at a person's text and at a dialog, and ends as it is typed or its session or

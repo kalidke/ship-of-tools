@@ -883,37 +883,28 @@ fn only_the_last_rows_hold_a_dialog() {
     assert_eq!(dialog(&screen, false), Some("claude dialog open".to_string()));
 }
 
-/// Each character of the cursor's row is a token: printable ASCII as itself, anything else as its code point, and the
-/// cursor's column comes first.
+/// The box's shape tells each kind of box apart in counts, and names no character but the prompt's mark and its separator: an empty box, a
+/// draft, one with the agent's dim suggestion behind it, one that wraps or holds a line break, a dialog, and Windows' own mark.
 #[test]
-fn the_cursor_row_trace_names_each_character() {
-    let mut p = vt100_ctt::Parser::new(2, 16, 0);
-    p.process("\u{276f}\u{a0}ok".as_bytes());
-    assert_eq!(cursor_row_trace(p.screen()), "col 4: U+276F U+00A0 o k");
-}
-
-/// A dim cell carries `dim:`, and the undimmed blanks after the text are dropped.
-#[test]
-fn the_cursor_row_trace_marks_dim_cells() {
-    let mut p = vt100_ctt::Parser::new(2, 16, 0);
-    p.process("x\x1b[2my\x1b[0m  ".as_bytes());
-    assert_eq!(cursor_row_trace(p.screen()), "col 4: x dim:y");
-}
-
-/// A dimmed blank is text to the trace, so it is kept.
-#[test]
-fn the_cursor_row_trace_keeps_a_dim_blank() {
-    let mut p = vt100_ctt::Parser::new(2, 16, 0);
-    p.process("a\x1b[2m ".as_bytes());
-    assert_eq!(cursor_row_trace(p.screen()), "col 2: a dim:U+0020");
-}
-
-/// A wide character is one code point, and its second cell is `cont`.
-#[test]
-fn the_cursor_row_trace_names_a_wide_character() {
-    let mut p = vt100_ctt::Parser::new(2, 16, 0);
-    p.process("\u{4e2d}".as_bytes());
-    assert_eq!(cursor_row_trace(p.screen()), "col 2: U+4E2D cont");
+fn the_shape_of_a_box_tells_its_kind_and_no_word_of_it() {
+    let rule = "\u{2500}".repeat(40);
+    let shape = |drawn: &str, windows: bool| {
+        let mut p = vt100_ctt::Parser::new(8, 40, 0);
+        p.process(drawn.as_bytes());
+        shape_of(p.screen(), "claude", windows).to_string()
+    };
+    let boxed = |rows: &str, at: &str| format!("{rule}\r\n{rows}\r\n{rule}\x1b[{at}H");
+    for (drawn, windows, read) in [
+        (boxed("\u{276f}\u{a0}", "2;3"), false, "cursor at 2, the prompt U+276F and U+00A0, 0 characters, 0 dim, a border 1 above, a border 1 below"),
+        (boxed("\u{276f}\u{a0}hunter two", "2;13"), false, "cursor at 12, the prompt U+276F and U+00A0, 10 characters, 0 dim, a border 1 above, a border 1 below"),
+        (boxed("\u{276f}\u{a0}w\x1b[2m try it\x1b[0m", "2;4"), false, "cursor at 3, the prompt U+276F and U+00A0, 8 characters, 5 dim, a border 1 above, a border 1 below"),
+        (boxed("\u{276f}\u{a0}hunter\r\n  two", "3;6"), false, "cursor at 5, no prompt, 3 characters, 0 dim, a border 2 above, a border 1 below"),
+        (boxed("\u{276f}\u{a0}hunter\r\n", "3;3"), false, "cursor at 2, no prompt, 0 characters, 0 dim, a border 2 above, a border 1 below"),
+        ("Allow hunter two?\r\n".to_string(), false, "cursor at 0, no prompt, 0 characters, 0 dim, no border above, no border below"),
+        (boxed("> \u{4e2d}", "2;5"), true, "cursor at 4, the prompt U+003E and a space, 1 characters, 0 dim, a border 1 above, a border 1 below"),
+    ] {
+        assert_eq!(shape(&drawn, windows), read, "{drawn:?}");
+    }
 }
 
 /// The draft is the cursor's row after the glyph and its no-break space, a dim cell blank: a typed "w" beside a dim
@@ -924,7 +915,7 @@ fn the_draft_is_the_undimmed_text_after_the_prompt() {
     let draft = |bytes: &str, windows: bool| {
         let mut p = vt100_ctt::Parser::new(2, 40, 0);
         p.process(bytes.as_bytes());
-        draft_of(p.screen(), "claude", windows)
+        draft_of(p.screen(), "claude", windows).words().to_string()
     };
     assert_eq!(draft("\u{276f}\u{a0}w\x1b[2m try a suggestion\x1b[0m", false), "w");
     assert_eq!(draft("\u{276f}\u{a0}\x1b[2mtry a suggestion\x1b[0m", false), "");

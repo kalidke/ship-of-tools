@@ -34,7 +34,7 @@ fn a_wake_without_a_lane_is_a_checkpoint_error() {
 /// A typing logs one INFO event that names the handle, what was sent, the box rows the gate read and the outcome, with
 /// the screen's text escaped.
 #[test]
-fn a_typing_logs_one_event_with_what_the_gate_read() {
+fn a_typing_logs_one_event_with_how_the_box_stood() {
     #[derive(Clone, Default)]
     struct Buf(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
     impl std::io::Write for Buf {
@@ -50,13 +50,15 @@ fn a_typing_logs_one_event_with_what_the_gate_read() {
     let sink = buf.clone();
     let subscriber = tracing_subscriber::fmt().with_ansi(false).with_writer(move || sink.clone()).finish();
     let _guard = tracing::subscriber::set_default(subscriber);
-    let read = ("col 2: > U+2588".to_string(), vec!["---".to_string(), "> \u{1b}draft".to_string(), "---".to_string()]);
-    log_typing("some-handle", "line and enter", &read, &WakeOutcome::Woke);
+    let mut p = vt100_ctt::Parser::new(2, 40, 0);
+    p.process("\u{276f}\u{a0}\x1b[2mtry it\x1b[0m\x1b[1;3H".as_bytes());
+    log_typing("some-handle", "line and enter", &shape_of(p.screen(), "claude", false), &WakeOutcome::Woke);
     let log = String::from_utf8(buf.0.lock().unwrap().clone()).unwrap();
     assert_eq!(log.lines().count(), 1, "{log}");
-    for part in ["INFO", "some-handle", "line and enter", "col 2: > U+2588", "draft", "Woke", "\\u{1b}"] {
+    for part in ["INFO", "some-handle", "line and enter", "cursor at 2, the prompt U+276F and U+00A0, 6 characters, 5 dim", "Woke"] {
         assert!(log.contains(part), "{part} missing: {log}");
     }
+    assert!(!log.contains("try"), "{log}");
 }
 
 #[test]
@@ -69,7 +71,7 @@ fn a_typing_attempt_owns_the_row_until_it_ends() {
     let free = |_: &[String], _: Option<(u16, u16)>, _: &str, _: bool| Some(Prompt::Empty);
     let d = Duration::from_secs(1);
     let attempted = wake_if_free(&row, "test", "h", "line", None, &free, "claude", d, d).unwrap();
-    assert_eq!(attempted.outcome, WakeOutcome::NotFree { reason: "another typing on this row", row: String::new(), draft: String::new() });
+    assert_eq!(attempted.outcome, WakeOutcome::NotFree { reason: "another typing on this row", shape: Shape::default(), draft: Typed::default() });
     drop(owned);
     assert!(Typing::take(&row).is_some(), "attempt releases its row on exit");
     drop(independent);
@@ -90,10 +92,10 @@ fn the_prompt_gate_checks_the_supplied_lines_exact_contents_at_any_width() {
 #[test]
 fn a_boot_look_retries_when_another_typing_owns_the_row() {
     let pending = super::super::boot_look_pending;
-    assert_eq!(pending(&Ok(WakeOutcome::NotFree { reason: "another typing on this row", row: String::new(), draft: String::new() })),
+    assert_eq!(pending(&Ok(WakeOutcome::NotFree { reason: "another typing on this row", shape: Shape::default(), draft: Typed::default() })),
         Some("another typing on this row"));
     assert_eq!(pending(&Err(HeadlessError { phase: "attach", detail: "unavailable".into(), submitted: false })),
         Some("the row could not be read"));
-    assert_eq!(pending(&Ok(WakeOutcome::NotFree { reason: "dialog", row: String::new(), draft: String::new() })), None);
+    assert_eq!(pending(&Ok(WakeOutcome::NotFree { reason: "dialog", shape: Shape::default(), draft: Typed::default() })), None);
     assert_eq!(pending(&Ok(WakeOutcome::Woke)), None);
 }

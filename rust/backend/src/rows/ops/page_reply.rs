@@ -10,7 +10,9 @@ use serde_json::{json, Value};
 use sot_protocol::{op, page_reply, Frame, PageReplyReq, PageReplyRes};
 use sot_protocol::reply::HandlerOutput;
 
+use crate::comm::wake::screen::Shape;
 use crate::comm::wake::{type_if_free, WakeOutcome};
+use crate::daemon_log::Typed;
 use crate::rows::run::headless::HeadlessError;
 use crate::rows::work_state::{write_event_on_host, Event};
 use crate::rows::{handle::bound_handle, Workspaces};
@@ -38,7 +40,7 @@ pub(crate) async fn handle_page_reply(req_id: u64, payload: Value, workspaces: &
     let rows = workspaces.clone();
     tokio::task::spawn_blocking(move || {
         let question = Some(question_of(&req.handle).unwrap_or_default());
-        let asked = Held { request_id: String::new(), workspace_id: req.workspace_id, handle: req.handle, line: req.line, question, last_attempt: None };
+        let asked = Held { request_id: String::new(), workspace_id: req.workspace_id, handle: req.handle, line: req.line.into(), question, last_attempt: None };
         let (outcome, detail) = attempt(&rows, &asked);
         answer(req_id, outcome, detail)
     }).await.context("page.reply typing task")
@@ -57,15 +59,12 @@ fn answered(outcome: &str, question: &str) -> Option<Event> {
 
 /// One typing attempt through the wake's gate. An unchanged held attempt stays quiet; every final outcome is logged.
 /// A `sent` answer ends the question it was given for, and only if that still stands, so a question the session replaced
-/// meanwhile is untouched. Any other outcome, `unknown` included, leaves it. Blocks.
+/// meanwhile is untouched. Any other outcome, `unknown` included, leaves it. The log has the gate's words and how the box stood,
+/// and neither the reply nor what the box holds, which the detail quotes for the person unless the reply waits on. Blocks.
 fn attempt(rows: &Workspaces, held: &Held) -> (&'static str, String) {
-    let Held { workspace_id, handle, line, .. } = held;
-    let (outcome, mut detail, mut row) = attempt_unlogged(rows, workspace_id, handle, line);
+    let Held { request_id, workspace_id, handle, line, .. } = held;
+    let Tried { outcome, detail, draft, shape } = attempt_unlogged(rows, workspace_id, handle, line);
     let stays = held.stays(outcome, &detail);
-    if stays {
-        // The gate's words say what stands in the way. The screen may show what the person types meanwhile, however it reads.
-        (detail, row) = (gate_words(&detail).into(), String::new());
-    }
     if let Some(event) = answered(outcome, held.question.as_deref().unwrap_or_default()) {
         if let Err(error) = write_event_on_host(handle, &crate::rows::store::declared_host(), &event, ANSWERED_LOCK_WAIT) {
             tracing::warn!(target: "page_reply", handle = %handle, error = ?error, "the answered question could not be ended");
@@ -73,15 +72,24 @@ fn attempt(rows: &Workspaces, held: &Held) -> (&'static str, String) {
     }
     let unchanged = held.last_attempt.as_ref().is_some_and(|(prior_outcome, prior_detail)| *prior_outcome == outcome && *prior_detail == detail);
     if !stays || !unchanged {
-        tracing::info!(target: "page_reply", { handle = %handle, workspace = %workspace_id,
-            line = ?line, outcome, detail = %detail, cursor_row = %row }, "page reply delivery");
+        tracing::info!(target: "page_reply", { request = %request_id, handle = %handle, workspace = %workspace_id,
+            line = ?line, outcome, detail = %detail, read = %shape }, "page reply delivery");
     }
-    (outcome, detail)
+    (outcome, if stays { detail } else { with_draft(detail, draft.words()) })
 }
 
-/// The outcome, its detail and the cursor's row as the gate read it (`cursor_row_trace`; empty when no screen was read).
-fn attempt_unlogged(rows: &Workspaces, workspace_id: &str, handle: &str, line: &str) -> (&'static str, String, String) {
-    let early = |outcome, detail: &str| (outcome, detail.to_string(), String::new());
+/// What one attempt came to: the outcome, its detail in the gate's or the program's words, and, where a screen was read, what a refusal
+/// found in the box and how the box stood.
+#[derive(Default)]
+struct Tried {
+    outcome: &'static str,
+    detail: String,
+    draft: Typed,
+    shape: Shape,
+}
+
+fn attempt_unlogged(rows: &Workspaces, workspace_id: &str, handle: &str, line: &Typed) -> Tried {
+    let early = |outcome, detail: &str| Tried { outcome, detail: detail.into(), ..Tried::default() };
     let Some(ws) = rows.resolve(Some(workspace_id)).filter(|ws| ws.workspace_id == workspace_id) else {
         return early("refused", "row_gone");
     };
@@ -115,16 +123,15 @@ fn attempt_unlogged(rows: &Workspaces, workspace_id: &str, handle: &str, line: &
         }
         Ok(())
     };
-    delivery(type_if_free(&home, &state_dir, handle, line, &admit).map(|attempt| attempt.outcome))
+    delivery(type_if_free(&home, &state_dir, handle, line.words(), &admit).map(|attempt| attempt.outcome))
 }
 
-/// The outcome, its detail and the cursor's row as the gate read it. A refusal at a draft quotes what the box holds.
-fn delivery(result: std::result::Result<WakeOutcome, HeadlessError>) -> (&'static str, String, String) {
-    let unread = |outcome, detail| (outcome, detail, String::new());
+fn delivery(result: std::result::Result<WakeOutcome, HeadlessError>) -> Tried {
+    let unread = |outcome, detail| Tried { outcome, detail, ..Tried::default() };
     match result {
         Ok(WakeOutcome::Woke) => unread("sent", "the marked line and Enter were recorded".into()),
-        Ok(WakeOutcome::NotFree { reason, row, draft }) => ("not_free", with_draft(reason, &draft), row),
-        Ok(WakeOutcome::TypedNoEnter { reason, row, .. }) => ("typed_not_sent", reason.into(), row),
+        Ok(WakeOutcome::NotFree { reason, shape, draft }) => Tried { outcome: "not_free", detail: reason.into(), draft, shape },
+        Ok(WakeOutcome::TypedNoEnter { reason, shape }) => Tried { shape, ..unread("typed_not_sent", reason.into()) },
         Ok(WakeOutcome::EnterRefused { detail }) => unread("typed_not_sent", detail),
         Ok(WakeOutcome::Unconfirmed { step: "text", detail }) => unread("not_free", detail),
         Ok(WakeOutcome::Unconfirmed { detail, .. }) | Ok(WakeOutcome::TextUnknown { detail }) => unread("unknown", detail),
@@ -142,9 +149,9 @@ const BOX_HOLDS: &str = "; the box holds \"";
 /// direction character shown as U+FFFD: the person sees their stray text, not the suggestion Claude Code draws dim
 /// beside it (PAGE-REPLY-DRAFT-SAYS-WHAT: a typed "w" beside a suggestion read as "unsent text" was taken for the
 /// suggestion).
-fn with_draft(reason: &'static str, draft: &str) -> String {
-    if refusal_name(reason) != "draft" || draft.is_empty() {
-        return reason.into();
+fn with_draft(reason: String, draft: &str) -> String {
+    if refusal_name(&reason) != "draft" || draft.is_empty() {
+        return reason;
     }
     let shown: String = draft.chars().take(DRAFT_QUOTED)
         .map(|c| if sot_protocol::page_reply::unsafe_char(c) { '\u{fffd}' } else { c }).collect();
@@ -158,7 +165,7 @@ struct Held {
     request_id: String,
     workspace_id: String,
     handle: String,
-    line: String,
+    line: Typed,
     /// The question its row asked when the page answered, empty for none; `None` for a line from a widget, which answers no question.
     question: Option<String>,
     /// Set from when it waits, and its page was told so.
@@ -212,7 +219,7 @@ pub(crate) async fn submit(rows: Workspaces, request_id: String, workspace_id: S
     }
     tokio::task::spawn_blocking(move || {
         let question = answers.then(|| question_of(&handle).unwrap_or_default());
-        let held = Held { request_id, workspace_id, handle, line, question, last_attempt: None };
+        let held = Held { request_id, workspace_id, handle, line: line.into(), question, last_attempt: None };
         if held.is_answer() {
             supersede(&held);
         } else if all_held().iter().any(|h| h.workspace_id == held.workspace_id) {
@@ -233,7 +240,7 @@ pub(crate) async fn release(rows: &Workspaces) {
                 // An unreadable registry keeps the hold for the next tick.
                 let Ok(question) = question_of(&held.handle) else { return };
                 if question != *given {
-                    tracing::info!(target: "page_reply", handle = %held.handle, workspace = %held.workspace_id,
+                    tracing::info!(target: "page_reply", request = %held.request_id, handle = %held.handle, workspace = %held.workspace_id,
                         line = ?held.line, "page reply ended: question_changed");
                     settle(held, "refused", "question_changed: the row's question is not the one answered".into());
                     return;
@@ -264,7 +271,7 @@ fn supersede(new: &Held) {
         at.map(|at| all.remove(at))
     };
     if let Some(old) = old {
-        tracing::info!(target: "page_reply", handle = %old.handle, workspace = %old.workspace_id,
+        tracing::info!(target: "page_reply", request = %old.request_id, handle = %old.handle, workspace = %old.workspace_id,
             line = ?old.line, "page reply ended: superseded");
         record(receipt(&old, "refused", "superseded: a newer reply replaced it".into()));
     }
@@ -285,6 +292,7 @@ fn settle(mut held: Held, outcome: &'static str, detail: String) -> Receipt {
             }
             None if beside >= WIDGET_LINES => {
                 let words = format!("the session has {beside} answers from widgets waiting; send this one again once it has had some");
+                tracing::info!(target: "page_reply", request = %held.request_id, handle = %held.handle, waiting = beside, "page reply ended: no place left to wait");
                 return record(receipt(&held, "refused", words));
             }
             None => all.push(held.clone()),

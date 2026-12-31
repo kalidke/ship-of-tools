@@ -211,6 +211,7 @@ fn tick(home: &Path, screen: Vec<String>) -> Vec<Stamp> {
 /// Fails if the tick writes on every tick, misses either edge, or the write does not stamp the named row.
 #[test]
 fn the_open_then_close_writes_one_dialog_and_one_resumed() {
+    let log = sot_platform::test_log::capture();
     let (_serial, _env, home) = home_with(json!({"floor": "user", "state": "working", "summary": ""}));
     let h = home.path();
     let mut writes = Vec::new();
@@ -225,6 +226,8 @@ fn the_open_then_close_writes_one_dialog_and_one_resumed() {
     writes.extend(tick(h, free()));
     assert_eq!(writes, vec![Stamp::Dialog("claude dialog: Do you want to proceed?".into()), Stamp::Resumed]);
     assert!(!h.join("state").exists(), "the daemon's write leaves no marker");
+    let log = log.text();
+    assert!(log.matches("dialog fact was written").count() == 2 && !log.contains("Do you want"), "a row of the screen is in the log: {log}");
 }
 
 /// A row at rest whose screen shows a dialog (a background agent's permission prompt after its lead's Stop) reads red,

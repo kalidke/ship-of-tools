@@ -1,22 +1,22 @@
 //! One wake attempt: attach, check the screen is a free prompt and holds still, type the line, wait for it, then Enter.
 
 use super::*;
-use super::screen::{cursor_row_trace, draft_of, free_test_lines, held_rows, wake_lines, Prompt};
+use super::screen::{draft_of, free_test_lines, held_rows, shape_of, wake_lines, Prompt, Shape};
+use crate::daemon_log::Typed;
 use crate::rows::run::headless::{attach, checkpointed, send_enter, send_text, Client, HeadlessError, POLL_INTERVAL, SHUTDOWN_WAIT};
 use sot_platform::hold::now;
 
 /// What [`wake_if_free`] did.
 #[derive(Debug, PartialEq, Eq)]
 pub enum WakeOutcome {
-    /// The screen was not a free prompt; nothing was typed. `row` is the cursor's row as the gate read it
-    /// ([`cursor_row_trace`]), and `draft` the text it holds after the prompt ([`draft_of`]).
-    NotFree { reason: &'static str, row: String, draft: String },
+    /// The screen was not a free prompt; nothing was typed. `shape` is how the box stood ([`shape_of`]), and `draft` the text it holds
+    /// after the prompt ([`draft_of`]).
+    NotFree { reason: &'static str, shape: Shape, draft: Typed },
     /// The line was typed and Enter written.
     Woke,
     /// The line was typed but the live screen then did not show it alone in main's input box, for `reason`
-    /// (the gate's own); `border` is the line above the cursor's row at the gate, and `row` the cursor's row
-    /// ([`cursor_row_trace`]). No Enter was sent.
-    TypedNoEnter { reason: &'static str, border: String, row: String },
+    /// (the gate's own); `shape` is how the box stood. No Enter was sent.
+    TypedNoEnter { reason: &'static str, shape: Shape },
     /// The Enter write (`step` `"enter"`) failed in a phase other than `input` (`detail`, the phase and its text): its
     /// delivery is unknown, and it may still have reached the agent. For `step` `"text"` it is only the stale refusal
     /// (phase `input`), which wrote nothing.
@@ -101,7 +101,7 @@ pub fn wake_if_free(
 ) -> Result<Attempted, HeadlessError> {
     let Some(typing) = Typing::take(state_dir) else {
         return Ok(Attempted {
-            outcome: WakeOutcome::NotFree { reason: "another typing on this row", row: String::new(), draft: String::new() },
+            outcome: WakeOutcome::NotFree { reason: "another typing on this row", shape: Shape::default(), draft: Typed::default() },
             run: String::new(),
         });
     };
@@ -138,7 +138,7 @@ pub fn wake_if_free(
         match live {
             Some(prompt) if Some(prompt) == first_prompt => {
                 sot_platform::hold_point!("comm.wake.final_ok");
-                let read = typing_read(&client);
+                let read = shape_of(client.screen(), agent, cfg!(windows));
                 let (sent, out) = if prompt == Prompt::HoldsLine {
                     tracing::info!("comm wake: Enter for the wake line left in main's input box");
                     ("enter", wake_outcome(send_enter(&mut client, Some(&run), op_budget)))
@@ -158,9 +158,10 @@ pub fn wake_if_free(
     out.map(|outcome| Attempted { outcome, run })
 }
 
-/// A refusal with the screen as the gate read it.
+/// A refusal with the box as the gate read it.
 fn not_free(reason: &'static str, client: &Client, agent: &str) -> WakeOutcome {
-    WakeOutcome::NotFree { reason, row: cursor_row_trace(client.screen()), draft: draft_of(client.screen(), agent, cfg!(windows)) }
+    let (screen, windows) = (client.screen(), cfg!(windows));
+    WakeOutcome::NotFree { reason, shape: shape_of(screen, agent, windows), draft: draft_of(screen, agent, windows) }
 }
 
 /// One attempt per state folder, held from before attach through shutdown, for both callers.
@@ -221,19 +222,9 @@ pub(crate) fn type_if_free(
     Ok(attempted)
 }
 
-/// What the gate read at the moment of typing: the cursor's row ([`cursor_row_trace`]) and the rows of the box around
-/// it, the row above through the row below, as [`free_test_lines`] gave them to the gate.
-fn typing_read(client: &Client) -> (String, Vec<String>) {
-    let lines = free_test_lines(client.screen());
-    let at = client.screen().cursor_position().0 as usize;
-    let rows = lines.get(at.saturating_sub(1)..(at + 2).min(lines.len())).unwrap_or_default().to_vec();
-    (cursor_row_trace(client.screen()), rows)
-}
-
-/// The one INFO event per typing: the row's handle, what was sent, what the gate read and the outcome. Screen text
-/// is logged as data (`{:?}` escapes it), never as part of the message.
-fn log_typing(handle: &str, sent: &str, read: &(String, Vec<String>), outcome: &WakeOutcome) {
-    tracing::info!(handle, sent, cursor_row = %read.0, box_rows = ?read.1, outcome = ?outcome, "comm wake: typed into the row");
+/// The one INFO event per typing: the row's handle, what was sent, how the box stood at that moment and the outcome.
+fn log_typing(handle: &str, sent: &str, read: &Shape, outcome: &WakeOutcome) {
+    tracing::info!(handle, sent, read = %read, outcome = ?outcome, "comm wake: typed into the row");
 }
 
 /// Types `line`, pumps until the typed-line gate passes or `op_budget` has passed since the write returned, then
@@ -252,8 +243,7 @@ fn type_then_enter(client: &mut Client, line: &str, agent: &str, run: &str, op_b
         match super::screen::typed_refusal(&lines, cursor, agent, cfg!(windows), line) {
             None => return wake_outcome(send_enter(client, Some(run), op_budget)),
             Some(reason) if now() >= deadline => {
-                let border = cursor.and_then(|(row, _)| lines.get((row as usize).checked_sub(1)?)).cloned().unwrap_or_default();
-                return WakeOutcome::TypedNoEnter { reason, border, row: cursor_row_trace(client.screen()) };
+                return WakeOutcome::TypedNoEnter { reason, shape: shape_of(client.screen(), agent, cfg!(windows)) };
             }
             Some(_) => std::thread::sleep(POLL_INTERVAL),
         }

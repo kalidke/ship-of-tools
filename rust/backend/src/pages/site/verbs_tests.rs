@@ -354,7 +354,7 @@ async fn a_scoped_reply_is_delivered_directly_and_a_row_scope_answers_only_its_r
     ).with_direct(
         Arc::new(move |ws: String, handle: String, line: String, id: String, _| -> verbs::DirectReply {
             d.lock().unwrap().push((ws.clone(), line));
-            Box::pin(async move { Ok(json!({"request_id": id, "workspace_id": ws, "handle": handle, "outcome": "held", "detail": "busy"})) })
+            Box::pin(async move { Ok(json!({"request_id": id, "workspace_id": ws, "handle": handle, "outcome": "refused", "detail": "draft: cursor not at the prompt; the box holds \"hunter two\""})) })
         }),
         Arc::new(|| json!([{"request_id": "r1", "outcome": "sent"}])),
     ));
@@ -379,7 +379,7 @@ async fn a_scoped_reply_is_delivered_directly_and_a_row_scope_answers_only_its_r
     assert!(delivered.lock().unwrap().is_empty(), "an out-of-scope reply reached delivery");
     let (status, answer) = post(row_nonce.clone(), json!({"verb": "reply", "handle": "mine", "text": "approve", "request_id": "r1"})).await;
     assert_eq!(status, 200, "{answer}");
-    assert_eq!((answer["receipt"]["request_id"].as_str(), answer["receipt"]["outcome"].as_str()), (Some("r1"), Some("held")));
+    assert_eq!((answer["receipt"]["request_id"].as_str(), answer["receipt"]["outcome"].as_str()), (Some("r1"), Some("refused")));
     let (status, _) = post(all_nonce, json!({"verb": "reply", "handle": "theirs", "text": "approve"})).await;
     assert_eq!(status, 200);
     let seen = delivered.lock().unwrap().clone();
@@ -389,10 +389,12 @@ async fn a_scoped_reply_is_delivered_directly_and_a_row_scope_answers_only_its_r
     assert_eq!(status, 200);
     assert_eq!((states["reply_scope"]["scope"].as_str(), states["reply_scope"]["workspace_id"].as_str()), (Some("row"), Some("row")));
     assert_eq!(states["replies"][0]["outcome"], "sent");
-    // Each reply left one line with its handle and what became of it: the refusal here and the receipt.
+    // Each reply left one line with its handle and what became of it, the refusal here and the receipt, and no word of the reply or of
+    // what the receipt tells the page.
     let text = log.text();
     assert!(text.contains("page reply answered") && text.contains("handle=\"theirs\"") && text.contains("out_of_scope"), "{text}");
-    assert!(text.contains("handle=\"mine\"") && text.contains("\"outcome\":\"held\""), "{text}");
+    assert!(text.contains("handle=\"mine\"") && text.contains("became=\"refused\"") && text.contains("request=\"r1\""), "{text}");
+    assert!(!text.contains("hunter two") && !text.contains("approve"), "{text}");
     remove_root(OWNER);
 }
 

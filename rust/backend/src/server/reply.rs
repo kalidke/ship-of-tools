@@ -62,7 +62,7 @@ pub(super) fn finish_dispatch(
             tracing::warn!(
                 op = %op_name,
                 id = req_id,
-                error = format!("{e:#}"),
+                error = crate::daemon_log::error_for_log(&e),
                 "handler error — answering with error frame, keeping connection"
             );
             let payload = serde_json::json!({

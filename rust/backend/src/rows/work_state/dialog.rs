@@ -49,6 +49,16 @@ pub(crate) enum Stamp {
     Resumed,
 }
 
+impl Stamp {
+    /// What the log says of it: the dialog's words are a row of the screen.
+    fn kind(&self) -> &'static str {
+        match self {
+            Self::Dialog(_) => "dialog",
+            Self::Resumed => "resumed",
+        }
+    }
+}
+
 /// Whether the tick reads a row: every row but one red by its `question` and holding no `dialog` fact (an
 /// AskUserQuestion menu, whose PreToolUse hook wrote the question before the menu drew, keeps that summary). A row at
 /// rest is read too: a background agent's dialog after its lead's Stop waits on the person as much as one in a turn.
@@ -220,11 +230,11 @@ fn check_rows(
         match write(handle, &s) {
             Ok(()) => {
                 runs.failing.remove(handle);
-                tracing::info!(handle = %handle, stamp = ?s, "comm dialog: the row's dialog fact was written");
+                tracing::info!(handle = %handle, stamp = s.kind(), "comm dialog: the row's dialog fact was written");
             }
             Err(e) => {
                 if runs.failing.insert(handle.clone()) {
-                    tracing::warn!(handle = %handle, stamp = ?s, "comm dialog: the row's dialog fact was not written ({e})");
+                    tracing::warn!(handle = %handle, stamp = s.kind(), "comm dialog: the row's dialog fact was not written ({e})");
                 }
             }
         }
