@@ -1,19 +1,29 @@
 /* The Queue: how a session's question is read, the page channel, and the cards that show and answer it. */
 (() => {
 'use strict';
+// The recommendation is a sentence that opens with the word: "Recommend (a)", "Recommended: b", with an "I" or a "We" before it. The same word among an option's own
+// opens none. Before it stand the options, each at a mark (x) whose letter follows the one before. As Ship of Tools reads a line, by the same cases
+// (tests/questions.json).
+const RECOMMENDS = /recommend(?:ed)?\s*(?:\(([a-z])\)|([a-z])(?=$|[).,;])|:\s*(?:\(([a-z])\)|([a-z])(?!\w)))/gi;
+const answersOf = (tail) => {
+  let recommend = '';
+  for (const m of tail.matchAll(RECOMMENDS)) {
+    const before = tail.slice(0, m.index).trimEnd().replace(/(^|[\s.;])(?:I|i|We|we)$/, '$1').trimEnd();
+    if (m[0][0] !== 'R' && before && !/[.;?!]$/.test(before)) continue;
+    recommend = (m[1] || m[2] || m[3] || m[4]).toLowerCase(); tail = before; break;
+  }
+  const marks = [], place = (m) => m[1].toLowerCase().charCodeAt(0);
+  for (const m of tail.matchAll(/\(([a-z])\)/gi)) if (!marks.length || place(m) === place(marks.at(-1)) + 1) marks.push(m);
+  const options = marks.map((m, i) => ({ key: m[1], text: tail.slice(m.index + 3, marks[i + 1] ? marks[i + 1].index : tail.length).replace(/^[\s;.]+|[\s;.]+$/g, '') }));
+  return { options: options.filter((o) => o.text), recommend };
+};
 // Optional Irreversible: and Pane only: clauses precede Options:. Page is removed first.
 const parseQuestion = (value) => {
   let question = String(value || '');
-  const page = question.match(/\s*\bPage:\s*(\S+)/);
+  const page = question.match(/Page:\s+(\S+)/);
   if (page) question = question.slice(0, page.index) + question.slice(page.index + page[0].length);
-  const split = question.match(/\s*\bOptions:\s*/);
-  const tail = split ? question.slice(split.index + split[0].length) : '';
-  const rec = tail.match(/(?:\bI\s+)?Recommend(?:ed)?:?\s*\(?([a-z])\)?/i);
-  const body = rec ? tail.slice(0, rec.index) : tail;
-  const options = Array.from(body.matchAll(/\(([a-z])\)\s*([^()]+?)(?=\s*\([a-z]\)|$)/gi), (m) => ({
-    key: m[1].toLowerCase(), text: m[2].replace(/^[ ;.]+|[ ;.]+$/g, '')
-  }));
-  question = split ? question.slice(0, split.index) : question;
+  const split = question.indexOf('Options:'), { options, recommend } = answersOf(split < 0 ? '' : question.slice(split + 8));
+  if (split >= 0) question = question.slice(0, split);
   const clauses = Array.from(question.matchAll(/\s*\b(Irreversible|Pane only):\s*/g));
   const detail = (name) => {
     const i = clauses.findIndex((clause) => clause[1] === name);
@@ -21,7 +31,7 @@ const parseQuestion = (value) => {
   };
   const irreversible = detail('Irreversible'), paneOnly = detail('Pane only');
   return { question: (clauses.length ? question.slice(0, clauses[0].index) : question).trim(), irreversible, paneOnly,
-    options, recommend: rec ? rec[1].toLowerCase() : '', page: page ? page[1].replace(/\.+$/, '') : '' };
+    options, recommend, page: page ? page[1].replace(/\.$/, '') : '' };
 };
 const localTime = (value) => {
   const date = new Date(value);

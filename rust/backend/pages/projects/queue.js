@@ -18,8 +18,8 @@
 // Queue, and do nothing else there: the frame is told, once a key event, with the message { type: 'sot-scroll', by: 'line' or 'page', dir: 1 or -1 }, and what Ship of Tools
 // puts in a web page it serves for a frame does the scrolling. A picture or plain text has none of it, and is not scrolled. The same tells where the reader
 // is, each time the page has stopped scrolling, and takes it back once a page written again is loaded: { type: 'sot-place', near, by, top }.
-// The page may ask for the Queue alone (alone), over the whole window with no bar: the same drawer, its cards at the same width in as many columns
-// as fit, for one session or for every one, or in one column beside the page shown. It is then the page's address that
+// The page may ask for the Queue alone (alone), over the whole window with no bar: the same drawer, its cards at the same width,
+// for one session or for every one, beside its page or beside a line that names the key that shows it. It is then the page's address that
 // opens and closes it: its own key and Escape do not, there is no close button, and Escape shuts the page shown. A card outside what is
 // asked for is hidden and kept, so that the words of a reply stay; and the drawer comes back with its current card where it stood.
 //   window.ProjectsQueue.mount({ frame, root, skin, host, redraw, source, title, person, onRows, shown, projects })
@@ -64,11 +64,11 @@ async function mount(o) {
   pane.hidden = true;
   pane.innerHTML = '<header><h2 id="queue-page-name"></h2><button type="button" id="queue-page-close" aria-label="Close the page" title="Close the page">&#215;</button></header><p role="status">Opening the page\u2026</p><p id="queue-page-line" role="status" hidden></p>';
   frame.appendChild(pane);
-  const $ = (id) => drawer.querySelector('#' + id);
-  // at the head of the Queue alone, while no page is shown: the key that shows the current card's page
+  // beside the Queue alone, while no page is shown: the key that shows the current card's page
   const room = make('p', { id: 'queue-room' });
   room.hidden = true;
-  $('queue-new').after(room);   // after the button, which does not move as the hint comes and goes
+  frame.appendChild(room);
+  const $ = (id) => drawer.querySelector('#' + id);
   // its button, for the skin's bar: the Queue, how many wait, and its key
   const button = make('button', { type: 'button', class: 'lq-b', 'aria-controls': 'queue-drawer', 'aria-expanded': 'false', title: 'The Queue: what waits on you' + K.hint('overview.queue') });
   // inside a project the count is that project's, and the button says so beside it
@@ -165,11 +165,8 @@ async function mount(o) {
     if (keys && lost) list.focusCurrent();
     pane.hidden = true; frame.classList.remove('lq-paged');
     const f = pane.querySelector('iframe'); if (f) f.remove();
-    list.pageShut(); inSight();
+    list.pageShut();
   }
-  // the Queue alone lays its cards out anew where a page is shut or the window has another size: the current one is brought into sight, and one of the
-  // first row with the words above it
-  const inSight = () => { if (!ALONE || !now) return; const b = $('queue-body'), was = b.scrollTop, first = b.querySelector('.q:not([hidden])'); now.node.scrollIntoView({ block: 'nearest' }); if (b.scrollTop !== was && first && below({ node: first }) === below(now)) b.scrollTop = 0; };
   // told the Queue's current card each time it is set: the pane shows that card's page, or shuts
   function followCard(card, moved) {
     now = card; sayRoom(); if (ALONE && moved) ALONE.to = card;
@@ -181,7 +178,7 @@ async function mount(o) {
   // not while that key moves the caret
   function sayRoom() {
     room.hidden = !ALONE || !now || !now.page || overWords();
-    room.textContent = (K.name('queue.page.open') || 'The button on the card') + ' shows the decision page of the current question.';
+    room.textContent = (K.name('queue.page.open') || 'The button on the card') + ' shows this question\u2019s decision page here.';
   }
   // the title, as the head of this file says it
   const TITLE = document.title;
@@ -275,7 +272,7 @@ async function mount(o) {
   const place = () => { const r = (o.shown ? o.shown() : root).getBoundingClientRect(), f = frame.getBoundingClientRect(); drawer.style.top = pane.style.top = `${ALONE ? 0 : Math.max(0, r.top - f.top + skin.top)}px`; };
   // each time the skin has drawn: the drawer's place, and its rows again when the project in front changed
   new MutationObserver(() => { place(); const sc = scopeNow(); if ((sc ? sc.id : '') !== scopeId) render(); }).observe(root, { attributes: true, attributeFilter: ['data-drawn'] });
-  window.addEventListener('resize', () => { place(); inSight(); });
+  window.addEventListener('resize', place);
   let before = null;   // where the keys were when the Queue opened, to give them back
   function open(on) {
     if (ALONE || on === !drawer.hidden) return;

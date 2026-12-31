@@ -425,14 +425,14 @@ It is the Queue of [the overview](#The-overview), by itself, over the whole wind
 status line, whose place is the navigation pane, is on the Queue's top border meanwhile. The agent's terminal and the Terminal drawer's shell are not
 resized and go on running under it, and so does a run in the Julia drawer.
 
-The cards stand side by side, as many as fit, row after row, the newest question first as you open it. A decision page puts them in one column at the left and has the rest of the window
-(in a window too narrow for both it is below them); once it is shut they are in their rows again, with the card you were on in sight.
+The cards stand in one column at the left, the newest question first as you open it. The rest of the window is for the decision page of the card you are on (in a window too narrow for both it
+is below the cards); while none is open, a line there names the key that shows it.
 
 While the Queue is open the cards keep their order, and a question asked meanwhile comes last, so no card moves from under your hand. Where it is out of sight the head says
 `1 new, at the end` until you have seen it; click those words to go there. Opened again, the Queue is newest first (in a window that shows no session it keeps the order it had). Cards still move up when one before them goes. After they have
 moved by themselves, a press that answers, sends, dismisses or asks for a page does nothing for 0.7 seconds, and the card says `The cards just moved; press again.`
 
-The keys go to the Queue, on one question's card at a time, along the rows:
+The keys go to the Queue, on one question's card at a time:
 
 | Key | What it does |
 |-----|--------------|

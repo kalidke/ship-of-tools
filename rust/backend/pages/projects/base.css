@@ -37,7 +37,7 @@ html, body { margin: 0; height: 100%; background: var(--sky); color: var(--ink-o
 #queue-drawer #queue-new { margin-right: auto; padding: 1px 10px; border: 1px solid var(--paper-edge); border-radius: 12px; background: none; color: var(--ink-soft); font-size: 14px; line-height: 1.4; white-space: nowrap; cursor: pointer; }
 #queue-drawer #queue-new:hover { color: var(--cobalt); border-color: var(--cobalt); }
 #queue-close { background: var(--paper-button); border: 1px solid var(--paper-edge); color: var(--ink); border-radius: 4px; width: 36px; height: 36px; cursor: pointer; }
-#queue-body { overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior: contain; overflow-anchor: none; min-height: 0; padding: 0 16px 24px; }
+#queue-body { overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior: contain; overflow-anchor: none; min-height: 0; padding: 0 16px 24px; scroll-padding: 8px 0; }   /* a scrollbar that comes with one more card makes none narrower, and a card brought into sight has its ring whole */
 #queue-source, #queue-empty, #queue-drawer .s, #queue-drawer .reply-note, #queue-drawer .bg, #queue-drawer .result {
   font-family: "Inter", system-ui, sans-serif; font-size: 14px; color: var(--ink-soft); }
 #queue-source { margin: 16px 0; }

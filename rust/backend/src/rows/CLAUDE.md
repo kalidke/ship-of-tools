@@ -768,7 +768,8 @@ its name:
   parentheses, or a bare one that ends there or stands behind the colon, ends the options and supplies the recommendation; an "I" or "We" before it is not the last
   option's, and the word among an option's own ends nothing (`recommended`; with a capital it needs no mark before it). An option starts only at a mark whose letter follows the one before it (the first any letter), so a letter
   an option's text repeats stays text, and an option with no text is left out: no card shows a blank or repeated
-  button. No `Options:` means no options or recommendation.
+  button. No `Options:` means no options or recommendation. The Queue's page reads a line of an entry with no `options` by the same rule, and one table of cases
+  holds both (`rust/backend/pages/tests/questions.json`; `question::tests::the_question_line_parses_like_the_queue` and the page's check K20).
   `sotd work-state question` writes nothing and prints as JSON what `parts` makes of the line on its standard input, and as
   `irreversible` what the card asks the person to tick before an answer (`question::caution`, as the Queue's
   `parseQuestion` finds it: words after `Irreversible:` or `Pane only:` in the part before `Options:`), so a program that

@@ -56,10 +56,9 @@ address still names it, it is marked then. One that changes its state or its goa
 the person has not scrolled or moved since the address came. The page posts nothing on account of these flags, and its `select`
 names a project alone.
 
-**The Queue alone.** `#queue` shows every question over the whole page, with no bar and no project: the cards on the dark ground, all of the
-one width they have in the drawer, side by side in as many columns as fit, row after row, the newest first as it is opened; the keys go along
-them in that order. A decision page puts them in one column at the left, the first where it stood, and has the room beside them (below them in a window too
-narrow for both); once it is shut they are in their rows again, the current card in sight. `#queue=<session>` shows the questions of one
+**The Queue alone.** `#queue` shows every question over the whole page, with no bar and no project: the cards in one column at the left, as
+the drawer shows them, the newest first as it is opened, and beside them the decision page (below them in a window too narrow for both), or
+one line that names the key that shows it. `#queue=<session>` shows the questions of one
 session. `<session>` is percent-encoded and equals the `row` or the `handle` of that session's entry in the answer to
 `states`; `row` is empty for a session of another computer, so an empty `<session>` means `#queue` and never such an entry.
 A `<session>` that cannot be decoded makes a fragment the page does not know. These heads need no shared record: they work
@@ -155,7 +154,7 @@ has `&keys` again: the window took the keys away for a box over the Queue.
 A card that came at the end can be out of sight, but for one that only stays to say that its question has ended. The head then says how many there are, "1 new, at the end", until each has been in sight, the
 whole card or 120 pixels of it; a press on these words goes to the first of them. They have their own room, so no card moves as they come and go.
 
-Cards still move where one before them goes, or where one above them in a column grows. Where cards in sight moved and the person did not move them, a press or a key that
+Cards still move where one above them goes or grows. Where cards in sight moved and the person did not move them, a press or a key that
 answers, sends a reply, dismisses or asks for a page does nothing for 0.7 s, and the card pressed says "The cards just moved; press again."
 in a line whose room is always there. So does one on a card whose question was replaced less than 0.7 s ago, which says "The question
 changed; read it again." What the person moved does not count: they answered, opened or shut a page or the list, or scrolled. In a list that is
@@ -182,7 +181,7 @@ went as well, since Escape is the window's and reaches the page only while the Q
 next card says only that the question is gone, until that second has gone by.
 
 **In a reply box** with words in it, Ctrl with the left or right arrow moves the caret by a word and does nothing to the decision page. The
-hint at the head of the Queue alone, which names the key that opens one, is not shown while the keys are there. In an empty box there is no
+line beside the Queue alone, which names the key that opens one, is not shown while the keys are there. In an empty box there is no
 word to move over: Ctrl with the right arrow opens the page and with the left arrow shuts it, and the keys stay in the box. The same holds
 of other keys for the two that write no character.
 
@@ -311,6 +310,7 @@ port, or the view is made anew, both are lost, and nothing is said.
   side, as many as the computer has room for (`--jobs 4` sets the number), each in a process of its own with its own browser. After
   a change of one thing run the parts of that, by a code or by their words: `--only K14`, `--only 'clicks in the page'`. `--list` names
   the parts, and `--times` says how long each took. `tests/side-by-side.mjs` does this for any check that names its parts.
+  How a question's line is read is held by `tests/questions.json`, whose cases the daemon's own parser passes too (rows' contract): a rule of it changes in both.
 
 A change of a rule comes with its case in `tests/cases/`. A change of what the page draws or asks is run through
 `page-check.mjs`. The worked cases run in the local gate, which runs no test that needs a display, so a landing that changes the

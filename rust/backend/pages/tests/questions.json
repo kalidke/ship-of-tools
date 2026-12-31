@@ -1,0 +1,18 @@
+[
+  {"line": "Land it? Options: (a) merge; (b) send back. Recommend (a). Page: /project/decision.html", "question": "Land it?", "options": [["a", "merge"], ["b", "send back"]], "recommend": "a", "page": "/project/decision.html"},
+  {"line": "Just a question?", "question": "Just a question?", "options": [], "recommend": "", "page": ""},
+  {"line": "Context? Page: /project/context.html", "question": "Context?", "options": [], "recommend": "", "page": "/project/context.html"},
+  {"line": "Pick? Options: (a) first; (b) second. Recommended: b", "question": "Pick?", "options": [["a", "first"], ["b", "second"]], "recommend": "b", "page": ""},
+  {"line": "Pick? Page: /project/context.html. Options: (a) α; (b) β. Recommend: (b).", "question": "Pick?", "options": [["a", "α"], ["b", "β"]], "recommend": "b", "page": "/project/context.html"},
+  {"line": "Recommend (a) without options", "question": "Recommend (a) without options", "options": [], "recommend": "", "page": ""},
+  {"line": "Page: is not a path?", "question": "not a path?", "options": [], "recommend": "", "page": "is"},
+  {"line": "Pick? Options: (a) one. (b) two;", "question": "Pick?", "options": [["a", "one"], ["b", "two"]], "recommend": "", "page": ""},
+  {"line": "Unchanged Page:/project/x", "question": "Unchanged Page:/project/x", "options": [], "recommend": "", "page": ""},
+  {"line": "Order? Options: (a) you point me to the order list and measure the axis; (b) you point me to the order list and I keep the axis from the CAD until it is measured. I recommend (a).", "question": "Order?", "options": [["a", "you point me to the order list and measure the axis"], ["b", "you point me to the order list and I keep the axis from the CAD until it is measured"]], "recommend": "a", "page": "", "why": "a card on 2026-10-27, stamped by hand: \"recommend\" in lower case, opened by \"I\", set no recommendation and made a third button, a blank (a) between a and b"},
+  {"line": "Pick? Options: (a) first; (b) unlike (a), second. We recommend (b)", "question": "Pick?", "options": [["a", "first"], ["b", "unlike (a), second"]], "recommend": "b", "page": ""},
+  {"line": "Keep it? Options: (a) as you recommended before; (b) the one we recommend now; (c) none. Recommend (c).", "question": "Keep it?", "options": [["a", "as you recommended before"], ["b", "the one we recommend now"], ["c", "none"]], "recommend": "c", "page": "", "why": "\"recommend\" among an option's own words had been taken for the recommendation, and the options from there on were gone"},
+  {"line": "Send it? Options: (a) Recommend a review; (b) what they recommend (see the page); (c) wait", "question": "Send it?", "options": [["a", "Recommend a review"], ["b", "what they recommend (see the page)"], ["c", "wait"]], "recommend": "", "page": ""},
+  {"line": "Pick? Options: (a) red; (b) blue. Recommend b.", "question": "Pick?", "options": [["a", "red"], ["b", "blue"]], "recommend": "b", "page": ""},
+  {"line": "Pick? Options: (a) red; (b) blue Recommend (b), since it is late", "question": "Pick?", "options": [["a", "red"], ["b", "blue"]], "recommend": "b", "page": ""},
+  {"line": "Pick? Options: (a); (b) only this one. RECOMMENDED: (b)", "question": "Pick?", "options": [["b", "only this one"]], "recommend": "b", "page": ""}
+]

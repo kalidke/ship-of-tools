@@ -29,28 +29,14 @@
 }
 /* The Sandbox page makes room beside the drawer, as the line of cards does (its layout: at least 300 px are left, or the drawer lies over it). */
 @media (min-width: 740px) { .lq-frame:has(> #queue-drawer:not([hidden])) .cd-sbx { --cd-l: var(--queue-width); } }
-/* The Queue alone has the whole window: light cards on the dark page, of the width they have in the drawer, side by side, row after row, as many
-   as fit. While a page is shown beside them they have room for one column, where the first card stands as it did: a little wider than the drawer,
-   so that a scrollbar that takes room makes no card narrower and leaves its ring whole. */
-.lq-alone { --queue-width: 452px; }
-.lq-alone:not(.lq-paged) > #queue-drawer { width: 100%; }
-.lq-alone > #queue-drawer { background: none; border: 0; box-shadow: none; color: #e8eefb; }
-.lq-alone > #queue-drawer header { justify-content: flex-start; gap: 20px; border-color: rgba(190, 196, 210, .16); }
-.lq-alone > #queue-drawer #queue-body { padding-right: 8px; scroll-padding: 8px 0; }   /* a card brought into sight has its ring whole: a margin of the card's own moves nothing in Chrome where the card alone is in sight */
-.lq-alone > #queue-drawer :is(#queue-source, #queue-empty) { max-width: 408px; color: #a9b6cc; }
-.lq-alone > #queue-drawer :is(#queue-blocked, #queue-prompt-cards) { display: grid; grid-template-columns: repeat(auto-fill, min(408px, 100%)); gap: 14px; align-items: start; }
-.lq-alone > #queue-drawer .q { margin: 0; color: var(--ink); }
-.lq-alone > #queue-drawer .q.current { outline-color: #3b6fe8; }
-/* beside its name, while no page is shown: the key that shows one */
-#queue-drawer #queue-room { margin: 0; color: #a9b6cc; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-.lq-paged > #queue-drawer #queue-room { display: none; }
-.lq-alone > #queue-drawer #queue-new { border-color: rgba(190, 196, 210, .4); color: #a9b6cc; }
-.lq-alone > #queue-drawer #queue-new:hover { border-color: #a9b6cc; color: #e8eefb; }
+/* Beside the Queue alone, while no page is shown: one line on the dark page. */
+.lq-frame > #queue-room { position: absolute; left: min(var(--queue-width), 100vw); right: 0; top: 0; bottom: 0; box-sizing: border-box; margin: 0; padding: 0 24px; display: flex; align-items: center; justify-content: center; text-align: center; overflow: hidden; color: #a9b6cc; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.lq-frame > #queue-room[hidden], .lq-frame.lq-paged > #queue-room { display: none; }
 /* the keys on its one sentence, where the Queue alone shows no card: no box around it */
 .lq-alone > #queue-drawer #queue-empty:focus { outline: none; }
 /* Blue on these pages says where the keys are. The Queue rings its current question in blue at all times (base.css);
    while the keys are outside the Queue that ring is gray here, so that one blue outline shows at a time. */
-#queue-drawer:not(:focus-within) .q.current, .lq-alone > #queue-drawer:not(:focus-within) .q.current { outline-color: #8e96a3; }
+#queue-drawer:not(:focus-within) .q.current { outline-color: #8e96a3; }
 /* what a page says after it was asked to go to a session */
 .lq-said { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 20; margin: 0; padding: 8px 14px; border-radius: 8px; background: #f4f1ea; color: #18202e; font-size: 14px; box-shadow: 0 6px 18px rgba(0, 0, 0, .55); }
 .lq-said[hidden] { display: none; }
