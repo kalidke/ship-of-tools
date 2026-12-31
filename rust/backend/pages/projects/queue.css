@@ -36,10 +36,10 @@
 .lq-alone:not(.lq-paged) > #queue-drawer { width: 100%; }
 .lq-alone > #queue-drawer { background: none; border: 0; box-shadow: none; color: #e8eefb; }
 .lq-alone > #queue-drawer header { justify-content: flex-start; gap: 20px; border-color: rgba(190, 196, 210, .16); }
-.lq-alone > #queue-drawer #queue-body { padding-right: 8px; }
+.lq-alone > #queue-drawer #queue-body { padding-right: 8px; scroll-padding: 8px 0; }   /* a card brought into sight has its ring whole: a margin of the card's own moves nothing in Chrome where the card alone is in sight */
 .lq-alone > #queue-drawer :is(#queue-source, #queue-empty) { max-width: 408px; color: #a9b6cc; }
 .lq-alone > #queue-drawer :is(#queue-blocked, #queue-prompt-cards) { display: grid; grid-template-columns: repeat(auto-fill, min(408px, 100%)); gap: 14px; align-items: start; }
-.lq-alone > #queue-drawer .q { margin: 0; color: var(--ink); scroll-margin: 8px 0; }   /* brought into sight, its ring is whole */
+.lq-alone > #queue-drawer .q { margin: 0; color: var(--ink); }
 .lq-alone > #queue-drawer .q.current { outline-color: #3b6fe8; }
 /* beside its name, while no page is shown: the key that shows one */
 #queue-drawer #queue-room { margin: 0; color: #a9b6cc; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
