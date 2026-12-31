@@ -205,7 +205,10 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   (`PageVerbs::with_direct`) types it at once or holds it, and the POST answers `200 {ok, receipt}`, the receipt being
   `{request_id, workspace_id, handle, outcome, detail}` with `outcome` `sent`, `held`, `refused` or `unknown`. Rows is told
   whether the reply answers the row's question: one from the Widgets page does not, which its grant's place says
-  (`Capability::is_widgets_page`), and one from any other page does; nothing in a request says which. The page
+  (`Capability::is_widgets_page`), whatever its request says, and one from any other page does. Such a page may say which
+  question in the member `question`: the start of the text that `states` gave of it, 300 characters (code points) or all of
+  a shorter one. Rows refuses the answer as `question_changed` where the session asks another, or none; without the member, or with a null, it is for the
+  question that stands as it comes, and one that is no text is 400 `bad_request`. No line of the log has it. The page
   may name its `request_id` (1 to 64 of `A-Za-z0-9-_`); a repeated id answers its receipt again and types nothing.
   A scoped reply's deadline is 15 s (every other verb's is 5 s); a page that misses it reads the outcome from `states.replies`, rows' newest
   receipts (memory only: after a daemon restart a held reply has none, and its page shows unknown). Every `reply` POST
@@ -367,7 +370,7 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   window in use. Go-to and open answer 202; no live window answers 503 `window_gone` and sends nothing. No local row
   answers 409 `not_a_row` (a known foreign entry names its daemon); no question page answers 409 `no_page`; an outside,
   relative or unresolvable page answers 403 `page_outside`. Unknown or malformed verbs answer 400 `bad_request`. A blocking handler failure is logged and answers JSON 500 `handler_error`, keeping the
-  consumed connection available for the next request. `reply {handle, text}` resolves the handle with the same local/foreign rule, then calls wire's `page_reply::line`.
+  consumed connection available for the next request. `reply {handle, text, question}` resolves the handle with the same local/foreign rule, then calls wire's `page_reply::line`.
   Invalid text answers 400 `bad_text`, naming the refusal; valid text from a scoped entry goes to rows' direct delivery
   (above), and from an unscoped one answers 403 `no_reply_scope`. No page command offers a reply any more: the window's
   reply bar (fe-ui) is reached by nothing this daemon sends, and `fe.command.send` still refuses the reserved command.

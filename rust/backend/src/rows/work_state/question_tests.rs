@@ -1,5 +1,16 @@
 use super::*;
 
+/// A page names a question by the first 300 characters of the text it was told, counted as code points, and the whole of a shorter one.
+#[test]
+fn a_question_is_named_by_its_first_300_characters() {
+    let long = "\u{1f331}".repeat(300);
+    let line = format!("  {long}, or not? Options: (a) yes; (b) no. Page: /project/decision.html");
+    assert!(named(&long, &line) && named(&parts(&line).question, &line));
+    assert!(!named(&long[4..], &line), "299 of them name another question");
+    assert!(named("Land it?", "Land it? Options: (a) yes; (b) no.") && !named("Land", "Land it?") && !named("Land it?", ""));
+    assert!(named("", "") && !named("", "Land it?"), "an empty name is for a session that asks nothing");
+}
+
 #[test]
 fn the_question_line_parses_like_the_queue() {
     let cases = [

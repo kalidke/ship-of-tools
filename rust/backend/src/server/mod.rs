@@ -261,10 +261,10 @@ pub async fn run(opts: Opts) -> Result<()> {
         }),
         one: Arc::new(move |row, name, page| crate::rows::whole_widget(&whole_rows.list(), row, name, page)),
     }).with_direct(
-        Arc::new(move |workspace_id: String, handle: String, line: String, request_id: String, answers: bool| -> crate::pages::site::verbs::DirectReply {
+        Arc::new(move |workspace_id: String, handle: String, line: String, request_id: String, asked: crate::pages::site::verbs::Asked| -> crate::pages::site::verbs::DirectReply {
             let rows = reply_rows.clone();
             Box::pin(async move {
-                let receipt = crate::rows::ops::page_reply::submit(rows, request_id, workspace_id, handle, line, answers).await?;
+                let receipt = crate::rows::ops::page_reply::submit(rows, request_id, workspace_id, handle, line, asked).await?;
                 Ok(serde_json::to_value(receipt)?)
             })
         }),

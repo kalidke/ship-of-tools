@@ -71,6 +71,15 @@ pub(crate) fn parts(text: &str) -> Parts {
     out
 }
 
+/// How much of a question's text a page sends to name it, in characters (Unicode code points): some pages' requests have 4 KiB, and a question may be longer.
+const NAME: usize = 300;
+
+/// Whether `name` is the start of the question that `line` asks, as a page is told of it (`Parts::question`): its first [`NAME`] characters,
+/// and all of a shorter one. A line that asks nothing has the empty name.
+pub(crate) fn named(name: &str, line: &str) -> bool {
+    name.chars().take(NAME).eq(parts(line).question.chars().take(NAME))
+}
+
 /// What a question's card asks the person to tick before an answer: the words after `Irreversible:` and those after an
 /// older `Pane only:`, each up to the other, in the part before `Options:` (`Parts::question`); empty, and one click answers.
 pub(crate) fn caution(question: &str) -> String {

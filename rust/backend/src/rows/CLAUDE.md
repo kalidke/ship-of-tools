@@ -491,9 +491,16 @@ Page replies:
 - An outcome `sent` ends the row's question the reply answered, through `work_state`'s `Answered` event and only if the
   row's question still is the one declared when the answer was asked; every other outcome, `unknown` included, leaves it
   (work-state, "A question stands through a typed prompt", below). What a person sends from a widget answers no question
-  and ends none (`submit` without `answers`, which pages says of the release's Widgets page alone); the session's own
+  and ends none (`Asked::Nothing`, which pages says of the release's Widgets page alone); the session's own
   closing line still can, so the skills `sot-comm` and `widget` tell a session how such a line looks and to close with its
   question again.
+- An answer is typed only while the question it was given for stands: that is read with the row's binding at each prompt check, the last just
+  before the typing, and another, or none, is `refused: question_changed`, with nothing typed and nothing ended. The question is the one its page names
+  (`Asked::Named`, by the start of its text, `work_state::question::named`), else the one that stood as the request came. One that names another is refused before
+  it supersedes an answer that waits. Limits: two questions alike in their first 300 characters are one to a page; one replaced in the moment
+  between the last check and the Enter gets the answer typed, and is not ended by it; and where the registry cannot be read as an answer comes that names its question, it is
+  refused as if the question had changed. Proofs: `tests/comm_wake.rs::an_answer_that_names_another_question_than_the_one_asked_is_refused`,
+  `question::tests::a_question_is_named_by_its_first_300_characters`.
 - Behavior proofs: `tests/page_channel.rs::page_reply_rechecks_the_mark_the_handle_and_the_target_without_resuming_it`,
   and the `page_reply` tests in `tests/comm_wake.rs` (real stub-agent input, refused panes, concurrent typings and a
   changed handle). These tests use scratch homes only.
@@ -502,8 +509,8 @@ Page replies:
   order they came), and the wake's tick offers the prompt again (`release`) to one of a row's: the answer to its question,
   else the line that came first (`firsts`). A draft (text in the box, or the cursor past the prompt) or a screen with no input box (a dialog) refuses it (`refused: draft`, `refused: dialog`), as
   do a gone row and a moved handle.
-  - An answer waits with the question the row declared when the page answered, one a row. A changed question refuses it, a
-    draft and a dialog do at each tick, and a newer answer supersedes it: its card says what became of it.
+  - An answer waits with the question the row declared when the page answered, one a row. A changed question, a
+    draft and a dialog refuse it at each tick, and a newer answer supersedes it: its card says what became of it.
   - A widget's page is told `held` and asks no more, so a widget's line told so ends only as it is typed or as its session
     or handle goes (`Held::stays`): a draft or a dialog, an agent's box that still shows the line before it included, is
     looked at again. One sent while anything waits for the row goes behind it with no try of its own, and past eight
@@ -585,8 +592,8 @@ its name:
   `unknown` (typed, delivery unconfirmed) leaves the card, since a card that stays is the lesser fault; a held reply
   that a daemon restart dropped ends nothing; the write that ends a sent answer waits 2 s for the registry lock and
   leaves the card when it is held, and the heartbeat removes the dialog's marker before it writes, so neither retries;
-  an answer sent from a card of an older question inside the page's refresh interval ends the newer one, since the
-  reply names no question (`docs/defects.md`, ANSWER-ENDS-A-QUESTION-NOT-YET-SHOWN); when the
+  an answer sent from a card of an older question inside the page's refresh interval ends the newer one where the page
+  does not name the question, as the Queue's does not yet (`docs/defects.md`, ANSWER-ENDS-A-QUESTION-NOT-YET-SHOWN); when the
   person types the answer into the pane instead of using the card, nothing checks that the session closes the card, so it
   stays until the session closes a turn with a marker or stamps a state (the session is told so in its start line, its
   skill and `AGENTS.md`, and told that a typed side question closed with a marker line other than the question line

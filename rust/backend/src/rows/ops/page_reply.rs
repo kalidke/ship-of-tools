@@ -13,8 +13,9 @@ use sot_protocol::reply::HandlerOutput;
 use crate::comm::wake::screen::Shape;
 use crate::comm::wake::{type_if_free, WakeOutcome};
 use crate::daemon_log::Typed;
+use crate::pages::site::verbs::Asked;
 use crate::rows::run::headless::HeadlessError;
-use crate::rows::work_state::{write_event_on_host, Event};
+use crate::rows::work_state::{question::named, write_event_on_host, Event};
 use crate::rows::{handle::bound_handle, Workspaces};
 
 fn answer(req_id: u64, outcome: &str, detail: impl Into<String>) -> HandlerOutput {
@@ -34,7 +35,7 @@ pub(crate) async fn handle_page_reply(req_id: u64, payload: Value, workspaces: &
         })), None)]);
     }
     if req.hold {
-        let receipt = submit(workspaces.clone(), String::new(), req.workspace_id, req.handle, req.line, true).await?;
+        let receipt = submit(workspaces.clone(), String::new(), req.workspace_id, req.handle, req.line, Asked::Standing).await?;
         return Ok(answer(req_id, receipt.outcome, receipt.detail));
     }
     let rows = workspaces.clone();
@@ -63,7 +64,7 @@ fn answered(outcome: &str, question: &str) -> Option<Event> {
 /// and neither the reply nor what the box holds, which the detail quotes for the person unless the reply waits on. Blocks.
 fn attempt(rows: &Workspaces, held: &Held) -> (&'static str, String) {
     let Held { request_id, workspace_id, handle, line, .. } = held;
-    let Tried { outcome, detail, draft, shape } = attempt_unlogged(rows, workspace_id, handle, line);
+    let Tried { outcome, detail, draft, shape } = attempt_unlogged(rows, held);
     let stays = held.stays(outcome, &detail);
     if let Some(event) = answered(outcome, held.question.as_deref().unwrap_or_default()) {
         if let Err(error) = write_event_on_host(handle, &crate::rows::store::declared_host(), &event, ANSWERED_LOCK_WAIT) {
@@ -88,12 +89,15 @@ struct Tried {
     shape: Shape,
 }
 
-fn attempt_unlogged(rows: &Workspaces, workspace_id: &str, handle: &str, line: &Typed) -> Tried {
+/// The refusal of an answer whose question is not the one its row asks, which no page is told in other words.
+const QUESTION_CHANGED: &str = "question_changed: the row's question is not the one answered";
+
+fn attempt_unlogged(rows: &Workspaces, Held { workspace_id, handle, line, question, .. }: &Held) -> Tried {
     let early = |outcome, detail: &str| Tried { outcome, detail: detail.into(), ..Tried::default() };
-    let Some(ws) = rows.resolve(Some(workspace_id)).filter(|ws| ws.workspace_id == workspace_id) else {
+    let Some(ws) = rows.resolve(Some(workspace_id)).filter(|ws| ws.workspace_id == *workspace_id) else {
         return early("refused", "row_gone");
     };
-    if handle.is_empty() || bound_handle(&ws, &rows.list()) != handle {
+    if handle.is_empty() || bound_handle(&ws, &rows.list()) != *handle {
         return early("refused", "handle_changed");
     }
     if ws.runtime != "capsule" || ws.agent() != "claude" {
@@ -111,8 +115,8 @@ fn attempt_unlogged(rows: &Workspaces, workspace_id: &str, handle: &str, line: &
     }
     let admit = || {
         let current = rows.resolve(Some(workspace_id))
-            .filter(|row| row.workspace_id == workspace_id).ok_or("handle_changed")?;
-        if bound_handle(&current, &rows.list()) != handle {
+            .filter(|row| row.workspace_id == *workspace_id).ok_or("handle_changed")?;
+        if bound_handle(&current, &rows.list()) != *handle {
             return Err("handle_changed");
         }
         if current.runtime != "capsule" || current.agent() != "claude" {
@@ -121,7 +125,12 @@ fn attempt_unlogged(rows: &Workspaces, workspace_id: &str, handle: &str, line: &
         if crate::rows::run::probe::phase_of(&state_dir) != "ready" {
             return Err("the row is not Ready");
         }
-        Ok(())
+        // An answer is for the question it was given for and for no other, also where that one is replaced as the prompt is watched.
+        match question.as_ref().map(|given| question_of(handle).map(|stands| stands == *given)) {
+            Some(Ok(false)) => Err(QUESTION_CHANGED),
+            Some(Err(())) => Err("could not read the row's question"),
+            _ => Ok(()),
+        }
     };
     delivery(type_if_free(&home, &state_dir, handle, line.words(), &admit).map(|attempt| attempt.outcome))
 }
@@ -130,6 +139,7 @@ fn delivery(result: std::result::Result<WakeOutcome, HeadlessError>) -> Tried {
     let unread = |outcome, detail| Tried { outcome, detail, ..Tried::default() };
     match result {
         Ok(WakeOutcome::Woke) => unread("sent", "the marked line and Enter were recorded".into()),
+        Ok(WakeOutcome::NotFree { reason: QUESTION_CHANGED, .. }) => unread("refused", QUESTION_CHANGED.into()),
         Ok(WakeOutcome::NotFree { reason, shape, draft }) => Tried { outcome: "not_free", detail: reason.into(), draft, shape },
         Ok(WakeOutcome::TypedNoEnter { reason, shape }) => Tried { shape, ..unread("typed_not_sent", reason.into()) },
         Ok(WakeOutcome::EnterRefused { detail }) => unread("typed_not_sent", detail),
@@ -166,7 +176,7 @@ struct Held {
     workspace_id: String,
     handle: String,
     line: Typed,
-    /// The question its row asked when the page answered, empty for none; `None` for a line from a widget, which answers no question.
+    /// The line its row asked when the page answered, whole, empty for none; `None` for a line from a widget, which answers no question.
     question: Option<String>,
     /// Set from when it waits, and its page was told so.
     last_attempt: Option<(&'static str, String)>,
@@ -207,9 +217,10 @@ pub(crate) fn receipts() -> Vec<Receipt> {
 }
 
 /// A direct reply: typed at once at a free prompt, else held for the wake's tick. A request id already answered gets
-/// its receipt again and types nothing. One that does not say `answers`, a widget's, leaves the row's question as it is,
-/// and goes behind what waits for the row already.
-pub(crate) async fn submit(rows: Workspaces, request_id: String, workspace_id: String, handle: String, line: String, answers: bool) -> Result<Receipt> {
+/// its receipt again and types nothing. One that names another question than the row asks is refused before anything else,
+/// so it ends no answer that waits. A widget's, which answers nothing, leaves the row's question as it is, and goes behind what
+/// waits for the row already.
+pub(crate) async fn submit(rows: Workspaces, request_id: String, workspace_id: String, handle: String, line: String, asked: Asked) -> Result<Receipt> {
     let request_id = if request_id.is_empty() { minted_id() } else { request_id };
     if let Some(done) = receipts().into_iter().rev().find(|r| r.request_id == request_id) {
         return Ok(done);
@@ -218,8 +229,12 @@ pub(crate) async fn submit(rows: Workspaces, request_id: String, workspace_id: S
         return Ok(record(Receipt { request_id, workspace_id, handle, outcome: "refused", detail: reason.to_string() }));
     }
     tokio::task::spawn_blocking(move || {
-        let question = answers.then(|| question_of(&handle).unwrap_or_default());
+        let question = (!matches!(asked, Asked::Nothing)).then(|| question_of(&handle).unwrap_or_default());
+        let other = matches!((&asked, &question), (Asked::Named(name), Some(stands)) if !named(name, stands));
         let held = Held { request_id, workspace_id, handle, line: line.into(), question, last_attempt: None };
+        if other {
+            return settle(held, "refused", QUESTION_CHANGED.into());
+        }
         if held.is_answer() {
             supersede(&held);
         } else if all_held().iter().any(|h| h.workspace_id == held.workspace_id) {
@@ -230,20 +245,12 @@ pub(crate) async fn submit(rows: Workspaces, request_id: String, workspace_id: S
     }).await.context("page reply submission")
 }
 
-/// The wake's tick: the first reply that waits for each row gets one attempt, unless it answers a question that has changed since.
+/// The wake's tick: the first reply that waits for each row gets one attempt, which refuses an answer whose question has changed since.
 pub(crate) async fn release(rows: &Workspaces) {
     let first = firsts(all_held().clone());
     for held in first {
         let rows = rows.clone();
         let _ = tokio::task::spawn_blocking(move || {
-            if let Some(given) = &held.question {
-                // An unreadable registry keeps the hold for the next tick.
-                let Ok(question) = question_of(&held.handle) else { return };
-                if question != *given {
-                    settle(held, "refused", "question_changed: the row's question is not the one answered".into());
-                    return;
-                }
-            }
             let (outcome, detail) = attempt(&rows, &held);
             settle(held, outcome, detail);
         }).await;

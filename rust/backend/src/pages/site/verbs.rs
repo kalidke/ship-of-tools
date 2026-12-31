@@ -175,8 +175,8 @@ pub(crate) struct PageVerbs {
     /// The page owner's newest named, live frontend connection.
     pub window: Arc<dyn Fn(u64) -> Option<ActiveFrontend> + Send + Sync>,
     pub fe: broadcast::Sender<FeCommandEvt>,
-    /// Rows' direct delivery of a page reply (workspace, handle, marked line, request id, whether it answers the row's question): its receipt.
-    direct: Arc<dyn Fn(String, String, String, String, bool) -> DirectReply + Send + Sync>,
+    /// Rows' direct delivery of a page reply (workspace, handle, marked line, request id, what it answers): its receipt.
+    direct: Arc<dyn Fn(String, String, String, String, Asked) -> DirectReply + Send + Sync>,
     /// Rows' receipts of direct replies, newest last.
     receipts: Arc<dyn Fn() -> Value + Send + Sync>,
     /// The shared workspace's operations; none in a daemon that does not serve the shared workspace.
@@ -190,6 +190,16 @@ pub(crate) struct PageVerbs {
     actions_in_flight: Arc<Semaphore>,
 }
 
+/// What a page's reply answers.
+pub(crate) enum Asked {
+    /// No question: a person sent it from a widget, and what its session asked is another matter.
+    Nothing,
+    /// The question that stands as the reply comes: its page names none.
+    Standing,
+    /// The question that its page shows, by the start of its text (rows' `question::named`), and no other.
+    Named(String),
+}
+
 pub(crate) type DirectReply = std::pin::Pin<Box<dyn std::future::Future<Output = Result<Value>> + Send>>;
 
 impl PageVerbs {
@@ -201,7 +211,7 @@ impl PageVerbs {
     ) -> Self {
         Self {
             states, row_of, window, fe,
-            direct: Arc::new(|_: String, _: String, _: String, _: String, _: bool| -> DirectReply {
+            direct: Arc::new(|_: String, _: String, _: String, _: String, _: Asked| -> DirectReply {
                 Box::pin(async { anyhow::bail!("no direct reply delivery") })
             }),
             receipts: Arc::new(|| json!([])),
@@ -217,7 +227,7 @@ impl PageVerbs {
     /// Rows' direct delivery and its receipts, for pages whose grant carries a reply scope.
     pub(crate) fn with_direct(
         mut self,
-        direct: Arc<dyn Fn(String, String, String, String, bool) -> DirectReply + Send + Sync>,
+        direct: Arc<dyn Fn(String, String, String, String, Asked) -> DirectReply + Send + Sync>,
         receipts: Arc<dyn Fn() -> Value + Send + Sync>,
     ) -> Self {
         self.direct = direct;
@@ -371,10 +381,14 @@ impl PageVerbs {
                 }
             }
             let request_id = request_id(body).unwrap_or_default().to_string();
-            // What a person sends from a widget answers the widget, and not what its session asked.
-            let answers = !capability.is_widgets_page();
+            let asked = match body.get("question") {
+                _ if capability.is_widgets_page() => Asked::Nothing,
+                None | Some(Value::Null) => Asked::Standing,
+                Some(Value::String(question)) => Asked::Named(question.clone()),
+                Some(_) => return Ok(bad_request_value()),
+            };
             if !capability.live() { return Ok(grant_gone()); }
-            let receipt = (self.direct)(row.workspace_id, handle.to_string(), line, request_id, answers).await?;
+            let receipt = (self.direct)(row.workspace_id, handle.to_string(), line, request_id, asked).await?;
             return Ok(("200 OK", json!({"ok": true, "receipt": receipt})));
         } else {
             if row.page.is_empty() {

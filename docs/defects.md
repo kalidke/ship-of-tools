@@ -484,8 +484,8 @@ owned by `docs/CLAUDE.md`.
 
 - **ANSWER-ENDS-A-QUESTION-NOT-YET-SHOWN** [note] Read on 2026-12-30, met by no one. An answer sent from the Queue names no question, so the daemon takes the one that stands as the answer arrives (`submit` in
   `rust/backend/src/rows/ops/page_reply.rs`). A session that puts another question in place of the one shown, in the up to 3 s before the page reads again, gets the answer meant for the old one, and the new question ends with it. An answer that waits for a busy session keeps its question and is refused once
-  that is replaced, as the page can already say. To mend it the page would send the question its card shows (`channel` in `rust/backend/pages/projects/queue-common.js`), the daemon would compare it with the question it told the page (`question::parts`) and refuse another as `question_changed`, and a question too long for the 4 KiB of a request
-  needs a rule. A page that sends none would be taken as today.
+  that is replaced. The daemon's half is on the 0.8 line since 2026-12-31: a page that sends the question its card shows, in the member `question` of `reply` (its first 300 characters), has an answer to any other refused as `question_changed`, which the page can already say, and nothing typed or ended. Open until the
+  Queue's page sends it (`channel` in `rust/backend/pages/projects/queue-common.js`); a page that sends none is taken as before.
 
 ## capsule
 
