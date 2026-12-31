@@ -423,7 +423,13 @@ wait in other sessions, a second press shows those of every session, and a third
 
 It is the Queue of [the overview](#The-overview), by itself, over the whole window: only the strip of sessions and the bottom line stay. The
 status line, whose place is the navigation pane, is on the Queue's top border meanwhile. The agent's terminal and the Terminal drawer's shell are not
-resized and go on running under it, and so does a run in the Julia drawer. The keys go to the Queue, on one question's card at a time:
+resized and go on running under it, and so does a run in the Julia drawer.
+
+The cards stand side by side, as many as fit, row after row, the newest question first. A decision page puts them in one column at the left and has the rest of the window
+(in a window too narrow for both it is below them); once it is shut they are in their rows again, with the card you were on in sight. A question asked while the Queue is
+open takes the first place, and each card after it moves on by one: the keys and what you are typing stay with their card, wherever it goes, so look again before you click.
+
+The keys go to the Queue, on one question's card at a time, along the rows:
 
 | Key | What it does |
 |-----|--------------|
@@ -434,7 +440,8 @@ resized and go on running under it, and so does a run in the Julia drawer. The k
 | `Escape` | close the open decision page; with none open, close the Queue |
 | `Ctrl+q` | the next view, then closed, also with a decision page open |
 
-These are the default keys; all but `Enter` and `Escape` can be [changed](../ref/keybindings.md#page-keys).
+These are the default keys; all but `Enter` and `Escape` can be [changed](../ref/keybindings.md#page-keys). In a reply with words in it `Ctrl+ArrowRight` moves the caret by a
+word and opens no page, and `Ctrl+ArrowLeft` moves it back while a page is open; with none open it does nothing there. In an empty reply they open and shut the page.
 
 Closing it puts back what was there: the panes, the pane that had the keys, which has them again, an open drawer at the height it had, with what you
 were doing in it; and in Projects mode the overview shows the cursor's row. What you typed in a reply and did not send is still there the next time you open it, also after the hub's daemon was started again. An answer
@@ -459,6 +466,7 @@ its answers, its `I understand` box and the key that dismisses do nothing, what 
 its session has ended with the question still standing, the line goes and the card answers. The page is loaded again only where the session has changed it or a file it shows, and it is then at the
 heading you were reading, or at the same height where that heading is gone; a picture or a plain text file starts at its top. Once you close the page or go to another card, the card goes, or shows what its session
 asks now. A question that you answer or dismiss closes its page at once.
+Where the daemon does not say within eight seconds whether a page was changed, the line at the foot says so: the card answers nothing until it does, or until you close the page.
 
 What you type in a reply belongs to its question. Where the card goes before you sent it, the words are in the box again when the same question is back; another question that comes
 after it has an empty box. Where the question on a card changes while no page of it is open, the words stay and the card says that it changed; they go too where the new one cannot be undone.

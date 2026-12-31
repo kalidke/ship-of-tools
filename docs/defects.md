@@ -1133,6 +1133,13 @@ owned by `docs/CLAUDE.md`.
   pixels, and the card of the sessions of no project, which stands there, is covered whole until the Queue is closed. The line of
   cards and a project's own screen make room for the Queue; the Sandbox page does not
   (`rust/backend/pages/projects/queue.js`, `page.js`). For a later delivery of the page's source.
+- **QUEUE-CARDS-MOVE-AS-A-QUESTION-COMES** [session] Seen on 2026-12-31 by a session operating the built window of the 0.8 line under a virtual display on Linux, nine questions in rows of four. A question asked while the Queue shows its cards in rows
+  takes the first place, and each other card goes one place on: the one a reply was being typed on stood 422 pixels further to the right and 123 higher at the next look, one at the end of a row goes to the start of the next, and one can go out of sight with the keys on it. The keys and
+  the words stay with their card. By reading, a click aimed just before lands on whatever card is there then, and an answer it hits is sent. In one column the page keeps the card where it stood once the list is scrolled, and at its top the new card pushes the others down (344 pixels), as before the
+  rows. To mend it the page would keep the order it shows, and put a new card behind the others until the Queue is opened again (`render` in `rust/backend/pages/projects/queue-common.js`).
+- **QUEUE-REPLY-CTRL-LEFT-IS-THE-WINDOWS** [session] Seen on 2026-12-31 by a session operating the built window of the 0.8 line under a virtual display on Linux. In a reply with words in it `Ctrl+ArrowLeft` does not move the caret back by a word while no decision page is open, where `Ctrl+ArrowRight` moves it on: the
+  page's title names `queue` alone then, which leaves the window that chord (`focus.pane_left`), and the window does nothing with it over the Queue of its key; in the overview's own Queue it takes the keys out of the page, by reading. The page's check in headless Chrome has no window to take the key. To mend it the page
+  would name `left` in its title too while the keys are in a reply with words, which every window of the line understands (`sayKeys` in `rust/backend/pages/projects/queue.js`): tried in a copy, the caret went back word by word, and an empty reply opened and shut the page as before.
 
 ## fe-net
 
