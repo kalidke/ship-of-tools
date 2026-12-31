@@ -121,7 +121,7 @@ only when the question and a sentence or two of background are everything the us
 question marker alone: the Queue is for decisions (the maintainer, 2026-12-01), and a `Page:` on a `SITREP:` or
 `SITREP-WAITING:` line offers nothing. A result or a report you made goes into the repo's project log as an experiment page or a journal entry, and your
 closing words say so (with no `project-log/` in the repo, make none unasked: name the page's path and say your person can
-ask to see it); it is not opened in a browser tab unless your person asks. Keep the prose
+ask to see it); it is shown in the preview (`show-result <page>`), never in a browser tab unless your person asks. Keep the prose
 below the line in plain words. On a turn a machine started the Stop hook nudges an incomplete question once,
 without stamping it; a stop-hook continuation is allowed to stamp its marker, and so is a turn your person typed that
 ends with a reply they can read.

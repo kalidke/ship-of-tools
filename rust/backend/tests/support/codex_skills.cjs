@@ -42,11 +42,11 @@ if (process.argv[2] === 'prepare') {
   const names = result ? ['show-result'] : ['decision-page','julia-repl','project-log','sitrep','sot-shared','sot-status'];
   const calls = names
     .flatMap(name => blocks(name, 'powershell')).join('\n').split('\n').filter(Boolean);
-  assert.equal(calls.length, result ? 9 : 23);
+  assert.equal(calls.length, result ? 10 : 23);
   if (result) {
     write('page É.html', '<p>test</p>');
     write('address', address);
-    // An HTML argument to the wrapper explains where the page goes and sends no request.
+    // An HTML page goes to the preview through the wrapper as any file does.
     calls.push(calls[0].replace('$file', '$relativePage'));
   }
   for (const line of calls) assert.ok(line.startsWith('& $env:SOT_GIT_BASH '), line);
@@ -95,15 +95,17 @@ $address = Join-Path $PWD 'address'
   if (result) {
     const commands = payloads('fe.command.send');
     assert.deepEqual(commands.map(c => c.cmd),
-      ['preview','preview','preview','docs','docs','open_url','reveal','notify']);
-    for (const i of [0,1,2,6]) assert.equal(commands[i].args.path, 'figure É.txt');
+      ['preview','preview','preview','preview','docs','docs','open_url','reveal','notify','preview']);
+    for (const i of [0,1,2,7]) assert.equal(commands[i].args.path, 'figure É.txt');
+    // `docs` alone is the preview's, which the stand-in window says it has drawn; --browser and --fe are the browser's
+    for (const i of [3,9]) assert.equal(commands[i].args.path, 'page É.html');
     assert.equal(commands[1].args.caption, text);
     assert.equal(commands[2].args.workspace, row);
-    for (const i of [3,4]) assert.equal(commands[i].args.path, native('page É.html'));
-    assert.equal(commands[4].target, 'fe@chosen');
-    assert.equal(commands[5].args.url, address);
-    assert.equal(commands[7].args.text, text);
-    assert.equal(payloads('fe.shown.read').length, 1);
+    for (const i of [4,5]) assert.equal(commands[i].args.path, native('page É.html'));
+    assert.equal(commands[5].target, 'fe@chosen');
+    assert.equal(commands[6].args.url, address);
+    assert.equal(commands[8].args.text, text);
+    assert.ok(payloads('fe.shown.read').length >= 1);
     console.log('verified result commands');
     return;
   }

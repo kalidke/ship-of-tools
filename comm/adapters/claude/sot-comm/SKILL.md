@@ -157,19 +157,20 @@ like any other, named the same way as everything above. Full table:
 ## Driving the frontend (`sot-fe`)
 
 `preview` and `reveal` go to every attached window. The other show verbs
-(`goto`, `mode`, `notify`, `open-url`, `docs`) go to one window, the one the
+(`goto`, `mode`, `notify`, `open-url`, and `docs` where it opens the browser) go to one window, the one the
 owner is using (the latest input; the daemon resolves it itself), unless
 scoped with `--fe <host>`; `repl`, `type` and `screen` are daemon requests
 answered to you. Full reference: `sot-fe --help`; rarer essays: `references/fe-verbs.md`.
 
 | Verb | Does |
 |------|------|
-| `preview <ws> <path> [--caption <t>]` | preview `<path>` and expand the file tree to it: at once when the FE is on `<ws>`, else badged until the user visits (only `--urgent --fe <host>` switches) |
+| `preview <ws> <path> [--caption <t>]` | preview `<path>`, an `.html` page drawn live, and expand the file tree to it: at once when the FE is on `<ws>`, else badged until the user visits (only `--urgent --fe <host>` switches) |
 | `reveal <ws> <path>` | the same as `preview` (one code path in the FE) |
 | `goto <ws>` | switch the FE to a workspace |
 | `mode <mode>` | switch the FE's active mode |
 | `notify <text>` | one-line notice |
-| `open-url <http(s)-url>` | open in the FE machine's OS browser |
+| `docs <ws> <abs-path>` | show an HTML page or a built site's folder in the preview, drawn live, and say whether it is; the browser only where the preview cannot show it (it says why) or with `--browser`, `--fe` or a reply right |
+| `open-url <http(s)-url>` | open an internet address in the FE machine's OS browser, never a page of the project |
 | `repl run\|eval\|interrupt\|status <ws> ...` | drive a workspace's persistent REPL |
 | `type <ws> [<text>] [--stdin] [--enter]` | type literal bytes into a sibling row's pane (`pty.input`) |
 | `screen <ws>` | that sibling row's CURRENT screen, no scrollback (`pty.screen`) |

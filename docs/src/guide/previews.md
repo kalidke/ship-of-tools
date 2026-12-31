@@ -117,6 +117,13 @@ its first view and follows the pane when it changes, and a script that measures 
 loads, reads the pane's size (measured on Linux; on Windows not yet known). One that measures before the pane
 has taken its rectangle, such as when the window is resized while the page loads, may read the earlier size.
 
+A page that an agent shows you goes to the preview the same way, and no browser tab opens: `show-result <page.html>`,
+`sot-fe preview` and `sot-fe docs` all put it there. `sot-fe docs` opens your browser only where the preview cannot show
+the page, and tells the agent why: your window draws no web pages (macOS, Wayland, a window before 0.7.7, no web view
+installed), the page lies outside the session's folder, a link of it starts with `/`, or it loads a script or a style
+from the internet, which a page in the preview never reaches (a font from there is only replaced by another). Ask the
+agent for the browser and it adds `--browser`. The agent can check that a page is drawn with `sot-fe shown`.
+
 ## Opens in the browser, not the pane
 
 Some formats are interactive and belong in a real browser rather than a
@@ -137,7 +144,7 @@ These all follow the same "rich/interactive content lives in the browser" policy
 
 ## A page that acts
 
-A page opened by `Ctrl+Shift+w` or `sot-fe docs` can read session states and act on rows of the daemon serving it. Its script
+A page opened in the browser by `Ctrl+Shift+w` or by `sot-fe docs` (with `--browser` or one of the flags below) can read session states and act on rows of the daemon serving it. Its script
 posts JSON to its own URL:
 
 ```javascript

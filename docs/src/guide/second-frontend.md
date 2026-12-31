@@ -33,7 +33,8 @@ backend's own supervisors, not under any frontend.
 ## Where a session's output lands
 
 With two windows attached, a file an agent shows (`sot-fe preview`, `show-result`) reaches the preview pane and the
-badge of **every** window. A browser an agent opens (a docs site, a URL, a `wglshow` figure) opens on **one** computer:
+badge of **every** window, an HTML page among them. A browser an agent opens (a URL, a `wglshow` figure, a page the
+preview cannot show) opens on **one** computer:
 the window you used last, however long ago; with none used yet, the one that connected last. A window counts as used
 from its second key press, click or wheel step within five minutes, and a switch between windows is noticed within
 about six seconds. When the window you used last is away (its computer asleep or closed, or the window reconnecting),

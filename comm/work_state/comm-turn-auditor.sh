@@ -105,7 +105,7 @@ row_state="$( ( . "$(dirname "${BASH_SOURCE[0]}")/comm-lib.sh" >/dev/null 2>&1 |
 # WRITE or RUN, so an .md read alone never trips it (2026-09-14).
 ARTIFACT_RE='\.(png|svg|jpe?g|gif|pdf|mp4|html|md)\b'
 # The paths that can be an unsurfaced result. An .html page is a result a person reads elsewhere (a decision page, a
-# project-log page; show-result opens no tab for one), and a session's handoff is its own recovery file: neither is a result to badge.
+# project-log page), which may be shown but need not be, and a session's handoff is its own recovery file: neither is a result to badge.
 RESULT_RE='[^][:space:]"`()<>|'"'"'[]*\.(png|svg|jpe?g|gif|pdf|mp4|md)'
 SHOWN_RE='show-result|sot-fe preview|sot-nav'
 candidates=()

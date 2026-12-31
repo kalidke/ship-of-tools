@@ -26,13 +26,14 @@ if (args.join(' ') === 'comm context') {
     const {op, id} = frame;
     if (op === 'hello') return;
     const payload = {
-      'workspace.list': {workspaces:[{workspace_id:process.env.SOT_WORKSPACE_ID, label:'Test', repl_state:'ready'}]},
+      'workspace.list': {workspaces:[{workspace_id:process.env.SOT_WORKSPACE_ID, slug:'test', label:'Test', project_root:process.cwd(), repl_state:'ready'}]},
       'repl.execute': {outcome:'ok', stdout:'collected'},
       'repl.run_file': {accepted:true},
       'repl.interrupt': {interrupted:true},
       'fe.command.send': {ok:true, delivered_to:1},
-      'fe.shown.read': {window:'test', why:'active', report_s:1,
-        row:{workspace_id:process.env.SOT_WORKSPACE_ID, slug:'test', preview:{kind:'empty'}}},
+      'fe.shown.read': {window:'test', why:'active', report_s:1, draws_web_pages:true,
+        row:{workspace_id:process.env.SOT_WORKSPACE_ID, slug:'test', covered:false, preview:{kind:'file',
+          node_id:'files:page É.html', pinned:false, view:{kind:'text'}, web_page:{drawn:true}}}},
       'shared.row_read': {workspace:'joined'},
       'shared.row_change': {applied:1, sets:1, change_id:'accepted', conflicts:[]},
       'version.query': {daemon:{app_version:'test-build', protocol:4, host:'local', uptime_s:10}}

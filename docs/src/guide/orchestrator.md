@@ -24,7 +24,7 @@ adds the row skills and work-state hooks. The four onboarding skills also load g
 
 - **Skills** that call small command-line tools: `julia-repl` runs code in the
   session's REPL ([How agents use the REPL](@ref agents-repl)), `show-result`
-  puts a file in your preview pane or opens a page in your browser, and
+  puts a file or an HTML page in your preview pane, and
   `sot-comm` sends messages to other sessions. Claude Code gets all of them.
   Codex sessions get `sot-comm`, `sot-session-start`, `sot-chat-post` and `sot-chat-pair`.
   A `ccx` launch also enables the `sot-row` plugin, which includes the REPL and preview skills.

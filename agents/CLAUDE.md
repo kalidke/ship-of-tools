@@ -647,7 +647,23 @@ of each.
   `claude/`. The shared install stage takes its three PATH wrappers from `claude/bin/`. The Codex launcher `ccx` lives in `codex/`.
 - The row CLIs `spawn/`, the /worktree scripts `worktree/`, the frontend CLI and nav broadcast `sot-fe/`,
   `sot-gh-auth.sh`, and the suites `tests/`.
-- `sot-fe docs <workspace> <absolute-page>` carries an explicit entry reply scope through `fe.command docs`:
+- `sot-fe docs <workspace> <absolute-page>` (`sot-fe/sot-fe-docs.sh`, `send_docs`) shows an HTML page of a project, or a built site's folder by its
+  `index.html`, in the preview pane, and opens the browser only where the preview cannot show the page or a flag asks for the browser
+  (`--browser`, which is for a person who asks for it, `--fe`, `--direct`, `--direct-all`, `--shared`: these ask the preview nothing, and send what they always
+  sent). Its last lines say where the page went, and why where it went to the browser. It finds the session's folder by one `workspace.list`; a page outside it,
+  a path that names no `.html` or `.htm` file, and, in a file this computer holds, a `href` or `src` that starts with one `/` (in the daemon's own 512 KiB) or a
+  script or a stylesheet from the internet (`fonts.` hosts let pass; the view reaches this computer's address alone) go to the browser with nothing asked of the window. It then reads
+  `fe.shown.read`: an older daemon, a window that has told nothing after three reads a second apart (one before 0.7.7), or one that says it draws no web page
+  (`draws_web_pages`, wire guarantee 18) is the browser's too, and with no window, or one that is away, the browser's own send says `NOT SHOWN`. Else it sends
+  `preview` to every window, as `sot-fe preview` does, and reads what the window shows, twelve times at most, 0.5 s apart, until its answer has held: drawn, and
+  exit 0; the page's text in its place, and the browser opens; the session not on screen, badged, and exit 0; another file still there, `NOT SHOWN` and exit 2.
+  A window that predates `web_page` tells a drawn page by its view, no lines of the file, and tells one still on its way, for up to 2 s, the same, so there an answer
+  counts once five reads agree. Limits: such a window that shows another session is not known to draw pages, so on macOS or Wayland a page for a session not on screen is badged and its text shows at the visit, with the way to the browser in the words; a page whose
+  own script loads something from the internet is taken for one the preview can show; `drawn` says that the window holds the page's grant and gave it the pane, not what the page painted. Tests, against the stub daemon of `tests/test-sot-fe-shown.sh`:
+  `case_docs_shows_a_page_in_the_preview`, `case_docs_badges_a_session_not_on_screen_and_says_when_the_window_keeps_another_file`,
+  `case_docs_goes_to_the_browser_where_the_window_draws_no_page`, `case_docs_goes_to_the_browser_for_a_page_the_preview_cannot_show`,
+  `case_docs_with_a_flag_goes_to_the_browser_as_before`.
+- In the browser `sot-fe docs` carries an explicit entry reply scope through `fe.command docs`:
   ordinary by default, `--direct` for the named row, or `--direct-all` for all rows (the list pages). The two flags are
   exclusive and accepted only for docs. `--shared` (docs only, with either flag or alone) sends `shared: true`, which
   admits the page, its entry document alone, to the shared-workspace page verbs; the page reads `states.shared`. The window grants it only to the page `[home] page` names in its
@@ -829,12 +845,11 @@ of each.
   `case_channels_sends_one_request_with_the_row_and_handle_and_prints_one_line_each`, `case_channels_text_narrows_by_name_as_a_pairing_compares_names`,
   `case_channels_says_when_the_list_was_cut_and_when_it_is_empty_or_the_name_is_unknown`, `case_each_channels_refusal_has_its_words_and_exit_code`
   and `case_the_listing_verbs_are_refused_outside_a_session_and_on_bad_usage_sending_nothing`.
-- `show-result` opens no `.html` or `.htm` page (the maintainer, 2026-12-01: the Queue is for decisions, and a result
-  or a report goes into the repo's project log): for a page under the calling row's project folder
-  (`SOT_WORKSPACE_ROOT`) it prints the two cases, a decision page on the question's line as `Page: <absolute path>` and
-  a result or report in the project log as an experiment page or a journal entry (with none, its path named), and exits 0; a page elsewhere, which the Queue cannot open, is refused with
-  exit 2. It runs no `sot-fe` for a page; a session opens one only when its person asks, with `sot-fe docs`.
-  Everything else badges through `sot-fe preview` as before. `tests/test-show-result.sh`.
+- `show-result` sends every file through `sot-fe preview`, an `.html` page like any other, so a page is drawn live in the preview pane and no
+  browser opens (the maintainer, 2026-12-31: sessions still opened his browser for pages the preview draws). An absolute path under the
+  row's folder (`SOT_WORKSPACE_ROOT`) is sent relative to it, also where the folder is no repository. After a page `sot-fe preview` says that `sot-fe shown` tells whether it is
+  drawn, and `show-result` adds one hint, never a refusal: a result or a report belongs in the repo's project log, and a decision page on the question's
+  line as `Page: <absolute path>` (the maintainer, 2026-12-01: the Queue is for decisions); a page under `project-log/` gets none. `tests/test-show-result.sh`.
 - The `show-result` skill also tells a session to put text its person asks to paste on the clipboard itself (the
   maintainer, 2026-12-09: sessions copy for him): an OSC 52 copy written to the terminal of the row's agent, the process
   `sot-capsule` started, found through the session's own process ancestors, since a session's shell has no
@@ -866,7 +881,9 @@ of each.
   fact a line: the window with the ages of its input and its report, the session, `covered:` when the window draws no preview pane (a drawer
   at full height, a maximized pane, a layout with none), the file in the project and its absolute path, `pinned`, and the part in view (an
   image's region in the pixels of the image the window was sent (a smaller copy where the daemon downsampled a file past 6000 px and 20 MB, which the help and the skill tell a session to scale by the ratio of the file's size to the printed one), a page's number and region in the pixels of the page as
-  drawn, either of those with no region while a drawer or a maximized pane covers the preview, a picture with no region, the lines of text or of rendered markdown, no lines while the file is edited); or
+  drawn, either of those with no region while a drawer or a maximized pane covers the preview, a picture with no region, the lines of text or of rendered markdown, no lines while the file is edited); for an `.html` or `.htm` file a
+  `page:` line, which says that the page is drawn live, is on its way, or is not drawn, with the window's words of why and the lines of the text shown instead (a window that predates `web_page` is read by its view: no lines
+  for a page, which a page less than 2 s on its way also has, and the two reasons there can be in place of the window's words); or
   `preview empty`, `canvas`, `chat-picture` or `other: not a file of the project`; or `session none: ...` when the window shows
   no session of this computer (a session of another computer, this computer's default session, or none). A session the window does not show has no view to read, so the lines name the session it does
   show. Every string is the daemon's and prints with each C0 byte, DEL, C1 control (U+0080 to U+009F) and U+2028 and U+2029 a space (jq 1.6 forms, bash 3.2; `case_a_c1_control_and_a_line_separator_print_as_a_space`), so a name cannot

@@ -84,9 +84,24 @@ something changed or may have: look at the session before you run it again.
 
 `sot-fe shown` tells what the window your person used last shows in its
 preview: the session, the file, and the part in view (an image's region, a
-PDF's page and region, the lines of a text file). Run it when your person asks
+PDF's page and region, the lines of a text file), or, for an `.html` file,
+whether the page is drawn live or its text is shown instead, and why. Run it
+after you showed a page and must know that it is drawn, and when your person asks
 you to look at what they have open; the `show-result` skill's section "What
 your person is looking at" says how to read its lines and exit codes.
+
+## `docs`
+
+`sot-fe docs <workspace> <abs-path>` shows an HTML page, or a built site's
+folder, in the preview pane, where the window draws it live, and waits until
+the window says it is drawn. It opens the browser only where the preview
+cannot show the page (a window that draws no web pages, a page outside the
+session's folder, a link that starts with `/`, a script or a style from the
+internet), and its last line says why. `--browser` asks for the browser, for a
+person who asks for it; `--fe <host>`, `--direct`, `--direct-all` and
+`--shared` open the browser too, since a page in the preview has no right to
+answer. `show-result <page.html>` and `sot-fe preview` show a page the same
+way without the wait.
 
 ## `preview` / `reveal` flags
 

@@ -144,9 +144,10 @@ the page by the brief in `reader.md`: always for an answer that cannot be undone
 where you doubt the words. Say in the foot `On <date> another agent, new to this work, read this page alone and could decide
 from it.`, or `Nobody new to this work has read this page.`
 
-End the turn with the line from the page, word for word, and below it the same in a few sentences. Open the page nowhere:
-the line puts it into the Queue. If your person asks to see it by itself, or has no Queue (a Mac, a Wayland desktop),
-`sot-fe docs "$SOT_WORKSPACE" <absolute path> --direct` opens it in their browser with answer buttons.
+End the turn with the line from the page, word for word, and below it the same in a few sentences. Show the page nowhere else:
+the line puts it into the Queue. If your person asks to see it by itself, `show-result <page>` shows it in the preview, to
+read; the answer is given on the card or typed to you. Where they have no Queue (a Mac, a Wayland desktop) or ask for the
+browser, `sot-fe docs "$SOT_WORKSPACE" <absolute path> --direct` opens it in their browser with answer buttons.
 
 ## When the Queue asks for a page
 

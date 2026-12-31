@@ -198,7 +198,10 @@ show-result <path>
 ```
 
 For files inside a workspace, `sot-fe preview <workspace> <path>` badges the FE
-without force-switching the user's current view. Full verb/flag list:
+without force-switching the user's current view. An `.html` page is shown the same way and
+is drawn live in the preview pane; `sot-fe shown` says whether it is. The browser is for
+an address on the internet (`sot-fe open-url`) and for a person who asks for it
+(`sot-fe docs <workspace> <absolute path> --browser`). Full verb/flag list:
 `sot-fe --help` (`goto`, `mode`, `notify`, `open-url`, `repl run|eval|
 interrupt|status`, `type`, `screen`, `restart`, ...).
 

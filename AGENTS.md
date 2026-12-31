@@ -102,9 +102,9 @@ can't see:
 ## Show your results
 
 If your work produces something visual — a plot, an image, a PDF, a report,
-a built site — put it in the user's nav pane BEFORE telling them it's done:
+a page, a built site — put it in the user's nav pane BEFORE telling them it's done:
 
-    show-result <path>        # ~/.local/bin/show-result, on PATH
+    show-result <path>        # ~/.local/bin/show-result, on PATH; an .html page is drawn live there
 
 Show what is asked, unconditionally; your critical read rides along in text.
 Never end a turn that merely *names* a result path without having shown it.

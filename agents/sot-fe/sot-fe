@@ -5,7 +5,7 @@
 # socket (no comm relay, no FE LLM), and the daemon re-emits it as an
 # `fe.command` evt. The FE shows the target in place when it is already on
 # that workspace and otherwise badges it (see preview below). With no --fe, preview and reveal go to EVERY window;
-# every other verb, docs and open-url included, goes to ONE window, never all: the window in use, the one a person
+# every other verb, open-url and a page docs opens in the browser included, goes to ONE window, never all: the window in use, the one a person
 # used last, else the window that connected last (relaunch: only one used within five minutes); when the window used
 # last is away (asleep, closed), to NONE, and the send exits 2 naming that computer. A window counts as
 # used from the second key or button press in it (`fe.presence`). --fe <host> always scopes delivery to the
@@ -20,7 +20,7 @@
 #   sot-fe mode    <mode>             [--fe <host>]
 #   sot-fe notify  <text> [--level <l>] [--ws <workspace>] [--fe <host>]
 #   sot-fe open-url <http(s)-url>                  [--fe <host>]
-#   sot-fe docs    <workspace> <abs-path> [--direct | --direct-all] [--shared] [--fe <host>]
+#   sot-fe docs    <workspace> <abs-path> [--browser] [--direct | --direct-all] [--shared] [--fe <host>]
 #   sot-fe relaunch [--fe <host>] [--converge]
 #   sot-fe repl run  <workspace> <path>            [--fresh] [--timeout <s>] [--origin <who>]
 #   sot-fe repl eval <workspace> (--code <c> | --stdin) [--timeout <s>] [--origin <who>]
@@ -51,7 +51,8 @@
 #     each also: [--now <what runs>] [--value <n>] [--of <n>] [--read <Unix second>] [--every <seconds>]
 #   sot-fe widget clear [--name <n>]
 #
-#   preview  — preview <path> and expand the file tree to it. If the FE is
+#   preview  — preview <path> and expand the file tree to it; an .html page is
+#              drawn live there (`shown` says whether it is). If the FE is
 #              already on <workspace> it happens at once; otherwise it is
 #              badged and shown when the user next visits <workspace>. Only
 #              --urgent with --fe switches the view now.
@@ -70,12 +71,19 @@
 #              frontend has no proxy for the port — not that nothing was
 #              sent. Opens in one window, the window in use (the header
 #              above); --fe targets one.
-#   docs     — open a LOCAL .html/site (ABSOLUTE backend path) in the FE's OS
-#              BROWSER via docs.open (the `W` key, backend-triggered): the FE
-#              serves the file from backend disk over the forwarded site_serve
-#              port and opens it — runs JS/WebGL, no preview size caps. For a
-#              built site or a self-contained figure export. NOT an http URL
-#              (use open-url for those); path is confined to a workspace root.
+#   docs     — show a LOCAL .html page or a built site's folder (ABSOLUTE backend path) to the person. With no flag it goes to
+#              the preview pane, as `preview` does, where the window draws it live (scripts, WebGL, the files beside it, links to
+#              the site's other pages). It goes to the OS BROWSER of the window in use instead, and the answer says why, where
+#              the preview cannot show it: a window that draws no web pages (macOS, Wayland, an older window, no web view installed), a
+#              page outside <workspace>'s folder, one whose links start with /, one that loads a script or a style from the
+#              internet, which the preview never reaches. It looks at what the window shows for up to 8 s to say so. Where the
+#              window shows another session, the page is badged and drawn when that session is next on screen. Exit 0
+#              shown, badged or opened (the last lines say which); 2 `NOT SHOWN`: no window, one that is away, or one that
+#              keeps showing something else, such as a file being edited.
+#              --browser opens the page in the browser: for a person who asks for the browser. So do --fe, --direct,
+#              --direct-all and --shared, since a page in the preview has no right to answer. The browser gets it
+#              via docs.open (the `W` key, backend-triggered): the FE serves the file from backend disk over the forwarded
+#              site_serve port and opens it. NOT an http URL (use open-url for those); path is confined to a workspace root.
 #              --direct grants replies for <workspace> to this entry only and
 #              refuses a page outside that row's canonical project folder.
 #              --direct-all grants replies for all rows to this entry (list
@@ -212,7 +220,9 @@
 #              pixels of the image the window was sent: where that is not the file's own size, because the daemon sent a
 #              smaller copy of a file past 6000 px and 20 MB, scale the region by the ratio of the file's size to this one), `page <n> of <m>; zoom <z>; region x= y= w= h= of <W>x<H> px` (the
 #              pixels of the page as drawn), either of the two with `no region: nothing of it is drawn now` while the
-#              preview is covered, `picture: ...; no region`, `lines <a>-<b>`, `lines unknown` or `editing: ...`;
+#              preview is covered, `picture: ...; no region`, `lines <a>-<b>`, `lines unknown` or `editing: ...`,
+#              or, for a web page (an .html file), `page: drawn live, as a web page` with no lines, or `page: not drawn, the text of the file is shown instead: <why>` with the lines of that text
+#              (a page asked for in the last 2 s may read `still on its way`);
 #              or `preview empty`, `preview canvas`, `preview chat-picture`, `preview other: not a file of the project`; or,
 #              when the window shows no session of this computer (a session of another computer, this computer's default
 #              session, or none), `session none: ...`. A session the window does not show
@@ -400,6 +410,7 @@ CMD="${1:-}"; [ -n "$CMD" ] && shift || usage 1
 ENDPOINT=""
 FE=""          # --fe <host> → wire `target` fe@<host>
 URGENT=false
+BROWSER=false  # docs: open the page in the browser, never in the preview
 DIRECT=none   # docs: one entry's reply scope; never inferred from page contents
 SHARED=false  # docs: the whole grant's right to the shared-workspace page verbs; never inferred either
 CONVERGE=false   # --converge → relaunch exits 76 (pull + rebuild) instead of 75
@@ -436,6 +447,8 @@ while [ $# -gt 0 ]; do
                     [ "$DIRECT" = none ] || { echo "ERROR: choose only one of --direct and --direct-all" >&2; exit 1; }
                     case "$1" in --direct) DIRECT=row ;; --direct-all) DIRECT=all ;; esac
                     shift ;;
+        --browser)  [ "$CMD" = docs ] || { echo "ERROR: --browser is only for docs" >&2; exit 1; }
+                    BROWSER=true; shift ;;
         --shared)   [ "$CMD" = docs ] || { echo "ERROR: --shared is only for docs" >&2; exit 1; }
                     SHARED=true; shift ;;
         --fresh)    FRESH=true; shift ;;
@@ -490,6 +503,7 @@ source "$SCRIPT_DIR/sot-fe-chat.sh"
 source "$SCRIPT_DIR/sot-fe-shared.sh"
 source "$SCRIPT_DIR/sot-fe-version.sh"
 source "$SCRIPT_DIR/sot-fe-shown.sh"
+source "$SCRIPT_DIR/sot-fe-docs.sh"
 source "$SCRIPT_DIR/sot-fe-widget.sh"
 
 case "$CMD" in
@@ -570,14 +584,17 @@ case "$CMD" in
         if [ -n "$ROI" ]; then
             echo "  roi requested (source px): x=$RX y=$RY w=$RW h=$RH — FE clamps to image bounds" >&2
         fi
+        case "$(printf '%s' "$PATH_ARG" | tr '[:upper:]' '[:lower:]')" in
+            *.html|*.htm)
+                echo "a page is drawn live there, not as text: 'sot-fe shown' says whether it is, once your person is on this session. Where it says the text is shown instead, 'sot-fe docs $WS <absolute path>' opens the page in the browser and says why." ;;
+        esac
         ;;
     docs)
         WS="${POS[0]:-}"; PATH_ARG="${POS[1]:-}"
-        [ -n "$WS" ] && [ -n "$PATH_ARG" ] || { echo "usage: sot-fe docs <workspace> <abs-path> [--direct | --direct-all] [--shared] [--fe <host>]" >&2; exit 1; }
-        # docs.open (the FE `W` key, backend-triggered) serves a LOCAL .html/site
-        # from backend disk over the forwarded site_serve port and opens it in the
-        # FE's real browser (runs JS/WebGL, no preview size caps). Unlike
-        # preview/reveal it needs an ABSOLUTE backend path — the daemon stats it
+        [ -n "$WS" ] && [ -n "$PATH_ARG" ] || { echo "usage: sot-fe docs <workspace> <abs-path> [--browser] [--direct | --direct-all] [--shared] [--fe <host>]" >&2; exit 1; }
+        # sot-fe-docs.sh: the preview, else the browser through docs.open (the FE
+        # `W` key, backend-triggered). Unlike preview/reveal it needs an ABSOLUTE
+        # backend path, whichever of the two the page goes to: docs.open stats it
         # RAW and confines it to any workspace root, so a repo-relative node_id
         # would be resolved against sotd's CWD and fail. Refuse a relative path
         # rather than send a broken one; do NOT relativize.
@@ -592,17 +609,7 @@ case "$CMD" in
             [A-Za-z]:\\*) : ;;
             *)  echo "ERROR: sot-fe docs needs an ABSOLUTE backend path -- /unix/style or C:\windows\style (docs.open stats it raw, not a repo-relative node_id)." >&2; exit 1 ;;
         esac
-        # The daemon stats the path as sent, inside a JSON payload, where Git Bash converts
-        # nothing: a pipe: daemon, a native Windows process, gets its own spelling
-        # (sot_daemon_path); any other daemon gets the path as written.
-        _need_endpoint
-        PATH_ARG="$(sot_daemon_path "$PATH_ARG")" \
-            || { echo "ERROR: cannot give the path in the spelling of the daemon at $ENDPOINT (cygpath failed)" >&2; exit 1; }
-        # PATH_ARG is absolute here (the case above enforced it): it reaches jq on stdin
-        # (comm-lib-base.sh, free text and jq).
-        ARGS="$(printf '%s' "$PATH_ARG" | jq -Rsc --arg w "$WS" --arg scope "$DIRECT" --argjson shared "$SHARED" \
-            '{workspace:$w, path:., direct: (if $scope == "row" then {scope:$scope, workspace_id:$w} else {scope:$scope} end), shared:$shared}')"
-        send_fe_command docs "$ARGS"
+        send_docs "$WS" "$PATH_ARG"
         ;;
     goto)
         WS="${POS[0]:-}"

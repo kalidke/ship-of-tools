@@ -35,8 +35,8 @@ Two fixes:
 
 The path stays workspace-relative and backend-side — it resolves against
 the target workspace on the daemon's disk, not the FE machine's checkout,
-even though you're typing it on the FE. Same two rules apply to `docs` and
-`open-url`.
+even though you're typing it on the FE. An `.html` page is shown the same way,
+drawn live in the preview. Same two rules apply to `docs` and `open-url`.
 
 ## Manual fallback on a backend session (if `show-result` isn't on PATH)
 
