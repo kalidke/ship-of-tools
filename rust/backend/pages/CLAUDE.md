@@ -56,8 +56,10 @@ address still names it, it is marked then. One that changes its state or its goa
 the person has not scrolled or moved since the address came. The page posts nothing on account of these flags, and its `select`
 names a project alone.
 
-**The Queue alone.** `#queue` shows every question over the whole page: the cards in a column at the left, the decision page
-beside them (below them in a window too narrow for both), no bar and no project. `#queue=<session>` shows the questions of one
+**The Queue alone.** `#queue` shows every question over the whole page, with no bar and no project: the cards on the dark ground, all of the
+one width they have in the drawer, side by side in as many columns as fit, row after row, the newest first; the keys go along them in that
+order. A decision page puts them in one column at the left, the first where it stood, and has the room beside them (below them in a window too
+narrow for both); once it is shut they are in their rows again, the current card in sight. `#queue=<session>` shows the questions of one
 session. `<session>` is percent-encoded and equals the `row` or the `handle` of that session's entry in the answer to
 `states`; `row` is empty for a session of another computer, so an empty `<session>` means `#queue` and never such an entry.
 A `<session>` that cannot be decoded makes a fragment the page does not know. These heads need no shared record: they work
@@ -150,7 +152,7 @@ gone by with no key pressed. Words typed in a reply go in, and Enter there waits
 reply of the card that went, no pause is enough: no plain key does anything until the person presses Ctrl with the up or down
 arrow, or Escape, or clicks, and the next card says so, naming Ctrl with the up and down arrows. Ctrl with the up or down arrow
 is a move to a card, and a click is a choice: both end either wait, and what follows acts at once. Ctrl with the left or right
-arrow ends neither, since in a reply box these move the caret by words and a person still typing presses them; they open and
+arrow ends neither, since in a reply box with words these move the caret and a person still typing presses them; elsewhere they open and
 shut the decision page as always. Any other chord ends neither, and neither does an Escape that shuts a decision page. Enter,
 Space and d held down answer, tick, send and dismiss nothing. The rule is in `queue-common.js`, for every way the Queue is shown.
 
@@ -159,6 +161,11 @@ character is typing: in either wait it moves to no card and opens or shuts no de
 each move that writes nothing. Where neither move has such a key, the second with no key pressed is the wait after a reply's card
 went as well, since Escape is the window's and reaches the page only while the Queue alone shows a decision page, which it shuts: the
 next card says only that the question is gone, until that second has gone by.
+
+**In a reply box** with words in it, Ctrl with the left or right arrow moves the caret by a word and does nothing to the decision page. The
+hint at the head of the Queue alone, which names the key that opens one, is not shown while the keys are there. In an empty box there is no
+word to move over: Ctrl with the right arrow opens the page and with the left arrow shuts it, and the keys stay in the box. The same holds
+of other keys for the two that write no character.
 
 A session may ask something new while the person is answering it. When the question on the current card changes while the keys are
 on that card, the same second starts, words typed and the caret in them stay, and the card says "The question changed; read it
@@ -172,8 +179,11 @@ the answer is `{ "ok": true, "same": true }`: the address goes on answering and 
 as to an `open` without `shown`, and the address before it may have ended: a new frame takes the place of the old one. A host that
 does not know `shown` answers as it always did. Until the answer is in, the card answers nothing. The page compares no file itself.
 An `open` with `shown` that is refused or fails, or whose new address gives no page, takes no page away: the page shown stays, the card
-still answers nothing, and `open` is sent again after the next `states`, for as long as the question waits. The keys stay where they
-were; where the page itself had them, they go to the card, and the second starts.
+still answers nothing, and says no more that a click is the answer. `open` is sent once more while the question waits, one at a time: 3, 6,
+12 and then every 30 s after the one before failed. One that ran out of time (`handler_timeout`, or no answer in 8 s) is not sent once more,
+since the host may still be at it, and each keeps one of the few places it has for what pages ask. A question asked anew is asked about at
+once. When it has lasted 8 s, the line at the foot of the page says so, and that the card answers again once the page is closed. The keys
+stay where they were; where the page itself had them, they go to the card, and the second starts.
 
 **The reader's place.** Each time a decision page has stopped scrolling, the script that the host puts in it tells the page around it where
 its reader is, with `{ type: 'sot-place', near, by, top }`: the text of the heading above (at most 200 characters), the pixels below it, and
@@ -200,7 +210,7 @@ box again when the same question is asked again. Another question that comes aft
 is shut, has an empty box.
 
 **A press answers what it was on.** Between a press of the pointer and its release nothing is shown, shut or taken away beside the card
-pressed. So the first press on an answer gives it, whatever page is shown.
+pressed. So the first press on an answer gives it, whatever page is shown. Only the first button is a press.
 
 After any number of clicks in a decision page shown, and after a drag that selects words in it, the keys go back to where they were on
 the card, and the second starts. What is selected in the page stays selected, and a button of the page does its work; a field of the

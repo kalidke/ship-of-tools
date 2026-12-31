@@ -78,6 +78,7 @@ const channel = async (verb, handle, text, id, embed = false, shown = '') => {
         answer && answer.code === 'page_outside' ? "The decision page is outside this session's workspace." :
         answer && answer.code === 'not_a_row' ? 'The session is gone.' : 'Ship of Tools refused this page action.'));
       error.checkReply = response.status === 503 && answer && answer.code === 'handler_timeout';
+      error.late = response.status === 503 && !!answer && answer.code === 'handler_timeout';
       error.noReplyScope = verb === 'reply' && response.status === 403 && answer && answer.code === 'no_reply_scope';
       error.embedUnsupported = verb === 'open' && embed && response.status === 409 && answer && answer.code === 'embed_unsupported';
       throw error;
@@ -93,7 +94,7 @@ const channel = async (verb, handle, text, id, embed = false, shown = '') => {
     if (verb === 'reply' && !received) error.checkReply = true;
     if (error.name === 'AbortError') {
       const timeout = new Error('Ship of Tools did not answer in time.');
-      timeout.checkReply = error.checkReply;
+      timeout.checkReply = error.checkReply; timeout.late = true;
       throw timeout;
     }
     throw error;
@@ -135,7 +136,9 @@ const scrollKey = (event) => {
 };
 // person: () => the name of the person the page belongs to, or ''. openPage(card): asked to show the page of a card that has
 // one. onCurrent(card): told the current card (or null) each time it is set or drawn again. shownPage(): the card whose page is shown, or
-// null; pageShut is called once it was shut, and card.left says what became of the question of a page being read.
+// null; pageShut is called once it was shut. foot(card): the words under the page that is read. rereads(card, anew): it is asked whether that
+// page changed (anew: the first time since the question was asked), and rereads(null) that it is known; noWord(late): that this failed (late: it ran
+// out of time); due(card): whether to ask once more.
 const createList = ({ around = [], openPage, shownPage = () => null, onCurrent = () => {}, blocked: blockedGroup, prompts, promptCards, empty, scrollRoot = null, reply = false, onCount = () => {}, isActive = () => true,
   person = () => '', snapshotTitle = 'Ship of Tools has not answered yet' }) => {
   const cards = new Map(), answered = new Map(), pendingCards = new Set();
@@ -172,7 +175,8 @@ const createList = ({ around = [], openPage, shownPage = () => null, onCurrent =
   let pressed = null;
   const beside = (moved) => onCurrent(current, moved);
   const release = () => { const p = pressed; pressed = null; if (p && p.due) beside(p.moved); };
-  window.addEventListener('pointerdown', () => { pressed = pressed || { due: false, moved: false }; setHold(null, false); }, true);
+  // only the first button is a press (with Ctrl it is the second one, on a Mac): the menu of the second takes the release, in WebKitGTK
+  window.addEventListener('pointerdown', (event) => { if (event.button || event.ctrlKey) return; pressed = pressed || { due: false, moved: false }; setHold(null, false); }, true);
   for (const up of ['pointerup', 'pointercancel']) window.addEventListener(up, () => setTimeout(() => { release(); if (!hold) setHold(null); pageShut(); }, 0), true);
   window.addEventListener('keydown', (event) => {
     const key = event.key, writes = KEYS.writes(event), inField = editable(event.target), dismisses = KEYS.is('queue.dismiss', event); release();
@@ -240,9 +244,9 @@ const createList = ({ around = [], openPage, shownPage = () => null, onCurrent =
     if (editable(target) && !inReply) return;
     if (event.key === 'Escape') setHold(null);   // one that shut a page ends no wait, and is not seen here
     if (ticks(event)) return;
-    const next = KEYS.is('queue.next', event);
+    const next = KEYS.is('queue.next', event), typing = inReply && (!!target.value || KEYS.writes(event));   // over words Ctrl with an arrow moves the caret
     // the drawer (queue.js) shows a card's page, and has the key that shuts it
-    if (current && !inReply && KEYS.is('queue.page.open', event)) {
+    if (current && !typing && KEYS.is('queue.page.open', event)) {
       event.preventDefault(); event.stopPropagation();
       if (!event.repeat && current.page) current.open.click();
       return;
@@ -277,15 +281,28 @@ const createList = ({ around = [], openPage, shownPage = () => null, onCurrent =
   };
   const gateHint = 'Tick “I understand” first (Space).';
   // A card answers nothing while its question is away under the page that is read, nor while Ship of Tools is asked whether that page changed
-  let again = null;
+  // since: when that was first asked; refused: whether it failed since; failed: how often, since the question was asked last; askAt: when to ask once more, or 0
+  // while an ask is on its way. Each ask takes one of the few places Ship of Tools has for what pages ask, and where a folder does not answer it keeps that
+  // place after it has said that the time ran out. So there is one at a time, 3, 6, 12 and then 30 s after the one before failed, and none after one that
+  // ran out of time, until the question is asked anew
+  let again = null, since = 0, refused = false, failed = 0, askAt = 0;
   const paused = (card) => !!card.left || again === card;
-  const rereads = (card) => { const was = again; again = card; for (const c of [was, card]) if (c) controls(c); };
+  const rereads = (card, anew = false) => {
+    const was = again; again = card; askAt = 0;
+    if (card !== was) since = 0; if (card !== was || anew) failed = 0;
+    if (card && !since) { since = Date.now(); refused = false; }
+    for (const c of [was, card]) if (c) controls(c);
+  };
+  const noWord = (late) => { refused = true; askAt = late ? Infinity : Date.now() + ([3, 6, 12][failed] || 30) * 1000 - 500; failed++; };   // half a second less, since a draw comes every 3 s
+  const due = (card) => again === card && !!askAt && Date.now() >= askAt;
+  // the line at the foot of the page that is read: what became of its question, or, once it has lasted, that nobody says whether the page changed
+  const foot = (card) => !card ? '' : card.left || (again === card && refused && Date.now() - since > 8000 ? 'Ship of Tools does not say whether this page has changed, so its card does not answer. Close the page, and the card answers again.' : '');
   const answerReady = (card) => live && direct && !card.busy && !card.pending && !paused(card);
   const gated = (card) => answerReady(card) && !!card.caution && !card.check.checked;
   const canAnswer = (card) => answerReady(card) && !gated(card);
   const controls = (card) => {
     card.dismiss.disabled = !live || !direct || card.busy || !!card.pending;
-    card.dismiss.setAttribute('aria-disabled', String(paused(card)));
+    card.dismiss.setAttribute('aria-disabled', String(paused(card))); card.node.classList.toggle('paused', paused(card));
     card.goto.disabled = !live || card.busy;
     card.open.disabled = !live || card.busy || (!card.page && (!direct || card.making || !!card.pending));
     // The "I understand" tick guards the answer buttons, where one stray click would count. A typed reply takes no tick:
@@ -483,7 +500,7 @@ const createList = ({ around = [], openPage, shownPage = () => null, onCurrent =
     card.left = !row ? 'This question has ended: its session is gone.' :
       asks ? 'This question has ended: its session asks something else now. Close this page to see it.' :
       ['idle', 'done'].includes(row.state) ? 'This question has ended: its session does not ask it any more.' : 'The session is working now. Its question may come back.';
-    reading = { card, asks };
+    reading = { card, asks }; since = failed = 0; if (askAt) askAt = 1;   // back, it is asked about at once
     return [...rows.filter((item) => item !== row), card.data];
   };
   // its page is shut, or another is shown in its place: the card goes, or shows what its session asks now
@@ -601,7 +618,7 @@ const createList = ({ around = [], openPage, shownPage = () => null, onCurrent =
     card.input.title = card.send.title = live ? '' : snapshotNote;
     card.check.title = live ? '' : snapshotNote;
     for (const chip of card.options.querySelectorAll('button')) chip.title = live ? '' : snapshotNote;
-    setText(card.note, live ? direct ? 'Your click is the answer; it goes straight to the session.' : noScopeNote : snapshotNote);   // not seen while the question is away, as the time above
+    setText(card.note, live ? direct ? 'Your click is the answer; it goes straight to the session.' : noScopeNote : snapshotNote);   // not seen while the card is paused (.q.paused)
     setText(card.waiting, row.waiting ? 'Meanwhile: ' + row.waiting : '');
     card.waiting.hidden = !row.waiting;
   };
@@ -693,7 +710,7 @@ const createList = ({ around = [], openPage, shownPage = () => null, onCurrent =
     }
     return shown.length;
   };
-  return { render, activate, pageShut, rereads, shownAgain, say: showResult, focusCurrent, restoreCurrent };
+  return { render, activate, pageShut, rereads, noWord, due, foot, shownAgain, say: showResult, focusCurrent, restoreCurrent };
 };
 window.WaitingQueue = { parseQuestion, localTime, age, channel, use, ticks, given, scrollKey, createList };
 })();

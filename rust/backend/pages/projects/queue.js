@@ -18,8 +18,8 @@
 // Queue, and do nothing else there: the frame is told, once a key event, with the message { type: 'sot-scroll', by: 'line' or 'page', dir: 1 or -1 }, and what Ship of Tools
 // puts in a web page it serves for a frame does the scrolling. A picture or plain text has none of it, and is not scrolled. The same tells where the reader
 // is, each time the page has stopped scrolling, and takes it back once a page written again is loaded: { type: 'sot-place', near, by, top }.
-// The page may ask for the Queue alone (alone), over the whole window with no bar: the same drawer, its cards at the same width,
-// for one session or for every one, beside its page or beside a line that names the key that shows it. It is then the page's address that
+// The page may ask for the Queue alone (alone), over the whole window with no bar: the same drawer, its cards at the same width in as many columns
+// as fit, for one session or for every one, or in one column beside the page shown. It is then the page's address that
 // opens and closes it: its own key and Escape do not, there is no close button, and Escape shuts the page shown. A card outside what is
 // asked for is hidden and kept, so that the words of a reply stay; and the drawer comes back with its current card where it stood.
 //   window.ProjectsQueue.mount({ frame, root, skin, host, redraw, source, title, person, onRows, shown, projects })
@@ -63,11 +63,11 @@ async function mount(o) {
   pane.hidden = true;
   pane.innerHTML = '<header><h2 id="queue-page-name"></h2><button type="button" id="queue-page-close" aria-label="Close the page" title="Close the page">&#215;</button></header><p role="status">Opening the page\u2026</p><p id="queue-page-line" role="status" hidden></p>';
   frame.appendChild(pane);
-  // beside the Queue alone, while no page is shown: the key that shows the current card's page
+  const $ = (id) => drawer.querySelector('#' + id);
+  // at the head of the Queue alone, while no page is shown: the key that shows the current card's page
   const room = make('p', { id: 'queue-room' });
   room.hidden = true;
-  frame.appendChild(room);
-  const $ = (id) => drawer.querySelector('#' + id);
+  $('queue-close').before(room);
   // its button, for the skin's bar: the Queue, how many wait, and its key
   const button = make('button', { type: 'button', class: 'lq-b', 'aria-controls': 'queue-drawer', 'aria-expanded': 'false', title: 'The Queue: what waits on you' + K.hint('overview.queue') });
   // inside a project the count is that project's, and the button says so beside it
@@ -106,9 +106,10 @@ async function mount(o) {
     if (!f || e.source !== f.contentWindow || !m || m.type !== 'sot-place' || typeof m.near !== 'string' || m.near.length > 200 || !Number.isFinite(m.by) || !Number.isFinite(m.top)) return;
     PAGE.place = { type: 'sot-place', near: m.near, by: m.by, top: m.top };
   });
+  function sayFoot() { const line = pane.querySelector('#queue-page-line'), words = list.foot(PAGE.card); line.hidden = !words; if (line.textContent !== words) line.textContent = words; }
   // the pane for a page on its way
   function clearPane(card) {
-    PAGE.at = ''; list.rereads(null);
+    PAGE.at = ''; list.rereads(null); sayFoot();
     if (PAGE.said) { list.say(PAGE.said, ''); PAGE.said = null; }
     const old = pane.querySelector('iframe'), had = !!old && old === document.activeElement; if (old) old.remove();
     if (had) giveKeys();   // a click into it a moment ago: the keys would fall to nothing
@@ -119,20 +120,20 @@ async function mount(o) {
   // the question and when it was asked are part of it, since a session may have written the page again for a new one, or for the same one asked again.
   // For the same one Ship of Tools is told the address shown, and says whether the page changed: the same, which stays as it is, or a new address,
   // where the frame is told where the reader was. Any other page starts at its top. Where it does not say, or the new address gives no page, the page
-  // shown stays too, and it is asked again at the next draw, but not while the question is away
+  // shown stays too, and it is asked once more when that is due (list.due), but not while the question is away
   function showPage(card) {
     const about = JSON.stringify([card.handle, card.page, card.data.question || card.data.summary]), key = about + card.statusAt;
-    if (PAGE.card && (PAGE.key === key || card.left && PAGE.at)) return;
+    const anew = PAGE.key !== key; if (PAGE.card && (card.left && PAGE.at || !anew && !list.due(card))) return;
     const shown = PAGE.card && PAGE.about === about ? PAGE.at : '', n = ++PAGE.n;
     if (PAGE.about !== about) PAGE.place = null;
     PAGE.key = key; PAGE.card = card; PAGE.about = about;
-    if (shown) list.rereads(card); else clearPane(card);
+    if (shown) list.rereads(card, anew); else clearPane(card);
     PAGE.turn = PAGE.turn.then(async () => {
       if (n !== PAGE.n) return;
       try {
         const { url, same } = await WQ.channel('open', card.handle, undefined, undefined, true, shown);
         if (n !== PAGE.n) return;
-        if (shown && same) { list.rereads(null); return; }
+        if (shown && same) { list.rereads(null); sayFoot(); return; }
         if (!url) throw new Error('this Ship of Tools cannot show a page here, and opened it in the browser.');
         if (typeof url !== 'string' || !/^\/(?![/\\])/.test(url)) throw new Error('Ship of Tools gave an address outside this page\u2019s own.');
         // a frame does not say that its page is missing or is a file the browser would save, so the address is asked first
@@ -148,7 +149,7 @@ async function mount(o) {
         pane.appendChild(f);
       } catch (err) {
         if (n !== PAGE.n) return;
-        if (shown && PAGE.at === shown) { PAGE.key = ''; return; }
+        if (shown && PAGE.at === shown) { list.noWord(err.late || err.name === 'TimeoutError'); return; }
         shutPage(true); PAGE.said = card;
         list.say(card, 'The page is not shown: ' + (err.embedUnsupported ? 'this window cannot show one page inside another.' : err.name === 'TimeoutError' ? 'its file did not come in time.' : err.message), false, true);
       }
@@ -163,19 +164,23 @@ async function mount(o) {
     if (keys && lost) list.focusCurrent();
     pane.hidden = true; frame.classList.remove('lq-paged');
     const f = pane.querySelector('iframe'); if (f) f.remove();
-    list.pageShut();
+    list.pageShut(); inSight();
   }
+  // the Queue alone lays its cards out anew where a page is shut or the window has another size: the current one is brought into sight, and one of the
+  // first row with the words above it
+  const inSight = () => { if (!ALONE || !now) return; const b = $('queue-body'), was = b.scrollTop, first = b.querySelector('.q:not([hidden])'); now.node.scrollIntoView({ block: 'nearest' }); if (b.scrollTop !== was && first && below({ node: first }) === below(now)) b.scrollTop = 0; };
   // told the Queue's current card each time it is set: the pane shows that card's page, or shuts
   function followCard(card, moved) {
     now = card; sayRoom(); if (ALONE && moved) ALONE.to = card;
     if (!PAGE.card) return;
     if (!card || !card.page || !PAGE.card.node.isConnected) { shutPage(true); return; }
-    const line = pane.querySelector('#queue-page-line'); line.hidden = !card.left; if (line.textContent !== card.left) line.textContent = card.left || '';
-    showPage(card);
+    sayFoot(); showPage(card);
   }
+  // not while that key moves the caret over words typed in a reply
   function sayRoom() {
-    room.hidden = !ALONE || !now || !now.page;
-    room.textContent = (K.name('queue.page.open') || 'The button on the card') + ' shows this question\u2019s decision page here.';
+    const at = document.activeElement;
+    room.hidden = !ALONE || !now || !now.page || at === now.input && !!at.value;
+    room.textContent = (K.name('queue.page.open') || 'The button on the card') + ' shows the decision page of the current question.';
   }
   // the title, as the head of this file says it
   const TITLE = document.title;
@@ -193,9 +198,10 @@ async function mount(o) {
   let last = null;   // where the keys were last in the drawer
   document.addEventListener('focusin', (e) => {
     if (drawer.contains(e.target)) last = e.target; else if (!pane.contains(e.target)) shutPage();
-    sayKeys();
+    sayKeys(); sayRoom();
   });
-  document.addEventListener('focusout', () => setTimeout(sayKeys, 0));
+  document.addEventListener('focusout', () => setTimeout(() => { sayKeys(); sayRoom(); }, 0));
+  drawer.addEventListener('input', sayRoom);
   // the keys to where they were on the current card, else to the card
   const giveKeys = () => list.focusCurrent(last);
   const letGo = () => { if (holds()) document.activeElement.blur(); };
@@ -268,7 +274,7 @@ async function mount(o) {
   const place = () => { const r = (o.shown ? o.shown() : root).getBoundingClientRect(), f = frame.getBoundingClientRect(); drawer.style.top = pane.style.top = `${ALONE ? 0 : Math.max(0, r.top - f.top + skin.top)}px`; };
   // each time the skin has drawn: the drawer's place, and its rows again when the project in front changed
   new MutationObserver(() => { place(); const sc = scopeNow(); if ((sc ? sc.id : '') !== scopeId) render(); }).observe(root, { attributes: true, attributeFilter: ['data-drawn'] });
-  window.addEventListener('resize', place);
+  window.addEventListener('resize', () => { place(); inSight(); });
   let before = null;   // where the keys were when the Queue opened, to give them back
   function open(on) {
     if (ALONE || on === !drawer.hidden) return;
@@ -331,7 +337,8 @@ async function mount(o) {
   window.addEventListener('keydown', (e) => {
     if (e.defaultPrevented || e.isComposing || WQ.ticks(e)) return;
     const t = e.target, typing = editable(t), inQueue = drawer.contains(t);
-    if (PAGE.card && active() && K.is('queue.page.close', e) && (!typing || t.type === 'checkbox')) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) shutPage(true); return; }
+    const empty = !!now && t === now.input && !t.value && !K.writes(e);   // a reply with no words for the caret to move over
+    if (PAGE.card && active() && K.is('queue.page.close', e) && (!typing || t.type === 'checkbox' || empty)) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) shutPage(true); return; }
     // a key that is also one of the Queue's is the Queue's alone while the keys are in it, a card current or none
     if (active() && !typing && ['next', 'previous', 'page.open', 'dismiss'].some((a) => K.is('queue.' + a, e))) { e.preventDefault(); e.stopPropagation(); return; }
     if (ALONE) return;
