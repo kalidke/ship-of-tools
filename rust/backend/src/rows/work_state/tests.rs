@@ -143,6 +143,9 @@ fn an_answered_question_goes_only_if_it_still_stands() {
     assert_eq!((e.get("question"), shows(&e).0), (None, "working"), "the turn the answer started goes on");
     let (e, write) = after(json!({"question": "newer", "state": "blocked"}), Event::Answered("q".into()));
     assert_eq!((write, e["question"].as_str()), (false, Some("newer")), "a replaced question stands");
+    let again = "q Options: (a) yes; (b) no. Recommend (b). Page: /project/other.html";
+    let (e, write) = after(json!({"question": again, "state": "blocked"}), Event::Answered("q Options: (a) yes; (b) no. Recommend (a).".into()));
+    assert_eq!((write, e.get("question")), (true, None), "the same question asked again, with another recommendation and page, is ended");
     let (_, write) = after(json!({"note": "n"}), Event::Answered("q".into()));
     assert!(!write, "no question stands");
     // A dialog's answer carries the dialog's own question: it never ends a card the session stamped, whether the dialog's

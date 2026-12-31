@@ -206,8 +206,8 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   `{request_id, workspace_id, handle, outcome, detail}` with `outcome` `sent`, `held`, `refused` or `unknown`. Rows is told
   whether the reply answers the row's question: one from the Widgets page does not, which its grant's place says
   (`Capability::is_widgets_page`), whatever its request says, and one from any other page does. Such a page may say which
-  question, as the Queue's does, in the member `question`: the start of the text that `states` gave of it, 300 characters (code points) or all of
-  a shorter one. Rows refuses the answer as `question_changed` where the session asks another, or none; without the member, or with a null, it is for the
+  question, as the Queue's does, in the member `question`: the start of its text and its options as `states` gave them, put together by the page's contract ("The same question"), 300 characters (code points) or all of
+  a shorter one, and empty for a card that shows no question. Rows refuses the answer as `question_changed` where the session asks another, or none, and an empty one where it asks any; without the member, or with a null, it is for the
   question that stands as it comes, and one that is no text is 400 `bad_request`. No line of the log has it. The page
   may name its `request_id` (1 to 64 of `A-Za-z0-9-_`); a repeated id answers its receipt again and types nothing.
   A scoped reply's deadline is 15 s (every other verb's is 5 s); a page that misses it reads the outcome from `states.replies`, rows' newest

@@ -1,13 +1,26 @@
 use super::*;
 
-/// A page names a question by the first 300 characters of the text it was told, counted as code points, and the whole of a shorter one.
+/// A question is another one for the person where its text or an option is, and not where the recommendation or the page is.
+#[test]
+fn another_text_or_option_is_another_question_and_no_other_recommendation_or_page_is() {
+    let line = "Land it? Options: (a) merge; (b) send back. Recommend (a). Page: /project/decision.html";
+    for again in ["Land it? Options: (a) merge; (b) send back.", "Land it? Page: /project/other.html. Options: (a) merge; (b) send back. I recommend (b), since it is late."] {
+        assert!(same(line, again), "{again}");
+    }
+    for other in ["Land it now? Options: (a) merge; (b) send back.", "Land it? Options: (a) merge; (b) wait.", "Land it? Options: (a) send back; (b) merge.", "Land it?", ""] {
+        assert!(!same(line, other), "{other}");
+    }
+}
+
+/// A page names a question by the first 300 characters of its text and its options, counted as code points, and the whole of a shorter one.
 #[test]
 fn a_question_is_named_by_its_first_300_characters() {
     let long = "\u{1f331}".repeat(300);
     let line = format!("  {long}, or not? Options: (a) yes; (b) no. Page: /project/decision.html");
-    assert!(named(&long, &line) && named(&parts(&line).question, &line));
+    assert!(named(&long, &line) && named(&asked(&line), &line));
     assert!(!named(&long[4..], &line), "299 of them name another question");
-    assert!(named("Land it?", "Land it? Options: (a) yes; (b) no.") && !named("Land", "Land it?") && !named("Land it?", ""));
+    assert!(named("Land it? (a) yes (b) no", "Land it? Options: (a) yes; (b) no. Recommend (a).") && !named("Land it?", "Land it? Options: (a) yes; (b) no."));
+    assert!(named("Land it?", "Land it?") && !named("Land", "Land it?") && !named("Land it?", ""));
     assert!(named("", "") && !named("", "Land it?"), "an empty name is for a session that asks nothing");
 }
 

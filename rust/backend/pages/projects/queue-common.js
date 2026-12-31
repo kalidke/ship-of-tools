@@ -37,8 +37,8 @@ const requestId = () => 'q-' + Date.now().toString(36) + '-' + Math.random().toS
 const notTaken = 'Ship of Tools did not take the answer; reopen the page.';
 const CHANGED = 'The question changed; read it again.';
 // An answer that Ship of Tools refused since the question it names stands no more: said until the next look at the rows tells which, under the question the session
-// asks now, and where it asks none
-const STALE = 'the question on this card has changed or ended since.', NEWER = 'Not sent: the question changed; this is the new one.', OVER = 'this question has ended.';
+// asks now, where it asks the same again, and where it asks none
+const STALE = 'the question on this card has changed or ended since.', AGAIN = 'the question had ended, and is asked again now: answer once more.', NEWER = 'Not sent: the question changed; this is the new one.', OVER = 'this question has ended.';
 const stale = (detail) => /^question_changed\b/.test(String(detail || ''));
 const refusal = (detail) => ({
   draft: "there is unsent text at this session's prompt. Go to the session, send or clear it, then press again.",
@@ -53,15 +53,16 @@ const refusal = (detail) => ({
 // The keys the cards are worked with, which the page tells it (use); cards.js says what they answer.
 let KEYS = null;
 const use = (keys) => { KEYS = keys; };
-// What a reply says of the question it is about, as `states` gave it: its first 300 characters, by which Ship of Tools sees whether it still stands. Of
-// a row that asks without a question (a prompt, a dialog) nothing is said.
-const named = (row) => Array.from(row.question || '').slice(0, 300).join('');
+// What makes a question another one for the person, here and in Ship of Tools: its text and its options with their letters. The recommendation and the page
+// do not. A reply names the question it is about by the first 300 characters of that; a row that asks without a question (a prompt, a dialog) has an empty name.
+const asked = (row) => (row.question || '') + (row.options || []).map((o) => ` (${o.key}) ${o.text}`).join('');
+const named = (row) => Array.from(asked(row)).slice(0, 300).join('');
 const channel = async (verb, handle, text, id, embed = false, shown = '', question = '') => {
   const request = handle === undefined ? { verb } : { verb, handle };
   if (verb === 'open' && embed) request.embed = true;
   if (verb === 'open' && shown) request.shown = shown;
   if (text !== undefined) request.text = text;
-  if (verb === 'reply') { request.request_id = id || requestId(); if (question) request.question = question; }
+  if (verb === 'reply') { request.request_id = id || requestId(); request.question = question; }
   const body = JSON.stringify(request);
   if (new TextEncoder().encode(body).length >= 4096) throw new Error('This page action is too large for Ship of Tools.');
   const controller = new AbortController();
@@ -490,8 +491,10 @@ const createList = ({ around = [], openPage, shownPage = () => null, onCurrent =
       showNotice(card, "look at the session's pane.", true);
       card.unsure = pending;
     } else {
-      showResult(card, card.statusAt === pending.statusAt ? 'Sent to ' + card.handle + '.' : '', false, true);   // not under a question asked since
-      if (pending.hide && cards.get(card.handle) === card && card.statusAt === pending.statusAt) hideSent(card.handle, pending.statusAt, Date.now() + 30000);
+      // not under a question asked since; the same one asked again while its answer was typed was ended by that
+      const its = card.statusAt === pending.statusAt || !pending.outcome && card.asks === card.sentFor;
+      showResult(card, its ? 'Sent to ' + card.handle + '.' : '', false, true);
+      if (pending.hide && cards.get(card.handle) === card && its) hideSent(card.handle, card.statusAt, Date.now() + 30000);
     }
     const accepted = outcome === 'sent' || outcome === 'held';
     if (!pending.hide && accepted) card.making = !card.page;
@@ -541,7 +544,7 @@ const createList = ({ around = [], openPage, shownPage = () => null, onCurrent =
   };
   for (const { handle, statusAt, until } of readKept()) if (until) hideSent(handle, statusAt, until);
   const waits = (row) => ['blocked', 'prompt', 'dialog'].includes(row.state);
-  const asksOf = (row) => JSON.stringify([row.question || row.summary, row.options, row.recommend, row.irreversible, row.paneOnly]);   // the question itself
+  const asksOf = (row) => JSON.stringify(row.question ? asked(row) : row.summary || '');   // the question itself
   // A page that is read stays until the person shuts it. Where its question does not wait any more (its session works, asks something else
   // or is gone), the card stays beside it as it was, with the row it had, and card.left says what became of the question; it answers
   // nothing and is not counted. Asked again, it is an ordinary card again. One the person answered or dismissed goes as ever.
@@ -645,8 +648,11 @@ const createList = ({ around = [], openPage, shownPage = () => null, onCurrent =
     const kept = card.asks === undefined && unsent.get(row.handle); if (kept && kept.asks === asks) card.input.value = kept.words;
     if (kept && (live || kept.asks === asks)) unsent.delete(row.handle);
     card.changed = row.state === 'blocked' && other; card.asks = asks;
-    if (card.questionKey !== questionKey) { clearNotice(card, false); card.feedback.textContent = card.result.textContent = ''; card.questionKey = questionKey; card.stood = false; if (!other) card.missed = 0; }
-    if (other) { card.news = card.missed ? NEWER : CHANGED; if (card.missed) tell(card, NEWER); card.missed = 0; card.changedAt = performance.now(); }
+    // "Not sent" stays until the person does something on the card: under the same question asked again as it was, or as that the question is asked again
+    // where it had ended; under another one as that this is the new one
+    const lost = !card.notice.hidden && !card.unsure, before = card.told.textContent === NEWER;
+    if (card.questionKey !== questionKey) { if (other || !lost) clearNotice(card, false); else if (card.missed) showNotice(card, AGAIN); card.feedback.textContent = card.result.textContent = ''; card.questionKey = questionKey; card.stood = false; if (!other) card.missed = 0; }
+    if (other) { card.news = lost || before ? NEWER : CHANGED; if (lost) tell(card, NEWER); card.missed = 0; card.changedAt = performance.now(); }
     // The tick clears each time the question is asked, since its page may say something else now. Under another question words typed go where the page
     // of the one before was read on without it, and where the new one cannot be undone, since a reply is sent without the tick.
     if (card.acknowledgement !== acknowledgement) { card.check.checked = false; card.acknowledgement = acknowledgement; }
@@ -666,16 +672,19 @@ const createList = ({ around = [], openPage, shownPage = () => null, onCurrent =
     const options = (Array.isArray(row.options) ? row.options : parsed.options).slice().sort((a, b) => String(a.key).localeCompare(String(b.key)));
     const approve = asksYes(card.question.textContent);
     const answers = options.length ? options : approve ? [null] : [];
-    const signature = JSON.stringify([answers, row.recommend]);
+    const signature = JSON.stringify(answers);
     if (card.signature !== signature) {
       card.signature = signature;
       card.options.replaceChildren(...answers.map((option) => {
-        const recommended = option && option.key === row.recommend;
-        const chip = element('button', 'opt' + (recommended ? ' rec' : ''), option ? option.key + ' ' + option.text + (recommended ? ' · recommended' : '') : 'Approve');
-        chip.type = 'button';
+        const chip = element('button'); chip.type = 'button';
         chip.addEventListener('click', () => answer(card, option ? optionReply(option) : 'approve'));
         return chip;
       }));
+    }
+    // another recommendation is no other question: the keys stay on their answer
+    for (const [i, option] of answers.entries()) {
+      const chip = card.options.children[i], recommended = !!option && option.key === row.recommend;
+      chip.className = 'opt' + (recommended ? ' rec' : ''); setText(chip, option ? option.key + ' ' + option.text + (recommended ? ' · recommended' : '') : 'Approve');
     }
     card.options.hidden = !answers.length;
     setText(card.open, card.page ? 'Open decision page' : card.making ? 'Making the page…' : 'Make decision page');
@@ -746,7 +755,7 @@ const createList = ({ around = [], openPage, shownPage = () => null, onCurrent =
     const spot = (row) => (row.state === 'blocked' ? 'a ' : 'b ') + row.handle, stood = new Map(steady ? order.map((name, i) => [name, i]) : []);   // one that goes from the one group to the other is new there
     if (stood.size) {
       waiting.reverse().sort((a, b) => (stood.get(spot(a)) ?? Infinity) - (stood.get(spot(b)) ?? Infinity) || 0);   // of several that come at once the newest is the last
-      for (const row of waiting) if (!stood.has(spot(row))) fresh.add(row.handle);
+      for (const row of waiting) if (!stood.has(spot(row)) && !cards.get(row.handle)?.over) fresh.add(row.handle);
     } else fresh.clear();
     waiting.sort((a, b) => (a.state !== 'blocked') - (b.state !== 'blocked')); order = waiting.map(spot);
     const shown = scope ? waiting.filter((row) => scope(row)) : waiting;

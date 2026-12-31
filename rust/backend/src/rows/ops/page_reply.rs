@@ -15,7 +15,7 @@ use crate::comm::wake::{type_if_free, WakeOutcome};
 use crate::daemon_log::Typed;
 use crate::pages::site::verbs::Asked;
 use crate::rows::run::headless::HeadlessError;
-use crate::rows::work_state::{question::named, write_event_on_host, Event};
+use crate::rows::work_state::{question, write_event_on_host, Event};
 use crate::rows::{handle::bound_handle, Workspaces};
 
 fn answer(req_id: u64, outcome: &str, detail: impl Into<String>) -> HandlerOutput {
@@ -126,7 +126,7 @@ fn attempt_unlogged(rows: &Workspaces, Held { workspace_id, handle, line, questi
             return Err("the row is not Ready");
         }
         // An answer is for the question it was given for and for no other, also where that one is replaced as the prompt is watched.
-        match question.as_ref().map(|given| question_of(handle).map(|stands| stands == *given)) {
+        match question.as_ref().map(|given| question_of(handle).map(|stands| question::same(&stands, given))) {
             Some(Ok(false)) => Err(QUESTION_CHANGED),
             Some(Err(())) => Err("could not read the row's question"),
             _ => Ok(()),
@@ -230,7 +230,7 @@ pub(crate) async fn submit(rows: Workspaces, request_id: String, workspace_id: S
     }
     tokio::task::spawn_blocking(move || {
         let question = (!matches!(asked, Asked::Nothing)).then(|| question_of(&handle).unwrap_or_default());
-        let other = matches!((&asked, &question), (Asked::Named(name), Some(stands)) if !named(name, stands));
+        let other = matches!((&asked, &question), (Asked::Named(name), Some(stands)) if !question::named(name, stands));
         let held = Held { request_id, workspace_id, handle, line: line.into(), question, last_attempt: None };
         if other {
             return settle(held, "refused", QUESTION_CHANGED.into());

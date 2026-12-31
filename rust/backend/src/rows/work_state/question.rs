@@ -71,13 +71,25 @@ pub(crate) fn parts(text: &str) -> Parts {
     out
 }
 
-/// How much of a question's text a page sends to name it, in characters (Unicode code points): some pages' requests have 4 KiB, and a question may be longer.
+/// How much of a question a page sends to name it, in characters (Unicode code points): some pages' requests have 4 KiB, and a question may be longer.
 const NAME: usize = 300;
 
-/// Whether `name` is the start of the question that `line` asks, as a page is told of it (`Parts::question`): its first [`NAME`] characters,
-/// and all of a shorter one. A line that asks nothing has the empty name.
+/// What makes a question another one for the person: its text and its options with their letters, each as ` (letter) text`. The recommendation
+/// and the page do not: the same question asked again may have others. The Queue's page puts it together in the same way (`asked`).
+fn asked(line: &str) -> String {
+    let Parts { question, options, .. } = parts(line);
+    options.iter().fold(question, |asked, o| format!("{asked} ({}) {}", o.key, o.text))
+}
+
+/// Whether the two lines ask the person the same question.
+pub(crate) fn same(a: &str, b: &str) -> bool {
+    asked(a) == asked(b)
+}
+
+/// Whether `name` is the start of what `line` asks: its first [`NAME`] characters, and all of a shorter one. A line that asks nothing
+/// has the empty name, and no other line has.
 pub(crate) fn named(name: &str, line: &str) -> bool {
-    name.chars().take(NAME).eq(parts(line).question.chars().take(NAME))
+    name.chars().take(NAME).eq(asked(line).chars().take(NAME))
 }
 
 /// What a question's card asks the person to tick before an answer: the words after `Irreversible:` and those after an

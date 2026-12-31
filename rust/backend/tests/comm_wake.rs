@@ -2003,7 +2003,7 @@ fn answer_in(response: &str) -> serde_json::Value {
     serde_json::from_str(response.split_once("\r\n\r\n").expect("a body").1).expect(response)
 }
 
-/// The Queue's answer for the question its card shows, named by the first 300 characters of what `states` told of it: its receipt.
+/// The Queue's answer for the question its card shows (`question_told`), named by its first 300 characters: its receipt.
 async fn answer_naming(queue: &str, question: &str, text: &str) -> serde_json::Value {
     let name: String = question.chars().take(300).collect();
     let ask = serde_json::json!({"verb": "reply", "handle": HANDLE, "text": text, "question": name});
@@ -2012,11 +2012,12 @@ async fn answer_naming(queue: &str, question: &str, text: &str) -> serde_json::V
     answer["receipt"].clone()
 }
 
-/// The question that `states` tells the Queue of the row.
+/// The question that `states` tells the Queue of the row, with its options, as the Queue puts them together to name it.
 async fn question_told(queue: &str) -> String {
     let states = answer_in(&post_verb(queue, serde_json::json!({"verb": "states"})).await);
     let row = states["rows"].as_array().and_then(|rows| rows.iter().find(|row| row["handle"] == HANDLE)).unwrap_or_else(|| panic!("{states}"));
-    row["question"].as_str().unwrap().to_string()
+    let options = row["options"].as_array().unwrap().iter().map(|o| format!(" ({}) {}", o["key"].as_str().unwrap(), o["text"].as_str().unwrap()));
+    row["question"].as_str().unwrap().to_string() + &options.collect::<String>()
 }
 
 const WIDGETS_ANSWER: &str = "0.42 (pressed 2026-12-30 09:15:00 -07:00)";
@@ -2056,8 +2057,9 @@ async fn an_answer_from_a_widget_leaves_the_question_standing() {
 }
 
 /// An answer that names the question its card shows is typed only while the session asks that one: where another stands, or none, or where
-/// another takes its place as the prompt is watched, it is refused, nothing is typed and the question that stands is not ended. A question of
-/// any length is named by its start, and no word of it is in the log.
+/// another takes its place as the prompt is watched, it is refused, nothing is typed and the question that stands is not ended. One with other
+/// options is another; one asked again with another recommendation or page is the same, and is ended by the answer. What a page sends from a card that
+/// shows no question is for no question asked since. A question of any length is named by its start, and no word of it is in the log.
 #[tokio::test]
 async fn an_answer_that_names_another_question_than_the_one_asked_is_refused() {
     let _serial = SERIAL.lock().await;
@@ -2065,13 +2067,13 @@ async fn an_answer_that_names_another_question_than_the_one_asked_is_refused() {
     let long = format!("Which bed \u{e9}\u{1f331} is \"first\"? {}", "The soil \u{e9}\u{1f331}. ".repeat(300));
     let first = format!("{long} Options: (a) north; (b) south. Recommend (a). Page: /home/beds.html");
     let second = "Delete the beds? Options: (a) yes; (b) no. Recommend (b).";
-    let mut row = start_full("pr-q-named", None, false, &[], &PAGES, (1, 0), HANDLE).await;
+    let mut row = start_full("pr-q-named", None, false, &[], &PAGES, (2, 0), HANDLE).await;
     prepare_page_reply(&row).await;
     let mut window = page_window(&row).await;
     let queue = page_url(&mut window, op::PROJECTS_PAGE, serde_json::json!({})).await;
     ask(&row, &first);
     let shown = question_told(&queue).await;
-    assert_eq!(shown, long.trim());
+    assert_eq!(shown, format!("{} (a) north (b) south", long.trim()));
 
     let refused = |receipt: serde_json::Value| {
         assert_eq!((receipt["outcome"].as_str(), receipt["detail"].as_str().unwrap().split(':').next()), (Some("refused"), Some("question_changed")), "{receipt}");
@@ -2086,10 +2088,18 @@ async fn an_answer_that_names_another_question_than_the_one_asked_is_refused() {
     assert_eq!(question_now(&row).as_deref(), Some(second), "an answer to another question ended the one that stands");
     set_entry(&row.env, serde_json::json!({"host": TEST_STATE_HOST, "workspace_id": row.ws}));
     refused(answer_naming(&queue, &shown, "(a) north").await);
+    ask(&row, "Which bed? Options: (a) north; (b) south.");
+    refused(answer_naming(&queue, "Which bed? (a) east (b) west", "(a) east").await);
+    refused(answer_naming(&queue, "", "Dismissed").await);
+    assert!(question_now(&row).is_some(), "what was sent from a card with no question ended one");
     assert!(received(&row).is_empty() && !row.screen_has("north").await, "an answer to a question that does not stand was typed");
 
     ask(&row, &first);
-    let receipt = answer_naming(&queue, &shown, "(a) north").await;
+    let (receipt, _) = tokio::join!(answer_naming(&queue, &shown, "(a) north"), async {
+        row.hold().reached_async(1).await;
+        ask(&row, &format!("{long} Page: /home/other.html Options: (a) north; (b) south. I recommend (b), since it rained."));
+        row.hold().release(1);
+    });
     assert!(["sent", "held"].contains(&receipt["outcome"].as_str().unwrap()), "{receipt}");
     wait_for("the question's end", || question_now(&row).is_none()).await;
     wait_for("the answer", || !received(&row).is_empty()).await;

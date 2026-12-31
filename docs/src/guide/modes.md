@@ -471,7 +471,8 @@ heading you were reading, or at the same height where that heading is gone; a pi
 asks now. A question that you answer or dismiss closes its page at once.
 
 An answer is for the question its card shows. Where the session has put another in its place in the seconds before you press, or asks none any more, nothing is sent: the card says so,
-and shows the new question, or goes after six seconds.
+and shows the new question, or goes after six seconds. What a card says of an answer that was not sent stays until you do something on it. The same question asked again, also with another
+recommendation or another decision page, is the same one: your answer goes in.
 
 Where the daemon does not say within eight seconds whether a page was changed, the line at the foot says so: the card answers nothing until it does, or until you close the page.
 

@@ -147,11 +147,11 @@ presses the button the keys are on, with a page shown or not.
 **The cards keep their places.** The list, in the drawer and alone, is newest first as the person opens it, with the sessions stuck on a prompt
 after the questions. While it is shown the cards stay in the order they have, and a new one comes last, of several the newest the last; one that was gone and is back is a
 new one, and so is one whose session is stuck now, among those. A question asked again, and one put in the place of another, keep the place
-of their card. Each of these is an opening: the drawer opened, the address come to `#queue` or `#queue=<session>` or gone from one to the
-other or from them, and another project in front; with an address of the Queue the answer to the next `states` counts too, which is asked
+of their card. Each of these is an opening: the drawer opened, the address come to `#queue` or `#queue=<session>`, gone from one to the
+other or from them, or given `&keys` where it had none, as the window does when it opens the Queue again, and another project in front; with an address of the Queue the answer to the next `states` counts too, which is asked
 for at once. A page that was hidden and is shown again is not opened again.
 
-A card that came at the end can be out of sight. The head then says how many there are, "1 new, at the end", until each has been in sight, the
+A card that came at the end can be out of sight, but for one that only stays to say that its question has ended. The head then says how many there are, "1 new, at the end", until each has been in sight, the
 whole card or 120 pixels of it; a press on these words goes to the first of them. They have their own room, so no card moves as they come and go.
 
 Cards still move where one before them goes, or where one above them in a column grows. Where cards in sight moved and the person did not move them, a press or a key that
@@ -190,25 +190,30 @@ on that card, the same second starts, words typed and the caret in them stay, an
 again." until the person does something on the card other than open its decision page. Where the new question cannot be undone the
 words typed go, since a reply is sent without the tick on "I understand".
 
-**A reply names the question it is about.** `question` is the text that `states` gave as the row's `question` when it was last drawn on the
-card, its first 300 characters counted as Unicode code points, and nothing else about it: not its options, nor its page. An answer, a typed
-reply, a dismissal and the wish for a decision page all carry it. A row whose `question` is empty, as that of a session stuck on a prompt or
-a dialog, has a reply without the member. The host compares it with the same cut of the question that stands as the reply comes. Where
-another one stands, or none, it types nothing into the session, and its receipt is `refused` with a `detail` that begins with
-`question_changed`. A reply without the member is taken for the question that stands. A host that does not know the member passes it over.
-A question that differs from the one before only in its options, or after its first 300 characters, is not told from it.
+**The same question.** One rule says it for the page and for the host: a question is its text and its options with their letters. The
+recommendation, the page and the time do not count: with another of these it is the same question asked again. As one text it is the row's
+`question` as `states` gave it, then each of its `options` in their order as ` (letter) text`: `Land it? (a) merge (b) wait`.
+
+**A reply names the question it is about.** `question` is the first 300 characters of that text, counted as Unicode code points, as the row
+was last drawn on the card. An answer, a typed reply, a dismissal and the wish for a decision page all carry it. A row whose `question` is
+empty, as that of a session stuck on a prompt or a dialog, has an empty one, which fits only where no question stands. The host compares it
+with the same cut of the question that stands as the reply comes, and the whole of the two again just before it types. Where another one
+stands, or none, it types nothing into the session, and its receipt is `refused` with a `detail` that begins with `question_changed`. A
+reply without the member is taken for the question that stands. A host that does not know the member passes it over. A question that differs
+from the one before only after its first 300 characters is not told from it as the reply comes.
 
 Such an answer was not given, and its card does not go as an answered one does. It says "Not sent: the question on this card has changed or
 ended since." until the next answer to `states`. Where the session asks something else, the card then shows that question under the words
-"Not sent: the question changed; this is the new one.", which stay until the person does something on the card other than open its decision
-page, and a question that changed under the person's hands does all else that is said above: the second starts, and words typed stay or go.
+"Not sent: the question changed; this is the new one.", and where the same question is asked again it says "Not sent: the question had
+ended, and is asked again now: answer once more." Both stay until the person does something on the card other than open its decision
+page, or the card goes. So do the words of an answer that was not sent for any other reason, and where another question comes they become those that this is the new one. A question that changed under the person's hands does all else that is said above: the second starts, and words typed stay or go.
 Where the question has ended, the card says "Not sent: this question has ended.", answers nothing, is not counted, and goes 6 s after the
 answer was refused. While a decision page is shown the card stays with it, as below. The same holds of an answer that waited for the session
 and is refused then, and of one whose receipt is found in `states` later; after the page was loaded again meanwhile, only a card that asks
 something else says it. The page sends no answer twice: to check on one it reads the receipts, by `request_id`.
 
 The same question may be asked again, with a later `status_at`. On the card only the tick on "I understand" clears then, as at every
-asking; words typed, the caret and the keys stay, and nothing waits. The session may have written the decision page again meanwhile, so
+asking, and another recommendation is marked; words typed, the caret and the keys stay, and nothing waits. Asked again while an answer to it is on its way, it is answered by that. The session may have written the decision page again meanwhile, so
 `open` is sent once more with `shown`, the address of the page shown. Where neither that page nor any file served for it has changed since,
 the answer is `{ "ok": true, "same": true }`: the address goes on answering and the page stays as it is. Any other answer is a new address,
 as to an `open` without `shown`, and the address before it may have ended: a new frame takes the place of the old one. A host that

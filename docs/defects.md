@@ -482,7 +482,6 @@ owned by `docs/CLAUDE.md`.
   30 s, though the session had the answer. The page stops waiting after 15 s and reads the outcome from `states`. Every other wait
   on the way has a bound, about 41 s together; on a computer starved of processor time an answer took 2.3 s. Not seen in use.
 
-
 ## capsule
 
 - **PARKED-CLIENT-CUT-COUNT** [note] `fe_attach`'s parked-client test asserts "a parked client was cut" from the
@@ -1129,6 +1128,10 @@ owned by `docs/CLAUDE.md`.
   pixels, and the card of the sessions of no project, which stands there, is covered whole until the Queue is closed. The line of
   cards and a project's own screen make room for the Queue; the Sandbox page does not
   (`rust/backend/pages/projects/queue.js`, `page.js`). For a later delivery of the page's source.
+- **QUEUE-CTRL-LEFT-OVER-WORDS-WITH-A-REBOUND-KEY** [note] Read on 2026-12-31. With a decision page open the page's title names `queue queue.page` and not `left`, so `Ctrl+ArrowLeft` over words in a reply reaches the page only as the default key of `queue.page.close`. For a person who
+  gave that action another key the window takes it and the caret does not move (`sayKeys` in `rust/backend/pages/projects/queue.js`). `left` cannot simply be added: the window leaves Escape to the page by the two names standing alone (`page_by_title`).
+- **QUEUE-MOVED-WORDS-IN-THE-COLOR-OF-SENT** [note] Read on 2026-12-31. A card says `The cards just moved; press again.` in the line and the green of `Sent to ...`, though nothing was sent (`showResult` in `rust/backend/pages/projects/queue-common.js`, `.result` in `base.css`).
+- **QUEUE-GROUP-OF-PROMPTS-NEVER-SHOWN** [note] Read on 2026-12-31. The Queue has a group `Stuck on a prompt` for rows in the state `prompt` or `dialog`, which no daemon of this repository says: a session with a dialog open is `blocked`. The group, its place in the order and its checks can go in a landing of their own.
 
 ## fe-net
 

@@ -154,7 +154,7 @@ pub(crate) fn apply_event(entry: &mut Map<String, Value>, event: &Event, now: &s
             return Ok(true);
         }
         Event::Dialog(text) if text.is_empty() => return Err(Refused),
-        Event::Answered(asked) if !is_set(entry, "question") || text_of(entry, "question") != asked => return Ok(false),
+        Event::Answered(asked) if !is_set(entry, "question") || !question::same(text_of(entry, "question"), asked) => return Ok(false),
         Event::Declare(d @ (Declaration::Blocked | Declaration::Waiting), text) if text.as_deref().unwrap_or("").is_empty() => {
             let own = if *d == Declaration::Blocked { "question" } else { "waiting" };
             if text_of(entry, own).chars().all(|c| c == '\n') {

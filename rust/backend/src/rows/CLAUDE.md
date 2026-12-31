@@ -495,12 +495,14 @@ Page replies:
   closing line still can, so the skills `sot-comm` and `widget` tell a session how such a line looks and to close with its
   question again.
 - An answer is typed only while the question it was given for stands: that is read with the row's binding at each prompt check, the last just
-  before the typing, and another, or none, is `refused: question_changed`, with nothing typed and nothing ended. The question is the one its page names
-  (`Asked::Named`, by the start of its text, `work_state::question::named`), else the one that stood as the request came. One that names another is refused before
+  before the typing, and another, or none, is `refused: question_changed`, with nothing typed and nothing ended. One rule says what is the same question, here, in the page
+  and where an answer ends one (`work_state::question::same`): its text and its options with their letters, and not the recommendation or the page, so one stamped again with
+  another of these takes the answer and is ended by it. The question is the one its page names
+  (`Asked::Named`, by the start of that, `question::named`; an empty name is for a row that asks nothing), else the one that stood as the request came. One that names another is refused before
   it supersedes an answer that waits. Limits: two questions alike in their first 300 characters are one to a page; one replaced in the moment
-  between the last check and the Enter gets the answer typed, and is not ended by it; and where the registry cannot be read as an answer comes that names its question, it is
+  between the last check and the Enter gets the answer typed, and is not ended by it; and where the registry cannot be read as an answer comes, the answer is
   refused as if the question had changed. Proofs: `tests/comm_wake.rs::an_answer_that_names_another_question_than_the_one_asked_is_refused`,
-  `question::tests::a_question_is_named_by_its_first_300_characters`.
+  `question::tests::{a_question_is_named_by_its_first_300_characters, another_text_or_option_is_another_question_and_no_other_recommendation_or_page_is}`.
 - Behavior proofs: `tests/page_channel.rs::page_reply_rechecks_the_mark_the_handle_and_the_target_without_resuming_it`,
   and the `page_reply` tests in `tests/comm_wake.rs` (real stub-agent input, refused panes, concurrent typings and a
   changed handle). These tests use scratch homes only.
@@ -577,7 +579,7 @@ its name:
   set it" and the Closed defects entry say it in a clause and point here. A question ends by the session's own act (a
   closing marker line, or a stamp of working, idle, done or waiting; a `blocked` stamp replaces its text) or by one of two
   answers that prove themselves, and no door reads what a person typed. Each answer names the question it answers, as
-  `Event::Answered(q)`, and ends it only if the row's question still is `q`, so a question the session replaced meanwhile
+  `Event::Answered(q)`, and ends it only if the row's question still is `q` (`question::same`), so a question the session replaced meanwhile
   stands, and an answer with no text ends nothing. The card's door: the daemon writes it when its `page.reply` has typed
   the card's or a decision page's answer with outcome `sent`, on an entry of its own computer (`ops/page_reply.rs`,
   `answered`; `q` is the row's question as the daemon read it at the request, and a held reply carries it). The
