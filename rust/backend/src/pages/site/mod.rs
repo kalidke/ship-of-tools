@@ -276,17 +276,20 @@ pub(super) fn set_root_scoped(owner: u64, site: Site, entry: &str, scope: ReplyS
 }
 
 /// The nonce of `owner`'s grant for `place`, a slot's or a page of the release's: the one it holds when it was made for the same
-/// page, authority and site roots, else a new grant that ends the old one (its URL answers 404) and the page it framed. A
-/// grant for such a place is never in the eviction queue, so eight ordinary opens never end it. `None` if the CSPRNG couldn't be read.
-pub(super) fn set_place_root(owner: u64, place: Place, site: Site, entry: &str, scope: ReplyScope, shared: bool) -> Option<String> {
+/// page, authority and site roots, else a new grant. It ends every other grant of that place (its URL answers 404) and the page that
+/// one framed, but for those the caller `keeps`. A grant for such a place is never in the eviction queue, so eight ordinary opens
+/// never end it. `None` if the CSPRNG couldn't be read.
+pub(super) fn set_place_root(owner: u64, place: Place, site: Site, entry: &str, scope: ReplyScope, shared: bool, keeps: &[String]) -> Option<String> {
     let grant = Grant::new(site, entry, scope, shared).at(place);
     let nonce = random_token()?;
     let mut roots = SITE_ROOTS.write().unwrap_or_else(|p| p.into_inner());
-    let held = roots.iter().find(|(_, (held_owner, g))| *held_owner == owner && g.place() == place).map(|(n, (_, g))| (n.clone(), g.same_as(&grant)));
-    match held {
-        Some((held, true)) => return Some(held),
-        Some((held, false)) => end_grant(&mut roots, &held),
-        None => {}
+    let held = roots.iter().filter(|(_, (held_owner, g))| *held_owner == owner && g.place() == place).map(|(n, (_, g))| (n.clone(), g.same_as(&grant)));
+    let (same, others): (Vec<_>, Vec<_>) = held.collect::<Vec<_>>().into_iter().partition(|(_, same)| *same);
+    for (other, _) in others.iter().filter(|(other, _)| !keeps.contains(other)) {
+        end_grant(&mut roots, other);
+    }
+    if let Some((held, _)) = same.into_iter().next() {
+        return Some(held);
     }
     roots.insert(nonce.clone(), (owner, Arc::new(grant)));
     Some(nonce)
@@ -306,7 +309,7 @@ pub(super) fn grant_release_page(owner: u64, place: Place, folder: &Path) -> std
             "page_missing",
         ));
     }
-    set_place_root(owner, place, Site::plain(folder.to_path_buf()), "index.html", ReplyScope::All, place == Place::Projects)
+    set_place_root(owner, place, Site::plain(folder.to_path_buf()), "index.html", ReplyScope::All, place == Place::Projects, &[])
         .ok_or_else(|| (RNG_UNAVAILABLE.to_string(), "rng_unavailable"))
 }
 

@@ -38,7 +38,10 @@ name is in this crate's one op table.
    (`docs_open_grows_by_a_defaulted_shared_right_and_old_payloads_grant_none`). `DocsOpenReq.slot` is the same: `PageSlot`
    (`none`, `home_base`, `preview`) defaulting to `none` and left out of the frame when `none`, both named variants from the
    first release that has the field so a later step adds none an older daemon cannot decode
-   (`docs_open_slot_defaults_and_none_is_left_out`). `projects.page`, a window's ask for the address of the Projects page
+   (`docs_open_slot_defaults_and_none_is_left_out`). `DocsOpenReq.keeps`, the grants of that slot the window still uses, and
+   `DocsOpenRes.stands`, how the page's file stands, are the same: left out where there are none, so an older window holds one page
+   of the slot as before, and an answer without `stands` tells a newer one that its daemon does
+   (`docs_open_names_the_pages_kept_and_its_answer_how_the_file_stands`). `projects.page`, a window's ask for the address of the Projects page
    that came with the daemon's release, is an op of its own and no field of `docs.open`: its request is `{}` with every member
    ignored, its reply `docs.open`'s (`DocsOpenRes`) or `{error, code}`, and a daemon older than it answers
    `{"error": "unknown op: projects.page"}`, so it adds no protocol number and no hello flag. `widgets.page` is the same for the release's
@@ -677,7 +680,7 @@ Same on all three; the blocking codec is the one the ssh bridge and shell wrappe
   for the new `page.reply` op. Older daemons refuse the unknown op; older windows drop `page_reply` commands, so no
   protocol integer change is needed.
 - `src/ops/pages.rs` also holds `ReplyScope`, tagged by `scope`: `none`, `row` with `workspace_id`, or `all`.
-  `DocsOpenReq { path, direct, shared, slot }` defaults its scope to `none`, `shared` to false and `slot` to `none`; pages canonicalizes the requested row id or slug and
+  `DocsOpenReq { path, direct, shared, slot, keeps }` defaults its scope to `none`, `shared` to false, `slot` to `none` and `keeps` to none; pages canonicalizes the requested row id or slug and
   attaches authority to one entry. HTTP `states.reply_scope` uses this same representation. The opener's field
   survives the frontend encoder; a missing field means no authority, including with an older frontend that drops it.
   `PageReplyReq.hold` is an additive field defaulting to false (the bar's request): with it, a busy row holds the

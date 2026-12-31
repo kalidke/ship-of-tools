@@ -315,6 +315,9 @@ pub async fn handle_docs_open(
     // link styles resolve. A project's `__site` / genhtml trees open via W again.
     let links = root_relative_links(&entry).await;
     let root_relative = !links.is_empty();
+    // How the page's file stands now: looked at after the read above, which has a network's file system ask for its state anew, and
+    // before the window loads it, so a change from here on is another word.
+    let stands = if req.slot == PageSlot::None { None } else { tokio::fs::metadata(&entry).await.ok().and_then(|file| crate::pages::site::links::file_word(&file)) };
     // A slot's grant lives on the prefix server alone: the pool holds one site per window and mints its secret anew at
     // each open, so a root-relative page could not keep a slot's grant.
     if req.slot != PageSlot::None && root_relative {
@@ -408,7 +411,7 @@ pub async fn handle_docs_open(
         let nonce = if req.slot == PageSlot::None {
             crate::pages::site::set_root_scoped(owner, site, &rel, direct, req.shared)
         } else {
-            crate::pages::site::set_place_root(owner, req.slot.into(), site, &rel, direct, req.shared)
+            crate::pages::site::set_place_root(owner, req.slot.into(), site, &rel, direct, req.shared, &req.keeps)
         };
         let Some(nonce) = nonce else {
             return Ok(err(crate::pages::site::RNG_UNAVAILABLE.into(), "rng_unavailable"));
@@ -421,7 +424,7 @@ pub async fn handle_docs_open(
         )
     };
 
-    let res = DocsOpenRes { url };
+    let res = DocsOpenRes { url, stands };
     let (_, rev) = session.snapshot().await;
     Ok(vec![(
         Frame::res(req_id, op::DOCS_OPEN, serde_json::to_value(res)?).with_rev(rev),
@@ -449,7 +452,7 @@ pub async fn handle_release_page(req_id: u64, name: &'static str, session: &Sess
         Err(("only a window is given a page of the release".to_string(), "not_a_window"))
     };
     let payload = match answer {
-        Ok(url) => serde_json::to_value(DocsOpenRes { url })?,
+        Ok(url) => serde_json::to_value(DocsOpenRes { url, stands: None })?,
         Err((words, code)) => {
             tracing::warn!(name, code, %words, "a page of the release refused");
             json!({ "error": words, "code": code })

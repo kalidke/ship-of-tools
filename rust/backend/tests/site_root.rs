@@ -422,3 +422,38 @@ async fn a_slot_open_keeps_the_url_of_the_same_page_and_ends_it_for_another_site
     drop(w);
     env.kill_daemon_bounded().await;
 }
+
+/// The preview's pages: the window names those it keeps and their URLs go on answering; the answer says how the file stands, the
+/// same word until the file is another, also on the window's next connection.
+#[tokio::test]
+async fn a_window_keeps_the_previews_pages_it_names_and_hears_when_a_file_has_changed() {
+    let env = daemon("siteroot-pages-kept");
+    let page = |name: &str| env.daemon_project_root.join(format!("code/{name}/page.html"));
+    for name in ["a", "b", "c"] {
+        write(&page(name), "<p>first</p>");
+        write(&page(name).with_file_name("data.txt"), name);
+    }
+    async fn open_preview(conn: &mut Conn, id: u64, path: &Path, keeps: &[&str]) -> (String, String) {
+        let keeps: Vec<_> = keeps.iter().map(|url| url.split('/').nth(3).expect("the grant's name")).collect();
+        let reply = call(conn, id, op::DOCS_OPEN, json!({ "path": path, "slot": "preview", "keeps": keeps })).await.payload;
+        let said = |field: &str| reply[field].as_str().unwrap_or_else(|| panic!("{field} in {reply}")).to_string();
+        (said("url"), said("stands"))
+    }
+    let mut w = window(&env).await;
+    let (a, a_stands) = open_preview(&mut w, 2, &page("a"), &[]).await;
+    let (b, _) = open_preview(&mut w, 3, &page("b"), &[&a]).await;
+    assert_eq!((status(&a, "data.txt").await, status(&b, "data.txt").await), (200, 200), "a page kept can still fetch");
+    drop(w);
+    let mut w = window(&env).await;
+    assert_eq!(open_preview(&mut w, 4, &page("a"), &[&b]).await, (a.clone(), a_stands.clone()), "the next connection: the same page, unchanged");
+    write(&page("a"), "<p>other</p>");
+    let (again, stands) = open_preview(&mut w, 5, &page("a"), &[&b]).await;
+    assert_eq!(again, a);
+    assert_ne!(stands, a_stands, "the file was written again, at the same length");
+    let (c, _) = open_preview(&mut w, 6, &page("c"), &[&b]).await;
+    assert_eq!((status(&a, "data.txt").await, status(&b, "data.txt").await, status(&c, "data.txt").await), (404, 200, 200), "the page let go");
+    let ordinary = open_reply(&mut w, 7, &page("a")).await;
+    assert!(ordinary.get("stands").is_none(), "an ordinary open says nothing of the file: {ordinary}");
+    drop(w);
+    env.kill_daemon_bounded().await;
+}

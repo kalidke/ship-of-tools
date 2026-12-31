@@ -147,6 +147,17 @@ impl Stamp {
     }
 }
 
+/// A file's stamp as one word, for a window to compare with the one it was told before; `None` where the file does not say.
+pub(in crate::pages) fn file_word(file: &std::fs::Metadata) -> Option<String> {
+    let stamp = Stamp::of(file)?;
+    let at = |time: SystemTime| time.duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
+    #[cfg(unix)]
+    let id = format!("{:x}.{:x}", stamp.id.0, stamp.id.1);
+    #[cfg(not(unix))]
+    let id = "";
+    Some(format!("{:x}.{:x}.{:x}.{id}", stamp.bytes, at(stamp.written), at(stamp.changed)))
+}
+
 /// Run `git` in `dir` with the repo-selecting env removed, stdin null, and a
 /// 10 s limit. `Err(true)` = git ran and exited nonzero (not a repo, or a
 /// refusal, first stderr line included); `Err(false)` = it could not run or

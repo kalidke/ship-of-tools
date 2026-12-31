@@ -135,7 +135,7 @@ mod slot_tests {
     use super::*;
 
     fn open_at(owner: u64, slot: PageSlot, root: &str, entry: &str, scope: ReplyScope, shared: bool) -> String {
-        set_place_root(owner, slot.into(), Site::plain(PathBuf::from(root)), entry, scope, shared).expect("nonce")
+        set_place_root(owner, slot.into(), Site::plain(PathBuf::from(root)), entry, scope, shared, &[]).expect("nonce")
     }
 
     fn open(owner: u64, slot: PageSlot, entry: &str) -> String {
@@ -191,6 +191,29 @@ mod slot_tests {
         let again = open(OWNER, PageSlot::Preview, "next.html");
         assert!(root_for(&preview).is_none() && root_for(&again).is_some());
         assert!(root_for(&home).is_some(), "a preview open leaves the home base's URL served");
+        remove_root(OWNER);
+    }
+
+    /// The window says which of its slot's pages it still uses, and the open ends the others: the daemon counts none. A window that
+    /// names none holds the page it opened last, and a name that is not of the slot's grants keeps nothing.
+    #[test]
+    fn an_open_ends_the_slots_pages_the_window_does_not_name() {
+        const OWNER: u64 = 8_000_000_241;
+        let preview = |root: &str, keeps: &[&String]| {
+            let keeps: Vec<String> = keeps.iter().map(|k| k.to_string()).collect();
+            set_place_root(OWNER, Place::Preview, Site::plain(PathBuf::from(root)), "a.html", ReplyScope::None, false, &keeps).expect("nonce")
+        };
+        let live = |nonces: &[&String]| nonces.iter().map(|n| root_for(n).is_some()).collect::<Vec<_>>();
+        let home = open(OWNER, PageSlot::HomeBase, "index.html");
+        let a = preview("/a", &[]);
+        let b = preview("/b", &[&a]);
+        let c = preview("/c", &[&a, &b]);
+        assert_eq!(live(&[&a, &b, &c]), [true, true, true]);
+        assert_eq!(preview("/a", &[&b, &c]), a, "a page still held keeps its URL");
+        let d = preview("/d", &[&a, &c, &home]);
+        assert_eq!(live(&[&a, &b, &c, &d, &home]), [true, false, true, true, true], "the one it let go");
+        let e = preview("/e", &[]);
+        assert_eq!(live(&[&a, &c, &d, &e, &home]), [false, false, false, true, true], "a window that names none, as an older one does");
         remove_root(OWNER);
     }
 

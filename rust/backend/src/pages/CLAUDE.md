@@ -60,13 +60,20 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
 - A window keeps its last eight prefix sites (`SITES_PER_WINDOW`): opening a question's page leaves the queue page
   live. The ninth open evicts the oldest nonce; `remove_root` removes every nonce of the owner. The pool still keeps
   one site per owner, so opening a second pool site replaces the first.
-- A window may hold one more grant for each place a page fills in it, `DocsOpenReq.slot`: `home_base` (the page that
-  fills the window) and `preview` (the page in the preview pane); `none`, the default, is an ordinary open. The slot is
+- A window may hold more grants in the places a page fills in it, `DocsOpenReq.slot`: `home_base` (the page that
+  fills the window) and `preview` (the pages in the preview pane, of which a window keeps more than one); `none`, the default, is an ordinary open. The slot is
   the grant's own (`Grant::place`, a type of pages' own with the wire's two slots and the Projects page's place), outside the eight (ordinary opens never evict it), and lasts as long as its window
   (`remove_root`). A slot open made for the same page, reply scope, shared right and site roots answers the grant held
   (a page with no reply scope has no entry to compare, so another page of the same site answers it too); any other
-  ends the old URL (it answers 404) and the page that grant framed (its embed grant), and mints a new one
-  (`site::set_place_root`). A slot's open takes its scope and
+  mints a new one. Each open ends every other grant of its slot, whose URL then answers 404, with the page it framed (its embed
+  grant), but for those it names in `DocsOpenReq.keeps` (`site::set_place_root`): the window says which of its pages it still uses, and
+  the daemon counts none, so the two cannot disagree. A window that names none, as every one before 0.8 does, holds one. A page the
+  window has let go of is served until its next open in that slot, or the window's end.
+  The answer to a slot's open says how the page's file stands (`DocsOpenRes.stands`: its length, its times and which file it is, as one
+  word), looked at before the window can load it, so a window that keeps a page can ask again whether it still is the file's: the same
+  URL and the same word. Limits: two writes in one step of the file system's clock that leave the length the same have one word; on
+  Windows a file put in the place of one with its length and its last write has that one's; and it is the word of the page's own file,
+  not of what the page loads. A slot's open takes its scope and
   right from `direct` and `shared` and is refused as any open is (`not_a_window`); the window asks `all` and `shared`
   for the home base and neither for the preview, which is also what lets an older daemon's home page answer. A slot
   rides the prefix server only (`root_relative_links` refuses a root-relative page: the pool mints its secret anew
@@ -79,9 +86,10 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   Limits: only the window's own slot opens are kept by later opens. An ordinary open, which is what the home page's
   browser path makes today on every platform, is one of the eight and ends with the ninth later open; so does a page
   the home page asks the window to open with the `open` verb. A page inside the slot's site folder is the same grant,
-  not another. Tests: `site/tests.rs::slot_tests` (`a_replaced_slot_ends_the_page_it_framed`, and a change of reply scope alone ends the URL);
+  not another. Tests: `site/tests.rs::slot_tests` (`an_open_ends_the_slots_pages_the_window_does_not_name`, `a_replaced_slot_ends_the_page_it_framed`, and a change of reply scope alone ends the URL);
   `tests/site_root.rs` (`a_slot_open_after_the_sites_root_moves_serves_what_an_ordinary_open_serves`,
-  `a_slot_open_keeps_the_url_of_the_same_page_and_ends_it_for_another_site`); `tests/page_channel.rs`
+  `a_slot_open_keeps_the_url_of_the_same_page_and_ends_it_for_another_site`,
+  `a_window_keeps_the_previews_pages_it_names_and_hears_when_a_file_has_changed`, also over the window's next connection); `tests/page_channel.rs`
   (`a_slot_open_asks_for_its_authority_as_any_open_does`, `a_page_grant_is_not_opened_in_a_slot`,
   `a_slot_open_of_a_root_relative_site_is_refused`, `a_slot_open_outside_every_session_folder_is_refused`).
 - **The release's own Projects page** is granted by an op of its own, `projects.page` (`handle_release_page`), and by no

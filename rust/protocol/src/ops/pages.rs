@@ -94,6 +94,11 @@ pub struct DocsOpenReq {
     /// base, neither for the preview); an older daemon ignores the slot and opens an ordinary grant.
     #[serde(default, skip_serializing_if = "PageSlot::is_none")]
     pub slot: PageSlot,
+    /// The grants of the same slot that the window still uses, each by its name in its URL (the path's first segment): this open
+    /// ends every other of that slot, so the window alone counts the pages it keeps. An older window names none and holds one page;
+    /// an older daemon ignores the names and holds one too, which its answer shows (`DocsOpenRes::stands`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub keeps: Vec<String>,
     /// Admits the page to the shared-workspace page verbs. It belongs to the grant's entry document alone, as the
     /// reply scope does, and is independent of `direct`. Only a window may send it, for a page that uses relative URLs.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -107,6 +112,10 @@ pub struct DocsOpenReq {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DocsOpenRes {
     pub url: String,
+    /// How the page's file stands, for a slot's open: a word that is another once the file has changed, and says nothing else. A
+    /// daemon that leaves it out ends the slot's page at the next open, whatever `DocsOpenReq::keeps` names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stands: Option<String>,
 }
 
 /// Render a Quarto/markdown doc and open it in the OS browser. Path is
