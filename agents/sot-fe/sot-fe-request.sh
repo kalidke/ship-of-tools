@@ -202,44 +202,67 @@ _ws_holder() {
 # The daemon runs on another computer, whose files this one cannot look at.
 _far_daemon() { case "$ENDPOINT" in ssh:*) return 0 ;; *) return 1 ;; esac; }
 
+# WORKSPACE is the session that this command runs in.
+_own_session() { [ -n "${SOT_WORKSPACE_ROOT:-}" ] && { [ "$1" = "${SOT_WORKSPACE:-}" ] || [ "$1" = "${SOT_WORKSPACE_ID:-}" ]; }; }
+
 # The folder of the session $1: this session's own from its environment, any other's from the daemon.
 _ws_root() {
     local row
-    if [ -n "${SOT_WORKSPACE_ROOT:-}" ] && { [ "$1" = "${SOT_WORKSPACE:-}" ] || [ "$1" = "${SOT_WORKSPACE_ID:-}" ]; }; then
-        printf '%s\n' "$SOT_WORKSPACE_ROOT"; return 0
-    fi
+    if _own_session "$1"; then printf '%s\n' "$SOT_WORKSPACE_ROOT"; return 0; fi
     row="$(_ws_row "$1")" || return 1
     [ -n "$row" ] || { echo "ERROR: this computer's Ship of Tools has no session named '$1'." >&2; return 1; }
     printf '%s' "$row" | sot_jq -r '.project_root'
 }
 
+# The absolute path $1 with its `.`, `..` and empty names taken out by their words, no link looked at.
+_fold() {
+    local rest="$1/" out="" name
+    case "$rest" in /*) ;; *) out="${rest%%/*}" rest="${rest#*/}" ;; esac   # a drive
+    while [ -n "$rest" ]; do
+        name="${rest%%/*}" rest="${rest#*/}"
+        case "$name" in ""|.) ;; ..) out="${out%/*}" ;; *) out="$out/$name" ;; esac
+    done
+    printf '%s\n' "${out:-/}"
+}
+
 # _place WORKSPACE PATH [ROOT]: the very file that PATH names, as typed, for a session, whose folder is ROOT where the
-# caller knows it. PLACE_FILE is the file (absolute, but for a path this computer has no file for), PLACE_REL its path in
-# that folder, empty where it lies outside it, and PLACE_ROOT the folder. A relative PATH is the current folder's file where
-# there is one, as any command reads it, and else a path in the session's folder, sent as typed; for a daemon on another
-# computer it is always that. `..` is followed as the system follows it.
+# caller knows it. PLACE_FILE is the file, absolute, PLACE_REL its path in that folder, empty where it lies outside it, and
+# PLACE_ROOT the folder. A relative PATH is the current folder's file where there is one, as any command reads it, and else a
+# path in the session's folder, sent as typed; for another session's name, or a daemon on another computer, it is always
+# that, and PLACE_FILE and PLACE_ROOT stay empty. A link in the session's folder is part of the path and is not followed,
+# so results kept elsewhere and linked there are the session's; `.` and `..` go by their words, and only where the system
+# reads another file there (`..` after a link) is the file's real folder taken. Every way is a row of the table in
+# agents/tests/test-sot-fe-shown.sh.
 PLACE_FILE="" PLACE_REL="" PLACE_ROOT=""
 _place() {
-    local path="$2" dir
-    PLACE_FILE="$path" PLACE_REL="" PLACE_ROOT="${3:-}"
+    local path="$2" plain dir
+    PLACE_FILE="" PLACE_REL="" PLACE_ROOT="${3:-}"
     case "$path" in
         /*|[A-Za-z]:[\\/]*) ;;
         *)
-            if _far_daemon || [ ! -e "$path" ]; then PLACE_REL="$path"; return 0; fi
+            if _far_daemon || ! _own_session "$1" || [ ! -e "$path" ]; then PLACE_REL="$path"; return 0; fi
             path="$PWD/$path" ;;
     esac
     case "$path/" in
-        */../*|*/./*)
-            if [ -d "$path" ]; then dir="$(_sot_physical_dir "$path")" && path="$dir"
+        */../*|*/./*|?*//*)
+            path="$(sot_native_path "$path")" || exit 1
+            plain="$(_fold "$path")"
+            if [ ! -e "$path" ] || [ "$plain" -ef "$path" ]; then path="$plain"
+            elif [ -d "$path" ]; then dir="$(_sot_physical_dir "$path")" && path="$dir"
             else dir="$(_sot_physical_dir "${path%/*}")" && path="${dir%/}/${path##*/}"; fi || true ;;
     esac
     PLACE_FILE="$path"
     [ -n "$PLACE_ROOT" ] || PLACE_ROOT="$(_ws_root "$1")" || exit 1
     PLACE_REL="$(sot_relative_to "$PLACE_ROOT" "$path")" || PLACE_REL=""
-    case "/$PLACE_REL/" in */../*) PLACE_REL="" ;; esac
 }
 
 _is_page() { case "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" in *.html|*.htm) return 0 ;; *) return 1 ;; esac; }
+
+# In words, that the page $1 is served to neither the preview nor the browser, for the session $2.
+_say_unserved() {
+    echo "$1 really lies in $(dirname "$(sot_canonical_path "$1")"), outside the folder of every session, and neither the preview nor the browser is served a page from there."
+    echo "  Copy it, with the files beside it that it needs, into the folder of session $2 and show the copy."
+}
 
 # The refusal of a file that `_place` found outside the folder of the session $1: what can be done with it. Exits 2.
 _refuse_outside() {

@@ -446,6 +446,10 @@ PAGES
     printf '<script src="https://cdn.example.org/x.js"></script>' > "$PROJ/p.html"
     fe preview p.html; went 0 "preview p.html" "will not be drawn there as it should be: the page loads a script from cdn.example.org" || bad=1
     fe preview r.html; went 0 "preview r.html" "a page is drawn live there where the window can draw one" || bad=1
+    for html in results/r.html "$PROJ/./results/r.html"; do   # behind a link out of every session's folder: the pane shows its text
+        fe preview "$html"; went 0 "preview results/r.html" "$PROJ/results/r.html really lies in $LOOSE, outside the folder of every session" || bad=1
+        ! contains "$SH_OUT" "drawn live" || { echo "says it is drawn: $SH_OUT"; bad=1; }
+    done
     return "$bad"
 }
 
@@ -464,22 +468,94 @@ PAGES
     return "$bad"
 }
 
-# A file is shown only where it is the very file that was typed: one of another checkout is refused, never replaced by the
-# session's own file of that name, whether typed whole or from the current folder.
-case_preview_shows_the_file_that_was_typed_and_no_other() {
-    local bad=0 own=(SOT_WORKSPACE=alpha "SOT_WORKSPACE_ROOT=$PROJ") file
-    SOT_ENV=("${own[@]}"); CWD="$LOOSE"
-    for file in "$LOOSE/fig.png" fig.png "$PROJ/../loose/fig.png"; do
-        fe preview "$file"; went 2 "" "NOT SHOWN: $LOOSE/fig.png lies outside the folder of session alpha ($PROJ)" || bad=1
-    done
-    fe preview "$LOOSE/r.html"; went 2 "" "copy it, with the files beside it" || bad=1
+# Every way a path is given to `sot-fe preview` (and to show-result, which passes it on as typed), in the session `alpha`,
+# whose folder is proj. A row is the folder it is typed in, the session named, the path, the file the window then shows
+# with the commands of 74c4576b3, which made a path relative to the current folder's repository, and the file it shows
+# with these: `refused` with nothing sent, or `-` where it is sent and the window finds no such file. A row whose two files
+# differ says why that is meant. The folders: results and latest are links in proj, to storage outside (loose) and to site;
+# far is a link to tree/in; lane and proj/lanes/in are checkouts of their own, as a git worktree is; mono/beta is the
+# session `beta`, a folder below its repository's top; via is a link to proj.
+PATHS='
+proj|alpha|fig.png|proj/fig.png|proj/fig.png
+proj|alpha|./fig.png|proj/fig.png|proj/fig.png
+proj|alpha|a b/fig 1.png|proj/a b/fig 1.png|proj/a b/fig 1.png
+proj|alpha|sub/../fig.png|proj/fig.png|proj/fig.png
+proj|alpha|absent.png|-|-
+proj|alpha|results/fig.png|proj/results/fig.png|proj/results/fig.png
+proj|alpha|./results/fig.png|proj/results/fig.png|proj/results/fig.png
+proj|alpha|sub/../results/fig.png|proj/results/fig.png|proj/results/fig.png
+proj|alpha|results/./deep/../fig.png|proj/results/fig.png|proj/results/fig.png
+proj|alpha|latest/index.html|proj/latest/index.html|proj/latest/index.html
+proj|alpha|results/../fig.png|proj/fig.png|proj/fig.png
+proj|alpha|far/../fig.png|proj/fig.png|refused|the system reads it as tree/fig.png, another file of that name
+proj|alpha|$W/proj/fig.png|proj/fig.png|proj/fig.png
+proj|alpha|$W/proj/./results/fig.png|proj/results/fig.png|proj/results/fig.png
+proj|alpha|$W/proj/a b/fig 1.png|proj/a b/fig 1.png|proj/a b/fig 1.png
+proj|alpha|$W/proj//fig.png|-|proj/fig.png|an empty name says nothing
+proj|alpha|$W/proj/absent.png|-|-
+proj|alpha|$W/via/fig.png|proj/fig.png|proj/fig.png
+proj|alpha|$W/proj/../proj/results/fig.png|-|proj/results/fig.png|the way out of the folder leads back into it
+proj|alpha|$W/loose/fig.png|refused|refused
+proj|alpha|../loose/fig.png|-|refused|said, where it was sent for nothing
+proj/sub|alpha|own.png|-|proj/sub/own.png|the file of the current folder, as any command reads a path
+proj/sub|alpha|fig.png|proj/fig.png|proj/sub/fig.png|the same: not its namesake at the top
+proj/sub|alpha|site/index.html|proj/site/index.html|proj/site/index.html
+proj/sub|alpha|../fig.png|-|proj/fig.png|the file that was typed
+proj/sub|alpha|../results/fig.png|-|proj/results/fig.png|the file that was typed
+proj/sub|alpha|$W/proj/sub/../results/fig.png|proj/results/fig.png|proj/results/fig.png
+proj/results|alpha|fig.png|proj/fig.png|proj/results/fig.png|the file that was typed, not its namesake at the top
+proj/lanes/in|alpha|$W/proj/lanes/in/fig.png|proj/fig.png|proj/lanes/in/fig.png|the file that was typed, not its namesake at the top
+proj/lanes/in|alpha|fig.png|proj/fig.png|proj/lanes/in/fig.png|the same
+lane|alpha|$W/lane/fig.png|proj/fig.png|refused|another checkout, whose namesake in proj was shown
+lane|alpha|fig.png|proj/fig.png|refused|the same
+lane|alpha|results/fig.png|proj/results/fig.png|proj/results/fig.png
+lane|alpha|$W/proj/fig.png|refused|proj/fig.png|a file of the session, from wherever it is typed
+loose|alpha|$W/proj/fig.png|refused|proj/fig.png|the same, from outside every repository
+proj|beta|README.md|mono/beta/README.md|mono/beta/README.md
+proj|beta|./README.md|mono/beta/README.md|mono/beta/README.md
+proj|beta|fig.png|-|-
+proj|beta|$W/proj/README.md|mono/beta/README.md|refused|a file of alpha, whose namesake in beta was shown
+proj|beta|$W/mono/beta/README.md|refused|mono/beta/README.md|the session named holds it
+mono/beta|beta|$W/mono/beta/README.md|-|mono/beta/README.md|its folder, not the top of its repository
+'
+case_every_way_a_path_is_given_shows_the_file_that_was_typed() {
+    local W bad=0 rows=0 cwd who typed today now why got sent root log
+    mkdir -p "$WORK/paths" && W="$(cd "$WORK/paths" && pwd -P)" || return 1
+    mkdir -p "$W/proj/sub" "$W/proj/a b" "$W/proj/site" "$W/proj/lanes/in" "$W/loose/deep" "$W/tree/in" "$W/lane" "$W/mono/beta"
+    for f in proj/fig.png "proj/a b/fig 1.png" proj/sub/own.png proj/sub/fig.png proj/site/index.html proj/README.md proj/lanes/in/fig.png loose/fig.png tree/fig.png lane/fig.png mono/beta/README.md; do : > "$W/$f"; done
+    ln -s "$W/loose" "$W/proj/results" && ln -s site "$W/proj/latest" && ln -s "$W/tree/in" "$W/proj/far" && ln -s proj "$W/via" || return 1
+    for f in proj proj/lanes/in lane mono; do git init -q "$W/$f" || return 1; done
+    stage_reply workspace.list "$(reply "$(jq -nc --arg w "$W" '{workspaces:[{workspace_id:"ws-a",slug:"alpha",label:"Alpha",project_root:($w+"/proj"),canonical_root:($w+"/proj")},
+        {workspace_id:"ws-b",slug:"beta",label:"Beta",project_root:($w+"/mono/beta"),canonical_root:($w+"/mono/beta")}]}')" | sed 's/fe.shown.read/workspace.list/')"
+    stage_reply fe.command.send '{"v":1,"id":1,"kind":"res","op":"fe.command.send","payload":{"ok":true,"delivered_to":1}}'
+    start_stub_daemon; log="$WORK/req-$STUBN.log"
+    while IFS='|' read -r cwd who typed today now why; do
+        [ -n "$cwd" ] || continue
+        rows=$((rows + 1)); typed="${typed/\$W/$W}"; : > "$log"
+        got="$(cd "$W/$cwd" && SOT_WORKSPACE=alpha SOT_WORKSPACE_ID=ws-a SOT_WORKSPACE_ROOT="$W/proj" "$SOT_FE" preview "$who" "$typed" --endpoint "unix:$SOCK" --timeout 5 2>&1)"
+        sent="$(jq -r 'select(.op == "fe.command.send") | .payload.args.path' "$log")"
+        if [ -z "$sent" ]; then got=refused; else
+            # the window takes `.`, `..` and empty names out by their words, and shows nothing of a path that is rooted or leaves the folder
+            root=proj; [ "$who" = alpha ] || root=mono/beta
+            got="$(printf '%s' "$sent" | awk -v RS=/ 'NR == 1 && $0 == "" { bad = 1 } $0 == "" || $0 == "." { next } $0 == ".." { if (n-- == 0) { bad = 1; n = 0 } next } { a[++n] = $0 } END { if (!bad) for (i = 1; i <= n; i++) printf "/%s", a[i] }')"
+            if [ -n "$got" ] && [ -e "$W/$root$got" ]; then got="$root$got"; else got=-; fi
+        fi
+        [ "$got" = "$now" ] || { echo "in $cwd, for $who: $typed: wanted $now, got $got"; bad=1; }
+        [ "$today" = "$now" ] || [ -n "$why" ] || { echo "$typed differs from 74c4576b3 and the row does not say why"; bad=1; }
+    done <<<"$PATHS"
+    stop_stub_daemon
+    [ "$rows" -gt 30 ] || { echo "read $rows rows"; bad=1; }
+    return "$bad"
+}
+
+# What a refusal says that a person's agent can do: the session that holds the file, the browser for a page it is served, a copy.
+case_a_refused_file_is_told_what_can_be_done() {
+    local bad=0
+    SOT_ENV=(SOT_WORKSPACE=alpha "SOT_WORKSPACE_ROOT=$PROJ"); CWD="$LOOSE"
+    fe preview "$LOOSE/r.html"; went 2 "" "NOT SHOWN: $LOOSE/r.html lies outside the folder of session alpha ($PROJ)" && contains "$SH_ERR" "copy it, with the files beside it" || bad=1
     ! contains "$SH_ERR" "sot-fe docs" || { echo "offers a browser that is served no such page: $SH_ERR"; bad=1; }
     fe preview "$BETA/r.html"; went 2 "" "sot-fe preview beta \"$BETA/r.html\"" && contains "$SH_ERR" "sot-fe docs alpha \"$BETA/r.html\"" || bad=1
-    fe preview "$PROJ/fig.png"; went 0 "preview fig.png" "" || bad=1
-    fe preview site/index.html; went 0 "preview site/index.html" "" || bad=1   # none in this folder: the session's own
-    CWD="$PROJ/site"; fe preview index.html; went 0 "preview site/index.html" "" || bad=1
-    SOT_ENV=(); fe preview "$PROJ/results/fig.png"; went 0 "preview results/fig.png" "" || bad=1   # the folder told by the daemon; a link in it stays as typed
-    CWD="$PROJ"
+    SOT_ENV=() CWD="$PROJ"
     return "$bad"
 }
 
@@ -520,7 +596,8 @@ check "docs sends a page that shows later: another session, the home page, an ed
 check "docs goes to the browser where the window draws no page, saying why"         case_docs_goes_to_the_browser_where_the_window_draws_no_page
 check "a page no preview can show goes to the browser, saying why"                  case_a_page_no_preview_can_show_goes_to_the_browser
 check "docs refuses what nothing can show, sending nothing"                         case_docs_refuses_what_nothing_can_show
-check "preview shows the file that was typed and no other of its name"              case_preview_shows_the_file_that_was_typed_and_no_other
+check "every way a path is given shows the file that was typed, or is refused"       case_every_way_a_path_is_given_shows_the_file_that_was_typed
+check "a refused file is told what can be done with it"                             case_a_refused_file_is_told_what_can_be_done
 check "docs ends in time where the daemon stops answering"                          case_docs_ends_in_time_where_the_daemon_stops_answering
 check "docs with a flag goes to the browser as before"                              case_docs_with_a_flag_goes_to_the_browser_as_before
 check "usage sends nothing"                                                         case_usage_sends_nothing

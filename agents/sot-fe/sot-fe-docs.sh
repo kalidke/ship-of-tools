@@ -41,7 +41,14 @@ _page_unshowable() {
 
 # What `sot-fe preview` says after a page it sent for the session $1.
 say_page_note() {
-    local why
+    local why list
+    if [ -z "$PLACE_FILE" ]; then PLACE_ROOT="$(_ws_root "$1" 2>/dev/null)" || return 0; PLACE_FILE="${PLACE_ROOT%/}/$PLACE_REL"; fi
+    # A page behind a link out of the session's folder is served where another session's folder holds it, and else not at all.
+    if ! _far_daemon && [ -e "$PLACE_FILE" ] && ! sot_relative_to "$PLACE_ROOT" "$(sot_canonical_path "$PLACE_FILE" 2>/dev/null || printf '%s' "$PLACE_FILE")" > /dev/null \
+        && list="$(_ws_list 2>/dev/null)" && [ -z "$(_ws_holder "$list" "$PLACE_FILE")" ]; then
+        echo "the page is not drawn there, its text is shown: $(_say_unserved "$PLACE_FILE" "$1")"
+        return 0
+    fi
     why="$(_page_unshowable "$PLACE_FILE")"
     if [ -n "$why" ]; then
         echo "the page will not be drawn there as it should be: $why. For the browser: sot-fe docs $1 \"$PLACE_FILE\""
@@ -86,8 +93,7 @@ _docs_in_preview() {
     page="$PLACE_FILE"
     _far_daemon || holder="$(_ws_holder "$list" "$page")"
     if [ -z "$holder" ]; then
-        echo "NOT SHOWN: $page really lies in $(dirname "$(sot_canonical_path "$page")"), outside the folder of every session, and neither the preview nor the browser is served a page from there." >&2
-        echo "  Copy it, with the files beside it that it needs, into the folder of session $slug and show the copy." >&2
+        echo "NOT SHOWN: $(_say_unserved "$page" "$slug")" >&2
         exit 2
     fi
     if [ -z "$PLACE_REL" ]; then

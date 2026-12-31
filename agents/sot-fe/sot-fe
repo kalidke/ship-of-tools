@@ -54,7 +54,9 @@
 #   preview  — preview <path> and expand the file tree to it; an .html page is
 #              drawn live there (`shown` says whether it is). <path> is a file of the
 #              current folder, as any command reads one, else one of the session's
-#              folder; a file outside that folder is refused with exit 2 and what can
+#              folder; with another session's name it is always one of that
+#              session's folder. A link in the folder is part of it, so linked
+#              results are shown; a file outside that folder is refused with exit 2 and what can
 #              be done, never replaced by the session's own file of its name. If the FE is
 #              already on <workspace> it happens at once; otherwise it is
 #              badged and shown when the user next visits <workspace>. Only
