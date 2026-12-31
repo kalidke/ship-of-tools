@@ -593,7 +593,7 @@ its name:
   that a daemon restart dropped ends nothing; the write that ends a sent answer waits 2 s for the registry lock and
   leaves the card when it is held, and the heartbeat removes the dialog's marker before it writes, so neither retries;
   an answer sent from a card of an older question inside the page's refresh interval ends the newer one where the page
-  does not name the question, as the Queue's does not yet (`docs/defects.md`, ANSWER-ENDS-A-QUESTION-NOT-YET-SHOWN); when the
+  does not name the question, as one of an earlier build does not; when the
   person types the answer into the pane instead of using the card, nothing checks that the session closes the card, so it
   stays until the session closes a turn with a marker or stamps a state (the session is told so in its start line, its
   skill and `AGENTS.md`, and told that a typed side question closed with a marker line other than the question line

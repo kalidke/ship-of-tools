@@ -138,7 +138,7 @@ file (`Space`, `ArrowUp`, `PageDown`, `F5`).
   share one (`Space` by default): it is the one's whose part of the page has the keyboard.
 - What the title leaves (`page_by_title`, which the web view reads by its guarantee 21): under `overview`, `queue` and `queue.page` the window's
   chords among the keys told for that scope, and under `up`, `down`, `left` and `right` the arrow with Ctrl whatever the file binds, which is what
-  the page of an older hub names. A title of `queue queue.page` and nothing else, which the page has while the Queue of its key shows a decision page, leaves Escape
+  the page of an older hub names; the page names `left` beside `queue` too, while the caret is over words in a reply and no decision page is open, so that the key moves it back. A title of `queue queue.page` and nothing else, which the page has while the Queue of its key shows a decision page, leaves Escape
   too, by an entry of those two names together: the page shuts that page with it. In the overview's own Queue the title names `overview` as well, and Escape stays the window's.
 - `Enter`, `Escape`, `Tab`, `Shift+Tab` and `Backspace` are the page's for good, and so are the plain arrows, `Home` and `End` in the overview's
   scope and the Queue's (`page_keys::is_fixed`). `merge_text` drops one bound to an action of these scopes with one warning that names the
