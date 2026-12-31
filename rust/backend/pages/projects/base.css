@@ -33,8 +33,11 @@ html, body { margin: 0; height: 100%; background: var(--sky); color: var(--ink-o
 #queue-drawer[hidden], #queue-drawer [hidden] { display: none !important; }
 #queue-drawer header { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--paper-edge); }
 #queue-drawer h2 { font-size: 24px; margin: 0; }
+/* how many cards came at the end, out of sight; its height is less than the head's, so that nothing below moves as it comes and goes */
+#queue-drawer #queue-new { margin-right: auto; padding: 1px 10px; border: 1px solid var(--paper-edge); border-radius: 12px; background: none; color: var(--ink-soft); font-size: 14px; line-height: 1.4; white-space: nowrap; cursor: pointer; }
+#queue-drawer #queue-new:hover { color: var(--cobalt); border-color: var(--cobalt); }
 #queue-close { background: var(--paper-button); border: 1px solid var(--paper-edge); color: var(--ink); border-radius: 4px; width: 36px; height: 36px; cursor: pointer; }
-#queue-body { overflow-y: auto; overscroll-behavior: contain; overflow-anchor: none; min-height: 0; padding: 0 16px 24px; }
+#queue-body { overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior: contain; overflow-anchor: none; min-height: 0; padding: 0 16px 24px; }
 #queue-source, #queue-empty, #queue-drawer .s, #queue-drawer .reply-note, #queue-drawer .bg, #queue-drawer .result {
   font-family: "Inter", system-ui, sans-serif; font-size: 14px; color: var(--ink-soft); }
 #queue-source { margin: 16px 0; }

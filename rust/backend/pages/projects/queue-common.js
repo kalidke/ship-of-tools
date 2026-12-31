@@ -36,11 +36,15 @@ const age = (value) => {
 const requestId = () => 'q-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 14);
 const notTaken = 'Ship of Tools did not take the answer; reopen the page.';
 const CHANGED = 'The question changed; read it again.';
+// An answer that Ship of Tools refused since the question it names stands no more: said until the next look at the rows tells which, under the question the session
+// asks now, and where it asks none
+const STALE = 'the question on this card has changed or ended since.', NEWER = 'Not sent: the question changed; this is the new one.', OVER = 'this question has ended.';
+const stale = (detail) => /^question_changed\b/.test(String(detail || ''));
 const refusal = (detail) => ({
   draft: "there is unsent text at this session's prompt. Go to the session, send or clear it, then press again.",
   dialog: 'the session has a dialog open. Go to it and answer the dialog, then press again.',
   superseded: 'A newer answer replaced this one.',
-  question_changed: CHANGED,
+  question_changed: STALE,
   row_gone: 'The session is gone.',
   handle_changed: 'The session restarted; read it again.',
   not_typeable: 'Ship of Tools cannot type into this session. Go to it and answer there.',
@@ -49,12 +53,15 @@ const refusal = (detail) => ({
 // The keys the cards are worked with, which the page tells it (use); cards.js says what they answer.
 let KEYS = null;
 const use = (keys) => { KEYS = keys; };
-const channel = async (verb, handle, text, id, embed = false, shown = '') => {
+// What a reply says of the question it is about, as `states` gave it: its first 300 characters, by which Ship of Tools sees whether it still stands. Of
+// a row that asks without a question (a prompt, a dialog) nothing is said.
+const named = (row) => Array.from(row.question || '').slice(0, 300).join('');
+const channel = async (verb, handle, text, id, embed = false, shown = '', question = '') => {
   const request = handle === undefined ? { verb } : { verb, handle };
   if (verb === 'open' && embed) request.embed = true;
   if (verb === 'open' && shown) request.shown = shown;
   if (text !== undefined) request.text = text;
-  if (verb === 'reply') request.request_id = id || requestId();
+  if (verb === 'reply') { request.request_id = id || requestId(); if (question) request.question = question; }
   const body = JSON.stringify(request);
   if (new TextEncoder().encode(body).length >= 4096) throw new Error('This page action is too large for Ship of Tools.');
   const controller = new AbortController();
@@ -138,13 +145,47 @@ const scrollKey = (event) => {
 // one. onCurrent(card): told the current card (or null) each time it is set or drawn again. shownPage(): the card whose page is shown, or
 // null; pageShut is called once it was shut. foot(card): the words under the page that is read. rereads(card, anew): it is asked whether that
 // page changed (anew: the first time since the question was asked), and rereads(null) that it is known; noWord(late): that this failed (late: it ran
-// out of time); due(card): whether to ask once more.
-const createList = ({ around = [], openPage, shownPage = () => null, onCurrent = () => {}, blocked: blockedGroup, prompts, promptCards, empty, scrollRoot = null, reply = false, onCount = () => {}, isActive = () => true,
+// out of time); due(card): whether to ask once more. activate: the person opened the list, which is then newest first; while it is shown its cards keep their
+// places, and a new one comes last. anew(asks): the page is about to show other cards, or shows them anew, newest first (asks: it asks for the rows at once, and those
+// count too). news: a button in the page's head, that says how many cards came at the end and were not in sight yet; a press goes to the first of them.
+const createList = ({ around = [], openPage, shownPage = () => null, onCurrent = () => {}, blocked: blockedGroup, prompts, promptCards, empty, news = null, scrollRoot = null, reply = false, onCount = () => {}, isActive = () => true,
   person = () => '', snapshotTitle = 'Ship of Tools has not answered yet' }) => {
   const cards = new Map(), answered = new Map(), pendingCards = new Set();
   let live = false, latestRows = [], latestState = {}, direct = false, scopeRefused = false, freshStates = 0;
   let current = null, visible = [];
   let scope = null;   // which rows are shown (render's inScope), or null for all
+  // order: the cards as they stand, by group and handle; loose: when they are put newest first once more, at the next draw ('draw') or until the next rows are
+  // there ('rows'); fresh: the handles of those that came at the end and were not in sight yet; mine: the next draw is the person's own act; movedAt: when cards moved by themselves
+  let order = [], loose = '', mine = false, movedAt = -Infinity;
+  const fresh = new Set(), listShown = () => (scrollRoot || document.body).getClientRects().length > 0;
+  const anew = (asks = false) => { loose = asks || loose === 'rows' ? 'rows' : 'draw'; mine = true; };
+  // A press aimed at one card must not answer another. Where cards moved and the person did not move them (they answered, or opened or shut a page), a press or a
+  // key that answers, sends or dismisses does nothing for SETTLE ms, and the card pressed says so in its last line, whose room is always there. watch() is called before what may move
+  // them, and compares once the page has done all it does then: the draw, and what the page itself writes above the cards.
+  const sight = () => scrollRoot ? scrollRoot.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };   // where cards show
+  const SETTLE = 700, MOVED = 'The cards just moved; press again.';
+  const watch = () => {
+    const it = { off: false };   // off: it was the person's own act after all
+    const box = sight(), were = visible.map((card) => [card, card.node.getBoundingClientRect()]).filter(([, r]) => r.bottom > box.top && r.top < box.bottom);   // those in sight
+    queueMicrotask(() => {
+      const now = new Map(visible.map((card) => [card, card.node.getBoundingClientRect()])), far = (a, b) => Math.abs(a - b) > 2;
+      const over = (r, x) => Math.min(r.right, x.right) - Math.max(r.left, x.left) > 2 && Math.min(r.bottom, x.bottom) - Math.max(r.top, x.top) > 2;
+      if (!it.off && listShown() && were.some(([card, r]) => { const x = now.get(card); return x ? far(r.left, x.left) || far(r.top, x.top) || far(r.height, x.height) : [...now.values()].some((y) => over(r, y)); })) movedAt = performance.now();
+    });
+    return it;
+  };
+  const sayNew = () => {
+    const box = sight();
+    if (!listShown()) fresh.clear();
+    for (const handle of fresh) {
+      const card = cards.get(handle), r = card && visible.includes(card) && card.node.getBoundingClientRect();
+      if (!card || r && !document.hidden && Math.min(r.bottom, box.bottom) - Math.max(r.top, box.top) >= Math.min(r.height, 120)) fresh.delete(handle);
+    }
+    const n = visible.filter((card) => fresh.has(card.handle)).length;
+    if (news) { if (n) setText(news, `${n} new, at the end`); news.hidden = !n; }
+  };
+  for (const [on, name] of [[scrollRoot || window, 'scroll'], [window, 'resize'], [document, 'visibilitychange']]) on.addEventListener(name, sayNew, { passive: true });
+  if (news) news.addEventListener('click', () => { const card = visible.find((item) => fresh.has(item.handle)); if (card) { move(visible.indexOf(card) - visible.indexOf(current)); sayNew(); } });
   const cardControls = (card) => Array.from(card.node.querySelectorAll('button, input, textarea, select, a[href], [tabindex]'))
     .filter((node) => node.tabIndex >= 0 && !node.matches(':disabled') && node.getClientRects().length &&
       getComputedStyle(node).visibility === 'visible');
@@ -166,7 +207,7 @@ const createList = ({ around = [], openPage, shownPage = () => null, onCurrent =
     if (said && over) tell(said, '');
     hold = next;
     if (hold && hold.typed && current) { tell(current, GONE); said = current; }
-    if (hold && hold.typed && !GOES) { const mine = hold, ends = () => { const left = mine.at + PAUSE - performance.now(); if (hold === mine) { if (left > 0) setTimeout(ends, left); else setHold(null); } }; setTimeout(ends, PAUSE); }
+    if (hold && hold.typed && !GOES) { const mine = hold, ends = () => { const left = mine.at + PAUSE - performance.now(); if (hold === mine) { if (left > 0) setTimeout(ends, left); else { watch(); setHold(null); } } }; setTimeout(ends, PAUSE); }
   };
   const focusCurrent = (to = null, typed = false) => { focusCard(to); setHold({ at: performance.now(), typed: typed || !!hold && hold.typed }); };
   // the words go once the click is done: the buttons would move from under it
@@ -217,6 +258,8 @@ const createList = ({ around = [], openPage, shownPage = () => null, onCurrent =
   const shownAgain = () => { shows++; for (const card of cards.values()) { if (card.passing) card.passing.textContent = ''; card.passing = null; } };
   document.addEventListener('visibilitychange', () => { if (!document.hidden) shownAgain(); });
   const activate = (focus = true) => { shownAgain(); setHold(null); selectCurrent(visible[0], focus); };
+  // the person opened the list: newest first, with the keys on the first card (focus)
+  const opened = (focus = true) => { anew(); render(latestRows, live); activate(focus); };
   const restoreCurrent = (handle, focus = true) => {
     const card = visible.find((item) => item.handle === handle);
     if (!card) return false;
@@ -333,10 +376,10 @@ const createList = ({ around = [], openPage, shownPage = () => null, onCurrent =
     if (error) { showNotice(card, text); return; }
     clearTimeout(card.resultTimer);
     card.result.textContent = card.feedback.textContent = '';
-    const target = /^(Sent to |Held:)/.test(text) ? card.result : card.feedback;
+    const target = text === MOVED || /^(Sent to |Held:)/.test(text) ? card.result : card.feedback;
     target.textContent = text;
     card.passing = persist ? null : target;
-    if (!persist) card.resultTimer = setTimeout(() => { target.textContent = ''; }, 6000);
+    if (!persist) card.resultTimer = setTimeout(() => { watch(); target.textContent = ''; }, 6000);
   };
   const blockGate = (card) => {
     if (!gated(card)) return false;
@@ -367,7 +410,7 @@ const createList = ({ around = [], openPage, shownPage = () => null, onCurrent =
     card.from = null;
     if (!from || current !== card || !isActive() || at && at !== document.body && at !== from) return;
     if (!other && from.isConnected && !from.disabled) { focusCard(from); return; }
-    focusCurrent(from); if (other && card.notice.hidden && !hold.typed) tell(card, CHANGED);
+    focusCurrent(from); if (other && card.notice.hidden && !hold.typed) tell(card, card.news || CHANGED);
   };
   // An answer waits for its outcome: held for the session, or being checked where Ship of Tools gave no word; none by 30 s after the
   // press is a doubt, which the card says.
@@ -406,6 +449,7 @@ const createList = ({ around = [], openPage, shownPage = () => null, onCurrent =
     try { if (items.length) sessionStorage.setItem(keptStore, JSON.stringify(items)); else sessionStorage.removeItem(keptStore); } catch (_) {}
   };
   window.addEventListener('pagehide', keep);
+  // An answer taken up under another question than its own is not the card's any more: only where Ship of Tools refused it for that is it told (card.late, its id).
   const takeUp = (rows) => {
     tookUp = true;
     for (const { handle, asks, statusAt, words, making, said, until, answer: sent } of readKept().filter((item) => item.asks)) {
@@ -413,6 +457,7 @@ const createList = ({ around = [], openPage, shownPage = () => null, onCurrent =
       if (!row) { if (words && !sent && !until) unsent.set(handle, { asks, words }); continue; }
       if (!cards.has(handle)) cards.set(handle, makeCard(handle));
       const card = cards.get(handle); updateCard(card, row);
+      if (sent && card.asks !== asks) card.late = sent.id;
       if (card.asks !== asks || card.stood) continue;
       card.input.value = words; unsent.delete(handle);
       if (row.status_at === statusAt) { card.making = making && !card.page; card.result.textContent = said; }   // not under a question asked since
@@ -430,7 +475,13 @@ const createList = ({ around = [], openPage, shownPage = () => null, onCurrent =
       awaitOutcome(card, pending, 'held');
     } else if (outcome === 'refused') {
       if (!pending.hide) card.making = false;
-      showNotice(card, refusal(receipt.detail));
+      // the card may have gone while the answer was on its way, since its session went to work, or show another question by now
+      const now = cards.get(card.handle), gone = stale(receipt.detail);
+      if (gone && now && (now !== card || card.asks !== card.sentFor)) { now.news = NEWER; tell(now, NEWER); }
+      else {
+        showNotice(card, refusal(receipt.detail));
+        if (gone) { cards.set(card.handle, card); card.missed = Date.now() + 6000; setTimeout(() => render(latestRows, live), 6000); }
+      }
     } else if (outcome === 'error') {
       if (!pending.hide) card.making = false;
       showNotice(card, String(receipt.error || receipt.detail || 'Ship of Tools could not send this reply.'));
@@ -448,8 +499,12 @@ const createList = ({ around = [], openPage, shownPage = () => null, onCurrent =
     return accepted;
   };
   const answer = async (card, text, hide = true, ungated = false) => {
-    if (!answerReady(card) || (hide && !ungated && blockGate(card))) return;
-    clearNotice(card);
+    if (!answerReady(card)) return;
+    const lately = (at) => performance.now() - at < SETTLE;
+    if (lately(card.changedAt)) { tell(card, card.news); return; }   // aimed at the question before
+    if (lately(movedAt)) { showResult(card, MOVED); return; }
+    if (hide && !ungated && blockGate(card)) return;
+    clearNotice(card); card.missed = 0; card.late = '';
     const pending = { id: requestId(), statusAt: card.statusAt, row: { ...card.data }, hide, started: Date.now() };
     const wasDirect = direct;
     pendingCards.add(card);
@@ -458,7 +513,7 @@ const createList = ({ around = [], openPage, shownPage = () => null, onCurrent =
     showResult(card, 'Sending…', false, true);
     keep();
     try {
-      const response = await channel('reply', card.handle, text, pending.id);
+      const response = await channel('reply', card.handle, text, pending.id, false, '', named(pending.row));
       return accept(card, pending, response.receipt);
     } catch (error) {
       if (error.noReplyScope) {
@@ -469,7 +524,7 @@ const createList = ({ around = [], openPage, shownPage = () => null, onCurrent =
     } finally {
       card.busy = false; card.sending = null;
       if (!card.pending) pendingCards.delete(card);
-      render(latestRows, live);
+      mine = true; render(latestRows, live);
       controls(card); keepKeys(card);
     }
   };
@@ -503,8 +558,19 @@ const createList = ({ around = [], openPage, shownPage = () => null, onCurrent =
     reading = { card, asks }; since = failed = 0; if (askAt) askAt = 1;   // back, it is asked about at once
     return [...rows.filter((item) => item !== row), card.data];
   };
+  // An answer refused since its question stands no more was not given, and its card does not go as an answered one does: it says so under the question its session
+  // asks now (updateCard), or, where that asks none, that the question has ended, and stays as it was for 6 s to be read, answering nothing (card.over).
+  const linger = (rows) => {
+    for (const card of cards.values()) {
+      const row = rows.find((item) => item.handle === card.handle);
+      if (!live || !(card.missed > Date.now()) || reading && reading.card === card || row && waits(row)) continue;
+      card.over = true; card.left = 'This question has ended.'; showNotice(card, OVER);
+      rows = [...rows.filter((item) => item !== row), card.data];
+    }
+    return rows;
+  };
   // its page is shut, or another is shown in its place: the card goes, or shows what its session asks now
-  const pageShut = () => { if (!reading || drawing || pageOf() === reading.card) return false; render(latestRows, live); return true; };
+  const pageShut = () => { if (!reading || drawing || pageOf() === reading.card) return false; mine = true; render(latestRows, live); return true; };
   // Words typed and not sent belong to their question: a card that goes leaves them here (its handle -> { asks, words }), and they are in its box
   // again when the same question is. Another one asked by that session has an empty box, and ends them.
   const unsent = new Map();
@@ -579,7 +645,8 @@ const createList = ({ around = [], openPage, shownPage = () => null, onCurrent =
     const kept = card.asks === undefined && unsent.get(row.handle); if (kept && kept.asks === asks) card.input.value = kept.words;
     if (kept && (live || kept.asks === asks)) unsent.delete(row.handle);
     card.changed = row.state === 'blocked' && other; card.asks = asks;
-    if (card.questionKey !== questionKey) { clearNotice(card, false); card.feedback.textContent = card.result.textContent = ''; card.questionKey = questionKey; card.stood = false; }
+    if (card.questionKey !== questionKey) { clearNotice(card, false); card.feedback.textContent = card.result.textContent = ''; card.questionKey = questionKey; card.stood = false; if (!other) card.missed = 0; }
+    if (other) { card.news = card.missed ? NEWER : CHANGED; if (card.missed) tell(card, NEWER); card.missed = 0; card.changedAt = performance.now(); }
     // The tick clears each time the question is asked, since its page may say something else now. Under another question words typed go where the page
     // of the one before was read on without it, and where the new one cannot be undone, since a reply is sent without the tick.
     if (card.acknowledgement !== acknowledgement) { card.check.checked = false; card.acknowledgement = acknowledgement; }
@@ -629,6 +696,10 @@ const createList = ({ around = [], openPage, shownPage = () => null, onCurrent =
     scope = inScope;
     const previous = current, was = reading, previousIndex = visible.indexOf(current), previousOrder = visible;
     const freshState = state && state !== latestState;
+    const steady = listShown() && live === isLive && !loose;   // else newest first
+    const own = mine, went = []; mine = false;
+    if (loose === 'draw' || isLive && freshState) loose = '';
+    const moves = own ? null : watch();
     if (live && !isLive) { keep(); tookUp = false; for (const card of cards.values()) card.stood = true; }
     live = isLive; latestRows = rows;
     if (state) latestState = state;
@@ -644,29 +715,40 @@ const createList = ({ around = [], openPage, shownPage = () => null, onCurrent =
       else if ((pending.outcome === 'held' && freshStates - pending.heldAtState >= 2) ||
         (pending.outcome === 'checking' && Date.now() - pending.started >= 30000)) accept(card, pending, null);
     }
-    // Keep each card and reply input alive. Restore the visible card's offset if rows above it changed.
+    if (live && freshState) for (const card of cards.values()) {
+      const receipt = card.late && (state.replies || []).find((item) => item.request_id === card.late && item.handle === card.handle);
+      if (receipt && receipt.outcome !== 'held') { card.late = ''; if (receipt.outcome === 'refused' && stale(receipt.detail)) tell(card, NEWER); }
+    }
+    // Keep each card and reply input alive. Restore the offset of the first card in sight that stays, if rows above it changed.
     const scroll = { x: window.scrollX, y: scrollRoot ? scrollRoot.scrollTop : window.scrollY };
     const edge = scrollRoot ? scrollRoot.getBoundingClientRect().top : 0;
-    const anchor = Array.from((scrollRoot || document).querySelectorAll('.q')).find((node) => !node.hidden && node.getBoundingClientRect().bottom > edge);
-    const top = anchor ? anchor.getBoundingClientRect().top : 0;
+    const tops = Array.from((scrollRoot || document).querySelectorAll('.q')).filter((node) => !node.hidden).map((node) => [node, node.getBoundingClientRect()]).filter(([, r]) => r.bottom > edge);
     const focused = document.activeElement, had = !!previous && previous.node.contains(focused);
     const selection = focused instanceof HTMLInputElement && focused.type === 'text' ? [focused.selectionStart, focused.selectionEnd, focused.selectionDirection] : null;
     const stamp = (row) => Date.parse(row.status_at || row.last_seen) || 0;
-    const asking = readOn(rows), allWaiting = asking.filter((row) => waits(row) || cards.get(row.handle)?.pending)
+    for (const card of cards.values()) if (card.over) { card.over = false; card.left = ''; }
+    const asking = linger(readOn(rows)), allWaiting = asking.filter((row) => waits(row) || cards.get(row.handle)?.pending)
       .map((row) => cards.get(row.handle)?.pending ? cards.get(row.handle).pending.row : row)
       .sort((a, b) => stamp(b) - stamp(a) || String(a.handle).localeCompare(String(b.handle)));   // newest first
     const present = new Set(allWaiting.map((row) => row.handle));
     for (const [handle, card] of cards) {
       if (present.has(handle)) continue;
       if (live && card.input.value && !sentFor(card.data)) unsent.set(handle, { asks: card.asks, words: card.input.value });
-      clearTimeout(card.resultTimer); card.node.remove(); cards.delete(handle);
+      clearTimeout(card.resultTimer); card.node.remove(); cards.delete(handle); went.push(card);
     }
+    const left = went.filter((card) => previousOrder.includes(card)); if (moves && left.length && left.every((card) => card.sending)) moves.off = true;   // answered, and its session went to work before the answer's own word came
     for (const [handle, sent] of answered) {
       if (live && !allWaiting.some((row) => row.handle === handle && row.status_at === sent.statusAt)) {
         clearTimeout(sent.timer); answered.delete(handle);
       }
     }
     const waiting = allWaiting.filter((row) => !sentFor(row) || Date.now() >= sentFor(row).until);
+    const spot = (row) => (row.state === 'blocked' ? 'a ' : 'b ') + row.handle, stood = new Map(steady ? order.map((name, i) => [name, i]) : []);   // one that goes from the one group to the other is new there
+    if (stood.size) {
+      waiting.reverse().sort((a, b) => (stood.get(spot(a)) ?? Infinity) - (stood.get(spot(b)) ?? Infinity) || 0);   // of several that come at once the newest is the last
+      for (const row of waiting) if (!stood.has(spot(row))) fresh.add(row.handle);
+    } else fresh.clear();
+    waiting.sort((a, b) => (a.state !== 'blocked') - (b.state !== 'blocked')); order = waiting.map(spot);
     const shown = scope ? waiting.filter((row) => scope(row)) : waiting;
     for (const row of allWaiting) {
       if (!waiting.includes(row) && cards.has(row.handle)) cards.get(row.handle).node.remove();
@@ -685,14 +767,14 @@ const createList = ({ around = [], openPage, shownPage = () => null, onCurrent =
     const blocked = shown.filter((row) => row.state === 'blocked').length;
     prompts.hidden = shown.length === blocked;
     empty.hidden = shown.length !== 0;
-    const away = reading && !reading.asks ? 1 : 0;   // the card of a page still read whose question does not wait
-    onCount(shown.length - (away && shown.includes(reading.card.data) ? 1 : 0), waiting.length - away);
+    const away = waiting.filter((row) => { const card = cards.get(row.handle); return card.over || !!reading && !reading.asks && reading.card === card; });   // the cards whose question does not wait
+    onCount(shown.filter((row) => !away.includes(row)).length, waiting.length - away.length);
     if (focused && focused.isConnected && document.activeElement !== focused) {
       focused.focus({ preventScroll: true });
       if (selection) focused.setSelectionRange(...selection);
     }
     if (scroll.y) {
-      const kept = anchor && anchor.isConnected && !anchor.hidden, shift = kept ? anchor.getBoundingClientRect().top - top : 0;
+      const kept = tops.find(([node]) => node.isConnected && !node.hidden), shift = kept ? kept[0].getBoundingClientRect().top - kept[1].top : 0;
       if (scrollRoot) scrollRoot.scrollTop = kept ? scrollRoot.scrollTop + shift : scroll.y;
       else window.scrollTo(scroll.x, kept ? window.scrollY + shift : scroll.y);
     }
@@ -706,11 +788,12 @@ const createList = ({ around = [], openPage, shownPage = () => null, onCurrent =
     const asked = had && current === previous && current.changed, back = had && !!was && !reading && was.card === current;   // the person may be answering the question that was there
     if (isActive() && (lostCurrent || asked || back || (current && focused === current.node))) {
       focusCurrent(asked || back ? focused : null, typed);
-      if (asked && !hold.typed) tell(current, CHANGED);
+      if (asked && !hold.typed) tell(current, current.news);
     }
+    queueMicrotask(sayNew);
     return shown.length;
   };
-  return { render, activate, pageShut, rereads, noWord, due, foot, shownAgain, say: showResult, focusCurrent, restoreCurrent };
+  return { render, activate: opened, anew, pageShut, rereads, noWord, due, foot, shownAgain, say: showResult, focusCurrent, restoreCurrent };
 };
 window.WaitingQueue = { parseQuestion, localTime, age, channel, use, ticks, given, scrollKey, createList };
 })();

@@ -35,7 +35,8 @@
 //     keys      () => whether the page has the keys, where the page is told so by its window (true by default)
 //     onLeft    () => called when the keys leave the Queue
 //     inWindow  () => whether the page is in the window of Ship of Tools, whose own key Escape is
-//     scopes    told each time where the Queue's keys hold: [], ['queue'] or ['queue', 'queue.page'], in place of the title below
+//     scopes    told each time where the Queue's keys hold: [], ['queue'] or ['queue', 'queue.page'], in place of the title below; and ['queue', 'left'] while
+//               no page is shown and the caret is over words in a reply, where Ctrl+Left, which the window would take, moves it
 // The page's title says which arrows held with Ctrl the Queue takes at the moment, for the window to leave to the page: it ends
 // with ' (arrows: up down right)' while the Queue has the keys, with ' (arrows: up down left right)' while a page is shown too,
 // and with neither otherwise.
@@ -53,7 +54,7 @@ async function mount(o) {
   // the drawer, with the ids its look is written for (base.css)
   const drawer = make('aside', { id: 'queue-drawer', 'aria-labelledby': 'queue-heading' });
   drawer.hidden = true;
-  drawer.innerHTML = '<header><h2 id="queue-heading" tabindex="-1">Queue</h2><button type="button" id="queue-close" aria-label="Close the Queue">&#215;</button></header>'
+  drawer.innerHTML = '<header><h2 id="queue-heading" tabindex="-1">Queue</h2><button type="button" id="queue-new" aria-live="polite" hidden></button><button type="button" id="queue-close" aria-label="Close the Queue">&#215;</button></header>'
     + '<div id="queue-body"><p id="queue-source" role="status"></p><section id="queue-blocked" aria-label="Waiting on you"></section><p id="queue-empty" hidden>The Queue is empty.</p>'
     + '<section id="queue-prompts" hidden><h3 id="queue-prompt-heading">Stuck on a prompt</h3><div id="queue-prompt-cards"></div></section></div>';
   frame.classList.add('lq-frame');
@@ -67,7 +68,7 @@ async function mount(o) {
   // at the head of the Queue alone, while no page is shown: the key that shows the current card's page
   const room = make('p', { id: 'queue-room' });
   room.hidden = true;
-  $('queue-close').before(room);
+  $('queue-new').after(room);   // after the button, which does not move as the hint comes and goes
   // its button, for the skin's bar: the Queue, how many wait, and its key
   const button = make('button', { type: 'button', class: 'lq-b', 'aria-controls': 'queue-drawer', 'aria-expanded': 'false', title: 'The Queue: what waits on you' + K.hint('overview.queue') });
   // inside a project the count is that project's, and the button says so beside it
@@ -94,7 +95,7 @@ async function mount(o) {
     else if (e.key === 'Escape' && ALONE && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); shutPage(true); }
     else if ([' ', 'ArrowUp', 'ArrowDown', 'PageUp', 'PageDown'].includes(e.key) && (t.type === 'checkbox' || !editable(t)) && !WQ.ticks(e) && !WQ.given(e)) e.preventDefault();
   }, true);
-  const list = WQ.createList({ blocked: $('queue-blocked'), prompts: $('queue-prompts'), promptCards: $('queue-prompt-cards'), empty: $('queue-empty'), shownPage: () => PAGE.card,
+  const list = WQ.createList({ blocked: $('queue-blocked'), prompts: $('queue-prompts'), promptCards: $('queue-prompt-cards'), empty: $('queue-empty'), news: $('queue-new'), shownPage: () => PAGE.card,
     scrollRoot: $('queue-body'), reply: true, isActive: active, around: [drawer, pane], snapshotTitle: o.title || '', person: o.person, openPage: showPage, onCurrent: followCard, onCount: (n, all) => { COUNT = { shown: n, all }; count.textContent = String(n); } });
   // card: the card whose page is shown or on its way, or null; key: which page; n: the last one asked for; turn: the asks, one
   // after another, since each answer ends the page of the one before; said: the card that was told why its page is not shown
@@ -176,10 +177,10 @@ async function mount(o) {
     if (!card || !card.page || !PAGE.card.node.isConnected) { shutPage(true); return; }
     sayFoot(); showPage(card);
   }
-  // not while that key moves the caret over words typed in a reply
+  const overWords = () => !!now && document.activeElement === now.input && !!now.input.value;   // the caret is over words typed in the current card's reply
+  // not while that key moves the caret
   function sayRoom() {
-    const at = document.activeElement;
-    room.hidden = !ALONE || !now || !now.page || at === now.input && !!at.value;
+    room.hidden = !ALONE || !now || !now.page || overWords();
     room.textContent = (K.name('queue.page.open') || 'The button on the card') + ' shows the decision page of the current question.';
   }
   // the title, as the head of this file says it
@@ -191,8 +192,8 @@ async function mount(o) {
     // the key that closes the drawer from inside it, and Esc where that is not the window's
     const shuts = [K.name('overview.queue', false, true), !(o.inWindow && o.inWindow()) && 'Esc'].filter(Boolean).join(' or '); $('queue-close').title = 'Close' + (shuts && ` (${shuts})`);
     const was = held; held = holds(); if (was && !held && !active() && o.onLeft) o.onLeft();
-    if (o.scopes) { o.scopes(!active() || (o.keys && !o.keys()) ? [] : PAGE.card ? ['queue', 'queue.page'] : ['queue']); return; }
-    const t = TITLE + (!active() || (o.keys && !o.keys()) ? '' : PAGE.card ? ' (arrows: up down left right)' : ' (arrows: up down right)');
+    if (o.scopes) { o.scopes(!active() || (o.keys && !o.keys()) ? [] : PAGE.card ? ['queue', 'queue.page'] : overWords() ? ['queue', 'left'] : ['queue']); return; }
+    const t = TITLE + (!active() || (o.keys && !o.keys()) ? '' : PAGE.card || overWords() ? ' (arrows: up down left right)' : ' (arrows: up down right)');
     if (document.title !== t) document.title = t;
   }
   let last = null;   // where the keys were last in the drawer
@@ -201,7 +202,7 @@ async function mount(o) {
     sayKeys(); sayRoom();
   });
   document.addEventListener('focusout', () => setTimeout(() => { sayKeys(); sayRoom(); }, 0));
-  drawer.addEventListener('input', sayRoom);
+  drawer.addEventListener('input', () => { sayKeys(); sayRoom(); });
   // the keys to where they were on the current card, else to the card
   const giveKeys = () => list.focusCurrent(last);
   const letGo = () => { if (holds()) document.activeElement.blur(); };
@@ -233,11 +234,11 @@ async function mount(o) {
     return { id: here.id, name: here.name, has: (row) => names.has(String(row.repo || '').toLowerCase()) };
   }
   function render() {
-    const body = $('queue-body'), anchor = body.querySelector('.q:not([hidden])'), top = anchor ? anchor.getBoundingClientRect().top : 0;
-    const sc = scopeNow();
-    scopeId = sc ? sc.id : '';
+    const sc = scopeNow(), id = sc ? sc.id : '';
+    if (id !== scopeId) { scopeId = id; list.anew(); }
     button.querySelector('.lq-s').hidden = !sc;
     list.render(ALONE && !Q.rows ? [] : rowsNow(), !!Q.rows, Q.state, sc ? sc.has : null);
+    const body = $('queue-body'), anchor = body.querySelector('.q:not([hidden])'), top = anchor ? anchor.getBoundingClientRect().top : 0;   // the list itself keeps its cards where they stood
     place();   // the button's words changed: the bar may have another line
     $('queue-empty').textContent = !Q.rows ? 'No question to show.' : sc ? 'Nothing waits on you in this project.' : 'The Queue is empty.';
     const base = o.source(!!Q.rows, Q.missed, Q.gone);
@@ -284,7 +285,7 @@ async function mount(o) {
     button.setAttribute('aria-expanded', String(on)); button.classList.toggle('on', on);
     place();
     skin.room({ left: on ? drawer.getBoundingClientRect().width : 0 });
-    if (on) { render(); $('queue-heading').focus({ preventScroll: true }); list.activate(); sayKeys(); return; }
+    if (on) { list.anew(); render(); $('queue-heading').focus({ preventScroll: true }); list.activate(); sayKeys(); return; }
     sayKeys();
     const lost = !document.activeElement || document.activeElement === document.body || drawer.contains(document.activeElement);
     const back = before && before.isConnected && before.getClientRects().length ? before : null, was = before;
@@ -310,7 +311,7 @@ async function mount(o) {
       if (!ALONE) return;
       const was = ALONE;
       shutPage(); if (!was.open || !was.held) letGo();
-      ALONE = null; drawer.hidden = !was.open; $('queue-close').hidden = false; frame.classList.remove('lq-alone');
+      ALONE = null; list.anew(); drawer.hidden = !was.open; $('queue-close').hidden = false; frame.classList.remove('lq-alone');
       render();
       if (was.open) bringBack(was);
       return;
@@ -323,7 +324,7 @@ async function mount(o) {
     }
     if (came || (keys && !holds())) list.shownAgain();
     if (came) {
-      ALONE.session = session; render(); if (first && !ALONE.open) list.activate(false);
+      ALONE.session = session; list.anew(true); render(); if (first && !ALONE.open) list.activate(false);
       if (now) now.node.scrollIntoView({ block: 'nearest' });
       ask();
     }

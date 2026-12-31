@@ -29,7 +29,7 @@ that `open` answered. The verbs:
 | `states` | none | every 3 s, for the sessions and their questions; every 30 s before the first answer; and at once when the address comes to `#queue` or `#queue=<session>` |
 | `goto` | `handle` | a person goes to a session |
 | `open` | `handle`, `embed` (true), `shown` | a person shows a card's decision page, or moves to the next card while one is shown; or the question of the page shown is asked again, and only then with `shown`, the address of the page shown |
-| `reply` | `handle`, `text`, `request_id` | a person answers a session's question, or asks it for a decision page |
+| `reply` | `handle`, `text`, `request_id`, `question` | a person answers a session's question, dismisses it, or asks it for a decision page; `question` says which question, below |
 
 A hidden page asks nothing. Members of an answer that the page does not know are ignored.
 
@@ -57,8 +57,8 @@ the person has not scrolled or moved since the address came. The page posts noth
 names a project alone.
 
 **The Queue alone.** `#queue` shows every question over the whole page, with no bar and no project: the cards on the dark ground, all of the
-one width they have in the drawer, side by side in as many columns as fit, row after row, the newest first; the keys go along them in that
-order. A decision page puts them in one column at the left, the first where it stood, and has the room beside them (below them in a window too
+one width they have in the drawer, side by side in as many columns as fit, row after row, the newest first as it is opened; the keys go along
+them in that order. A decision page puts them in one column at the left, the first where it stood, and has the room beside them (below them in a window too
 narrow for both); once it is shut they are in their rows again, the current card in sight. `#queue=<session>` shows the questions of one
 session. `<session>` is percent-encoded and equals the `row` or the `handle` of that session's entry in the answer to
 `states`; `row` is empty for a session of another computer, so an empty `<session>` means `#queue` and never such an entry.
@@ -115,7 +115,8 @@ the Queue's too, since such a key does not close the drawer from inside it. Whil
 names Escape, which is the window's but while the Queue alone shows a decision page.
 
 The page says in its title where its keys hold at the moment, for the window to leave them to it. The ending is ` (keys: `, names
-from `overview`, `queue`, `queue.page` in that order with one space between, and `)`.
+from `overview`, `queue`, `queue.page`, `left` in that order with one space between, and `)`. `left` is no place of the page's but
+Ctrl+ArrowLeft itself, which the window would take and which moves the caret back over words in a reply.
 
 | title | when |
 |---|---|
@@ -125,6 +126,7 @@ from `overview`, `queue`, `queue.page` in that order with one space between, and
 | `Projects (keys: overview queue queue.page)` | the same, and a decision page is shown |
 | `Projects (keys: queue)` | they are in the Queue alone |
 | `Projects (keys: queue queue.page)` | the same, and a decision page is shown |
+| `Projects (keys: overview queue left)`, `Projects (keys: queue left)` | they are in a reply with words in it, in the drawer or in the Queue alone, and no decision page is shown |
 
 With no `bindings`, or one that cannot be read, the title says instead which arrows held with Ctrl the page takes, as it did
 before the keys were told: ` (arrows: up down right)` while the Queue has the keys, ` (arrows: up down left right)` while it also
@@ -142,6 +144,22 @@ Space is one of these keys: while a decision page is shown it scrolls it down by
 wherever the keys are in the Queue, and it presses no button. In a reply box it types, and on "I understand" it ticks. Enter
 presses the button the keys are on, with a page shown or not.
 
+**The cards keep their places.** The list, in the drawer and alone, is newest first as the person opens it, with the sessions stuck on a prompt
+after the questions. While it is shown the cards stay in the order they have, and a new one comes last, of several the newest the last; one that was gone and is back is a
+new one, and so is one whose session is stuck now, among those. A question asked again, and one put in the place of another, keep the place
+of their card. Each of these is an opening: the drawer opened, the address come to `#queue` or `#queue=<session>` or gone from one to the
+other or from them, and another project in front; with an address of the Queue the answer to the next `states` counts too, which is asked
+for at once. A page that was hidden and is shown again is not opened again.
+
+A card that came at the end can be out of sight. The head then says how many there are, "1 new, at the end", until each has been in sight, the
+whole card or 120 pixels of it; a press on these words goes to the first of them. They have their own room, so no card moves as they come and go.
+
+Cards still move where one before them goes, or where one above them in a column grows. Where cards in sight moved and the person did not move them, a press or a key that
+answers, sends a reply, dismisses or asks for a page does nothing for 0.7 s, and the card pressed says "The cards just moved; press again."
+in a line whose room is always there. So does one on a card whose question was replaced less than 0.7 s ago, which says "The question
+changed; read it again." What the person moved does not count: they answered, opened or shut a page or the list, or scrolled. In a list that is
+scrolled down, one that goes out of sight above moves no card in sight.
+
 **Where the keys start.** Where the Queue puts the keys on a card, they stand on the answer the card recommends, or on its first
 answer where it recommends none; on a card with "I understand" they stand there until it is ticked. An answer that is refused or
 fails leaves the keys on the button it was sent from, or in the reply, unless the person has moved them meanwhile.
@@ -151,7 +169,7 @@ as the drawer, the page loaded, or the card that had the keys went. Enter, Space
 gone by with no key pressed. Words typed in a reply go in, and Enter there waits in the same way. Where the caret was in the
 reply of the card that went, no pause is enough: no plain key does anything until the person presses Ctrl with the up or down
 arrow, or Escape, or clicks, and the next card says so, naming Ctrl with the up and down arrows. Ctrl with the up or down arrow
-is a move to a card, and a click is a choice: both end either wait, and what follows acts at once. Ctrl with the left or right
+is a move to a card, and a click is a choice: both end either wait, and what follows acts at once, but for the 0.7 s above. Ctrl with the left or right
 arrow ends neither, since in a reply box with words these move the caret and a person still typing presses them; elsewhere they open and
 shut the decision page as always. Any other chord ends neither, and neither does an Escape that shuts a decision page. Enter,
 Space and d held down answer, tick, send and dismiss nothing. The rule is in `queue-common.js`, for every way the Queue is shown.
@@ -171,6 +189,23 @@ A session may ask something new while the person is answering it. When the quest
 on that card, the same second starts, words typed and the caret in them stay, and the card says "The question changed; read it
 again." until the person does something on the card other than open its decision page. Where the new question cannot be undone the
 words typed go, since a reply is sent without the tick on "I understand".
+
+**A reply names the question it is about.** `question` is the text that `states` gave as the row's `question` when it was last drawn on the
+card, its first 300 characters counted as Unicode code points, and nothing else about it: not its options, nor its page. An answer, a typed
+reply, a dismissal and the wish for a decision page all carry it. A row whose `question` is empty, as that of a session stuck on a prompt or
+a dialog, has a reply without the member. The host compares it with the same cut of the question that stands as the reply comes. Where
+another one stands, or none, it types nothing into the session, and its receipt is `refused` with a `detail` that begins with
+`question_changed`. A reply without the member is taken for the question that stands. A host that does not know the member passes it over.
+A question that differs from the one before only in its options, or after its first 300 characters, is not told from it.
+
+Such an answer was not given, and its card does not go as an answered one does. It says "Not sent: the question on this card has changed or
+ended since." until the next answer to `states`. Where the session asks something else, the card then shows that question under the words
+"Not sent: the question changed; this is the new one.", which stay until the person does something on the card other than open its decision
+page, and a question that changed under the person's hands does all else that is said above: the second starts, and words typed stay or go.
+Where the question has ended, the card says "Not sent: this question has ended.", answers nothing, is not counted, and goes 6 s after the
+answer was refused. While a decision page is shown the card stays with it, as below. The same holds of an answer that waited for the session
+and is refused then, and of one whose receipt is found in `states` later; after the page was loaded again meanwhile, only a card that asks
+something else says it. The page sends no answer twice: to check on one it reads the receipts, by `request_id`.
 
 The same question may be asked again, with a later `status_at`. On the card only the tick on "I understand" clears then, as at every
 asking; words typed, the caret and the keys stay, and nothing waits. The session may have written the decision page again meanwhile, so
