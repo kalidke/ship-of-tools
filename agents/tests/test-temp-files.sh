@@ -38,9 +38,12 @@ echo "test-temp-files.sh (agents): $(bash --version | head -n 1)"
 tf_table '{"pty.input":{"ok":true,"bytes":1,"runtime":"capsule","enter":"sent"},
            "fe.command.send":{"ok":true,"delivered_to":1,"resolved_target":"fe@testhost"},
            "repl.execute":{"outcome":"ok","run_id":1,"elapsed_ms":1},
-           "repl.run_file":{"project_dir":"/p","project_source":"test","accepted":true}}'
+           "repl.run_file":{"project_dir":"/p","project_source":"test","accepted":true},
+           "workspace.list":{"workspaces":[{"workspace_id":"ws-1","slug":"t1","label":"t1","project_root":"'"$WORK"'/row"}]}}'
+mkdir -p "$WORK/row/rel" && : > "$WORK/row/rel/a.png" || exit 2
 for p in ok fail kill; do
-    tf_row "A1 sot-fe type (the text)" "$p" "${FE[@]}" type ws-1 "$TF_SENT" --origin o "${EP[@]}"
+    # The text goes out as base64, plain text that no jq call carries; the origin's rows fail and hang the same command.
+    [ "$p" != ok ] || tf_row "A1 sot-fe type (the text)" "$p" "${FE[@]}" type ws-1 "$TF_SENT" --origin o "${EP[@]}"
     tf_row "A2 sot-fe notify" "$p" "${FE[@]}" notify "$TF_SENT" "${EP[@]}"
     tf_row "A3 sot-fe docs (the path)" "$p" "${FE[@]}" docs ws-1 "$TF_SENT" --direct-all "${EP[@]}"
     tf_row "A4 sot-fe preview (the caption)" "$p" "${FE[@]}" preview ws-1 rel/a.png --caption "$TF_SENT" "${EP[@]}"
@@ -59,7 +62,7 @@ for p in fail kill; do
     tf_row "A10a comm-spawn (a root that carries the mark)" "$p" "$SCRIPTS_DIR/comm-spawn.sh" "$WORK/$TF_MARK/repo" \
         --agent none "${EP[@]}"
     tf_row "A10b comm-spawn (a label that carries the mark)" "$p" "$SCRIPTS_DIR/comm-spawn.sh" "$WORK/repo2" \
-        --agent none --label "repo2-$TF_MARK" "${EP[@]}"
+        --agent none --label "repo2-\"$TF_MARK" "${EP[@]}"
 done
 
 # comm-probe.sh up: the row root, then the typed line (sot_pty_input), then a join the stand-in never shows (exit 1).
@@ -83,6 +86,10 @@ done
 # --- a request waiting on the daemon, ended by a signal ----------------------------------------------------------------
 tf_table '{"pty.screen":"silent"}'
 for s in TERM HUP INT; do tf_signal "A13 sot-fe screen (a request the daemon never answers)" "$s" "${FE[@]}" screen ws-1 "${EP[@]}"; done
+# `shown`, `docs` and `preview` hold their connection in the main shell, not in a subshell of the request.
+tf_table '{"fe.shown.read":"silent"}'
+for s in TERM HUP INT; do tf_signal "A13b sot-fe shown (the connection of the main shell)" "$s" "${FE[@]}" shown "${EP[@]}"; done
+TF_HOLD='sot-oneshot-*' tf_signal "A13c sot-fe shown (the signal twice)" HUP "${FE[@]}" shown "${EP[@]}"
 
 # --- sot-gh-auth.sh poll -----------------------------------------------------------------------------------------------
 # Stand-ins: gh is never signed in; sleep returns at once; curl answers the device-code request with the row's

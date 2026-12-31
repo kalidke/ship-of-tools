@@ -42,9 +42,10 @@ _page_unshowable() {
 # What `sot-fe preview` says after a page it sent for the session $1.
 say_page_note() {
     local why list
-    if [ -z "$PLACE_FILE" ]; then PLACE_ROOT="$(_ws_root "$1" 2>/dev/null)" || return 0; PLACE_FILE="${PLACE_ROOT%/}/$PLACE_REL"; fi
+    [ -n "$PLACE_FILE" ] || return 0
     # A page behind a link out of the session's folder is served where another session's folder holds it, and else not at all.
-    if ! _far_daemon && [ -e "$PLACE_FILE" ] && ! sot_relative_to "$PLACE_ROOT" "$(sot_canonical_path "$PLACE_FILE" 2>/dev/null || printf '%s' "$PLACE_FILE")" > /dev/null \
+    if ! _far_daemon && _through_link "$PLACE_ROOT" "$PLACE_REL" \
+        && ! sot_relative_to "$PLACE_ROOT" "$(sot_canonical_path "$PLACE_FILE" 2>/dev/null || printf '%s' "$PLACE_FILE")" > /dev/null \
         && list="$(_ws_list 2>/dev/null)" && [ -z "$(_ws_holder "$list" "$PLACE_FILE")" ]; then
         echo "the page is not drawn there, its text is shown: $(_say_unserved "$PLACE_FILE" "$1")"
         return 0
@@ -52,7 +53,7 @@ say_page_note() {
     why="$(_page_unshowable "$PLACE_FILE")"
     if [ -n "$why" ]; then
         echo "the page will not be drawn there as it should be: $why. For the browser: sot-fe docs $1 \"$PLACE_FILE\""
-    else
+    elif ! _far_daemon; then
         echo "a page is drawn live there where the window can draw one; 'sot-fe shown' says whether it is, once your person is on this session."
     fi
 }
@@ -66,32 +67,41 @@ _docs_wait() {
     export SEND_TIMEOUT
 }
 
-# How the window in use shows the file $2 of the session $1, from the answer in SHOWN, with a tab and more after it:
-# `elsewhere` (another session, or none), `behind` and what lies over the preview, `other` (not that file), or
-# `page_state`'s word (sot-fe-shown.sh) and why.
-_docs_state() {
-    { printf '%s\n' "$SHOWN"; sot_json_escape "files:$2"; } | sot_jq -nr --arg id "$1" "$_SHOWN_JQ_DEFS"'
-        input as $res | input as $node | $res.payload.row as $r
-        | if $r == null or $r.workspace_id != $id then "elsewhere\t"
+# What `docs` reads of the window for the file $given.node of the session $given.id: the window's name, whether it says that it
+# draws no web page (`false`), and how it shows the file, with a tab and more after it: `elsewhere` (another session, or
+# none), `behind` and what lies over the preview, `other` (not that file), or `page_state`'s word (sot-fe-shown.sh) and why.
+_DOCS_STATE='(.payload.window | clean), (.payload.draws_web_pages | tostring),
+        (.payload.row as $r
+        | if $r == null or $r.workspace_id != $given.id then "elsewhere\t"
           elif $r.covered then "behind\ta drawer at full height, a maximized pane or the home page"
           elif $r.preview.kind == "canvas" then "behind\ta drawing canvas"
           elif $r.preview.view.kind? == "editing" then "behind\ta file being edited"
-          elif $r.preview.kind != "file" or $r.preview.node_id != $node then "other\t"
-          else ($r.preview | page_state(false) + "\t" + page_why) end' 2>/dev/null || true
-}
+          elif $r.preview.kind != "file" or $r.preview.node_id != $given.node then "other\t"
+          else ($r.preview | page_state(false) + "\t" + page_why) end)'
 
 # _docs_in_preview WORKSPACE PAGE: shows the page PAGE (absolute) in the preview, says where it went and returns 0;
 # returns 1 with _DOCS_WHY set where the preview cannot show it, for the browser. Exits 2 where neither can.
 _docs_in_preview() {
-    local ws="$1" page="$2" list row id slug holder=- window state last="" out rc stop
-    _docs_wait 99
-    list="$(_ws_list 2>/dev/null)" || { echo "ERROR: the daemon at $ENDPOINT gave no list of its sessions within ${SEND_TIMEOUT} s. Nothing was sent, and nothing is known of the page." >&2; exit 1; }
-    row="$(_ws_pick "$list" "$ws")"
-    [ -n "$row" ] || { _DOCS_WHY="no session of that daemon is named '$ws', whose preview could show the page"; return 1; }
-    { read -r id; read -r slug; read -r window; } <<<"$(printf '%s' "$row" | sot_jq -r '.workspace_id, .slug, .project_root')"
+    local ws="$1" page="$2" list="" row id slug holder=- window state last="" stop given j_id j_node j_slug j_path
+    if ! _far_daemon && _own_session "$ws" && [ -n "${SOT_WORKSPACE:-}" ] && [ -n "${SOT_WORKSPACE_ID:-}" ]; then
+        id="$SOT_WORKSPACE_ID" slug="$SOT_WORKSPACE" window="$SOT_WORKSPACE_ROOT"
+    else
+        _docs_list
+        row="$(_ws_pick "$list" "$ws")"
+        [ -n "$row" ] || { _DOCS_WHY="no session of that daemon is named '$ws', whose preview could show the page"; return 1; }
+        { read -r id; read -r slug; read -r window; } <<<"$(printf '%s' "$row" | sot_jq -r '.workspace_id, .slug, .project_root')"
+    fi
     _place "$ws" "$page" "$window"
     page="$PLACE_FILE"
-    _far_daemon || holder="$(_ws_holder "$list" "$page")"
+    if [ -d "$page" ]; then   # a built site's folder: its first page
+        page="${page%/}/index.html"
+        [ -z "$PLACE_REL" ] || { PLACE_REL="${PLACE_REL%/}/index.html"; PLACE_REL="${PLACE_REL#./}"; }
+    fi
+    # Whose folder really holds the page: another's, or none's, only where it lies outside this one's or behind a link.
+    if ! _far_daemon && { [ -z "$PLACE_REL" ] || _through_link "$PLACE_ROOT" "$PLACE_REL"; }; then
+        [ -n "$list" ] || _docs_list
+        holder="$(_ws_holder "$list" "$page")"
+    fi
     if [ -z "$holder" ]; then
         echo "NOT SHOWN: $(_say_unserved "$page" "$slug")" >&2
         exit 2
@@ -101,17 +111,15 @@ _docs_in_preview() {
         [ "$holder" = - ] || _DOCS_WHY="$_DOCS_WHY; session $holder holds it, and sot-fe docs $holder \"$page\" shows it in the preview there"
         return 1
     fi
-    if [ -d "$page" ]; then   # a built site's folder: its first page
-        page="${page%/}/index.html"
-        PLACE_REL="${PLACE_REL%/}/index.html"; PLACE_REL="${PLACE_REL#./}"
-    fi
     _is_page "$PLACE_REL" || { _DOCS_WHY="it is no .html file (show-result shows any other file in the preview)"; return 1; }
     _DOCS_WHY="$(_page_unshowable "$page")"
     [ -z "$_DOCS_WHY" ] || return 1
 
     # What the window in use can do. One connected a moment ago has told nothing yet.
-    _docs_wait 99; _read_shown
-    if [ "$SHOWN_CODE" = no_report ]; then sleep 1; _docs_wait 99; _read_shown; fi
+    _sot_json j_id "$id" && _sot_json j_node "files:$PLACE_REL" && _sot_json j_slug "$slug" && _sot_json j_path "$PLACE_REL" || exit 1
+    given="{\"id\":$j_id,\"node\":$j_node}"
+    _docs_wait 99; _read_shown "$_DOCS_STATE" "$given"
+    if [ "$SHOWN_CODE" = no_report ]; then sleep 1; _docs_wait 99; _read_shown "$_DOCS_STATE" "$given"; fi
     case "$SHOWN_CODE" in
         "") ;;
         no_window|away) return 1 ;;   # the browser's own send goes to no window either, and says so
@@ -119,16 +127,12 @@ _docs_in_preview() {
         -) echo "ERROR: what the window shows is not known: $SHOWN_WORDS Nothing was sent." >&2; exit 1 ;;
         *) _DOCS_WHY="what the window shows is not known: $SHOWN_WORDS"; return 1 ;;
     esac
-    window="$(printf '%s' "$SHOWN" | sot_jq -r "$_SHOWN_JQ_DEFS"'.payload.window | clean')"
-    if [ "$(printf '%s' "$SHOWN" | sot_jq -r '.payload.draws_web_pages')" = false ]; then
-        _DOCS_WHY="$window draws no web page in its preview"; return 1
-    fi
-    state="$(_docs_state "$id" "$PLACE_REL")"
+    window="${FIELD[0]}" state="${FIELD[2]}"
+    if [ "${FIELD[1]}" = false ]; then _DOCS_WHY="$window draws no web page in its preview"; return 1; fi
 
-    # The path reaches jq on stdin (comm-lib-base.sh, free text and jq). No answer is asked for twice, so each has half.
+    # No answer is asked for twice, so each has half of what is left.
     _docs_wait 99; SEND_TIMEOUT=$(((SEND_TIMEOUT + 1) / 2))
-    out="$(send_fe_command preview "$(printf '%s' "$PLACE_REL" | jq -Rsc --arg w "$slug" '{workspace:$w, path:.}')" 2>&1)" \
-        || { rc=$?; printf '%s\n' "$out" >&2; exit "$rc"; }
+    FE_QUIET=true; send_fe_command preview "{\"workspace\":$j_slug,\"path\":$j_path}"; FE_QUIET=false
 
     # Only a session whose preview is on screen has more to say, and it says it within a second or two: the page's text
     # there is a page the window will not draw, for the browser (told twice, since the text of an earlier try may still show).
@@ -136,8 +140,8 @@ _docs_in_preview() {
     case "$state" in elsewhere*|behind*) stop=0 ;; esac
     while [ "$SECONDS" -lt "$stop" ]; do
         sleep 0.5
-        _docs_wait 2; _read_shown
-        state="unknown"; [ -n "$SHOWN_CODE" ] || state="$(_docs_state "$id" "$PLACE_REL")"
+        _docs_wait 2; _read_shown "$_DOCS_STATE" "$given"
+        state="unknown"; [ -n "$SHOWN_CODE" ] || state="${FIELD[2]}"
         case "$state" in
             text*|seems_text*) [ "$state" != "$last" ] || break ;;
             other*|coming*|unknown|"") ;;
@@ -154,21 +158,27 @@ _docs_in_preview() {
         elsewhere*) echo "$sent. That window shows another session now, so the page is badged on session $slug and shows when your person goes there; then $told." ;;
         *) echo "$sent. The window has not said yet that it shows the page; $told." ;;
     esac
+    case "$state" in drawn*|seems_drawn*) ;; *) _say_unseen "  " ;; esac
     echo "  Nothing opened in the browser; for a person who asks for it: sot-fe docs $slug \"$page\" --browser"
+}
+
+# The daemon's sessions, in the caller's `list`; exits 1 where it gives none.
+_docs_list() {
+    _docs_wait 99
+    list="$(_ws_list 2>/dev/null)" || { echo "ERROR: the daemon at $ENDPOINT gave no list of its sessions within ${SEND_TIMEOUT} s. Nothing was sent, and nothing is known of the page." >&2; exit 1; }
 }
 
 # `docs`: WORKSPACE and PAGE as typed. A flag that names a window or a right (--fe, --direct, --direct-all, --shared) goes
 # to the browser with what it always sent; so does --browser, for a page that is there.
 send_docs() {
-    local ws="$1" page="$2" sent args
-    _DOCS_UNTIL=$((SECONDS + ${TIMEOUT:-10}))
+    local ws="$1" page="$2" sent j_ws direct
+    _DOCS_UNTIL=$((SECONDS + ${TIMEOUT:-10})) ASK_ALL="${TIMEOUT:-10}"
     _need_endpoint
     if [ "$SHARED$DIRECT" = falsenone ] && [ -z "$FE" ]; then
         # Neither the preview nor the browser can say that a page is not there, so it is said here, where the files are this computer's.
         if ! _far_daemon; then
-            if [ ! -r "$page" ]; then
-                echo "NOT SHOWN: this computer has no file '$page' that it can read. Give the path alone, with no # or ? part." >&2; exit 2
-            elif [ -d "$page" ] && [ ! -r "$page/index.html" ]; then
+            _must_be_there "$page" "$page"
+            if [ -d "$page" ] && [ ! -r "$page/index.html" ]; then
                 echo "NOT SHOWN: the folder $page holds no index.html. Name the page." >&2; exit 2
             fi
         fi
@@ -180,9 +190,9 @@ send_docs() {
     # (sot_daemon_path); any other daemon gets the path as written.
     sent="$(sot_daemon_path "$page")" \
         || { echo "ERROR: cannot give the path in the spelling of the daemon at $ENDPOINT (cygpath failed)" >&2; exit 1; }
-    # A path reaches jq on stdin (comm-lib-base.sh, free text and jq).
-    args="$(printf '%s' "$sent" | jq -Rsc --arg w "$ws" --arg scope "$DIRECT" --argjson shared "$SHARED" \
-        '{workspace:$w, path:., direct: (if $scope == "row" then {scope:$scope, workspace_id:$w} else {scope:$scope} end), shared:$shared}')"
-    send_fe_command docs "$args"
+    _sot_json sent "$sent" && _sot_json j_ws "$ws" || exit 1
+    case "$DIRECT" in row) direct="{\"scope\":\"row\",\"workspace_id\":$j_ws}" ;; *) direct="{\"scope\":\"$DIRECT\"}" ;; esac
+    send_fe_command docs "{\"workspace\":$j_ws,\"path\":$sent,\"direct\":$direct,\"shared\":$SHARED}"
     [ -z "$_DOCS_WHY" ] || echo "  sent to the browser, not the preview: $_DOCS_WHY"
+    _say_unseen "  "
 }

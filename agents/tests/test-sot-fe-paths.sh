@@ -120,7 +120,7 @@ TABLE
 # junction, so PATH's folder resolves to ROOT's folder in the stored case; only the fold makes the two one. Hosted run
 # 38625786065 on a real Windows runner is the proof (green with the fold, `refused` without); this is its model on a
 # case-sensitive filesystem: `root` stands for the folder as typed, `Root` for it as stored, `lnk` for the junction, and an
-# identity cygpath (the path as written, so the walk can enter it) puts _sot_case_key in force.
+# identity cygpath (the path as written, so the walk can enter it) puts _sot_below's fold in force.
 mkdir -p "$WORK/cs/Root" "$WORK/cs/root" "$WORK/winid" && : > "$WORK/cs/Root/a.txt" && ln -s Root "$WORK/cs/lnk" || exit 2
 cat > "$WORK/winid/cygpath" <<'EOF'
 #!/usr/bin/env bash
@@ -198,7 +198,7 @@ check "nav (windows): a root typed in lower case and git's spelling of a path" \
 # 4. sot-fe preview: the path it sends, read by a socket that records what each connection sends until its request
 # (the second line, after the hello) and then hangs up without an answer (for at most 300 s); or its refusal of a path
 # outside the repo.
-mkdir -p "$WORK/repo" "$WORK/elsewhere" && (cd "$WORK/repo" && "$REAL_GIT" init -q && : > a.txt) || exit 2
+mkdir -p "$WORK/repo" "$WORK/elsewhere" && (cd "$WORK/repo" && "$REAL_GIT" init -q && : > a.txt) && : > "$WORK/elsewhere/x" || exit 2
 REC="$WORK/rec.sock" RECLOG="$WORK/rec.log"
 python3 -c '
 import os, signal, socket, sys, threading
@@ -239,6 +239,10 @@ check "fe: a relative path is sent as written" "$(fe "$PATH" a.txt)" "a.txt"
 check "fe: a path outside the repo is refused" "$(fe "$PATH" "$WORK/elsewhere/x")" "refused"
 check "fe (windows): git's C:/ root and the shell's path" "$(fe "$WIN_PATH" "$WORK/repo/a.txt")" "a.txt"
 win_file="$(PATH="$WIN_PATH" cygpath -m "$WORK/repo/a.txt" | tr / '\\')"
+# A file that is not there is refused before its path is looked at. Here the stand-in's C:/ path is a relative one, so it
+# is made in the repo, where these cases run; and the other case of the folder is a link, where the filesystem tells the two.
+f="$WORK/repo/${win_file//\\//}"; [ "$NATIVE_CYGPATH" = 1 ] || { mkdir -p "${f%/*}" && : > "$f"; } || exit 2
+[ -e "$WORK/REPO" ] || ln -s repo "$WORK/REPO" || exit 2
 check "fe (windows): a C:\\ path under git's C:/ root" "$(fe "$WIN_PATH" "$win_file")" "a.txt"
 check "fe (windows): a path outside the repo is refused" "$(fe "$WIN_PATH" "$WORK/elsewhere/x")" "refused"
 check "fe (windows): a path in another case than git's root" "$(fe "$WIN_PATH" "$WORK/REPO/a.txt")" "a.txt"

@@ -13,8 +13,8 @@
 #                                             # sticky per (workspace, file) — re-badging
 #                                             # without --caption clears it
 #
-# <path> is read as any command reads one, and else in the workspace's folder. A file outside that folder, such as one of
-# another checkout, is refused with exit 2 and what can be done.
+# <path> is read as any command reads one, and else in the workspace's folder. A file that is not there, or outside that
+# folder, such as one of another checkout, is refused with exit 2 and what can be done.
 # Bind it to production, e.g. in Julia:  save(p, fig); run(`show-result $p`)
 set -euo pipefail
 
@@ -47,9 +47,14 @@ SFE="$HOME/.sot-comm/bin/sot-fe"
 # before the user does (2026-07-03 incident: three near-black renders badged
 # in a row, never viewed). Warning only — dark-but-legitimate images exist,
 # and the agent gates.
-case "$(printf '%s' "$REL" | tr '[:upper:]' '[:lower:]')" in
-  *.png|*.jpg|*.jpeg|*.gif|*.webp|*.tif|*.tiff)
-    IM="$(command -v magick || command -v convert || true)"
+case "$REL" in
+  *.[pP][nN][gG]|*.[jJ][pP][gG]|*.[jJ][pP][eE][gG]|*.[gG][iI][fF]|*.[wW][eE][bB][pP]|*.[tT][iI][fF]|*.[tT][iI][fF][fF])
+    IM=""
+    if command -v magick >/dev/null 2>&1; then IM=magick
+    else case "${OSTYPE:-}" in
+      msys*|cygwin*) ;;   # Windows' own convert.exe changes a disk's filesystem
+      *) ! command -v convert >/dev/null 2>&1 || IM=convert ;;
+    esac; fi
     if [ -n "$IM" ] && [ -f "$REL" ]; then
       stddev="$("$IM" "$REL" -format "%[fx:standard_deviation]" info: 2>/dev/null || true)"
       case "$stddev" in

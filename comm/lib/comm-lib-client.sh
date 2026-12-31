@@ -262,7 +262,7 @@ sot_dial() {
                 pipe:*) name="${ep#pipe:}"; ep="pipe:\\\\.\\pipe\\${name##*\\}" ;;
             esac
             if [ -n "$secs" ]; then
-                sot_bounded "$secs" env MSYS2_ARG_CONV_EXCL='*' "$bin" stdio-bridge --endpoint "$ep"
+                MSYS2_ARG_CONV_EXCL='*' sot_bounded "$secs" "$bin" stdio-bridge --endpoint "$ep"
             else
                 MSYS2_ARG_CONV_EXCL='*' "$bin" stdio-bridge --endpoint "$ep"
             fi
@@ -411,17 +411,22 @@ sot_pty_screen() {
     sot_oneshot_request "$frame" "pty.screen"
 }
 
-# sot_json_escape STR — STR as one JSON-quoted string, surrounding quotes
-# included (S19: `sot_hello_frame`'s hand-rolled `"%s"` interpolation
-# produced invalid JSON for a declared value containing a quote or
-# backslash — reproduced against a quoted SOT_SELF_HOST override). `jq
-# -Rs .` reads STR as raw text (R), slurps the whole input into one
-# string even across embedded newlines (s), and prints it back as a
-# single JSON string literal — the general escaping jq's own JSON writer
-# already gets right, never a hand-rolled sed/printf substitution.
-sot_json_escape() {
-    sot_require_tools "write a JSON string" jq || return 1
-    printf '%s' "$1" | jq -Rs .
+# sot_json_escape STR — STR as one JSON-quoted string, surrounding quotes included (S19: `sot_hello_frame`'s
+# hand-rolled `"%s"` interpolation produced invalid JSON for a declared value containing a quote or backslash —
+# reproduced against a quoted SOT_SELF_HOST override). _sot_json VAR STR is the same in the variable VAR. A STR of the
+# characters listed here, which JSON writes as they are, is quoted with no process; any other goes to `jq -Rs .`, which
+# reads STR as raw text (R), slurps it into one string even across embedded newlines (s), and prints it as a single
+# JSON string literal.
+sot_json_escape() { local q=""; _sot_json q "$1" && printf '%s\n' "$q"; }
+_sot_json() {
+    local _sot_q
+    case "$2" in
+        *[!abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789\ ./_:@,+=-]*)
+            sot_require_tools "write a JSON string" jq || return 1
+            _sot_q="$(printf '%s' "$2" | jq -Rs .)" || return 1
+            printf -v "$1" '%s' "${_sot_q%$'\r'}" ;;
+        *) printf -v "$1" '"%s"' "$2" ;;
+    esac
 }
 
 # _sot_windows_sid — the process token's user SID under git-bash, the value `own_account_id()` gives Rust on
@@ -431,19 +436,17 @@ sot_json_escape() {
 # slower start of its own. When neither does, what each printed goes to stderr, so a runner or box where the account
 # really cannot be read says why.
 _sot_windows_sid() {
-    local probe out sid diag=""
+    local probe out diag="" last='.*(S-1-[0-9]+(-[0-9]+)+)'
     for probe in whoami powershell; do
         case "$probe" in
             whoami) out="$(MSYS2_ARG_CONV_EXCL='*' "${SYSTEMROOT:-C:\\Windows}/System32/whoami.exe" /user /fo csv /nh 2>&1)" ;;
             powershell) out="$(powershell.exe -NoProfile -NonInteractive -Command '[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value' 2>&1 </dev/null)" ;;
         esac
-        out="$(printf '%s' "$out" | tr -d '\r')"
-        sid="$(printf '%s\n' "$out" | grep -oE 'S-1-[0-9]+(-[0-9]+)+' | tail -n 1)"
-        if [ -n "$sid" ]; then
-            printf '%s\n' "$sid"
+        if [[ $out =~ $last ]]; then   # the last one: a user's name comes before the SID, and could look like one
+            printf '%s\n' "${BASH_REMATCH[1]}"
             return 0
         fi
-        diag="$diag [$probe: $(printf '%s' "$out" | tr '\n' ' ' | cut -c1-120)]"
+        diag="$diag [$probe: $(printf '%s' "$out" | tr '\r\n' '  ' | cut -c1-120)]"
     done
     echo "_sot_windows_sid: no probe printed this process's user SID:$diag" >&2
     return 1
@@ -503,147 +506,96 @@ sot_hello_frame() {
     # the registry's schema version (unrelated). It is bumped by hand with every `PROTOCOL_VERSION`
     # change; sot-protocol's `the_shell_hello_is_this_protocols_hello`
     # test runs this function and fails until the two match.
-    # Each value is escaped into a local first: a failure inside a printf
-    # argument's command substitution would be lost and a malformed frame printed.
-    j_host="$(sot_json_escape "$host")" || return 1
-    j_user="$(sot_json_escape "$os_user")" || return 1
-    j_role="$(sot_json_escape "$role")" || return 1
-    j_name="$(sot_json_escape "${NAME:-}")" || return 1
+    # Each value is escaped before the printf: a failure inside one of its
+    # arguments would be lost and a malformed frame printed.
+    _sot_json j_host "$host" && _sot_json j_user "$os_user" && _sot_json j_role "$role" && _sot_json j_name "${NAME:-}" || return 1
     printf '{"v":1,"id":1,"kind":"req","op":"hello","payload":{"client_id":"sot-comm","last_seen_revision":0,"protocol":4,"app_version":"comm","host":%s,"os_user":%s,"role":%s,"name":%s}}\n' \
         "$j_host" "$j_user" "$j_role" "$j_name"
 }
 
-# sot_oneshot_request FRAME OP — one-shot request/response on a fresh daemon
-# connection: send hello + FRAME, return (stdout) the first COMPLETE line
-# whose op matches OP. Hardened after a live intermittent failure
-# (2026-08-22, a peer session's targeted fe.command) and a codex review of
-# the first hardening round:
-#   - the WRITER lingers for the whole read window (the bridge closes the connection when its
-#     input ends; some nc variants did too, racing the reply — the original bug);
-#   - the transport drains into a file in the call's scratch folder, polled for the matching op line (fresh
-#     connections receive ALL broadcast evt traffic — multi-MB repl frames
-#     queued ahead of the res just stream past);
-#   - a match is accepted only when jq parses the line (an op match can be
-#     an UNTERMINATED line still being appended — op precedes payload);
-#   - teardown kills the KNOWN pids only, the transport's and the writer's sleep (`_sot_oneshot_stop`; never
-#     `kill %%`/`wait <member>`: the jobspec can resolve to an unrelated background job in a caller
-#     that backgrounds other work, and waiting any pipeline member waits
-#     the whole job — measured as a linger-long floor per call);
-#   - the call runs in a subshell, and its scratch folder (the transport's output and stderr, the writer's pid, the
-#     hello builder's words) is removed by that subshell's cleanup trap, through which HUP, INT and TERM end it too
-#     (comm-lib-base.sh, cleanup traps).
-# Read window: SOT_SEND_TIMEOUT, else the caller's SEND_TIMEOUT (sot-fe's
-# repl paths set --timeout up to minutes — the window MUST honor it), else
-# 10s. Uses ENDPOINT (unix:/path, pipe:name or ssh:target[/host]) from the caller's scope,
-# through sot_dial.
-# _sot_oneshot_sender HELLO FRAME TIMEOUT_S PIDFILE — the write side of a
-# one-shot request: hello, the frame, then `exec sleep` so the subshell's pid
-# (written to PIDFILE first) is the sleep itself and one kill ends it. The
-# hello is BUILT BY THE CALLER before the pipeline starts: building it here
-# (hostname + four jq spawns, about a second on a Windows box) meant the
-# reader had already started on an empty pipe, and PowerShell's
-# Console.In.ReadLine never wakes for data that arrives after it began --
-# every named-pipe one-shot timed out with no hello logged (2026-09-18).
-_sot_oneshot_sender() {
-    # This subshell's pid: BASHPID, or on bash 3.2 (which has none) a child's parent.
-    if [ -n "${BASHPID:-}" ]; then echo "$BASHPID"; else sh -c 'echo "$PPID"'; fi > "$4"
-    printf '%s\n%s\n' "$1" "$2"
-    exec sleep "$3"
-}
-
-# _sot_hello_refusal FILE [any] — the daemon's message when the hello's reply in FILE (the first line whose op is hello)
-# carries an error: the daemon refused this client (an older protocol, a second OS account on the host) (ADR 0049
-# `## User isolation`). Nothing when the hello was accepted or has not been answered yet. With no second argument,
-# nothing for a `protocol_mismatch` either: a daemon of this release closes after any refusal, but an older one refuses
-# only the protocol and goes on to answer the request, so that refusal decides nothing until the connection ends with
-# no reply (`any`).
-_sot_hello_refusal() {
-    local reply got
-    reply="$(grep -m1 '"op":"hello"' "$1" 2>/dev/null || true)"
-    [ -n "$reply" ] || return 0
-    got="$(printf '%s' "$reply" | jq -r 'if (.payload.error? // null) != null then ((.payload.code? // "") + "\t" + (.payload.error | tostring)) else empty end' 2>/dev/null)"
-    [ -n "$got" ] || return 0
-    [ -n "${2:-}" ] || [ "${got%%$'\t'*}" != protocol_mismatch ] || return 0
-    printf '%s\n' "${got#*$'\t'}"
-}
-
-sot_oneshot_request() (
-    local frame="$1" op="$2"
-    local timeout_s="${SOT_SEND_TIMEOUT:-${SEND_TIMEOUT:-10}}"
-    local line="" deadline hello refused=""
-    dir="" ncpid=""   # not local: the cleanup trap reads them (comm-lib-base.sh, cleanup traps)
-    trap 'trap "" HUP INT TERM; _sot_oneshot_stop; [ -z "$dir" ] || rm -rf -- "${dir:?}"; sot_end_by_signal' EXIT
-    sot_cleanup_signals
-    dir="$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/sot-oneshot-XXXXXX")" || return 1
-    # A process that cannot name its host or OS account sends nothing; the builder says why, and the caller is told.
-    hello="$(sot_hello_frame 2>"$dir/he")" || {
-        printf 'sot_oneshot_request: no hello: %s\n' "$(tr '\n' ' ' < "$dir/he" | sed 's/ $//')" >&2
-        return 1; }
-    # Every scheme goes through sot_dial (ADR 0049, User isolation). The sender
-    # holds the write side open with a sleep, because the bridge closes the
-    # connection when its input ends. It is `exec`'d so the recorded pid IS the
-    # sleep, killed the moment the reply matches, and its stderr is detached: a
-    # sender that outlived the reply used to hold the CALLER's stderr for the
-    # whole timeout, so any pipe or harness reading the caller waited that long
-    # (2026-09-17, two boxes). The transport's own stderr goes to its scratch
-    # file (BLOCKER 1's loud-failure requirement: a refusal or a dying ssh child
-    # used to vanish, so a failure and a cold-but-reachable daemon looked
-    # identical), read back below once the wait loop ends with no reply.
-    local target="$ENDPOINT"
-    case "$ENDPOINT" in ssh:*) target="${ENDPOINT#ssh:}"; target="${target%%/*}" ;; esac
-    _sot_oneshot_sender "$hello" "$frame" "$timeout_s" "$dir/snd" 2>/dev/null \
-        | sot_dial "$ENDPOINT" "$timeout_s" > "$dir/out" 2>"$dir/err" &
-    ncpid=$!
-    # Out of the job table, so no shell reports its end: bash 3.2 prints a background job that a signal ended
-    # ("Terminated") on this shell's stderr, and the kills below end this one after every reply. A job that has ended
-    # already is out of the table, and disown fails harmlessly.
-    disown "$ncpid" 2>/dev/null || true
-    # Accept only a COMPLETE res line: op precedes payload on the wire, so a
-    # grep hit can be a line the transport is still appending. jq gates acceptance
-    # (the hello builder above already required it).
-    deadline=$(( $(date +%s) + timeout_s ))
-    while [ "$(date +%s)" -le "$deadline" ]; do
-        line="$(grep -m1 "\"op\":\"$op\"" "$dir/out" 2>/dev/null || true)"
-        if [ -n "$line" ] && printf '%s' "$line" | jq -e . >/dev/null 2>&1; then
-            break
-        fi
-        line=""
-        # A hello refused for anything but the protocol ends the connection: no reply is coming, so say why at once.
-        refused="$(_sot_hello_refusal "$dir/out")"
-        [ -n "$refused" ] && break
-        kill -0 "$ncpid" 2>/dev/null || {
-            # transport exited — one final scan for a reply that landed last
-            line="$(grep -m1 "\"op\":\"$op\"" "$dir/out" 2>/dev/null || true)"
-            printf '%s' "$line" | jq -e . >/dev/null 2>&1 || line=""
-            break; }
+# sot_ask FRAME OP SECS [ALL]: one request to the daemon at ENDPOINT (unix:/path, pipe:name or ssh:target[/host], the
+# caller's scope) and its reply, in SOT_ANSWER: rc 0, or 1 with SOT_ANSWER empty and why on stderr, when none came in
+# SECS seconds. The first call opens a connection through sot_dial and says hello; the next ones of the same shell use it
+# again, until sot_ask_close. Starting a program is what a request costs on Windows, where one takes tens of
+# milliseconds, so a command with several requests keeps its connection, and a request starts one jq per look at what
+# came and one `sleep` between two looks. ALL bounds the connection as a whole (SECS when absent).
+#   - The connection's input is this shell's fd 3. The bridge closes the connection when that ends, so sot_ask_close, or
+#     the shell's own end, ends it, and there is no process to kill. The hello is built before the bridge starts.
+#   - What the daemon sends goes to a file in the connection's scratch folder, and jq reads it for the reply: a fresh
+#     connection receives ALL broadcast evt traffic, multi-MB repl frames queued ahead of the reply among it, and only a
+#     line that jq parses is one, since a look can meet a line that is still being written (its op stands before its
+#     payload). The reply of the k-th request of an op is the k-th line of that op.
+#   - A connection that ended, or a request without a reply, is closed, so the next request has a new one and never takes
+#     a late reply for its own.
+#   - The caller's EXIT trap runs sot_ask_close, which removes the scratch folder, so HUP, INT and TERM end the call too
+#     (comm-lib-base.sh, cleanup traps). The call leaves SIGPIPE ignored, since the bridge can end before it is written to.
+SOT_ANSWER="" _SOT_ASK_DIR="" _SOT_ASKED=""
+sot_ask() {
+    local op="$2" until=$((SECONDS + $3)) k=0 o got="" ended="" refused="" target
+    SOT_ANSWER=""
+    trap '' PIPE
+    [ -z "$_SOT_ASK_DIR" ] || [ ! -s "$_SOT_ASK_DIR/end" ] || sot_ask_close
+    [ -n "$_SOT_ASK_DIR" ] || _sot_ask_open "${4:-$3}" || return 1
+    _SOT_ASKED="$_SOT_ASKED $op"
+    for o in $_SOT_ASKED; do [ "$o" != "$op" ] || k=$((k + 1)); done
+    printf '%s\n' "$1" 2>/dev/null >&3 || :
+    while :; do
+        [ ! -s "$_SOT_ASK_DIR/end" ] || ended=1   # read before the replies, so the last of them is not missed
+        [ ! -s "$_SOT_ASK_DIR/out" ] || got="$(jq -nrR --arg op "\"op\":\"$op\"" --argjson k "$k" "$_SOT_ASK_JQ" < "$_SOT_ASK_DIR/out" 2>/dev/null)" || got=""
+        got="${got%$'\r'}"
+        case "$got" in
+            "") ;;
+            "{"*) SOT_ANSWER="$got"; return 0 ;;
+            # The hello was refused. A daemon of this release closes after any refusal, so no reply is coming; an older one
+            # refuses only the protocol and goes on to answer, so that refusal is said when no reply came.
+            *) refused="${got#* }"; [ "${got%% *}" = protocol_mismatch ] || break ;;
+        esac
+        [ -z "$ended" ] && [ "$SECONDS" -le "$until" ] || break
         sleep 0.1
     done
-    _sot_oneshot_stop
-    # No reply by the end of the connection or the window: a hello refused for the protocol is named now.
-    [ -n "$line" ] || [ -n "$refused" ] || refused="$(_sot_hello_refusal "$dir/out" any)"
-    # A transport that exited or timed out with no reply: its own stderr
-    # (captured above instead of discarded) names the reason -- printed
-    # here, on THIS function's stderr, never folded into $line.
-    if [ -z "$line" ] && [ -s "$dir/err" ]; then
-        printf 'sot_oneshot_request: %s: %s\n' "$target" "$(tr '\n' ' ' < "$dir/err")" >&2
-    fi
-    if [ -n "$refused" ]; then
-        printf 'sot_oneshot_request: hello refused: %s\n' "$refused" >&2
-        return 1
-    fi
-    [ -n "$line" ] && printf '%s\n' "$line"
-)
-
-# _sot_oneshot_stop — ends sot_oneshot_request's transport ($ncpid) and the writer's sleep (its pid in $dir/snd),
-# each at most once: the call's own teardown runs it, and so does its EXIT trap.
-_sot_oneshot_stop() {
-    [ -z "$ncpid" ] || kill "$ncpid" 2>/dev/null || true
-    ncpid=""
-    if [ -n "$dir" ] && [ -r "$dir/snd" ]; then
-        kill "$(cat "$dir/snd" 2>/dev/null)" 2>/dev/null || true
-        rm -f -- "$dir/snd"
-    fi
+    # The transport's own words, of a refusal or a dying ssh, name the reason; the callers read this name in them.
+    target="$ENDPOINT"
+    case "$ENDPOINT" in ssh:*) target="${ENDPOINT#ssh:}"; target="${target%%/*}" ;; esac
+    [ ! -s "$_SOT_ASK_DIR/err" ] || printf 'sot_oneshot_request: %s: %s\n' "$target" "$(tr '\n' ' ' < "$_SOT_ASK_DIR/err")" >&2
+    [ -z "$refused" ] || printf 'sot_oneshot_request: hello refused: %s\n' "$refused" >&2
+    sot_ask_close
+    return 1
 }
+# The reply of the k-th request of $op among the raw lines; else the refusal of the hello, its code and its words.
+_SOT_ASK_JQ='[inputs | select(contains($op) or contains("\"op\":\"hello\""))]
+    | (map(select(contains($op)))[$k - 1] // empty | select((fromjson? | type) == "object"))
+      // (.[] | select(contains($op) | not) | fromjson? | .payload | select(.error? != null) | "\(.code // "-") \(.error)")'
+
+# _sot_ask_open ALL: the connection of sot_ask, for ALL seconds at most. A process that cannot name its host or OS
+# account sends nothing; the builder says why. The dial's process has no output but the scratch folder's files, so one
+# that outlives this shell holds nothing of the caller's open (2026-09-17, two boxes), and it writes the end into a file
+# it has open already, never a new one into a folder that is being removed.
+_sot_ask_open() {
+    local hello
+    _SOT_ASKED=""
+    _SOT_ASK_DIR="$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/sot-oneshot-XXXXXX")" || { _SOT_ASK_DIR=""; return 1; }
+    hello="$(sot_hello_frame 2>"$_SOT_ASK_DIR/err")" || {
+        printf 'sot_oneshot_request: no hello: %s\n' "$(tr '\n' ' ' < "$_SOT_ASK_DIR/err" | sed 's/ $//')" >&2
+        sot_ask_close; return 1; }
+    exec 3> >(exec > "$_SOT_ASK_DIR/out" 2> "$_SOT_ASK_DIR/err" 4> "$_SOT_ASK_DIR/end"; sot_dial "$ENDPOINT" "$1" || :; echo ended >&4)
+    printf '%s\n' "$hello" 2>/dev/null >&3 || :
+}
+sot_ask_close() {
+    [ -n "$_SOT_ASK_DIR" ] || return 0
+    { exec 3>&-; } 2>/dev/null
+    rm -rf -- "${_SOT_ASK_DIR:?}"
+    _SOT_ASK_DIR=""
+}
+
+# sot_oneshot_request FRAME OP — one request on a connection of its own (sot_ask): the reply's line on stdout, or rc 1 and
+# why on stderr. Read window: SOT_SEND_TIMEOUT, else the caller's SEND_TIMEOUT (sot-fe's repl paths set --timeout up to
+# minutes — the window MUST honor it), else 10 s.
+sot_oneshot_request() (
+    _SOT_ASK_DIR=""   # a connection of the calling shell is not this one's
+    trap 'trap "" HUP INT TERM; sot_ask_close; sot_end_by_signal' EXIT
+    sot_cleanup_signals
+    sot_ask "$1" "$2" "${SOT_SEND_TIMEOUT:-${SEND_TIMEOUT:-10}}" && printf '%s\n' "$SOT_ANSWER"
+)
 
 # sot_native_path PATH — PATH in the one spelling its folder has on this box: in Git Bash (where `cygpath` exists)
 # Windows' own with long names, `cygpath -m -l` (C:/...), which git and a native daemon print and to which the /c/...,
@@ -651,34 +603,45 @@ _sot_oneshot_stop() {
 # C:/Users/RUNNER~1/..., where git prints the long one); elsewhere PATH as written. A path that does not exist has no
 # long name to find, and gets `cygpath -m`'s. The library's one cygpath conversion. Prints nothing and returns 1 when
 # cygpath fails, after one stderr line naming PATH and cygpath's own words.
-sot_native_path() {
-    local out err
-    command -v cygpath > /dev/null 2>&1 || { printf '%s\n' "$1"; return 0; }
-    out="$(cygpath -m -l "$1" 2>/dev/null)" || out="$(cygpath -m "$1" 2>/dev/null)"
-    if [ -z "$out" ]; then
-        err="$(cygpath -m "$1" 2>&1 >/dev/null)"
-        printf 'cygpath cannot convert %s: %s\n' "$1" "${err//$'\n'/ }" >&2
+sot_native_path() { local p=""; _sot_native p "$1" && printf '%s\n' "$p"; }
+
+# _sot_native VAR PATH: sot_native_path's answer in the variable VAR: one process on Windows and none elsewhere.
+_sot_native() {
+    local _sot_p _sot_e
+    command -v cygpath > /dev/null 2>&1 || { printf -v "$1" '%s' "$2"; return 0; }
+    _sot_p="$(cygpath -m -l "$2" 2>/dev/null)" || _sot_p="$(cygpath -m "$2" 2>/dev/null)"
+    if [ -z "$_sot_p" ]; then
+        _sot_e="$(cygpath -m "$2" 2>&1 >/dev/null)"
+        printf 'cygpath cannot convert %s: %s\n' "$2" "${_sot_e//$'\n'/ }" >&2
         return 1
     fi
-    printf '%s\n' "$out"
+    printf -v "$1" '%s' "$_sot_p"
 }
 
-# _sot_case_key NATIVE — a path in sot_native_path's spelling as sot_same_root and sot_relative_to compare it: where
-# cygpath exists (Windows) A-Z read as a-z, since a Windows folder answers to its name in any case and the spellings
-# keep different ones (git prints a folder's stored case; the shell's pwd and a row's root keep the case they were
-# typed in). Only for comparing: a path is sent and stored in its own spelling.
-_sot_case_key() {
-    if command -v cygpath > /dev/null 2>&1; then printf '%s\n' "$1" | tr 'A-Z' 'a-z'; else printf '%s\n' "$1"; fi
+# _sot_below ROOT PATH: rc 0 when PATH is ROOT or lies in it, both in sot_native_path's spelling, with the part below
+# ROOT in SOT_BELOW (`.` for ROOT itself). Where cygpath exists (Windows) the two are compared in any case, since a
+# Windows folder answers to its name in any case and the spellings keep different ones (git prints a folder's stored
+# case; the shell's pwd and a row's root keep the case they were typed in). Only for comparing: SOT_BELOW is in PATH's own.
+SOT_BELOW=""
+_sot_below() {
+    local root="${1%/}" fold="" rc=0
+    if command -v cygpath > /dev/null 2>&1 && ! shopt -q nocasematch; then fold=1; shopt -s nocasematch; fi
+    case "$2" in
+        "$root") SOT_BELOW=. ;;
+        "$root"/*) SOT_BELOW="${2:${#root}+1}" ;;
+        *) SOT_BELOW="" rc=1 ;;
+    esac
+    [ -z "$fold" ] || shopt -u nocasematch
+    return "$rc"
 }
 
-# sot_same_root A B — rc 0 when A and B name one folder, compared in one spelling (sot_native_path, then
-# _sot_case_key): every registry and self-file root is compared this way, since on Windows a root from git (C:/...,
-# which realpath keeps) and one from the shell (/c/... or /tmp/...) spell one folder two ways.
+# sot_same_root A B — rc 0 when A and B name one folder, compared in one spelling (sot_native_path, then _sot_below's
+# case): every registry and self-file root is compared this way, since on Windows a root from git (C:/..., which realpath
+# keeps) and one from the shell (/c/... or /tmp/...) spell one folder two ways.
 sot_same_root() {
     local a b
     [ "$1" = "$2" ] && return 0
-    a="$(sot_native_path "$1")" && b="$(sot_native_path "$2")" \
-        && [ "$(_sot_case_key "$a")" = "$(_sot_case_key "$b")" ]
+    _sot_native a "$1" && _sot_native b "$2" && _sot_below "$a" "$b" && [ "$SOT_BELOW" = . ]
 }
 
 # _sot_physical_dir DIR — DIR with every link in it resolved (`pwd -P`), in sot_native_path's spelling; prints nothing
@@ -689,33 +652,28 @@ _sot_physical_dir() {
 }
 
 # sot_relative_to ROOT PATH — PATH relative to ROOT, the two compared in one spelling (sot_native_path, then
-# _sot_case_key), so git's or a native daemon's C:/... root and the shell's /c/... path agree on Windows, in any case:
+# _sot_below), so git's or a native daemon's C:/... root and the shell's /c/... path agree on Windows, in any case:
 # `.` for ROOT itself, the rest of PATH in PATH's own spelling; rc 1 for an absolute PATH outside ROOT, or with no ROOT.
 # A relative PATH prints as written. PATH under ROOT as written is answered as written. Otherwise a link above the
 # folder can spell it two ways (macOS's /tmp and /var lead into /private, and git prints the physical root), so each
 # folder above PATH, from the top, is resolved (_sot_physical_dir) until one is ROOT's folder or lies in it, compared
 # the same way; the part of PATH below that folder stays as written, so a link inside ROOT is never resolved.
 sot_relative_to() {
-    local root path key phys head rest dir
+    local root path head rest dir
     case "$2" in /*|[A-Za-z]:[\\/]*) ;; *) printf '%s\n' "$2"; return 0 ;; esac
-    [ -n "$1" ] && root="$(sot_native_path "$1")" && path="$(sot_native_path "$2")" || return 1
-    key="$(_sot_case_key "${root%/}")" || return 1
-    case "$(_sot_case_key "$path")" in
-        "$key") printf '.\n'; return 0 ;;
-        "$key"/*) printf '%s\n' "${path:${#key}+1}"; return 0 ;;
-    esac
-    phys="$(_sot_physical_dir "$root")" && key="$(_sot_case_key "${phys%/}")" || return 1
+    [ -n "$1" ] && _sot_native root "$1" && _sot_native path "$2" || return 1
+    if _sot_below "$root" "$path"; then printf '%s\n' "$SOT_BELOW"; return 0; fi
+    root="$(_sot_physical_dir "$root")" || return 1
     head="" rest="$path"
     while [ -n "$rest" ]; do
         case "$rest" in
             */*) head="$head${rest%%/*}/"; rest="${rest#*/}" ;;
             *) head="$path"; rest="" ;;
         esac
-        dir="$(_sot_physical_dir "$head")" || continue
-        case "$(_sot_case_key "${dir%/}")" in
-            "$key") printf '%s\n' "${rest:-.}"; return 0 ;;
-            "$key"/*) dir="${dir:${#key}+1}"; printf '%s\n' "$dir${rest:+/$rest}"; return 0 ;;
-        esac
+        dir="$(_sot_physical_dir "$head")" && _sot_below "$root" "${dir%/}" || continue
+        [ "$SOT_BELOW" != . ] || { printf '%s\n' "${rest:-.}"; return 0; }
+        printf '%s\n' "$SOT_BELOW${rest:+/$rest}"
+        return 0
     done
     return 1
 }

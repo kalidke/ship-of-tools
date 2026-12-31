@@ -351,15 +351,16 @@ mkdir -p "$WORK/proj/site/sub" "$WORK/beta" "$WORK/loose"
 PROJ="$(cd "$WORK/proj" && pwd -P)" BETA="$(cd "$WORK/beta" && pwd -P)" LOOSE="$(cd "$WORK/loose" && pwd -P)"
 for f in "$PROJ/r.html" "$PROJ/site/index.html" "$BETA/r.html" "$LOOSE/r.html" "$LOOSE/fig.png" "$PROJ/fig.png"; do echo '<p>A report</p>' > "$f"; done
 ln -s "$LOOSE" "$PROJ/results"
-CWD="$PROJ" SENT="" TOOK=0 SOT_ENV=()
+CWD="$PROJ" SENT="" TOOK=0 SOT_ENV=() FAR_ENV=() TRACE=()
 fe() {
-    local verb="$1" start; shift
+    local verb="$1" start at; shift
     [ -n "${NO_LIST:-}" ] || stage_reply workspace.list "$(reply "$(jq -nc --arg a "$PROJ" --arg b "$BETA" --arg id "$ROW_ID" '{workspaces:[
         {workspace_id:$id,slug:"alpha",label:"Alpha",project_root:$a,canonical_root:$a}, {workspace_id:"ws-beta",slug:"beta",label:"Beta",project_root:$b,canonical_root:$b}]}')" | sed 's/fe.shown.read/workspace.list/')"
     stage_reply fe.command.send '{"v":1,"id":1,"kind":"res","op":"fe.command.send","payload":{"ok":true,"delivered_to":1,"resolved_target":"fe@desk"}}'
     start_stub_daemon
-    start=$SECONDS
-    SH_OUT="$(cd "$CWD" && env -u SOT_WORKSPACE -u SOT_WORKSPACE_ID -u SOT_WORKSPACE_ROOT ${SOT_ENV[@]+"${SOT_ENV[@]}"} "$SOT_FE" "$verb" alpha "$@" --endpoint "unix:$SOCK" 2>"$WORK/stderr")"
+    start=$SECONDS at="unix:$SOCK"
+    [ ${#FAR_ENV[@]} = 0 ] || at=ssh:far
+    SH_OUT="$(cd "$CWD" && env -u SOT_WORKSPACE -u SOT_WORKSPACE_ID -u SOT_WORKSPACE_ROOT ${SOT_ENV[@]+"${SOT_ENV[@]}"} ${FAR_ENV[@]+"${FAR_ENV[@]}" "FAR=unix:$SOCK"} ${TRACE[@]+"${TRACE[@]}"} "$SOT_FE" "$verb" alpha "$@" --endpoint "$at" 2>"$WORK/stderr")"
     SH_RC=$? TOOK=$((SECONDS - start))
     SH_ERR="$(cat "$WORK/stderr")"
     SENT="$(jq -r 'select(.op == "fe.command.send") | .payload | .cmd + " " + .args.path' "$WORK/req-$STUBN.log")"
@@ -453,6 +454,68 @@ PAGES
     return "$bad"
 }
 
+# A file that is not there is refused before anything is sent, in the same words by preview (and show-result, which is one)
+# and docs; in the session's own folder no question is asked of the daemon. The files of a daemon on another computer cannot
+# be looked at: the page is sent, and that nobody looked is said, never that it is drawn.
+case_a_file_that_is_not_there_is_refused() {
+    local bad=0 words="that it can read" rest=". Give the path alone, with no # or ? part."
+    SOT_ENV=(SOT_WORKSPACE=alpha "SOT_WORKSPACE_ID=$ROW_ID" "SOT_WORKSPACE_ROOT=$PROJ")
+    fe docs "$PROJ/absent.html"; went 2 "" "NOT SHOWN: this computer has no file '$PROJ/absent.html' $words$rest" || bad=1
+    fe preview "$PROJ/absent.html"; went 2 "" "NOT SHOWN: this computer has no file '$PROJ/absent.html' $words$rest" || bad=1
+    fe preview site/absent.html; went 2 "" "NOT SHOWN: this computer has no file 'site/absent.html' $words, neither in the current folder nor in the folder of session alpha ($PROJ)$rest" || bad=1
+    fe reveal "r.html#part"; went 2 "" "NOT SHOWN: this computer has no file 'r.html#part' $words" || bad=1
+    [ ! -s "$WORK/req-$STUBN.log" ] || { echo "asked the daemon: $(cat "$WORK/req-$STUBN.log")"; bad=1; }
+    SOT_ENV=()
+    fe preview absent.html; went 2 "" "NOT SHOWN: this computer has no file 'absent.html' $words in the folder of session alpha ($PROJ)$rest" || bad=1
+
+    # a stand-in ssh, which carries the call to the stub daemon
+    mkdir -p "$WORK/far" && printf '#!/bin/sh\n[ "$1" != -G ] || exit 1\nexec "%s" stdio-bridge --endpoint "$FAR"\n' "$SOTD_BIN" > "$WORK/far/ssh" && chmod +x "$WORK/far/ssh" || return 1
+    FAR_ENV=("PATH=$WORK/far:$PATH")
+    fe preview absent.html; went 0 "preview absent.html" "whether that file is there is not known: it is on the computer of ssh:far" || bad=1
+    ! contains "$SH_OUT" "drawn live" || { echo "says it is drawn: $SH_OUT"; bad=1; }
+    stage_reply fe.shown.read "$(shown_of "$(printf '%s' "$IMAGE_ROW" | jq -c '.workspace_id = "ws-other"')")"
+    fe docs "$PROJ/absent.html"; went 0 "preview absent.html" "whether that file is there is not known: it is on the computer of ssh:far" || bad=1
+    FAR_ENV=()
+    return "$bad"
+}
+
+# On Windows, where a `cygpath` is, a `\` between names is a `/`, in the file that is looked for and in the path that is sent;
+# elsewhere it is a letter of a name.
+case_a_backslash_is_a_letter_but_on_windows() {
+    local bad=0
+    mkdir -p "$PROJ/sub dir" "$WORK/cyg" && echo '<p>A report</p>' | tee "$PROJ/sub dir/page.html" > "$PROJ/sub dir\\page.html" || return 1
+    printf '#!/bin/sh\nfor a; do :; done\nprintf "%%s\\n" "$a"\n' > "$WORK/cyg/cygpath" && chmod +x "$WORK/cyg/cygpath" || return 1
+    SOT_ENV=(SOT_WORKSPACE=alpha "SOT_WORKSPACE_ROOT=$PROJ")
+    fe preview 'sub dir\page.html'; went 0 'preview sub dir\page.html' "a page is drawn live there" || bad=1
+    SOT_ENV+=("PATH=$WORK/cyg:$PATH")
+    rm "$PROJ/sub dir\\page.html"
+    fe preview 'sub dir\page.html'; went 0 'preview sub dir/page.html' "a page is drawn live there" || bad=1
+    CWD="$BETA"; fe preview 'sub dir\page.html'; went 0 'preview sub dir/page.html' "a page is drawn live there" || bad=1
+    SOT_ENV=() CWD="$PROJ"
+    return "$bad"
+}
+
+# Starting programs is what a call costs on Windows, where one takes tens of milliseconds. `docs` of a page in the session's
+# own folder asks the daemon for no list and makes all its requests on one connection; and the count of the processes that a
+# call starts stays under a bound (it was 376 for docs, with two looks after the send, and 106 for preview).
+case_a_call_starts_few_processes() {
+    local bad=0 verb most n
+    command -v strace > /dev/null 2>&1 && strace -qq -o /dev/null true 2> /dev/null || { echo "no strace here"; return 2; }
+    SOT_ENV=(SOT_WORKSPACE=alpha "SOT_WORKSPACE_ID=$ROW_ID" "SOT_WORKSPACE_ROOT=$PROJ")
+    for verb in "docs 60" "preview 40"; do
+        most="${verb#* }" verb="${verb% *}"
+        stage_reply fe.shown.read "$(page_report a.md "$LINES"; echo; page_report r.html "$TEXT,\"web_page\":{\"drawn\":false}"; echo; page_report r.html "$TEXT,\"web_page\":{\"drawn\":true}")"
+        TRACE=(strace -f -qq -e "trace=clone,clone3,fork,vfork" -o "$WORK/trace"); fe "$verb" "$PROJ/r.html"; TRACE=()
+        went 0 "preview r.html" "drawn live" || bad=1
+        n="$(grep -v CLONE_THREAD "$WORK/trace" | grep -cE '= [0-9]+$')"
+        [ "$n" -gt 5 ] && [ "$n" -le "$most" ] || { echo "$verb started $n processes, $most at most"; bad=1; }
+        n="$(jq -r .op "$WORK/req-$STUBN.log" | grep -cE '^(hello|workspace.list)$')"
+        [ "$n" = 1 ] || { echo "$verb: $n of hello and workspace.list: $(jq -r .op "$WORK/req-$STUBN.log" | tr '\n' ' ')"; bad=1; }
+    done
+    SOT_ENV=()
+    return "$bad"
+}
+
 # What is not there, and what neither the preview nor the browser is served, is refused with exit 2 and nothing sent.
 case_docs_refuses_what_nothing_can_show() {
     local bad=0 page words
@@ -481,7 +544,7 @@ proj|alpha|fig.png|proj/fig.png|proj/fig.png
 proj|alpha|./fig.png|proj/fig.png|proj/fig.png
 proj|alpha|a b/fig 1.png|proj/a b/fig 1.png|proj/a b/fig 1.png
 proj|alpha|sub/../fig.png|proj/fig.png|proj/fig.png
-proj|alpha|absent.png|-|-
+proj|alpha|absent.png|-|refused|no such file: said, where it was sent for nothing
 proj|alpha|results/fig.png|proj/results/fig.png|proj/results/fig.png
 proj|alpha|./results/fig.png|proj/results/fig.png|proj/results/fig.png
 proj|alpha|sub/../results/fig.png|proj/results/fig.png|proj/results/fig.png
@@ -493,11 +556,12 @@ proj|alpha|$W/proj/fig.png|proj/fig.png|proj/fig.png
 proj|alpha|$W/proj/./results/fig.png|proj/results/fig.png|proj/results/fig.png
 proj|alpha|$W/proj/a b/fig 1.png|proj/a b/fig 1.png|proj/a b/fig 1.png
 proj|alpha|$W/proj//fig.png|-|proj/fig.png|an empty name says nothing
-proj|alpha|$W/proj/absent.png|-|-
+proj|alpha|$W/proj/absent.png|-|refused|the same
 proj|alpha|$W/via/fig.png|proj/fig.png|proj/fig.png
 proj|alpha|$W/proj/../proj/results/fig.png|-|proj/results/fig.png|the way out of the folder leads back into it
 proj|alpha|$W/loose/fig.png|refused|refused
 proj|alpha|../loose/fig.png|-|refused|said, where it was sent for nothing
+proj/sub|alpha|sub/absent.html|-|refused|the same
 proj/sub|alpha|own.png|-|proj/sub/own.png|the file of the current folder, as any command reads a path
 proj/sub|alpha|fig.png|proj/fig.png|proj/sub/fig.png|the same: not its namesake at the top
 proj/sub|alpha|site/index.html|proj/site/index.html|proj/site/index.html
@@ -526,7 +590,7 @@ lane|alpha|$W/proj/fig.png|refused|proj/fig.png|a file of the session, from wher
 loose|alpha|$W/proj/fig.png|refused|proj/fig.png|the same, from outside every repository
 proj|beta|README.md|mono/beta/README.md|mono/beta/README.md
 proj|beta|./README.md|mono/beta/README.md|mono/beta/README.md
-proj|beta|fig.png|-|-
+proj|beta|fig.png|-|refused|the same, in the folder of the session named
 proj|beta|$W/proj/README.md|mono/beta/README.md|refused|a file of alpha, whose namesake in beta was shown
 proj|beta|$W/mono/beta/README.md|refused|mono/beta/README.md|the session named holds it
 mono/beta|beta|$W/mono/beta/README.md|-|mono/beta/README.md|its folder, not the top of its repository
@@ -610,6 +674,9 @@ check "docs shows a page in the preview, claims what the window said, opens no b
 check "docs sends a page that shows later: another session, the home page, an edit"  case_docs_sends_a_page_that_shows_later
 check "docs goes to the browser where the window draws no page, saying why"         case_docs_goes_to_the_browser_where_the_window_draws_no_page
 check "a page no preview can show goes to the browser, saying why"                  case_a_page_no_preview_can_show_goes_to_the_browser
+check "a file that is not there is refused, or said not to be known"                case_a_file_that_is_not_there_is_refused
+check "a backslash in a path is a letter, but on Windows"                           case_a_backslash_is_a_letter_but_on_windows
+check "a call starts few processes, on one connection"                              case_a_call_starts_few_processes
 check "docs refuses what nothing can show, sending nothing"                         case_docs_refuses_what_nothing_can_show
 check "every way a path is given shows the file that was typed, or is refused"       case_every_way_a_path_is_given_shows_the_file_that_was_typed
 check "a refused file is told what can be done with it"                             case_a_refused_file_is_told_what_can_be_done

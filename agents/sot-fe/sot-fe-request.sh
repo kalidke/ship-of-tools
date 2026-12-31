@@ -20,29 +20,43 @@ sot_send() {
     sot_oneshot_request "$frame" "$op"
 }
 
-# Frame an `fe.command.send` req from a cmd verb ($1) + an args JSON object ($2),
-# attaching `target` from --fe when set, and send it to the daemon.
-send_fe_command() {
-    local fe_cmd="$1" args_json="$2"
-    _need_endpoint
-    # $FE (fe@<host>) and fe_cmd are both id-shaped tokens (an address;
-    # a small fixed set of literal verbs from the case
-    # dispatch below) -- neither can legitimately start with "/", so both
-    # stay --arg (the free-text rule is comm-lib-base.sh's, "free text and jq").
-    local payload
-    if [ -n "$FE" ]; then
-        payload="$(jq -nc --arg c "$fe_cmd" --argjson a "$args_json" --arg t "$FE" \
-            '{cmd:$c, args:$a, target:$t}')"
-    else
-        payload="$(jq -nc --arg c "$fe_cmd" --argjson a "$args_json" \
-            '{cmd:$c, args:$a}')"
+# _ask FRAME OP: ANSWER is the daemon's answer, empty where none came, with why on stderr. The main shell keeps one connection
+# for all its requests and closes it when the run ends (comm-lib's sot_ask), bounded by ASK_ALL seconds where the verb sets
+# it; a subshell, which could not close that one, asks on one of its own.
+ANSWER="" ASK_ALL="" _ASK_TRAP=""
+_ask() {
+    local secs="${SOT_SEND_TIMEOUT:-${SEND_TIMEOUT:-10}}"
+    if [ "$BASH_SUBSHELL" != 0 ]; then ANSWER="$(sot_send "$1" "$2")" || ANSWER=""; return 0; fi
+    if [ -z "$_ASK_TRAP" ]; then
+        _ASK_TRAP=1
+        trap 'trap "" HUP INT TERM; sot_ask_close; sot_end_by_signal' EXIT
+        sot_cleanup_signals
     fi
-    local req
-    req="$(jq -nc --argjson p "$payload" \
-        '{v:1, id:1, kind:"req", op:"fe.command.send", payload:$p}')"
-    local resp
-    resp="$(sot_send "$req" fe.command.send || true)"
-    if [ -z "$resp" ]; then
+    sot_ask "$1" "$2" "$secs" "${ASK_ALL:-$secs}" || :
+    trap - PIPE
+    ANSWER="$SOT_ANSWER"
+}
+
+# _fields JSON JQ-ARG...: FIELD holds the lines that one jq prints of JSON, without native jq.exe's carriage returns; rc 1 where
+# jq fails. (A here-string: JSON goes in without a process of its own.)
+FIELD=()
+_fields() {
+    local json="$1" out line; shift
+    FIELD=()
+    out="$(jq -r "$@" <<<"$json" 2>/dev/null)" || return 1
+    while IFS= read -r line; do FIELD+=("${line%$'\r'}"); done <<<"$out"
+}
+
+# Frame an `fe.command.send` req from a cmd verb ($1, a literal of the dispatch below) + an args JSON object ($2),
+# attaching `target` from --fe when set, and send it to the daemon. With FE_QUIET=true a success prints nothing.
+FE_QUIET=false
+send_fe_command() {
+    local fe_cmd="$1" args_json="$2" target=""
+    _need_endpoint
+    if [ -n "$FE" ]; then _sot_json target "$FE" || exit 1; target=",\"target\":$target"; fi
+    local req="{\"v\":1,\"id\":1,\"kind\":\"req\",\"op\":\"fe.command.send\",\"payload\":{\"cmd\":\"$fe_cmd\",\"args\":$args_json$target}}"
+    _ask "$req" fe.command.send
+    if [ -z "$ANSWER" ]; then
         # Empty response = the read lost a race (busy daemon, giant
         # broadcast frames queued ahead) — NOT proof of refusal: the daemon
         # broadcasts BEFORE acking, so the command may already have been
@@ -59,15 +73,14 @@ send_fe_command() {
             *)
                 echo "note: no response on first attempt — retrying once" >&2
                 sleep 1
-                resp="$(sot_send "$req" fe.command.send || true)"
+                _ask "$req" fe.command.send
                 ;;
         esac
     fi
-    local ok
-    ok="$(printf '%s' "$resp" | sot_jq -r '.payload.ok // empty' 2>/dev/null || true)"
-    if [ "$ok" != "true" ]; then
+    _fields "$ANSWER" '.payload | (.ok == true), has("delivered_to"), (.delivered_to // ""), (.resolved_target // ""), (.away // "")' || FIELD=()
+    if [ "${FIELD[0]:-}" != "true" ]; then
         echo "ERROR: fe.command.send ($fe_cmd) failed via $ENDPOINT" >&2
-        [ -n "$resp" ] && printf '  daemon said: %s\n' "$resp" >&2
+        [ -n "$ANSWER" ] && printf '  daemon said: %s\n' "$ANSWER" >&2
         exit 1
     fi
     # `delivered_to` (2026-09-09 field incident: an untargeted open-url acked
@@ -76,11 +89,7 @@ send_fe_command() {
     # command actually reached — ground truth, not a guess from --fe's
     # string shape. Absent means an old daemon that predates the field; only
     # there do we fall back to the previous blind-ack behaviour.
-    local has_delivered delivered_to resolved_target away
-    has_delivered="$(printf '%s' "$resp" | sot_jq -r '.payload | has("delivered_to")' 2>/dev/null || true)"
-    delivered_to="$(printf '%s' "$resp" | sot_jq -r '.payload.delivered_to // empty' 2>/dev/null || true)"
-    resolved_target="$(printf '%s' "$resp" | sot_jq -r '.payload.resolved_target // empty' 2>/dev/null || true)"
-    away="$(printf '%s' "$resp" | sot_jq -r '.payload.away // empty' 2>/dev/null || true)"
+    local has_delivered="${FIELD[1]:-}" delivered_to="${FIELD[2]:-}" resolved_target="${FIELD[3]:-}" away="${FIELD[4]:-}"
     if [ "$has_delivered" = "true" ]; then
         # The window the person used last is away (asleep or closed): the daemon sent this to no other window.
         if [ "$delivered_to" = "0" ] && [ -n "$away" ]; then
@@ -94,6 +103,7 @@ send_fe_command() {
             echo "  'sot-fe version' lists attached frontends (fe@<host> + active|idle)." >&2
             exit 2
         fi
+        [ "$FE_QUIET" = false ] || return 0
         if [ -n "$resolved_target" ]; then
             echo "fe.command sent: cmd=$fe_cmd target=$resolved_target via $ENDPOINT"
         else
@@ -113,6 +123,7 @@ send_fe_command() {
             echo "ERROR: no active frontend to relaunch -- supply --fe <host> ('sot-fe version' lists attached frontends)." >&2
             exit 2
         fi
+        [ "$FE_QUIET" = false ] || return 0
         echo "fe.command sent: cmd=$fe_cmd${FE:+ target=$FE} via $ENDPOINT"
     fi
     case "$fe_cmd" in
@@ -139,9 +150,8 @@ _need_endpoint() {
 
 # Fetch workspace.list once and echo the daemon's answer; no answer, or a refusal, is said and is rc 1.
 _ws_list() {
-    local req resp err
-    req="$(jq -nc '{v:1, id:2, kind:"req", op:"workspace.list", payload:{}}')"
-    resp="$(SEND_TIMEOUT="${SEND_TIMEOUT:-15}" sot_send "$req" workspace.list || true)"
+    local resp err=""
+    resp="$(SEND_TIMEOUT="${SEND_TIMEOUT:-15}" sot_send '{"v":1,"id":2,"kind":"req","op":"workspace.list","payload":{}}' workspace.list || true)"
     if [ -z "$resp" ]; then
         echo "ERROR: the daemon did not answer workspace.list via $ENDPOINT. TRANSPORT, not the REPL — nothing can be concluded about any kernel." >&2
         return 1
@@ -152,7 +162,7 @@ _ws_list() {
     # that crashed jq ("Cannot iterate over null") on exactly the recovery
     # verbs a user runs when things are already broken. Surface the daemon's
     # own words instead.
-    err="$(printf '%s' "$resp" | jq -r '.payload.error // empty' 2>/dev/null || true)"
+    case "$resp" in *'"error":'*) err="$(jq -r '.payload.error // empty' <<<"$resp" 2>/dev/null)" || err="" ;; esac
     if [ -n "$err" ]; then
         echo "ERROR: the daemon refused workspace.list: $err [$(printf '%s' "$resp" | jq -r '.payload.code // "?"')] — likely a token/auth problem (\$SOT_TOKEN / ~/.config/sot/token), not a REPL problem." >&2
         return 1
@@ -187,16 +197,17 @@ _ws_row() {
 # follows them before it serves a page: the slug of the innermost one, `-` for the daemon's own default session, which no
 # window lists, or where this computer cannot say; nothing where no session's folder holds it.
 _ws_holder() {
-    local real fold=false
+    local real fold=false json
     real="$(sot_canonical_path "$2" 2>/dev/null)" && real="$(sot_native_path "$real" 2>/dev/null)" || { echo -; return 0; }
     ! command -v cygpath > /dev/null 2>&1 || fold=true
+    _sot_json json "$real" || { echo -; return 0; }
     # The path reaches jq on stdin (comm-lib-base.sh, free text and jq).
-    { printf '%s\n' "$1"; sot_json_escape "$(_sot_case_key "$real")"; } | sot_jq -nr --argjson fold "$fold" '
-        input as $list | input as $file
+    sot_jq -nr --argjson fold "$fold" '
+        input as $list | (input | if $fold then ascii_downcase else . end) as $file
         | [($list.payload.workspaces // [])[]
             | ((.canonical_root // .project_root) | if $fold then split("\\") | join("/") | ascii_downcase else . end | rtrimstr("/")) as $root
             | select($file == $root or ($file | startswith($root + "/"))) | {deep: ($root | length), slug, is_default}]
-        | sort_by(.deep) | last // empty | if .is_default == true then "-" else .slug end'
+        | sort_by(.deep) | last // empty | if .is_default == true then "-" else .slug end' <<<"$1"$'\n'"$json"
 }
 
 # The daemon runs on another computer, whose files this one cannot look at.
@@ -225,11 +236,26 @@ _fold() {
     printf '%s\n' "${out:-/}"
 }
 
+# Refuses, with exit 2, a FILE that is not there, before anything is sent: _must_be_there FILE TYPED [WHERE], in one set of
+# words for every verb that shows a file. TYPED is the path as given, WHERE the folders it was looked for in.
+_must_be_there() {
+    [ ! -r "$1" ] || return 0
+    echo "NOT SHOWN: this computer has no file '$2' that it can read${3:-}. Give the path alone, with no # or ? part." >&2
+    exit 2
+}
+
+# Says, after the words $1, that nobody looked whether the file is there, where that is so.
+_say_unseen() {
+    ! _far_daemon || echo "$1whether that file is there is not known: it is on the computer of $ENDPOINT, whose files this one cannot look at."
+}
+
 # _place WORKSPACE PATH [ROOT]: the very file that PATH names, as typed, for a session, whose folder is ROOT where the
 # caller knows it. PLACE_FILE is the file, absolute, PLACE_REL its path in that folder, empty where it lies outside it, and
 # PLACE_ROOT the folder. A relative PATH is the current folder's file where there is one, as any command reads it, and else a
-# path in the session's folder, sent as typed; for another session's name, or a daemon on another computer, it is always
-# that, and PLACE_FILE and PLACE_ROOT stay empty. A link in the session's folder is part of the path and is not followed,
+# path in the session's folder; for another session's name it is always that. A file that is not there is refused. The files
+# of a daemon on another computer cannot be looked at (_say_unseen): a relative PATH is then sent as typed, and PLACE_FILE and
+# PLACE_ROOT stay empty for it. On Windows a `\` between names is a `/`; elsewhere it is a letter
+# of a name. A link in the session's folder is part of the path and is not followed,
 # so results kept elsewhere and linked there are the session's; `.` and `..` go by their words, and only where the system
 # reads another file there (`..` after a link) is the file's real folder taken. A file outside the folder is still the
 # session's where the current checkout is another one, such as a git worktree given the same links, and the session's folder
@@ -237,30 +263,50 @@ _fold() {
 # agents/tests/test-sot-fe-shown.sh.
 PLACE_FILE="" PLACE_REL="" PLACE_ROOT=""
 _place() {
-    local path="$2" plain dir top rel
+    local path="$2" plain dir top rel where=""
     PLACE_FILE="" PLACE_REL="" PLACE_ROOT="${3:-}"
+    if ! _far_daemon && command -v cygpath > /dev/null 2>&1; then path="${path//\\//}"; fi
     case "$path" in
-        /*|[A-Za-z]:[\\/]*) ;;
+        /*|[A-Za-z]:[\\/]*) _place_root "$1" ;;
         *)
-            if _far_daemon || ! _own_session "$1" || [ ! -e "$path" ]; then PLACE_REL="$path"; return 0; fi
-            path="$PWD/$path" ;;
+            if _far_daemon; then PLACE_REL="$path"; return 0; fi
+            _place_root "$1"
+            if _own_session "$1" && [ -e "$path" ]; then path="$PWD/$path"
+            else
+                where=" in the folder of session $1 ($PLACE_ROOT)"
+                ! _own_session "$1" || where=", neither in the current folder nor$where"
+                path="${PLACE_ROOT%/}/$path"
+            fi ;;
     esac
     case "$path/" in
         */../*|*/./*|?*//*)
-            path="$(sot_native_path "$path")" || exit 1
+            _sot_native path "$path" || exit 1
             plain="$(_fold "$path")"
             if [ ! -e "$path" ] || [ "$plain" -ef "$path" ]; then path="$plain"
             elif [ -d "$path" ]; then dir="$(_sot_physical_dir "$path")" && path="$dir"
             else dir="$(_sot_physical_dir "${path%/*}")" && path="${dir%/}/${path##*/}"; fi || true ;;
     esac
+    _far_daemon || _must_be_there "$path" "$2" "$where"
     PLACE_FILE="$path"
-    [ -n "$PLACE_ROOT" ] || PLACE_ROOT="$(_ws_root "$1")" || exit 1
     PLACE_REL="$(sot_relative_to "$PLACE_ROOT" "$path")" || PLACE_REL=""
     if [ -z "$PLACE_REL" ] && top="$(git rev-parse --show-toplevel 2>/dev/null)" && rel="$(sot_relative_to "$top" "$path")" \
         && [ "${PLACE_ROOT%/}/$rel" -ef "$path" ]; then PLACE_REL="$rel"; fi
 }
+_place_root() {
+    if [ -n "$PLACE_ROOT" ]; then return 0; elif _own_session "$1"; then PLACE_ROOT="$SOT_WORKSPACE_ROOT"; else PLACE_ROOT="$(_ws_root "$1")" || exit 1; fi
+}
 
-_is_page() { case "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" in *.html|*.htm) return 0 ;; *) return 1 ;; esac; }
+# A name on the way from the folder $1 down to its path $2, or the last, is a link, so the file can really lie elsewhere.
+_through_link() {
+    local at="${1%/}" rest="$2/"
+    while [ -n "$rest" ]; do
+        at="$at/${rest%%/*}" rest="${rest#*/}"
+        [ ! -L "$at" ] || return 0
+    done
+    return 1
+}
+
+_is_page() { case "$1" in *.[hH][tT][mM][lL]|*.[hH][tT][mM]) return 0 ;; *) return 1 ;; esac; }
 
 # In words, that the page $1 is served to neither the preview nor the browser, for the session $2.
 _say_unserved() {

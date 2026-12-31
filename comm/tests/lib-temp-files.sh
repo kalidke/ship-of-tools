@@ -4,8 +4,8 @@
 # fresh and empty, are the two temporary folders every row checks, and nothing of the suite's own goes in them.
 # Functions only; sourcing runs nothing.
 #
-#   tf_setup WORK            TF_MARK (a random word), TF_SENT ("/tf-sent <mark>", a value that starts with "/"), the
-#                            jq stand-in, and SOTD_BIN: a stand-in `sotd` that answers `topology relay-endpoint`
+#   tf_setup WORK            TF_MARK (a random word), TF_SENT (`/tf-sent "<mark>`, a value that starts with "/" and
+#                            holds a character that only jq writes into JSON; plain text needs no jq), the jq stand-in, and SOTD_BIN: a stand-in `sotd` that answers `topology relay-endpoint`
 #                            with the stand-in daemon's socket and carries `stdio-bridge` to it (guard_bridge_stub)
 #   tf_daemon_start          the stand-in daemon on TF_SOCK; every request op is answered from the table
 #   tf_table JSON            the table: an op's payload, or "silent" (no answer; the request touches TF_DIR/silent);
@@ -39,7 +39,7 @@ tf_setup() {  # WORK
     mkdir -p "$TF_DIR/bin" "$TF_DIR/in" "$TF_DIR/s" || return 1
     TF_REAL_JQ="$(command -v jq)" || { echo "lib-temp-files: no jq" >&2; return 1; }
     TF_MARK="tfmark${RANDOM}${RANDOM}${RANDOM}"
-    TF_SENT="/tf-sent $TF_MARK"
+    TF_SENT="/tf-sent \"$TF_MARK"
     TF_SOCK="$TF_DIR/s/d.sock"
     TF_REAL_RM="$(command -v rm)" && TF_REAL_SLEEP="$(command -v sleep)" || return 1
     export TF_DIR TF_REAL_JQ TF_MARK TF_REAL_RM TF_REAL_SLEEP

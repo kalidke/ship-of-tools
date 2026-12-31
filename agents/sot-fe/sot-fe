@@ -57,7 +57,8 @@
 #              folder; with another session's name it is always one of that
 #              session's folder. A link in the folder is part of it, so linked
 #              results are shown; a file outside that folder is refused with exit 2 and what can
-#              be done, never replaced by the session's own file of its name. If the FE is
+#              be done, never replaced by the session's own file of its name, and so is one that is
+#              not there (for a daemon on another computer that is not known, and it is said). If the FE is
 #              already on <workspace> it happens at once; otherwise it is
 #              badged and shown when the user next visits <workspace>. Only
 #              --urgent with --fe switches the view now.
@@ -399,7 +400,8 @@
 #                  backend at all; only the P4 bridge, not built here,
 #                  could add that).
 set -euo pipefail
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="${BASH_SOURCE[0]%/*}"
+case "$SCRIPT_DIR" in /*) ;; *) SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" ;; esac
 source "$SCRIPT_DIR/comm-lib.sh"
 
 if ! command -v jq >/dev/null 2>&1; then
@@ -521,15 +523,16 @@ case "$CMD" in
         [ "$URGENT" != true ] || [ -n "$FE" ] || { echo "ERROR: --urgent needs --fe <host>: with none, a preview reaches every window and none is switched" >&2; exit 1; }
         # A node_id must be relative to the SESSION's folder (the daemon rejects
         # an absolute one, and the FE tree positions its cursor by it), and a
-        # file is shown only where it is the very file that was typed: one in
-        # another checkout is refused, never replaced by this session's file of
-        # the same name (_place: sot-fe-request.sh).
+        # file is shown only where it is the very file that was typed: one that
+        # is not there, or in another checkout, is refused, never replaced by this
+        # session's file of the same name (_place: sot-fe-request.sh).
         _need_endpoint
         _place "$WS" "$PATH_ARG"
         [ -n "$PLACE_REL" ] || _refuse_outside "$WS"
         PATH_ARG="$PLACE_REL"
-        ARGS="$(jq -nc --arg w "$WS" --arg p "$PATH_ARG" '{workspace:$w, path:$p}')"
-        [ "$URGENT" = true ] && ARGS="$(printf '%s' "$ARGS" | jq -c '. + {urgent:true}')"
+        _sot_json J_WS "$WS" && _sot_json J_PATH "$PATH_ARG" || exit 1
+        ARGS="\"workspace\":$J_WS,\"path\":$J_PATH"
+        [ "$URGENT" != true ] || ARGS="$ARGS,\"urgent\":true"
         # --roi x,y,w,h: aim the FE viewport at a SOURCE-IMAGE-PIXEL rect (ADR-0022
         # `image.crop` vocabulary, so a crop taken now round-trips to "look here
         # again" later — same rect = same region on any display). Validate strictly
@@ -544,10 +547,10 @@ case "$CMD" in
                 esac
             done
             [ -z "$RREST" ] || { echo "ERROR: --roi expects exactly 4 comma-separated values x,y,w,h, got '$ROI'" >&2; exit 1; }
-            # base-10 normalize (strips leading zeros so jq --argjson stays valid JSON)
+            # base-10 normalize (strips leading zeros, which JSON has not)
             RX=$((10#$RX)); RY=$((10#$RY)); RW=$((10#$RW)); RH=$((10#$RH))
             { [ "$RW" -gt 0 ] && [ "$RH" -gt 0 ]; } || { echo "ERROR: --roi w and h must be > 0 (zero-area rect), got w=$RW h=$RH" >&2; exit 1; }
-            ARGS="$(printf '%s' "$ARGS" | jq -c --argjson x "$RX" --argjson y "$RY" --argjson w "$RW" --argjson h "$RH" '. + {roi:{x:$x,y:$y,w:$w,h:$h}}')"
+            ARGS="$ARGS,\"roi\":{\"x\":$RX,\"y\":$RY,\"w\":$RW,\"h\":$RH}"
         fi
         # --caption <text>: a figure caption drawn UNDER the image, so a badged
         # figure says what it IS instead of making the user infer from the
@@ -555,7 +558,8 @@ case "$CMD" in
         # the BADGE — the badge is the point, the caption is the garnish — so
         # both degrade (warn + drop / warn + truncate) rather than exiting.
         if [ "$CAPTION_SET" = true ]; then
-            _cap_trimmed="$(printf '%s' "$CAPTION" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+            _cap_trimmed="${CAPTION#"${CAPTION%%[![:space:]]*}"}"
+            _cap_trimmed="${_cap_trimmed%"${_cap_trimmed##*[![:space:]]}"}"
             if [ -z "$_cap_trimmed" ]; then
                 echo "warn: --caption is empty — badging without a caption (omitting --caption on a re-preview is how you clear one)" >&2
             else
@@ -568,12 +572,12 @@ case "$CMD" in
                 if [ "${#_cap_trimmed}" -gt 300 ]; then
                     echo "warn: --caption is ${#_cap_trimmed} chars — the frontend will truncate it to 300" >&2
                 fi
-                # A caption is free text: it reaches jq on stdin, as a JSON string after ARGS
-                # (comm-lib-base.sh, free text and jq).
-                ARGS="$({ printf '%s\n' "$ARGS"; sot_json_escape "$_cap_trimmed"; } | jq -cn 'input as $a | $a + {caption: input}')"
+                _sot_json J_CAPTION "$_cap_trimmed" || exit 1
+                ARGS="$ARGS,\"caption\":$J_CAPTION"
             fi
         fi
-        send_fe_command "$CMD" "$ARGS"
+        send_fe_command "$CMD" "{$ARGS}"
+        _say_unseen "note: "
         # Use `if`, NOT `[ -n "$ROI" ] && echo` — with `set -e` and this being the
         # script's last statement, a false `[ -n "" ]` test (the no-ROI common case)
         # is exit status 1 and becomes the WHOLE script's exit code, so a perfectly

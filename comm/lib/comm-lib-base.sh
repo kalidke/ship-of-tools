@@ -9,7 +9,7 @@
 # Every script that sources comm-lib.sh calls this one instead of re-deriving it.
 _sot_is_windows() {
     case "${OS:-}" in Windows_NT) return 0 ;; esac
-    case "${OSTYPE:-}" in msys*|cygwin*|win32) return 0 ;; esac
+    case "${OSTYPE:-}" in msys*|cygwin*|win32) return 0 ;; linux*|darwin*) return 1 ;; esac
     case "$(uname -s 2>/dev/null || true)" in MINGW*|MSYS*|CYGWIN*) return 0 ;; esac
     return 1
 }

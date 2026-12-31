@@ -18,11 +18,12 @@ def page_state($covered): if (.web_page | type) == "object" then (if .web_page.d
 def page_why: (.web_page.why? | strings | clean) // "either this window draws no web page in its preview (macOS, Wayland, no web view installed), or the page was refused there (a link of it starts with /, or its file really lies outside every session'"'"'s folder)";
 def reg: "x=\(.x|n) y=\(.y|n) w=\(.w|n) h=\(.h|n)";'
 
-# The lines for the reply $1, the asking session's words $2 (`this session`, `another session` or `a session of this
-# computer`) in the session line.
-_shown_lines() {
-    printf '%s' "$1" | jq -r --arg who "$2" "$_SHOWN_JQ_DEFS"'
-        .payload as $p
+# The lines for an answer, the first of them the exit status: 0 when the window shows the asking session $own (outside a
+# session, any session of this computer), 3 when it shows another session or none.
+_SHOWN_LINES='(.payload.row.workspace_id? // "") as $id
+        | (if $own == "" then "a session of this computer" elif $id == $own then "this session" else "another session" end) as $who
+        | (if $id == "" or $who == "another session" then 3 else 0 end),
+        (        .payload as $p
         | "window \($p.window|clean) (\($p.why|clean); \(if $p.used_s == null then "no input seen" else "used \($p.used_s|n) s ago" end)); reported \($p.report_s|n) s ago",
           ($p.row as $r | if $r == null then "session none: the window shows a session of another computer, this computer'"'"'s default session, or none" else
             "session \(if $r.slug == null then "\($r.workspace_id|clean) (not known to this computer)" else "\($r.slug|clean) (\($r.workspace_id|clean))" end): \($who)",
@@ -52,57 +53,40 @@ _shown_lines() {
               elif $v.kind == "chat_picture" then "preview chat-picture"
               elif $v.kind == "other" then "preview other: not a file of the project"
               else "preview \($v.kind|n)" end)
-          end)'
-}
+          end))'
 
-# One `fe.shown.read`. SHOWN is the daemon's answer and SHOWN_CODE empty, or SHOWN_CODE says why there is none, with the
-# words in SHOWN_WORDS: a code of the daemon's, `unsupported` for an older daemon, `-` where nothing readable came.
-SHOWN="" SHOWN_CODE="" SHOWN_WORDS=""
+# _read_shown FILTER [JSON]: one `fe.shown.read`. FIELD holds the lines that FILTER, a jq program with the definitions above,
+# makes of the daemon's answer, in which `$own` is this session's id and `$given` the value JSON; and SHOWN_CODE is empty. Or
+# SHOWN_CODE says why there is none, with the words in SHOWN_WORDS: a code of the daemon's, `unsupported` for an older
+# daemon, `-` where nothing readable came.
+SHOWN_CODE="" SHOWN_WORDS=""
 _read_shown() {
-    local err
-    SHOWN_CODE="-"
-    SHOWN="$(sot_send '{"v":1,"id":2,"kind":"req","op":"fe.shown.read","payload":{}}' fe.shown.read || true)"
-    if [ -z "$SHOWN" ]; then
-        SHOWN_WORDS="no answer within ${SEND_TIMEOUT} s."
-    elif ! err="$(printf '%s' "$SHOWN" | jq -r "$_SHOWN_JQ_DEFS"'.payload.error // empty | clean' 2>/dev/null)"; then
-        SHOWN_WORDS="the daemon's answer was not understood."
-    elif [ -z "$err" ]; then
-        SHOWN_CODE=""
-    else
-        case "$err" in
-            "unknown op"*)
-                SHOWN_CODE=unsupported
-                SHOWN_WORDS="the computer that runs your sessions runs an older Ship of Tools, which cannot tell what a window shows." ;;
-            *)
-                SHOWN_CODE="$(printf '%s' "$SHOWN" | sot_jq -r "$_SHOWN_JQ_DEFS"'.payload.code // "?" | clean' 2>/dev/null || echo '?')"
-                SHOWN_WORDS="$err" ;;
-        esac
-    fi
+    SHOWN_CODE="-" SHOWN_WORDS="no answer within ${SEND_TIMEOUT} s."
+    _ask '{"v":1,"id":2,"kind":"req","op":"fe.shown.read","payload":{}}' fe.shown.read
+    [ -n "$ANSWER" ] || return 0
+    SHOWN_WORDS="the daemon's answer was not understood."
+    _fields "$ANSWER"$'\n'"${2:-null}" -n --arg own "${SOT_WORKSPACE_ID:-}" "$_SHOWN_JQ_DEFS"'
+        input as $answer | input as $given | $answer
+        | if .payload.error then "refused", (.payload.code // "?" | clean), (.payload.error | clean) else "", ('"$1"') end' || return 0
+    if [ "${FIELD[0]}" != refused ]; then SHOWN_CODE="" SHOWN_WORDS="" FIELD=("${FIELD[@]:1}"); return 0; fi
+    SHOWN_CODE="${FIELD[1]}" SHOWN_WORDS="${FIELD[2]}"
+    case "$SHOWN_WORDS" in "unknown op"*)
+        SHOWN_CODE=unsupported
+        SHOWN_WORDS="the computer that runs your sessions runs an older Ship of Tools, which cannot tell what a window shows." ;;
+    esac
 }
 
 # Asks what the window in use shows: ONE `fe.shown.read`, never a second. Prints the lines (the verb's header says
 # them). Exits 0 when the window shows this session (outside a session, any session of this computer), 3 when it shows
 # another session or none, 2 for a refusal (the daemon's own words, `unsupported` for an older daemon, no answer).
 send_shown() {
-    local id who lines
     _need_endpoint
     export SEND_TIMEOUT="${TIMEOUT:-10}"
-    _read_shown
+    _read_shown "$_SHOWN_LINES"
     if [ -n "$SHOWN_CODE" ]; then
         [ "$SHOWN_CODE" != - ] && echo "refused $SHOWN_CODE: $SHOWN_WORDS" >&2 || echo "refused: $SHOWN_WORDS" >&2
         exit 2
     fi
-    id="$(printf '%s' "$SHOWN" | sot_jq -r '.payload.row.workspace_id // empty' 2>/dev/null || true)"
-    who="another session"
-    if [ -z "${SOT_WORKSPACE_ID:-}" ]; then
-        who="a session of this computer"
-    elif [ "$id" = "$SOT_WORKSPACE_ID" ]; then
-        who="this session"
-    fi
-    if ! lines="$(_shown_lines "$SHOWN" "$who" 2>/dev/null)"; then
-        echo "refused: the daemon's answer was not understood." >&2
-        exit 2
-    fi
-    printf '%s\n' "$lines"
-    [ -n "$id" ] && [ "$who" != "another session" ] || exit 3
+    printf '%s\n' "${FIELD[@]:1}"
+    exit "${FIELD[0]}"
 }
