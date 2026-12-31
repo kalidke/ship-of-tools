@@ -482,8 +482,8 @@ Page replies:
   handle, the workspace, the line's length and the outcome with the gate's reason, an early refusal (a gone row, a moved handle, not typeable,
   not Ready) included, and how the box stood whenever it read the screen (`screen::shape_of`), and no word of the reply or of the box
   (server's guarantee 15). A held reply logs a retry
-  when its outcome or detail changes from its last attempt, and always logs its final outcome; a held reply that ends
-  untyped (superseded, its question changed) logs that end. A refusal at a draft quotes what the cursor's row holds
+  when its outcome or detail changes from its last attempt, and always logs its final outcome. Every receipt is one line more as a reply begins to wait and one as it ends, with why and
+  no quote of the box (`record`), so a reply that ends with no try of its own (superseded, its question changed, no place left to wait) says so too. A refusal at a draft quotes what the cursor's row holds
   after the prompt (`screen::draft_of`: dim cells blank, cut at 40 characters, a control or direction character shown
   as U+FFFD), so the person sees the stray text and not the dim suggestion beside it. Limit: a draft that wraps or
   holds a newline puts the cursor's row out of the box's one line, so the gate reads no input box and the reply is

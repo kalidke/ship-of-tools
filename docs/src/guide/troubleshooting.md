@@ -92,9 +92,12 @@ A log written by a release from 0.6.6 to 0.7.7 can hold words you typed into a s
 
 - text you had typed at a session's prompt and not sent, when a message for that session waited more than a minute, or
   when an answer from a page was refused because of that text (its first 40 characters, and the row the cursor was on);
+- text you typed at a session's prompt in the seconds when the daemon was typing its own line there to wake the session
+  for a message, at once;
 - each answer sent from the Queue or another page, whole.
 
-What you typed and sent in the session itself is not in it. To remove such lines on Linux or macOS, empty the log with
+The daemon did not log what you typed and sent in the session itself, but in the first two cases it logged whatever row
+of the screen the cursor was on. To remove such lines on Linux or macOS, empty the log with
 `: > "$(sotd log-path)"`, which needs no stop of the daemon, and delete `sotd.log.1` beside it; we did not check this on
 Windows. The journal's copy goes as described above for the window's. Where the lines cannot be removed, change a password
 that was in such a text.

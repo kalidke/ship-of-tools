@@ -209,8 +209,8 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   may name its `request_id` (1 to 64 of `A-Za-z0-9-_`); a repeated id answers its receipt again and types nothing.
   A scoped reply's deadline is 15 s (every other verb's is 5 s); a page that misses it reads the outcome from `states.replies`, rows' newest
   receipts (memory only: after a daemon restart a held reply has none, and its page shows unknown). Every `reply` POST
-  logs one INFO line (target `page_reply`, "page reply answered": the handle, the entry's scope, the status, the request's id and
-  what became of it, the receipt's outcome or the refusal's code), so an answer that never landed can be found. The answer's words are
+  logs one INFO line (target `page_reply`, "page reply answered": the handle, the entry's scope, the status, the request's id (the page's
+  own, also of a reply refused before its delivery or past its deadline, else the one that delivery gave) and what became of it, the receipt's outcome or the refusal's code), so an answer that never landed can be found. The answer's words are
   not in it, since they may quote what stands in the session's box (server's guarantee 15)
   (`site/verbs_tests.rs::a_scoped_reply_is_delivered_directly_and_a_row_scope_answers_only_its_row`).
   A selection in the window's preview follows agents' `selection.set` contract separately from page replies.

@@ -240,8 +240,6 @@ pub(crate) async fn release(rows: &Workspaces) {
                 // An unreadable registry keeps the hold for the next tick.
                 let Ok(question) = question_of(&held.handle) else { return };
                 if question != *given {
-                    tracing::info!(target: "page_reply", request = %held.request_id, handle = %held.handle, workspace = %held.workspace_id,
-                        line = ?held.line, "page reply ended: question_changed");
                     settle(held, "refused", "question_changed: the row's question is not the one answered".into());
                     return;
                 }
@@ -271,8 +269,6 @@ fn supersede(new: &Held) {
         at.map(|at| all.remove(at))
     };
     if let Some(old) = old {
-        tracing::info!(target: "page_reply", request = %old.request_id, handle = %old.handle, workspace = %old.workspace_id,
-            line = ?old.line, "page reply ended: superseded");
         record(receipt(&old, "refused", "superseded: a newer reply replaced it".into()));
     }
 }
@@ -292,7 +288,6 @@ fn settle(mut held: Held, outcome: &'static str, detail: String) -> Receipt {
             }
             None if beside >= WIDGET_LINES => {
                 let words = format!("the session has {beside} answers from widgets waiting; send this one again once it has had some");
-                tracing::info!(target: "page_reply", request = %held.request_id, handle = %held.handle, waiting = beside, "page reply ended: no place left to wait");
                 return record(receipt(&held, "refused", words));
             }
             None => all.push(held.clone()),
@@ -330,9 +325,14 @@ fn receipt(held: &Held, outcome: &'static str, detail: String) -> Receipt {
     Receipt { request_id: held.request_id.clone(), workspace_id: held.workspace_id.clone(), handle: held.handle.clone(), outcome, detail }
 }
 
+/// Every receipt passes here, so the log says once why a reply waits and once why it ends, with no quote of the box.
 fn record(receipt: Receipt) -> Receipt {
+    let Receipt { request_id, workspace_id, handle, outcome, detail } = &receipt;
     let mut all = RECEIPTS.lock().unwrap_or_else(|p| p.into_inner());
-    all.retain(|r| r.request_id != receipt.request_id);
+    if !all.iter().any(|r| (&r.request_id, r.outcome) == (request_id, *outcome)) {
+        tracing::info!(target: "page_reply", request = %request_id, handle = %handle, workspace = %workspace_id, outcome, why = %gate_words(detail), "page reply receipt");
+    }
+    all.retain(|r| r.request_id != *request_id);
     all.push_back(receipt.clone());
     while all.len() > RECEIPTS_KEPT { all.pop_front(); }
     receipt

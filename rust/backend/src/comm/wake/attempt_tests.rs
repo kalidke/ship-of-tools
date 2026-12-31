@@ -31,8 +31,7 @@ fn a_wake_without_a_lane_is_a_checkpoint_error() {
     assert!(!err.submitted);
 }
 
-/// A typing logs one INFO event that names the handle, what was sent, the box rows the gate read and the outcome, with
-/// the screen's text escaped.
+/// A typing logs one INFO event that names the handle, what was sent, how the box stood and the outcome, and no word of the box.
 #[test]
 fn a_typing_logs_one_event_with_how_the_box_stood() {
     #[derive(Clone, Default)]

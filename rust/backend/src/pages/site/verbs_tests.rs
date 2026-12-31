@@ -374,7 +374,7 @@ async fn a_scoped_reply_is_delivered_directly_and_a_row_scope_answers_only_its_r
         let status = text.split_whitespace().nth(1).unwrap().parse::<u16>().unwrap();
         (status, serde_json::from_str::<serde_json::Value>(text.split("\r\n\r\n").nth(1).unwrap_or("null")).unwrap_or_default())
     };
-    let (status, answer) = post(row_nonce.clone(), json!({"verb": "reply", "handle": "theirs", "text": "approve"})).await;
+    let (status, answer) = post(row_nonce.clone(), json!({"verb": "reply", "handle": "theirs", "text": "approve", "request_id": "r0"})).await;
     assert_eq!((status, answer["code"].as_str()), (403, Some("out_of_scope")), "{answer}");
     assert!(delivered.lock().unwrap().is_empty(), "an out-of-scope reply reached delivery");
     let (status, answer) = post(row_nonce.clone(), json!({"verb": "reply", "handle": "mine", "text": "approve", "request_id": "r1"})).await;
@@ -389,10 +389,11 @@ async fn a_scoped_reply_is_delivered_directly_and_a_row_scope_answers_only_its_r
     assert_eq!(status, 200);
     assert_eq!((states["reply_scope"]["scope"].as_str(), states["reply_scope"]["workspace_id"].as_str()), (Some("row"), Some("row")));
     assert_eq!(states["replies"][0]["outcome"], "sent");
-    // Each reply left one line with its handle and what became of it, the refusal here and the receipt, and no word of the reply or of
+    // Each reply left one line with its handle, its request's id and what became of it, the refusal here and the receipt, and no word of the reply or of
     // what the receipt tells the page.
     let text = log.text();
-    assert!(text.contains("page reply answered") && text.contains("handle=\"theirs\"") && text.contains("out_of_scope"), "{text}");
+    assert!(text.contains("page reply answered") && text.contains("handle=\"theirs\""), "{text}");
+    assert!(text.contains("request=\"r0\" became=\"out_of_scope\""), "a reply refused before its delivery has no id: {text}");
     assert!(text.contains("handle=\"mine\"") && text.contains("became=\"refused\"") && text.contains("request=\"r1\""), "{text}");
     assert!(!text.contains("hunter two") && !text.contains("approve"), "{text}");
     remove_root(OWNER);

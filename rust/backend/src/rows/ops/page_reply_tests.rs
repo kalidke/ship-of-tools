@@ -93,6 +93,28 @@ fn widgets_lines_wait_beside_one_another_and_one_past_the_bound_is_refused_at_on
     assert_eq!(first(), ["line-0", "beside"], "then what came first");
 }
 
+/// The log says once why a reply begins to wait and once why it ends, whatever ended it: an answer that a newer one replaced on its first
+/// try too. A look that finds it still waiting adds nothing, and what the person's box holds is in no line.
+#[test]
+fn the_log_says_once_why_a_reply_waits_and_why_it_ends() {
+    let log = sot_platform::test_log::capture();
+    let look = |id: &str, waited: bool, detail: &str| {
+        let mut held = asked(id.into(), "ws-why", Some("q?"));
+        held.last_attempt = waited.then(|| ("not_free", "working".into()));
+        settle(held, "not_free", detail.into()).outcome
+    };
+    let told = |id: &str| log.text().lines().filter(|line| line.contains(id)).map(String::from).collect::<Vec<_>>();
+    assert_eq!((look("why-newer", false, "working"), look("why-older", false, "working")), ("held", "refused"));
+    let older = told("why-older");
+    assert!(older.len() == 1 && older[0].contains("outcome=\"refused\"") && older[0].contains("superseded: a newer reply replaced it"), "{older:?}");
+    look("why-newer", true, "stop hook running");
+    assert_eq!(told("why-newer").len(), 1, "a line for a look that changed nothing");
+    look("why-newer", true, "cursor not at the prompt; the box holds \"hunter two\"");
+    let newer = told("why-newer");
+    assert!(newer.len() == 2 && newer[1].contains("draft: cursor not at the prompt"), "{newer:?}");
+    assert!(!log.text().contains("hunter"), "{}", log.text());
+}
+
 /// Only a sent answer ends its question: not an unknown outcome, a held one, a refusal, or an answer to no question.
 #[test]
 fn only_a_sent_answer_ends_its_question() {

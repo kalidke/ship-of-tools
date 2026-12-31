@@ -309,7 +309,9 @@ impl PageVerbs {
             let text = |value: &Value| value.as_str().unwrap_or("").to_string();
             let (handle, receipt) = (text(&body["handle"]), &answer["receipt"]);
             let became = if receipt.is_null() { text(&answer["code"]) } else { text(&receipt["outcome"]) };
-            tracing::info!(target: "page_reply", handle, scope = ?reply_scope, status, request = text(&receipt["request_id"]), became, "page reply answered");
+            // The page's own id, also where nothing was delivered or not in time, else the one that delivery gave.
+            let request = request_id(&body).map_or_else(|| text(&receipt["request_id"]), String::from);
+            tracing::info!(target: "page_reply", handle, scope = ?reply_scope, status, request, became, "page reply answered");
         }
         write_json(stream, status, &answer, set_cookie, request.keep).await
     }
@@ -368,10 +370,7 @@ impl PageVerbs {
                     return Ok(("403 Forbidden", error("out_of_scope", "this page answers only its own row's question")));
                 }
             }
-            let request_id = body.get("request_id").and_then(Value::as_str)
-                .filter(|id| !id.is_empty() && id.len() <= 64
-                    && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'))
-                .unwrap_or_default().to_string();
+            let request_id = request_id(body).unwrap_or_default().to_string();
             // What a person sends from a widget answers the widget, and not what its session asked.
             let answers = !capability.is_widgets_page();
             if !capability.live() { return Ok(grant_gone()); }
@@ -584,6 +583,12 @@ impl PageVerbs {
         if !capability.live() { return Ok(grant_gone()); }
         Ok(self.tell_window(capability, "projects_select", json!({"node": node, "open": open})))
     }
+}
+
+/// The id that a page gave its reply, where it is one: 1 to 64 letters, digits, `-` and `_`.
+fn request_id(body: &Value) -> Option<&str> {
+    body.get("request_id").and_then(Value::as_str)
+        .filter(|id| !id.is_empty() && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'))
 }
 
 fn page_inside(root: &Path, page: &str) -> Option<(Site, String)> {

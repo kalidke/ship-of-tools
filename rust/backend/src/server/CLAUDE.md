@@ -242,7 +242,9 @@ of each.
     same file and name no input either: a frame that does not parse is told by kind and place (`codec::unparsed`). Limits: a
     row of the screen kept as a plain `String` and logged by a new line is caught by no type, only by the tests below for the
     places that have one; a path, a label or a file's name that a person gives is in the log; so are a document's formulas
-    (`math.render`), and what a Julia child of the daemon's wrote last to its own standard error when it dies.
+    (`math.render`); and so is what a program prints, which is not typed but may repeat what was: at the default level the last
+    lines a Julia child of the daemon's wrote to its standard error, when it dies, and what Pluto says before it is ready, and at debug every line that such a child
+    and the MathJax one write there and Pluto writes to its standard output, a REPL's background task included.
 16. **An event reaches a connection as one frame, or the connection is told it lost some.** Each bus item is one `evt`
     frame written by the connection's loop (`events.rs`); a connection that falls behind a bus loses what the bus
     dropped, and its receiver's lag is logged and written as one `bus.lost` evt, `{bus, skipped}`, through the same
