@@ -750,15 +750,25 @@ impl State {
         Ok(())
     }
 
-    /// `sot-fe shown` while a page shows: the file and no lines, since the page has no source lines in view.
+    /// `sot-fe shown` while a page shows: the file, drawn as a page, and no lines, since the page has no source lines in
+    /// view; once its view ended, the text with the view's words of why.
     #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
     pub(in crate::ui) fn a_shown_page_reports_its_file_and_no_lines(&mut self) -> Result<()> {
         let (_sent, _made, _probe) = self.pane_page_shown()?;
         self.shaped.scroll_by(0, std::time::Instant::now(), std::time::Duration::ZERO);
-        let ShownPreview::File { node_id, view, .. } = self.shown_preview_now() else {
+        let ShownPreview::File { node_id, view, web_page, .. } = self.shown_preview_now() else {
             anyhow::bail!("a shown page was not reported as a file: {:?}", self.shown_preview_now());
         };
         anyhow::ensure!(node_id == "files:site/a.html" && view == FileView::Text, "the page was reported as {view:?} of {node_id}");
+        let drawn = |drawn, why: Option<&str>| Some(sot_protocol::ops::ShownWebPage { drawn, why: why.map(Into::into) });
+        anyhow::ensure!(web_page == drawn(true, None), "the drawn page was reported as {web_page:?}");
+        let before = self.shown_signature_now("r");
+        self.pane_web_event(Event::Gone("the view ended".into()));
+        let ShownPreview::File { web_page, .. } = self.shown_preview_now() else {
+            anyhow::bail!("the page's text was not reported as a file: {:?}", self.shown_preview_now());
+        };
+        anyhow::ensure!(web_page == drawn(false, Some("the view ended")), "the text in place of the page was reported as {web_page:?}");
+        anyhow::ensure!(before != self.shown_signature_now("r"), "a page that gave way to its text was no change to report");
         Ok(())
     }
 

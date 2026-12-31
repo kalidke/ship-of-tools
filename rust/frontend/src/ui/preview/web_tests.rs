@@ -143,6 +143,32 @@ fn the_page_is_coming_from_the_frame_that_wants_it_until_it_is_granted_or_cannot
     assert!(!PaneWeb::new(false).coming(), "no view can be made");
 }
 
+/// Why the text shows in place of the page: the daemon's own words, the view's at its end, the link; none while the page
+/// shows, is on its way or is not wanted, and a changed file keeps the words of its refusal until it is answered.
+#[test]
+fn the_text_in_place_of_a_page_has_its_reason() {
+    let mut owner = PaneWeb::new(true);
+    assert_eq!(owner.why_text(), None, "no file wanted");
+    let _ = wants(&mut owner, "/p/a.html", 1);
+    assert_eq!(owner.why_text(), None, "on its way");
+    let _ = owner.on(Event::Granted(HUB.into(), Err("a link starts with /".into())));
+    assert_eq!(owner.why_text(), Some("a link starts with /"));
+    let _ = wants(&mut owner, "/p/a.html", 2);
+    assert_eq!(owner.why_text(), Some("a link starts with /"), "asked again: its text still shows");
+    let _ = granted(&mut owner, HUB, URL);
+    assert_eq!(owner.why_text(), None, "shown");
+    let _ = owner.on(Event::Gone("the helper ended".into()));
+    assert_eq!(owner.why_text(), Some("the helper ended"));
+    let _ = owner.on(Event::Lost(HUB.into()));
+    let _ = wants(&mut owner, "/p/b.html", 3);
+    assert_eq!(owner.why_text(), Some("the link to its computer is down"));
+    let mut owner = PaneWeb::new(true);
+    owner.set_bound(Duration::ZERO);
+    let _ = wants(&mut owner, "/p/a.html", 1);
+    owner.tick(Instant::now());
+    assert_eq!(owner.why_text(), Some("its computer has not answered for the page yet"));
+}
+
 /// A page file the daemon refused keeps showing its text while the changed file's page is asked again: only a grant replaces
 /// the text, and a second refusal leaves it as it is.
 #[test]

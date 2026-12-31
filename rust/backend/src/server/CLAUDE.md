@@ -289,7 +289,8 @@ of each.
     rule) from memory, with the window's hello name, why it was chosen, the report's age and the window's last input
     (`used_s`, none when none was seen). With no report to answer from it answers `no_window` (no named window is
     connected), `away` (the window used last is on another computer and is not connected; the words name the computer) or
-    `no_report` (the window in use has sent none, though another window has), each with the daemon's own words. A report's
+    `no_report` (the window in use has sent none, though another window has), each with the daemon's own words. What the window told of a web
+    page (`web_page`, and `draws_web_pages`) is passed on as it came. A report's
     row is resolved by rows (`Workspaces::resolve`, so an id or a slug; unresolved, the id as reported and no slug), and a file
     node by files' read resolver (`node_id_to_path`): `path` and `in_project` (the node id less `files:`) are given only
     for a node it accepts. The role is the client's own declaration, so this is attribution among one account's

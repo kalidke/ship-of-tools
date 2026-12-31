@@ -10,6 +10,8 @@ use crate::chat::within;
 pub const MAX_SHOWN_WORKSPACE: usize = 256;
 /// The longest `node_id`: a project path.
 pub const MAX_SHOWN_NODE: usize = 4096;
+/// The longest words of why a page is not drawn; a window cuts its own to this.
+pub const MAX_SHOWN_WHY: usize = 1024;
 
 /// The fixed refusal codes of `fe.shown` and `fe.shown.read`, the `code` of the standard error payload.
 pub mod shown_code {
@@ -154,8 +156,28 @@ impl TryFrom<RawFileView> for FileView {
     }
 }
 
+/// `deserialize_with` for optional words of at most `MAX_SHOWN_WHY` bytes.
+fn why<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    let why = Option::<String>::deserialize(d)?;
+    if why.as_ref().is_some_and(|why| why.len() > MAX_SHOWN_WHY) {
+        return Err(D::Error::custom(format_args!("more than {MAX_SHOWN_WHY} bytes")));
+    }
+    Ok(why)
+}
+
+/// How the preview shows a file that is a web page: `drawn` live in the pane, or not, and then `why` says why its text
+/// shows instead, or is none while the page is on its way and the pane shows neither.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct ShownWebPage {
+    pub drawn: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "why")]
+    pub why: Option<String>,
+}
+
 /// What the preview pane holds. `Other` is anything with no project file: a folder's page, a session or computer page,
-/// the preamble, the refused-hello notice, a concept note in the editor.
+/// the preamble, the refused-hello notice, a concept note in the editor. A file's `web_page` is none for a file that is no
+/// web page, for one in the editor or under the home page, and from a window that predates it, whose drawn page is told by
+/// `FileView::Text` alone.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ShownPreview {
@@ -168,6 +190,8 @@ pub enum ShownPreview {
         node_id: String,
         pinned: bool,
         view: FileView,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        web_page: Option<ShownWebPage>,
     },
 }
 
@@ -182,11 +206,14 @@ pub struct ShownRow {
 }
 
 /// `fe.shown`: what this window shows of the daemon it is sent to. `row: None` is a session of another computer, or
-/// none. A later report replaces an earlier one.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// none. A later report replaces an earlier one. `draws_web_pages`: whether this window can draw a web page in its preview
+/// at all, none from a window that predates the field.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct FeShownReq {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub row: Option<ShownRow>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draws_web_pages: Option<bool>,
 }
 
 /// `fe.shown` reply: a bare ack, as `fe.presence`'s; the window ignores it.
@@ -215,8 +242,8 @@ pub struct ShownRowRead {
 }
 
 /// `fe.shown.read` reply: the window in use (its hello name), why it was chosen (`last-used`, `same-computer`,
-/// `last-connected`), the age in seconds of its last input (`used_s`, none when none was seen) and of its report, and
-/// the row it shows of this computer, none when it shows no session of this computer.
+/// `last-connected`), the age in seconds of its last input (`used_s`, none when none was seen) and of its report, the
+/// row it shows of this computer, none when it shows no session of this computer, and `draws_web_pages` as it told it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FeShownReadRes {
     pub window: String,
@@ -226,6 +253,8 @@ pub struct FeShownReadRes {
     pub report_s: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub row: Option<ShownRowRead>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draws_web_pages: Option<bool>,
 }
 
 #[cfg(test)]

@@ -89,6 +89,7 @@ pub fn handle_fe_shown_read(req_id: u64, clients: &Clients, workspaces: &Workspa
             .map(|at| at.elapsed().as_secs()),
         report_s: at.elapsed().as_secs(),
         row: req.row.as_ref().map(|row| read_row(row, workspaces)),
+        draws_web_pages: req.draws_web_pages,
     };
     Ok(vec![(
         Frame::res(req_id, op::FE_SHOWN_READ, serde_json::to_value(res)?),

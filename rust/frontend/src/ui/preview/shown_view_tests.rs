@@ -91,6 +91,7 @@ impl State {
                 zoom,
                 region: Some(region),
             },
+            ..
         } = preview
         else {
             anyhow::bail!("a zoomed PNG was reported as {preview:?}")

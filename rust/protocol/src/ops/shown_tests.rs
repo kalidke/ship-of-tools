@@ -33,6 +33,13 @@ fn the_shown_payloads_round_trip_and_refuse_what_is_out_of_bounds() {
         node_id: "files:a/b.md".into(),
         pinned: false,
         view,
+        web_page: None,
+    };
+    let page = |drawn, why: Option<&str>| ShownPreview::File {
+        node_id: "files:a/b.html".into(),
+        pinned: false,
+        view: FileView::Text,
+        web_page: Some(ShownWebPage { drawn, why: why.map(Into::into) }),
     };
     let reg = Region {
         width: 400,
@@ -71,6 +78,9 @@ fn the_shown_payloads_round_trip_and_refuse_what_is_out_of_bounds() {
         file(FileView::Lines { first: 4, last: 9 }),
         file(FileView::Text),
         file(FileView::Editing),
+        page(true, None),
+        page(false, None),
+        page(false, Some("no web view")),
     ] {
         let req = FeShownReq {
             row: Some(ShownRow {
@@ -78,11 +88,12 @@ fn the_shown_payloads_round_trip_and_refuse_what_is_out_of_bounds() {
                 covered: true,
                 preview,
             }),
+            draws_web_pages: Some(true),
         };
         let back: FeShownReq = serde_json::from_value(serde_json::to_value(&req).unwrap()).unwrap();
         assert_eq!(back, req);
     }
-    let none = FeShownReq { row: None };
+    let none = FeShownReq::default();
     assert_eq!(serde_json::to_value(&none).unwrap(), json!({}));
     assert_eq!(serde_json::from_value::<FeShownReq>(json!({})).unwrap(), none);
     assert_eq!(
@@ -112,6 +123,7 @@ fn the_shown_payloads_round_trip_and_refuse_what_is_out_of_bounds() {
             path: Some("/p/a".into()),
             in_project: Some("a".into()),
         }),
+        draws_web_pages: Some(false),
     };
     assert_eq!(
         serde_json::from_value::<FeShownReadRes>(serde_json::to_value(&res).unwrap()).unwrap(),
@@ -120,7 +132,7 @@ fn the_shown_payloads_round_trip_and_refuse_what_is_out_of_bounds() {
     assert_eq!(serde_json::to_value(FeShownReadReq {}).unwrap(), json!({}));
     let bare: FeShownReadRes =
         serde_json::from_value(json!({"window": "fe@h", "why": "same-computer", "report_s": 0})).unwrap();
-    assert_eq!((bare.used_s, bare.row), (None, None));
+    assert_eq!((bare.used_s, bare.row, bare.draws_web_pages), (None, None, None));
 
     // an id at its bound is read, one byte past is refused
     let mut v = image_req();
@@ -133,6 +145,14 @@ fn the_shown_payloads_round_trip_and_refuse_what_is_out_of_bounds() {
     assert!(!refused(v.clone()));
     v["row"]["preview"]["node_id"] = json!("n".repeat(MAX_SHOWN_NODE + 1));
     assert!(refused(v));
+
+    // why a page is not drawn, at its bound and one byte past; a window that predates the field tells none
+    let why = |n: usize| {
+        let mut v = image_req();
+        v["row"]["preview"]["web_page"] = json!({"drawn": false, "why": "w".repeat(n)});
+        v
+    };
+    assert!(!refused(why(MAX_SHOWN_WHY)) && refused(why(MAX_SHOWN_WHY + 1)));
 
     // a zoom is finite and positive (null is how JSON carries a NaN or an infinity)
     for (zoom, ok) in [

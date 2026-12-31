@@ -4,7 +4,7 @@
 
 use crate::net::transport::OutgoingReq;
 use crate::ui::*;
-use sot_protocol::ops::{FeShownReq, FileView, Region, ShownPreview, ShownRow, MAX_SHOWN_NODE, MAX_SHOWN_WORKSPACE};
+use sot_protocol::ops::{FeShownReq, FileView, Region, ShownPreview, ShownRow, ShownWebPage, MAX_SHOWN_NODE, MAX_SHOWN_WHY, MAX_SHOWN_WORKSPACE};
 use std::hash::{Hash, Hasher};
 use std::time::Instant;
 
@@ -13,8 +13,11 @@ enum Seen {
     Empty,
     Canvas,
     ChatPicture,
-    /// A web page, which a file of `node` shows live: no lines of it are in view.
-    Page(String),
+    /// The web page a file of `node` is: `drawn` live, or on its way. No lines of the file are in view.
+    Page {
+        node: String,
+        drawn: bool,
+    },
     /// Anything with no project file: the refused-hello notice, a folder's page, a session or computer page, the
     /// preamble, a concept note in the editor.
     Other,
@@ -29,9 +32,11 @@ enum Seen {
         visible: Option<(Region, f32)>,
         zoom: f32,
     },
-    /// Text of `node` (markdown or any text) laid out in `rect` and scrolled `scroll` pixels.
+    /// Text of `node` (markdown or any text) laid out in `rect` and scrolled `scroll` pixels; for a web page's file,
+    /// `instead` is why its text shows in place of the page.
     Text {
         node: String,
+        instead: Option<String>,
         scroll: f32,
         rect: [f32; 4],
     },
@@ -45,7 +50,7 @@ impl Seen {
             Seen::Canvas => 1u8.hash(h),
             Seen::ChatPicture => 2u8.hash(h),
             Seen::Other => 3u8.hash(h),
-            Seen::Page(node) => (7u8, node).hash(h),
+            Seen::Page { node, drawn } => (7u8, node, drawn).hash(h),
             Seen::Editing(node) => (4u8, node).hash(h),
             Seen::Raster {
                 node,
@@ -59,8 +64,13 @@ impl Seen {
                     (r.width, r.height, r.x, r.y, r.w, r.h).hash(h);
                 }
             }
-            Seen::Text { node, scroll, rect } => {
-                (6u8, node, scroll.to_bits()).hash(h);
+            Seen::Text {
+                node,
+                instead,
+                scroll,
+                rect,
+            } => {
+                (6u8, node, instead, scroll.to_bits()).hash(h);
                 rect.map(f32::to_bits).hash(h);
             }
         }
@@ -133,14 +143,35 @@ impl State {
             };
         }
         if shows.web || shows.coming {
-            return Seen::Page(node.to_string());
+            return Seen::Page {
+                node: node.to_string(),
+                drawn: shows.web,
+            };
         }
         let rect = self.shaped.rect();
         Seen::Text {
             node: node.to_string(),
+            instead: self.why_text_for_a_page(),
             scroll: self.shaped.scroll_px(),
             rect: [rect.x, rect.y, rect.w, rect.h],
         }
+    }
+
+    /// Why the pane shows the text of a web page's file and not the page, cut to the wire's bound; none for a file that is
+    /// no web page, and under the home page, where the page stops until the home page goes.
+    fn why_text_for_a_page(&self) -> Option<String> {
+        if self.preview_source.mime() != Some("text/html") || self.home.shown() {
+            return None;
+        }
+        let mut why = match self.pane_page.unavailable() {
+            Some(words) => words.to_string(),
+            None if !self.home_slot_hosts.contains(self.selected.host()) => "the daemon of its computer is older than this window and serves no page to the preview".to_string(),
+            None => self.pane_web.why_text()?.to_string(),
+        };
+        while why.len() > MAX_SHOWN_WHY {
+            why.pop();
+        }
+        Some(why)
     }
 
     /// The signature of what the window shows of the selected session: the row, whether the preview is covered, the
@@ -169,7 +200,7 @@ impl State {
     /// Whether the shown session's preview reports a page now, for the native fixture.
     #[cfg(test)]
     pub(in crate::ui) fn shown_seen_is_a_page_now(&self) -> bool {
-        matches!(self.shown_seen(), Seen::Page(_))
+        matches!(self.shown_seen(), Seen::Page { .. })
     }
 
     /// The preview is not what the person sees: another pane covers it, or the home page fills the window, or the Projects
@@ -180,18 +211,20 @@ impl State {
 
     /// The pane's report for the wire. Asks for the lines of a text in view here, and nowhere else.
     fn shown_preview(&self, seen: &Seen) -> ShownPreview {
-        let file = |node: &String, view: FileView| ShownPreview::File {
+        let file_as = |node: &String, view: FileView, web_page: Option<ShownWebPage>| ShownPreview::File {
             node_id: node.clone(),
             pinned: self.nav_cursor.pinned().as_deref() == Some(node.as_str()),
             view,
+            web_page,
         };
+        let file = |node: &String, view: FileView| file_as(node, view, None);
         match seen {
             Seen::Empty => ShownPreview::Empty,
             Seen::Canvas => ShownPreview::Canvas,
             Seen::ChatPicture => ShownPreview::ChatPicture,
             Seen::Other => ShownPreview::Other,
             Seen::Editing(node) => file(node, FileView::Editing),
-            Seen::Page(node) => file(node, FileView::Text),
+            Seen::Page { node, drawn } => file_as(node, FileView::Text, Some(ShownWebPage { drawn: *drawn, why: None })),
             Seen::Raster {
                 node,
                 page,
@@ -199,7 +232,7 @@ impl State {
                 visible,
                 zoom,
             } => file(node, raster_view(*image, *page, *visible, *zoom)),
-            Seen::Text { node, .. } => file(
+            Seen::Text { node, instead, .. } => file_as(
                 node,
                 // No lines of the file where the text is the daemon's summary or note (`extras.generated`) or the
                 // window's own note: they are no lines of the file.
@@ -211,6 +244,7 @@ impl State {
                     },
                     None => FileView::Text,
                 },
+                instead.clone().map(|why| ShownWebPage { drawn: false, why: Some(why) }),
             ),
         }
     }
@@ -248,7 +282,7 @@ impl State {
                 _ => None,
             };
             // A send that fails is as the connection's end, which the owner forgets when the event comes.
-            if let Err(e) = self.send_to(&to, OutgoingReq::FeShown(FeShownReq { row: shown })) {
+            if let Err(e) = self.send_to(&to, OutgoingReq::FeShown(FeShownReq { row: shown, draws_web_pages: Some(self.pane_page.available()) })) {
                 tracing::debug!(error = %e, host = %to, "drop fe.shown: channel closed");
             }
             self.shown.sent(&to);

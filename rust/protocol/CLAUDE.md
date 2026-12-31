@@ -444,17 +444,20 @@ name is in this crate's one op table.
     `a_words_request_is_the_ordinary_one_with_one_more_field`; `ops/session_tests.rs`:
     `a_hello_says_it_serves_page_words_and_stays_additive`.
 18. **What a window shows is one report, `fe.shown`, sent only to a daemon whose hello says `takes_shown`, and read by any client
-    through `fe.shown.read`; every bound is the decoder's.** `ops/shown.rs`: `FeShownReq { row }` -> `FeShownRes { ok }`, `row` a
+    through `fe.shown.read`; every bound is the decoder's.** `ops/shown.rs`: `FeShownReq { row, draws_web_pages }` -> `FeShownRes { ok }`, `row` a
     `ShownRow { workspace_id, covered, preview }` or none (a session of another computer, or none), `preview` a
-    `ShownPreview` (`empty`, `canvas`, `chat_picture`, `other`, or `file { node_id, pinned, view }`), `view` a `FileView`
+    `ShownPreview` (`empty`, `canvas`, `chat_picture`, `other`, or `file { node_id, pinned, view, web_page }`), `view` a `FileView`
     (`image { zoom, region }`, `page { page, pages, zoom, region }`, `picture`, `lines { first, last }`, `text`, `editing`);
     a `Region { width, height, x, y, w, h }` is the visible rectangle in the pixels of a raster `width` by `height`, and an image's or a
-    page's `region` is optional, left out while nothing of it is drawn (a covered preview keeps its kind and its zoom). The read,
-    `FeShownReadReq {}` -> `FeShownReadRes { window, why, used_s, report_s, row }`, carries the window's hello name, why it was
+    page's `region` is optional, left out while nothing of it is drawn (a covered preview keeps its kind and its zoom). `web_page`, for a
+    file that is a web page (`.html`, `.htm`), is a `ShownWebPage { drawn, why }`: drawn live in the pane, or not, with why its text shows instead, or no `why` while it is
+    on its way. `draws_web_pages` says whether the window can draw one at all. Both are left out when none and absent from a window that predates them, which tells a drawn page by the view `text` alone;
+    a daemon that predates them drops them unread. The read,
+    `FeShownReadReq {}` -> `FeShownReadRes { window, why, used_s, report_s, row, draws_web_pages }`, carries the window's hello name, why it was
     chosen, the ages in seconds of its last input and of its report, and a `ShownRowRead` (the row and file as the daemon
     resolved them: `slug`, the absolute `path`, `in_project`); its refusals are the `shown_code` constants `no_window`, `away` and
     `no_report` (`not_a_window` is `fe.shown`'s alone, for a connection that is no window). Decode refuses a `workspace_id` of more than `MAX_SHOWN_WORKSPACE` (256) bytes, a
-    `node_id` of more than `MAX_SHOWN_NODE` (4,096), a zoom that is not finite and positive, `first` after `last`, a page 0 or
+    `node_id` of more than `MAX_SHOWN_NODE` (4,096), a `why` of more than `MAX_SHOWN_WHY` (1,024), a zoom that is not finite and positive, `first` after `last`, a page 0 or
     after its count, and a region that leaves its size (the sums are taken in 64 bits); a field it does not know is ignored.
     `HelloRes.takes_shown` is defaulted and left out when false, so a window sends a report only where the hello said it; a daemon
     built before it answers the op as unknown. Mechanism: two ops and a defaulted field, so `PROTOCOL_VERSION` stays 4. Tests

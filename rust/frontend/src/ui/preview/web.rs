@@ -68,9 +68,9 @@ pub(in crate::ui) struct PaneWeb {
     down: HashSet<HostKey>,
     /// The page granted, and its URL.
     held: Option<(Page, String)>,
-    /// The page the daemon refused, or whose view ended, with the generation of the install it was refused for: its text
-    /// shows, also while the page is asked again after the file changed, until a grant replaces it.
-    refused: Option<(Page, u64)>,
+    /// The page the daemon refused, or whose view ended, with the generation of the install it was refused for and the
+    /// words of why: its text shows, also while the page is asked again after the file changed, until a grant replaces it.
+    refused: Option<(Page, u64, String)>,
     /// A view stands (it may be hidden, or empty).
     built: bool,
     /// The page wanted and not shown, and when a frame first saw it so: what `PAGE_WAIT_BOUND` counts from.
@@ -101,9 +101,22 @@ impl PaneWeb {
         self.on_its_way() && !self.waited_out
     }
 
+    /// Why the file's text shows in place of the page wanted; none while the page shows or is on its way, or none is wanted.
+    pub(in crate::ui) fn why_text(&self) -> Option<&str> {
+        let (page, _) = self.want.as_ref()?;
+        if self.shows() || self.coming() {
+            return None;
+        }
+        Some(match &self.refused {
+            Some((refused, _, words)) if refused == page => words,
+            _ if self.down.contains(&page.host) => "the link to its computer is down",
+            _ => "its computer has not answered for the page yet",
+        })
+    }
+
     fn on_its_way(&self) -> bool {
         let Some((page, _)) = &self.want else { return false };
-        !self.shows() && !self.refused.as_ref().is_some_and(|(refused, _)| refused == page) && !self.down.contains(&page.host)
+        !self.shows() && !self.refused.as_ref().is_some_and(|(refused, _, _)| refused == page) && !self.down.contains(&page.host)
     }
 
     /// Run once in each frame's upkeep, after the events of the frame: starts the count of the bound for a page that is
@@ -158,7 +171,7 @@ impl PaneWeb {
                         vec![if std::mem::replace(&mut self.built, true) { Effect::Navigate(url) } else { Effect::Build(url) }]
                     }
                     Err(words) if wanted => {
-                        self.refused = Some((page, self.want.as_ref().map_or(0, |(_, g)| *g)));
+                        self.refused = Some((page, self.want.as_ref().map_or(0, |(_, g)| *g), words.clone()));
                         vec![Effect::Say(words)]
                     }
                     // The file moved on while the grant was in flight: it is of no use, and the file now wanted is asked.
@@ -168,7 +181,7 @@ impl PaneWeb {
             Event::Gone(words) => {
                 let mut effects: Vec<Effect> = std::mem::take(&mut self.built).then_some(Effect::End).into_iter().collect();
                 if let Some((page, _)) = self.held.take() {
-                    self.refused = Some((page, self.want.as_ref().map_or(0, |(_, g)| *g)));
+                    self.refused = Some((page, self.want.as_ref().map_or(0, |(_, g)| *g), words.clone()));
                     effects.push(Effect::Say(words));
                 }
                 effects
@@ -226,7 +239,7 @@ impl PaneWeb {
 
     fn ask_wanted(&mut self) -> Vec<Effect> {
         let Some((page, generation)) = &self.want else { return Vec::new() };
-        let known = self.refused.as_ref().is_some_and(|(refused, g)| refused == page && g == generation) || self.held.as_ref().is_some_and(|(held, _)| held == page);
+        let known = self.refused.as_ref().is_some_and(|(refused, g, _)| refused == page && g == generation) || self.held.as_ref().is_some_and(|(held, _)| held == page);
         if known || self.down.contains(&page.host) || self.asked.iter().any(|asked| asked.host == page.host) {
             return Vec::new();
         }

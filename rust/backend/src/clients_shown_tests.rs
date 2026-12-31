@@ -81,7 +81,7 @@ fn a_report_is_a_windows_own_and_ends_with_its_connection() {
     assert_eq!(report(&clients, &win, true, json!({})), json!({"ok": true}));
     assert_eq!(
         held(&clients, &win),
-        Some(FeShownReq { row: None }),
+        Some(FeShownReq::default()),
         "the later report replaced it, one with no row too"
     );
 
@@ -101,7 +101,7 @@ fn a_report_is_a_windows_own_and_ends_with_its_connection() {
     );
     assert_eq!(
         held(&clients, &win),
-        Some(FeShownReq { row: None }),
+        Some(FeShownReq::default()),
         "the other's end touched no one else's report"
     );
 }
