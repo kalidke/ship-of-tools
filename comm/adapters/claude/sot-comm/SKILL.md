@@ -23,11 +23,17 @@ This is ADR 0049's design of record: a send's verdict is `filed -> @h` or
 is nothing to arm, own or re-arm. A session outside any row is never woken while idle — it sees
 new mail only at its own next turn.
 
-A prompt that begins `[sot-page]` was typed by Ship of Tools after your person clicked on a page and confirmed the
-exact text on Ship of Tools' own bar. It is their word for a merge, which can be undone, and never for a tag or a
-registration in General: those need their approval typed in your pane, without the mark. Once Ship of Tools has typed
-such a line, it has already ended the question it answers; a request for a decision page arrives as one, so stamp the
-question again with its page.
+A prompt that begins `[sot-page]` was typed by Ship of Tools after your person clicked on a page. How it ends says which
+page:
+
+- **With the time of a press**, as in `[sot-page] gain 300 (pressed 2026-12-29 14:03:27 -07:00)`: it comes from one of your
+  widgets. It answers what the widget asked, and confirms nothing else. A question of yours that stands in the Queue still
+  stands, unanswered: close that turn with the same `SITREP-QUESTION:` line again, whole, since `SITREP:` or
+  `SITREP-WAITING:` would end the question. Only where the widget's answer settles the question too, close with `SITREP:`.
+- **Without one**: it answers your question in the Queue, from its card or its page. It is their word for a merge, which can
+  be undone, and never for a tag or a registration in General: those need their approval typed in your pane, without the
+  mark. Ship of Tools has already ended the question; a request for a decision page arrives so too, so stamp the question
+  again with its page.
 
 **Scripts** (installed by `ShipTools.install_comm()`): `~/.sot-comm/bin/` — always use these, never hand-roll jq/registry logic.
 

@@ -70,7 +70,9 @@ printf '\r\n'
 /// the panel's first line. Rows through the box, and for `focus-hold` the cursor, stay as they were. The stub
 /// writes `ctl/focus-moved` at the moment it redraws for either of them. `echo-held`
 /// reads typed input without the tty's echo and prints it where the cursor is once the test makes `ctl/line.draw`
-/// (`READ_HELD_ECHO`, `draw_the_echo`), then ends the line at Enter as usual. The stub logs `ping` for exactly the wake line
+/// (`READ_HELD_ECHO`, `draw_the_echo`), then ends the line at Enter as usual. While `box-held`
+/// exists a line that was sent stays in the box with the cursor after it, as an agent's that has not drawn its box again.
+/// The stub logs `ping` for exactly the wake line
 /// and `other` for anything else, so a line typed twice shows.
 fn write_stub_claude(dir: &Path, log: &Path, dialog: &Path, spin: &Path, foot: &Path, ctl: &Path, holds: &Path) -> PathBuf {
     std::fs::create_dir_all(dir).expect("mkdir stub bin");
@@ -108,6 +110,7 @@ fn write_stub_claude(dir: &Path, log: &Path, dialog: &Path, spin: &Path, foot: &
            if [ -f '{ctl}/echo-held' ]; then bash '{slow}' '{ctl}/line'; line=$(cat '{ctl}/line'); else IFS= read -r line; fi\n\
            kill $spid\n\
            printf '%s\\n' \"$line\" >> '{ctl}/received'\n\
+           if [ -f '{ctl}/box-held' ]; then printf '\\033[1A\\033[%dG' $((3 + ${{#line}})); while [ -f '{ctl}/box-held' ]; do sleep 0.1; done; printf '\\n'; fi\n\
            case \"$line\" in\n\
              quit) exit 0 ;;
              '[sot-comm] you have mail: run comm-poll.sh') echo \"$(date +%s%3N) ping\" >> '{log}' ;;\n\
@@ -2026,13 +2029,13 @@ async fn an_answer_from_a_widget_leaves_the_question_standing() {
     row.env.kill_daemon_bounded().await;
 }
 
-/// A widget's answer that waits for a session at work is no answer to a question either: it and the answer to the question
-/// wait side by side, neither in the other's place. Each is typed at a look of its own, the question's first, and a question
-/// asked since does not turn the widget's away and stands after it.
+/// What a person sends from widgets while a session works waits beside the answer to its question, and all of it is typed: the
+/// answer first, then the widgets' lines as they came. The agent's box still shows the answer at the looks that follow it, which turns no
+/// line away that was told to wait, nor one sent then, which goes behind it. A question asked since stands after them all.
 #[tokio::test]
-async fn a_widgets_answer_and_the_questions_wait_for_a_session_side_by_side() {
+async fn what_widgets_send_a_busy_session_is_typed_in_its_order_behind_the_answer() {
     let _serial = SERIAL.lock().await;
-    let mut row = start_full("pr-q-widget-held", None, false, &[], &PAGES, (EVERY, 2), HANDLE).await;
+    let mut row = start_full("pr-q-widget-held", None, false, &["box-held"], &PAGES, (EVERY, 0), HANDLE).await;
     prepare_page_reply(&row).await;
     let mut window = page_window(&row).await;
     let widgets = page_url(&mut window, op::WIDGETS_PAGE, serde_json::json!({})).await;
@@ -2044,17 +2047,18 @@ async fn a_widgets_answer_and_the_questions_wait_for_a_session_side_by_side() {
     assert_eq!(reply_from(&queue, "(a) yes").await, "held");
     assert!(question_now(&row).is_some(), "a held answer ends nothing yet");
     working.rest().await;
-    row.final_ok.reached_async(0).await;
-    let looks = row.looked.arrivals();
-    row.final_ok.release(0);
+    wait_for("the question's answer", || received(&row) == ["[sot-page] (a) yes"]).await;
     wait_for("the end of the question answered", || question_now(&row).is_none()).await;
     let next = "Tag? Options: (a) now; (b) later. Recommend (b).";
     ask(&row, next);
-    row.final_ok.reached_async(1).await;
-    assert!(row.looked.arrivals() > looks, "the second was typed at the look that typed the first, into a box that may not be drawn again");
-    row.final_ok.release(1);
-    wait_for("both answers", || received(&row).len() == 2).await;
-    assert_eq!(received(&row), ["[sot-page] (a) yes".to_string(), format!("[sot-page] {WIDGETS_ANSWER}")]);
+    two_looks(&row).await;
+    assert_eq!(reply_from(&widgets, "gain 300").await, "held", "one sent while another waits");
+    two_looks(&row).await;
+    assert_eq!(received(&row).len(), 1, "typed behind the text that the box still shows");
+    assert!(!daemon_log(&row.env).contains("the box holds"), "the log has what a person's box holds at each look");
+    std::fs::remove_file(row.env._tmp.path().join("ctl/box-held")).unwrap();
+    wait_for("the widgets' lines", || received(&row).len() == 3).await;
+    assert_eq!(received(&row)[1..], [format!("[sot-page] {WIDGETS_ANSWER}"), "[sot-page] gain 300".into()]);
     assert_eq!(question_now(&row).as_deref(), Some(next));
     row.env.kill_daemon_bounded().await;
 }

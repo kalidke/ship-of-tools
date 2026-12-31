@@ -38,10 +38,56 @@ fn a_draft_refusal_quotes_the_box_and_is_still_refused() {
     assert_eq!(not_free("input not empty", "x\u{202e}y").1, "input not empty; the box holds \"x\u{fffd}y\"");
     assert_eq!(not_free("stop hook running", "w").1, "stop hook running");
     assert_eq!(not_free("cursor not at the prompt", "").1, "cursor not at the prompt");
-    let held = Held { request_id: "draft-quote".into(), workspace_id: "ws-draft-quote".into(), handle: "h".into(),
-        line: "[sot-page] a".into(), question: Some(String::new()), last_attempt: None };
-    let receipt = settle(held, outcome, detail);
+    let receipt = settle(asked("draft-quote".into(), "ws-draft-quote", Some("")), outcome, detail);
     assert_eq!((receipt.outcome, receipt.detail.as_str()), ("refused", "draft: cursor not at the prompt; the box holds \"w\""));
+}
+
+fn asked(request_id: String, row: &str, question: Option<&str>) -> Held {
+    Held { request_id, workspace_id: row.into(), handle: "h".into(), line: "[sot-page] a".into(), question: question.map(String::from), last_attempt: None }
+}
+
+/// A line from a widget that its page was told waits is kept at a person's text and at a dialog, and ends as it is typed or its session or
+/// handle goes; the first try of one is refused there at once, and so is an answer to a question that waits, whose card says so.
+#[test]
+fn a_widgets_line_that_waits_ends_only_as_it_is_typed_or_its_session_goes() {
+    let once = |row: &str, question, waits: bool, outcome, detail: &str| {
+        let mut held = asked(format!("{row}-1"), row, question);
+        if waits {
+            held.last_attempt = Some(("not_free", "working".into()));
+        }
+        settle(held, outcome, detail.into()).outcome
+    };
+    for (n, detail) in ["cursor not at the prompt; the box holds \"w\"", "input not empty", "not in an input box"].into_iter().enumerate() {
+        assert_eq!(once(&format!("ws-stays-{n}"), None, true, "not_free", detail), "held", "{detail}");
+        assert_eq!(once(&format!("ws-first-{n}"), None, false, "not_free", detail), "refused", "{detail}");
+        assert_eq!(once(&format!("ws-answer-{n}"), Some("q?"), true, "not_free", detail), "refused", "{detail}");
+    }
+    for (outcome, detail, told) in [("not_ready", "the row is not Ready", "held"), ("sent", "typed", "sent"), ("unknown", "lost", "unknown"),
+        ("typed_not_sent", "no Enter", "refused"), ("refused", "row_gone", "refused"), ("refused", "handle_changed", "refused")] {
+        assert_eq!(once("ws-stays-ends", None, true, outcome, detail), told, "{outcome}: {detail}");
+    }
+}
+
+/// The lines of a row's widgets wait beside one another, eight of them and no more: the next is refused in words and never told that it waits,
+/// and what waits is as it was. An answer to the row's question, and another row's line, take none of their places.
+#[test]
+fn widgets_lines_wait_beside_one_another_and_one_past_the_bound_is_refused_at_once() {
+    let busy = |id: String, row: &str, question| settle(asked(id, row, question), "not_free", "working".into());
+    for n in 0..8 {
+        assert_eq!(busy(format!("line-{n}"), "ws-bound", None).outcome, "held", "{n}");
+    }
+    let ninth = busy("line-8".into(), "ws-bound", None);
+    assert_eq!((ninth.outcome, ninth.detail.split(';').next()), ("refused", Some("the session has 8 answers from widgets waiting")));
+    assert_eq!(busy("beside".into(), "ws-bound-2", None).outcome, "held");
+    assert_eq!(busy("the answer".into(), "ws-bound", Some("q?")).outcome, "held");
+    let told = |id: &str| receipts().into_iter().find(|r| r.request_id == id).map(|r| r.outcome);
+    for n in 0..8 {
+        assert_eq!(told(&format!("line-{n}")), Some("held"), "{n}");
+    }
+    let first = || firsts(all_held().iter().filter(|h| h.workspace_id.starts_with("ws-bound")).cloned().collect()).into_iter().map(|h| h.request_id).collect::<Vec<_>>();
+    assert_eq!(first(), ["the answer", "beside"], "a row is offered one at a tick, the answer first");
+    settle(asked("the answer".into(), "ws-bound", Some("q?")), "sent", "typed".into());
+    assert_eq!(first(), ["line-0", "beside"], "then what came first");
 }
 
 /// Only a sent answer ends its question: not an unknown outcome, a held one, a refusal, or an answer to no question.

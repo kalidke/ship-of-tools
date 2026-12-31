@@ -180,7 +180,8 @@ example of its data. A name that is no ready-made page says on its card which th
   that button sends them, as a line in the session's agent pane that starts with `[sot-page]` and ends with the second of your press, such as `(pressed 2026-12-29 14:03:27 -07:00)`, so that the session can tell an answer that arrives late. The button waits a moment after your last press, and says `Read on` until you have
   seen a long answer to its end. The page is then told `{sent: true}`, or `{sent: false}` when you said no or they did not arrive, with the words as `answer`. While one answer
   stands there no other takes its place; those that came meanwhile are told as not sent. An answer is words to a session and can arrive late, so it is never a command to an instrument and never a confirmation.
-  It does not answer what the session has asked you in [the Queue](modes.md#the-queue): that question still waits there.
+  It does not answer what the session has asked you in [the Queue](modes.md#the-queue): that question still waits there. While the session works, up to eight answers wait for it and are typed in the order you sent them, once its prompt is free; one more is not sent, and you are told so. They
+  wait until the session has them, is closed, or its computer's daemon starts again, which drops them.
 - A page that was changed is loaded again. While you are in it, the new version waits until you leave it, so that what you typed stays, and the card's foot says so. One that is missing, or that has not loaded after 5 seconds, says so on its card. Where a page runs
   already and its file or its folder cannot be read any more, the page stays and the foot says why it stands still.
 - A page whose script never ends stops the drawer, and the drawer's title says so: close the drawer with `Ctrl+w` and open it again, which starts it anew, and take that widget away.

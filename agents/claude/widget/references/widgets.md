@@ -46,3 +46,4 @@ Say in `--now` what watches them, such as `watching 4 computers`, and in `--ever
   as rows of numbers or as a `data:` address whose black is `from` and white is `to`. `things` names what is counted. `picture` is only shown.
 - The answer comes to you as a line, `[sot-page] How bright must a spot be? 0.42, Touching pair: 2 spots (pressed 2026-12-29 14:03:27 -07:00)`, with the time of the press. Write the data once more with `"answered": "0.42, 2 spots"`,
   so the widget asks no more, or give another `id` to ask again. The small card has `--state asks` until then. The answer is words and can come late: a program that drives an instrument never waits for it as a go.
+  A question of yours in the Queue is not answered by it: close that turn with the same `SITREP-QUESTION:` line again.

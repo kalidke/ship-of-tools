@@ -490,20 +490,33 @@ Page replies:
 - An outcome `sent` ends the row's question the reply answered, through `work_state`'s `Answered` event and only if the
   row's question still is the one declared when the answer was asked; every other outcome, `unknown` included, leaves it
   (work-state, "A question stands through a typed prompt", below). What a person sends from a widget answers no question
-  and ends none (`submit` without `answers`, which pages says of the release's Widgets page alone).
+  and ends none (`submit` without `answers`, which pages says of the release's Widgets page alone); the session's own
+  closing line still can, so the skills `sot-comm` and `widget` tell a session how such a line looks and to close with its
+  question again.
 - Behavior proofs: `tests/page_channel.rs::page_reply_rechecks_the_mark_the_handle_and_the_target_without_resuming_it`,
   and the `page_reply` tests in `tests/comm_wake.rs` (real stub-agent input, refused panes, concurrent typings and a
   changed handle). These tests use scratch homes only.
 - A direct reply (`hold`, or a scoped page through `submit`) is typed at once at a free prompt; a row that is only
-  busy (working, its Stop hook running, a moving screen, another typing, not yet Ready) keeps it in memory, one answer to
-  its question, with the question the row declared when the page answered, and one line from a widget, and the wake's tick
-  offers it the prompt again (`release`), one line of a row at each tick and the answer first. A draft (text in the box, or the cursor past the prompt) or a screen with no input box (a dialog) refuses it (`refused: draft`, `refused: dialog`), as
-  do a gone row, a moved handle and, for an answer, a changed question; a newer reply for the row supersedes the held one
-  of its kind. Receipts by
-  request id (the newest 64) are what pages report; nothing survives a daemon restart. Proofs: `tests/comm_wake.rs::
+  busy (working, its Stop hook running, a moving screen, another typing, not yet Ready) keeps it in memory (`HELD`, in the
+  order they came), and the wake's tick offers the prompt again (`release`) to one of a row's: the answer to its question,
+  else the line that came first (`firsts`). A draft (text in the box, or the cursor past the prompt) or a screen with no input box (a dialog) refuses it (`refused: draft`, `refused: dialog`), as
+  do a gone row and a moved handle.
+  - An answer waits with the question the row declared when the page answered, one a row. A changed question refuses it, a
+    draft and a dialog do at each tick, and a newer answer supersedes it: its card says what became of it.
+  - A widget's page is told `held` and asks no more, so a widget's line told so ends only as it is typed or as its session
+    or handle goes (`Held::stays`): a draft or a dialog, an agent's box that still shows the line before it included, is
+    looked at again. One sent while anything waits for the row goes behind it with no try of its own, and past eight
+    (`WIDGET_LINES`) it is refused at once in words the page shows. While it waits, neither the log nor its receipt holds
+    the text of a draft. Limits: a line that was typed with its Enter withheld, or whose delivery is not known, has ended,
+    and its page is not told; and one that waits outlives the agent's run, so it is typed to the next conversation of the
+    row, however late, which the time of the press in it tells.
+
+  Receipts by request id (the newest 64) are what pages report; nothing survives a daemon restart. Proofs: `tests/comm_wake.rs::
   a_direct_reply_to_a_busy_row_is_held_and_typed_when_its_prompt_frees`,
   `a_direct_reply_is_refused_at_a_draft_and_types_nothing`, `an_answer_from_a_widget_leaves_the_question_standing` and
-  `a_widgets_answer_and_the_questions_wait_for_a_session_side_by_side`.
+  `what_widgets_send_a_busy_session_is_typed_in_its_order_behind_the_answer`; `ops/page_reply_tests.rs::
+  a_widgets_line_that_waits_ends_only_as_it_is_typed_or_its_session_goes` and
+  `widgets_lines_wait_beside_one_another_and_one_past_the_bound_is_refused_at_once`.
 
 Work-state. A row with a bound handle and a registry entry has one work-state, which the window shows as the color of
 its name:
