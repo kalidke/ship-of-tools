@@ -449,10 +449,14 @@ end
                 ShipTools.update_comm(clis = [:claude])
                 @test !any(p -> ispath(joinpath(bin, p)), parts)
                 # The functions and globals a script gets from the installed file are the repo loader's.
-                probe = raw"""b0="$(compgen -v | sort)"; source "$1" >/dev/null || exit 9; declare -f
+                probe = raw"""export LC_ALL=C; b0="$(compgen -v | sort)"; source "$1" >/dev/null || exit 9; declare -f
                     for v in $(compgen -v | sort | comm -13 <(printf "%s\n" "$b0") -); do declare -p "$v"; done"""
-                defined(lib) = read(`bash -c $probe _ $lib`, String)
-                @test defined(joinpath(bin, "comm-lib.sh")) == defined(joinpath(folder_of["comm-lib.sh"], "comm-lib.sh"))
+                # LC_ALL: `comm` reads the order `sort` wrote only in one locale on every computer; in another it took each variable of
+                # the shell for one of the library's.
+                defined(lib) = readlines(`bash -c $probe _ $lib`)
+                installed, loader = defined(joinpath(bin, "comm-lib.sh")), defined(joinpath(folder_of["comm-lib.sh"], "comm-lib.sh"))
+                @test length(installed) == length(loader) > 100
+                @test [a => b for (a, b) in zip(installed, loader) if a != b] == []
                 # sot-fe reaches its dispatch: every part it sourced is in the one file.
                 @test occursin("sot-fe", read(Cmd(`bash $(joinpath(bin, "sot-fe")) help`; dir = home), String))
                 # A script runs on the installed library.
