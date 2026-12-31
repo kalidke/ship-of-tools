@@ -231,11 +231,13 @@ _fold() {
 # path in the session's folder, sent as typed; for another session's name, or a daemon on another computer, it is always
 # that, and PLACE_FILE and PLACE_ROOT stay empty. A link in the session's folder is part of the path and is not followed,
 # so results kept elsewhere and linked there are the session's; `.` and `..` go by their words, and only where the system
-# reads another file there (`..` after a link) is the file's real folder taken. Every way is a row of the table in
+# reads another file there (`..` after a link) is the file's real folder taken. A file outside the folder is still the
+# session's where the current checkout is another one, such as a git worktree given the same links, and the session's folder
+# has the very same file at its path there; a namesake is not. Every way is a row of the table in
 # agents/tests/test-sot-fe-shown.sh.
 PLACE_FILE="" PLACE_REL="" PLACE_ROOT=""
 _place() {
-    local path="$2" plain dir
+    local path="$2" plain dir top rel
     PLACE_FILE="" PLACE_REL="" PLACE_ROOT="${3:-}"
     case "$path" in
         /*|[A-Za-z]:[\\/]*) ;;
@@ -254,6 +256,8 @@ _place() {
     PLACE_FILE="$path"
     [ -n "$PLACE_ROOT" ] || PLACE_ROOT="$(_ws_root "$1")" || exit 1
     PLACE_REL="$(sot_relative_to "$PLACE_ROOT" "$path")" || PLACE_REL=""
+    if [ -z "$PLACE_REL" ] && top="$(git rev-parse --show-toplevel 2>/dev/null)" && rel="$(sot_relative_to "$top" "$path")" \
+        && [ "${PLACE_ROOT%/}/$rel" -ef "$path" ]; then PLACE_REL="$rel"; fi
 }
 
 _is_page() { case "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" in *.html|*.htm) return 0 ;; *) return 1 ;; esac; }

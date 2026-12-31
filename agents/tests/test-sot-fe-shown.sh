@@ -473,8 +473,9 @@ PAGES
 # with the commands of 74c4576b3, which made a path relative to the current folder's repository, and the file it shows
 # with these: `refused` with nothing sent, or `-` where it is sent and the window finds no such file. A row whose two files
 # differ says why that is meant. The folders: results and latest are links in proj, to storage outside (loose) and to site;
-# far is a link to tree/in; lane and proj/lanes/in are checkouts of their own, as a git worktree is; mono/beta is the
-# session `beta`, a folder below its repository's top; via is a link to proj.
+# far is a link to tree/in; lane and proj/lanes/in are checkouts of their own, as a git worktree is, and lane has the links
+# results and explore, which lead where proj's lead, as the /worktree script copies them, and a link data that leads
+# elsewhere than proj's; mono/beta is the session `beta`, a folder below its repository's top; via is a link to proj.
 PATHS='
 proj|alpha|fig.png|proj/fig.png|proj/fig.png
 proj|alpha|./fig.png|proj/fig.png|proj/fig.png
@@ -508,7 +509,19 @@ proj/lanes/in|alpha|$W/proj/lanes/in/fig.png|proj/fig.png|proj/lanes/in/fig.png|
 proj/lanes/in|alpha|fig.png|proj/fig.png|proj/lanes/in/fig.png|the same
 lane|alpha|$W/lane/fig.png|proj/fig.png|refused|another checkout, whose namesake in proj was shown
 lane|alpha|fig.png|proj/fig.png|refused|the same
+lane|alpha|only.png|-|refused|a file that only the worktree has: said, where it was sent for nothing
+lane|alpha|$W/lane/only.png|-|refused|the same
 lane|alpha|results/fig.png|proj/results/fig.png|proj/results/fig.png
+lane|alpha|./results/fig.png|proj/results/fig.png|proj/results/fig.png
+lane|alpha|$W/lane/results/fig.png|proj/results/fig.png|proj/results/fig.png
+lane|alpha|explore/run/plot.png|proj/explore/run/plot.png|proj/explore/run/plot.png
+lane|alpha|$W/lane/explore/run/plot.png|proj/explore/run/plot.png|proj/explore/run/plot.png
+lane/sub|alpha|../results/fig.png|-|proj/results/fig.png|the file that was typed, which the session has by its own link
+lane/sub|alpha|$W/lane/results/fig.png|proj/results/fig.png|proj/results/fig.png
+lane/sub|alpha|$W/lane/sub/../explore/run/plot.png|proj/explore/run/plot.png|proj/explore/run/plot.png
+lane|alpha|data/fig.png|proj/data/fig.png|refused|the worktree has another file there than proj, whose namesake was shown
+lane|alpha|site/index.html|proj/site/index.html|proj/site/index.html
+lane|alpha|$W/lane/site/index.html|proj/site/index.html|refused|it names no file: the worktree has no site
 lane|alpha|$W/proj/fig.png|refused|proj/fig.png|a file of the session, from wherever it is typed
 loose|alpha|$W/proj/fig.png|refused|proj/fig.png|the same, from outside every repository
 proj|beta|README.md|mono/beta/README.md|mono/beta/README.md
@@ -521,9 +534,11 @@ mono/beta|beta|$W/mono/beta/README.md|-|mono/beta/README.md|its folder, not the 
 case_every_way_a_path_is_given_shows_the_file_that_was_typed() {
     local W bad=0 rows=0 cwd who typed today now why got sent root log
     mkdir -p "$WORK/paths" && W="$(cd "$WORK/paths" && pwd -P)" || return 1
-    mkdir -p "$W/proj/sub" "$W/proj/a b" "$W/proj/site" "$W/proj/lanes/in" "$W/loose/deep" "$W/tree/in" "$W/lane" "$W/mono/beta"
-    for f in proj/fig.png "proj/a b/fig 1.png" proj/sub/own.png proj/sub/fig.png proj/site/index.html proj/README.md proj/lanes/in/fig.png loose/fig.png tree/fig.png lane/fig.png mono/beta/README.md; do : > "$W/$f"; done
-    ln -s "$W/loose" "$W/proj/results" && ln -s site "$W/proj/latest" && ln -s "$W/tree/in" "$W/proj/far" && ln -s proj "$W/via" || return 1
+    mkdir -p "$W/proj/sub" "$W/proj/a b" "$W/proj/site" "$W/proj/lanes/in" "$W/loose/deep/run" "$W/tree/in" "$W/lane/sub" "$W/mono/beta"
+    for f in proj/fig.png "proj/a b/fig 1.png" proj/sub/own.png proj/sub/fig.png proj/site/index.html proj/README.md proj/lanes/in/fig.png loose/fig.png loose/deep/run/plot.png tree/fig.png lane/fig.png lane/only.png mono/beta/README.md; do : > "$W/$f"; done
+    ln -s site "$W/proj/latest" && ln -s "$W/tree/in" "$W/proj/far" && ln -s proj "$W/via" || return 1
+    for f in proj lane; do ln -s "$W/loose" "$W/$f/results" && ln -s "$W/loose/deep" "$W/$f/explore" || return 1; done
+    ln -s "$W/loose" "$W/proj/data" && ln -s "$W/tree" "$W/lane/data" || return 1
     for f in proj proj/lanes/in lane mono; do git init -q "$W/$f" || return 1; done
     stage_reply workspace.list "$(reply "$(jq -nc --arg w "$W" '{workspaces:[{workspace_id:"ws-a",slug:"alpha",label:"Alpha",project_root:($w+"/proj"),canonical_root:($w+"/proj")},
         {workspace_id:"ws-b",slug:"beta",label:"Beta",project_root:($w+"/mono/beta"),canonical_root:($w+"/mono/beta")}]}')" | sed 's/fe.shown.read/workspace.list/')"
