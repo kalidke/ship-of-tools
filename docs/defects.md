@@ -1120,6 +1120,12 @@ owned by `docs/CLAUDE.md`.
   an entry that fetches another document and inserts its HTML runs that markup's scripts with both rights. The project
   log's template (`agents/claude/project-log/resources/assets/site.js`) does this for its pages. The contract and the
   manual say an entry must not; nothing enforces it, since the page's own script is the entry's.
+- **WIDGET-PAGE-KEEPS-KEYS-TAKEN-AT-THE-ESCAPE** [session] A widget's web page that calls `focus()` by itself (on a timer, or as it loses the keys)
+  can get the keys back at the very moment of the person's Escape, and then keeps them until the next Escape, which closes the card: about 4 of 100
+  times in headless Chrome on 2026-12-31, with a page that takes them every 40 ms. The page is told of the Escape by a message (`{keys: false}`,
+  `ROOM_SCRIPT`), a `focus()` before that message comes still works, and the page around it takes nothing back while a card is open
+  (`widgets/widgets.js`, the `blur` listener), since it cannot tell such a `focus()` from a press in the page but by the `{press: true}` that a press
+  sends. The check had not seen it, since its press came before the page was drawn and so never reached it. Not met by a person.
 
 ## projects-page
 
