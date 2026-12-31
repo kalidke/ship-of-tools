@@ -62,8 +62,8 @@ fn attempt(rows: &Workspaces, held: &Held) -> (&'static str, String) {
     let Held { workspace_id, handle, line, .. } = held;
     let (outcome, mut detail, mut row) = attempt_unlogged(rows, workspace_id, handle, line);
     let stays = held.stays(outcome, &detail);
-    if stays && refusal_name(&detail) == "draft" {
-        // Each tick would log what the person has typed by then, and no one is told it.
+    if stays {
+        // The gate's words say what stands in the way. The screen may show what the person types meanwhile, however it reads.
         (detail, row) = (gate_words(&detail).into(), String::new());
     }
     if let Some(event) = answered(outcome, held.question.as_deref().unwrap_or_default()) {
@@ -134,8 +134,9 @@ fn delivery(result: std::result::Result<WakeOutcome, HeadlessError>) -> (&'stati
     }
 }
 
-/// The longest quote of a draft in a refusal, in characters.
+/// The longest quote of a draft in a refusal, in characters, and what stands before it.
 const DRAFT_QUOTED: usize = 40;
+const BOX_HOLDS: &str = "; the box holds \"";
 
 /// The gate's reason, and for a draft what the box holds, quoted and cut at [`DRAFT_QUOTED`] characters, a control or
 /// direction character shown as U+FFFD: the person sees their stray text, not the suggestion Claude Code draws dim
@@ -148,7 +149,7 @@ fn with_draft(reason: &'static str, draft: &str) -> String {
     let shown: String = draft.chars().take(DRAFT_QUOTED)
         .map(|c| if sot_protocol::page_reply::unsafe_char(c) { '\u{fffd}' } else { c }).collect();
     let cut = if draft.chars().count() > DRAFT_QUOTED { "\u{2026}" } else { "" };
-    format!("{reason}; the box holds \"{shown}{cut}\"")
+    format!("{reason}{BOX_HOLDS}{shown}{cut}\"")
 }
 
 /// A direct reply a busy row keeps until its prompt frees.
@@ -304,7 +305,7 @@ fn settle(mut held: Held, outcome: &'static str, detail: String) -> Receipt {
 
 /// The gate's own words, before any quote ([`with_draft`]).
 fn gate_words(reason: &str) -> &str {
-    reason.split_once("; ").map_or(reason, |(gate, _)| gate)
+    reason.split_once(BOX_HOLDS).map_or(reason, |(gate, _)| gate)
 }
 
 /// The gate's refusals that waiting does not clear: the person's unsent text (in the box, or the cursor past the prompt

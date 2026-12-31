@@ -676,6 +676,9 @@ owned by `docs/CLAUDE.md`.
   When it is seen again: find which case it was (the failing case prints nothing) and whether its child was still
   running at the deadline.
 
+- **WAKE-REFUSAL-LOGS-A-DRAFT** [note] Where mail keeps being unable to wake a session because a person's unsent text is in its box, the daemon's log gets one line per stretch of refusals with the cursor's row and the row above it (`settle` in `rust/backend/src/comm/wake/mod.rs`), so with what the person typed; of a text that wraps, both rows are theirs. The rows were logged on purpose, to tell why a box
+  read as it did. Read on 2026-12-30, when the same fault was mended for a page's reply that waits. The reason alone would do for the reasons that name a text or no box.
+
 ## agents
 
 - **CODEX-WINDOWS-PANE** [note] On 2026-12-20 an isolated Codex 0.179.0 npm installation in a terminal-only

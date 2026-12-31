@@ -2063,6 +2063,28 @@ async fn what_widgets_send_a_busy_session_is_typed_in_its_order_behind_the_answe
     row.env.kill_daemon_bounded().await;
 }
 
+/// What a person types into a session's box while a line waits for it reaches no log, also where the text wraps, which the gate reads as
+/// no input box at all. The log names the cursor's row character by character, so the words are looked for without what stands between.
+#[tokio::test]
+async fn the_log_of_a_line_that_waits_holds_nothing_a_person_typed() {
+    let _serial = SERIAL.lock().await;
+    let mut row = start_with("pr-q-widget-log", None, false, &["draft-wrap=close the worktrees"], &PAGES).await;
+    prepare_page_reply(&row).await;
+    wait_for_screen(&mut row, "and push every branch").await;
+    let mut window = page_window(&row).await;
+    let widgets = page_url(&mut window, op::WIDGETS_PAGE, serde_json::json!({})).await;
+    set_entry(&row.env, serde_json::json!({"host": TEST_STATE_HOST, "workspace_id": row.ws, "stop_at": iso_at(0)}));
+    assert_eq!(reply_from(&widgets, WIDGETS_ANSWER).await, "held");
+    set_entry(&row.env, serde_json::json!({"host": TEST_STATE_HOST, "workspace_id": row.ws}));
+    wait_for("a look at the text", || daemon_log(&row.env).contains("not in an input box")).await;
+    let log = daemon_log(&row.env).replace("U+0020", "").replace(' ', "");
+    for typed in ["closetheworktrees", "andpusheverybranch"] {
+        assert!(!log.contains(typed), "{typed}: {}", daemon_log(&row.env));
+    }
+    assert!(received(&row).is_empty());
+    row.env.kill_daemon_bounded().await;
+}
+
 /// A POST from a page opened with no reply scope is refused and offers nothing to its window; even with a free row no
 /// bytes reach the pane.
 #[tokio::test]
