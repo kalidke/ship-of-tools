@@ -52,7 +52,10 @@
 #   sot-fe widget clear [--name <n>]
 #
 #   preview  — preview <path> and expand the file tree to it; an .html page is
-#              drawn live there (`shown` says whether it is). If the FE is
+#              drawn live there (`shown` says whether it is). <path> is a file of the
+#              current folder, as any command reads one, else one of the session's
+#              folder; a file outside that folder is refused with exit 2 and what can
+#              be done, never replaced by the session's own file of its name. If the FE is
 #              already on <workspace> it happens at once; otherwise it is
 #              badged and shown when the user next visits <workspace>. Only
 #              --urgent with --fe switches the view now.
@@ -75,11 +78,13 @@
 #              the preview pane, as `preview` does, where the window draws it live (scripts, WebGL, the files beside it, links to
 #              the site's other pages). It goes to the OS BROWSER of the window in use instead, and the answer says why, where
 #              the preview cannot show it: a window that draws no web pages (macOS, Wayland, an older window, no web view installed), a
-#              page outside <workspace>'s folder, one whose links start with /, one that loads a script or a style from the
-#              internet, which the preview never reaches. It looks at what the window shows for up to 8 s to say so. Where the
-#              window shows another session, the page is badged and drawn when that session is next on screen. Exit 0
-#              shown, badged or opened (the last lines say which); 2 `NOT SHOWN`: no window, one that is away, or one that
-#              keeps showing something else, such as a file being edited.
+#              page of another session's folder, one whose links start with / and one that loads a script, a module or a style from the
+#              internet, which the preview never reaches, as the sites that Documenter builds do. It says what the window said: that
+#              the page is drawn, or that it was sent, with where it waits when it is not on screen (a badge, a file being
+#              edited, a drawer, the home page) and that `shown` says whether it is drawn. The whole call ends in about 10 s (--timeout <s>
+#              changes it), commonly in 1 to 3. Exit 0 shown, sent or sent to the browser (the last lines say which); 2 `NOT SHOWN`, nothing
+#              sent: no such file, a page that really lies outside every session's folder (a link leads there), which neither
+#              the preview nor the browser is served, no window, or one that is away; 1 the daemon did not answer.
 #              --browser opens the page in the browser: for a person who asks for the browser. So do --fe, --direct,
 #              --direct-all and --shared, since a page in the preview has no right to answer. The browser gets it
 #              via docs.open (the `W` key, backend-triggered): the FE serves the file from backend disk over the forwarded
@@ -512,23 +517,15 @@ case "$CMD" in
         [ -n "$WS" ] && [ -n "$PATH_ARG" ] || { echo "usage: sot-fe $CMD <workspace> <path> [--urgent --fe <host>] [--fe <host>] [--roi x,y,w,h] [--caption <text>]" >&2; exit 1; }
         # A preview reaches every window, so a switch-now hint with no one window named could only be ignored.
         [ "$URGENT" != true ] || [ -n "$FE" ] || { echo "ERROR: --urgent needs --fe <host>: with none, a preview reaches every window and none is switched" >&2; exit 1; }
-        # Keep the file nav INSIDE the repo: a node_id must be REPO-RELATIVE (the
-        # daemon rejects absolute node_ids, and the FE tree positions its cursor by
-        # relative id — an absolute path would show a "floating" file the nav can't
-        # follow). Agents naturally hold an ABSOLUTE path of a file they just made,
-        # so relativize it here against the caller's repo root, never through
-        # realpath on the file: a file under a symlinked dir (e.g. data/results/myproject
-        # -> external storage) keeps its in-repo relative path instead of resolving out
-        # to the external storage root. git prints its root physical (C:/... on Windows)
-        # and the shell spells a path as it reached it (/c/..., /tmp/..., or through a
-        # link such as macOS's /tmp and /var): sot_relative_to (comm-lib-client.sh)
-        # compares them in one spelling and resolves no link inside the repo.
-        _repo_root="$(git -C "$PWD" rev-parse --show-toplevel 2>/dev/null || true)"
-        if ! _rel="$(sot_relative_to "$_repo_root" "$PATH_ARG")"; then
-            echo "ERROR: '$PATH_ARG' is absolute and not under the current repo (${_repo_root:-<not in a repo>}). Pass a path relative to the workspace root — the file nav can only show files inside the repo." >&2
-            exit 1
-        fi
-        PATH_ARG="$_rel"
+        # A node_id must be relative to the SESSION's folder (the daemon rejects
+        # an absolute one, and the FE tree positions its cursor by it), and a
+        # file is shown only where it is the very file that was typed: one in
+        # another checkout is refused, never replaced by this session's file of
+        # the same name (_place: sot-fe-request.sh).
+        _need_endpoint
+        _place "$WS" "$PATH_ARG"
+        [ -n "$PLACE_REL" ] || _refuse_outside "$WS"
+        PATH_ARG="$PLACE_REL"
         ARGS="$(jq -nc --arg w "$WS" --arg p "$PATH_ARG" '{workspace:$w, path:$p}')"
         [ "$URGENT" = true ] && ARGS="$(printf '%s' "$ARGS" | jq -c '. + {urgent:true}')"
         # --roi x,y,w,h: aim the FE viewport at a SOURCE-IMAGE-PIXEL rect (ADR-0022
@@ -584,10 +581,7 @@ case "$CMD" in
         if [ -n "$ROI" ]; then
             echo "  roi requested (source px): x=$RX y=$RY w=$RW h=$RH — FE clamps to image bounds" >&2
         fi
-        case "$(printf '%s' "$PATH_ARG" | tr '[:upper:]' '[:lower:]')" in
-            *.html|*.htm)
-                echo "a page is drawn live there, not as text: 'sot-fe shown' says whether it is, once your person is on this session. Where it says the text is shown instead, 'sot-fe docs $WS <absolute path>' opens the page in the browser and says why." ;;
-        esac
+        if _is_page "$PATH_ARG"; then say_page_note "$WS"; fi
         ;;
     docs)
         WS="${POS[0]:-}"; PATH_ARG="${POS[1]:-}"

@@ -42,7 +42,7 @@ tf_table '{"pty.input":{"ok":true,"bytes":1,"runtime":"capsule","enter":"sent"},
 for p in ok fail kill; do
     tf_row "A1 sot-fe type (the text)" "$p" "${FE[@]}" type ws-1 "$TF_SENT" --origin o "${EP[@]}"
     tf_row "A2 sot-fe notify" "$p" "${FE[@]}" notify "$TF_SENT" "${EP[@]}"
-    tf_row "A3 sot-fe docs (the path)" "$p" "${FE[@]}" docs ws-1 "$TF_SENT" "${EP[@]}"
+    tf_row "A3 sot-fe docs (the path)" "$p" "${FE[@]}" docs ws-1 "$TF_SENT" --direct-all "${EP[@]}"
     tf_row "A4 sot-fe preview (the caption)" "$p" "${FE[@]}" preview ws-1 rel/a.png --caption "$TF_SENT" "${EP[@]}"
     tf_row "A5 sot-fe repl run (the path)" "$p" "${FE[@]}" repl run ws-1 "$TF_SENT" "${EP[@]}"
     tf_row "A6 sot-fe repl run --fresh (the path)" "$p" "${FE[@]}" repl run ws-1 "$TF_SENT" --fresh "${EP[@]}"

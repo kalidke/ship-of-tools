@@ -7,14 +7,14 @@
 #
 # Usage:
 #   show-result <path>                        # BADGE it (default; non-intrusive — PREFERRED)
-#   show-result <page.html>                   # the same: the page is drawn live in the preview pane, never in the
-#                                             # browser; then the words for where a report and a decision page belong
+#   show-result <page.html>                   # the same: the page is drawn live in the preview pane, never in the browser
 #   show-result <path> --caption "<text>"     # images: a caption band UNDER the figure
 #                                             # (reserved space, never covers the plot);
 #                                             # sticky per (workspace, file) — re-badging
 #                                             # without --caption clears it
 #
-# <path> is workspace-relative (an absolute path under the workspace auto-relativizes, in a folder with no repository too).
+# <path> is read as any command reads one, and else in the workspace's folder. A file outside that folder, such as one of
+# another checkout, is refused with exit 2 and what can be done.
 # Bind it to production, e.g. in Julia:  save(p, fig); run(`show-result $p`)
 set -euo pipefail
 
@@ -63,21 +63,6 @@ case "$(printf '%s' "$REL" | tr '[:upper:]' '[:lower:]')" in
     fi ;;
 esac
 
-# An absolute path under the row's own folder, as this shell spells it; any other goes on as written, and
-# `sot-fe preview` compares it with the repository's root in every spelling.
-ROOT="${SOT_WORKSPACE_ROOT:-}"; ROOT="${ROOT%/}"
-if [ -n "$ROOT" ]; then
-  case "$REL" in "$ROOT"/*) REL="${REL#"$ROOT"/}" ;; esac
-fi
-
-# The badge floor is the only path — we never force-switch the user's view.
-# Any extra flags pass through to `sot-fe preview`.
-"$SFE" preview "$WS" "$REL" "$@"
-
-# A page is shown like any other file, and these are only words: showing it is not where it is kept or asked from.
-case "$(printf '%s' "$REL" | tr '[:upper:]' '[:lower:]')" in
-  project-log/*) ;;
-  *.html|*.htm)
-    echo "show-result: a report or a result also belongs in the repo's project-log/ (add-experiment or add-journal), where your"
-    echo "  person reads it later; a page that asks a decision is named on the question's line: Page: <its absolute path>." ;;
-esac
+# The badge floor is the only path — we never force-switch the user's view. `sot-fe preview` finds the very file that <path>
+# names and refuses one outside the row's folder. Any extra flags pass through to it.
+exec "$SFE" preview "$WS" "$REL" "$@"

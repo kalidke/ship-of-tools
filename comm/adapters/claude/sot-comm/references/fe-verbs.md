@@ -93,15 +93,17 @@ your person is looking at" says how to read its lines and exit codes.
 ## `docs`
 
 `sot-fe docs <workspace> <abs-path>` shows an HTML page, or a built site's
-folder, in the preview pane, where the window draws it live, and waits until
-the window says it is drawn. It opens the browser only where the preview
-cannot show the page (a window that draws no web pages, a page outside the
-session's folder, a link that starts with `/`, a script or a style from the
-internet), and its last line says why. `--browser` asks for the browser, for a
-person who asks for it; `--fe <host>`, `--direct`, `--direct-all` and
-`--shared` open the browser too, since a page in the preview has no right to
-answer. `show-result <page.html>` and `sot-fe preview` show a page the same
-way without the wait.
+folder, in the preview pane, where the window draws it live, and says what the
+window said of it. It opens the browser only where the preview cannot show the
+page (a window that draws no web pages, a page of another session's folder, a
+link that starts with `/`, a script, a module or a style from the internet, as
+the sites that Documenter builds have), and its last line says why.
+`--browser` asks for the browser, for a person who asks for it; `--fe <host>`,
+`--direct`, `--direct-all` and `--shared` open the browser too, since a page in
+the preview has no right to answer. `show-result <page.html>` and `sot-fe
+preview` show a page the same way and never open a browser. The three show the
+very file you name: one outside the session's folder is refused by the last
+two with exit 2 and what can be done.
 
 ## `preview` / `reveal` flags
 

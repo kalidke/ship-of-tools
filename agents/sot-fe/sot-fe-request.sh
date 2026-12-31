@@ -137,24 +137,14 @@ _need_endpoint() {
     _ENDPOINT_FOUND=1
 }
 
-# Fetch workspace.list once and echo the row matching $1 (by workspace_id,
-# label OR slug) as compact JSON; empty when nothing matched.
-#
-# The daemon's own resolver accepts workspace_id and slug but NOT label, so a
-# perfectly reasonable `repl interrupt <Label>` would come back as
-# "unknown_workspace" from the daemon. Resolving here instead lets every repl
-# verb accept the same three identifiers and fail with a message that names the
-# alternatives.
-# NOTE: this runs inside $( ) — a SUBSHELL — so it must NOT be the thing that
-# resolves ENDPOINT: an assignment here dies with the subshell and the caller
-# would send to an empty endpoint. Callers resolve first (see _need_endpoint).
-_ws_row() {
-    local want="$1" req resp err
+# Fetch workspace.list once and echo the daemon's answer; no answer, or a refusal, is said and is rc 1.
+_ws_list() {
+    local req resp err
     req="$(jq -nc '{v:1, id:2, kind:"req", op:"workspace.list", payload:{}}')"
     resp="$(SEND_TIMEOUT="${SEND_TIMEOUT:-15}" sot_send "$req" workspace.list || true)"
     if [ -z "$resp" ]; then
         echo "ERROR: the daemon did not answer workspace.list via $ENDPOINT. TRANSPORT, not the REPL — nothing can be concluded about any kernel." >&2
-        exit 1
+        return 1
     fi
     # A daemon that REJECTS the request (bad/missing token, protocol skew)
     # answers with the SAME op and a {error, code} payload — which passes the
@@ -165,12 +155,103 @@ _ws_row() {
     err="$(printf '%s' "$resp" | jq -r '.payload.error // empty' 2>/dev/null || true)"
     if [ -n "$err" ]; then
         echo "ERROR: the daemon refused workspace.list: $err [$(printf '%s' "$resp" | jq -r '.payload.code // "?"')] — likely a token/auth problem (\$SOT_TOKEN / ~/.config/sot/token), not a REPL problem." >&2
-        exit 1
+        return 1
     fi
-    # $want is a workspace_id/label/slug identifier -- id-shaped, same
-    # allowlisted category as $WS/$ws_id elsewhere in this file.
-    printf '%s' "$resp" | jq -c --arg w "$want" \
+    printf '%s\n' "$resp"
+}
+
+# The row of the answer $1 (_ws_list) that $2 names, by workspace_id, label OR slug, as compact JSON; empty when none.
+# $2 is an identifier -- id-shaped, same allowlisted category as $WS/$ws_id elsewhere in this file.
+_ws_pick() {
+    printf '%s' "$1" | jq -c --arg w "$2" \
         'first((.payload.workspaces // [])[] | select(.workspace_id == $w or .label == $w or .slug == $w)) // empty'
+}
+
+# Fetch workspace.list once and echo the row matching $1 (_ws_pick).
+#
+# The daemon's own resolver accepts workspace_id and slug but NOT label, so a
+# perfectly reasonable `repl interrupt <Label>` would come back as
+# "unknown_workspace" from the daemon. Resolving here instead lets every repl
+# verb accept the same three identifiers and fail with a message that names the
+# alternatives.
+# NOTE: this runs inside $( ) — a SUBSHELL — so it must NOT be the thing that
+# resolves ENDPOINT: an assignment here dies with the subshell and the caller
+# would send to an empty endpoint. Callers resolve first (see _need_endpoint).
+_ws_row() {
+    local list
+    list="$(_ws_list)" || exit 1
+    _ws_pick "$list" "$1"
+}
+
+# The session whose folder holds the file $2, by the answer $1 (_ws_list), every link of the file followed as the daemon
+# follows them before it serves a page: the slug of the innermost one, `-` for the daemon's own default session, which no
+# window lists, or where this computer cannot say; nothing where no session's folder holds it.
+_ws_holder() {
+    local real fold=false
+    real="$(sot_canonical_path "$2" 2>/dev/null)" && real="$(sot_native_path "$real" 2>/dev/null)" || { echo -; return 0; }
+    ! command -v cygpath > /dev/null 2>&1 || fold=true
+    # The path reaches jq on stdin (comm-lib-base.sh, free text and jq).
+    { printf '%s\n' "$1"; sot_json_escape "$(_sot_case_key "$real")"; } | sot_jq -nr --argjson fold "$fold" '
+        input as $list | input as $file
+        | [($list.payload.workspaces // [])[]
+            | ((.canonical_root // .project_root) | if $fold then split("\\") | join("/") | ascii_downcase else . end | rtrimstr("/")) as $root
+            | select($file == $root or ($file | startswith($root + "/"))) | {deep: ($root | length), slug, is_default}]
+        | sort_by(.deep) | last // empty | if .is_default == true then "-" else .slug end'
+}
+
+# The daemon runs on another computer, whose files this one cannot look at.
+_far_daemon() { case "$ENDPOINT" in ssh:*) return 0 ;; *) return 1 ;; esac; }
+
+# The folder of the session $1: this session's own from its environment, any other's from the daemon.
+_ws_root() {
+    local row
+    if [ -n "${SOT_WORKSPACE_ROOT:-}" ] && { [ "$1" = "${SOT_WORKSPACE:-}" ] || [ "$1" = "${SOT_WORKSPACE_ID:-}" ]; }; then
+        printf '%s\n' "$SOT_WORKSPACE_ROOT"; return 0
+    fi
+    row="$(_ws_row "$1")" || return 1
+    [ -n "$row" ] || { echo "ERROR: this computer's Ship of Tools has no session named '$1'." >&2; return 1; }
+    printf '%s' "$row" | sot_jq -r '.project_root'
+}
+
+# _place WORKSPACE PATH [ROOT]: the very file that PATH names, as typed, for a session, whose folder is ROOT where the
+# caller knows it. PLACE_FILE is the file (absolute, but for a path this computer has no file for), PLACE_REL its path in
+# that folder, empty where it lies outside it, and PLACE_ROOT the folder. A relative PATH is the current folder's file where
+# there is one, as any command reads it, and else a path in the session's folder, sent as typed; for a daemon on another
+# computer it is always that. `..` is followed as the system follows it.
+PLACE_FILE="" PLACE_REL="" PLACE_ROOT=""
+_place() {
+    local path="$2" dir
+    PLACE_FILE="$path" PLACE_REL="" PLACE_ROOT="${3:-}"
+    case "$path" in
+        /*|[A-Za-z]:[\\/]*) ;;
+        *)
+            if _far_daemon || [ ! -e "$path" ]; then PLACE_REL="$path"; return 0; fi
+            path="$PWD/$path" ;;
+    esac
+    case "$path/" in
+        */../*|*/./*)
+            if [ -d "$path" ]; then dir="$(_sot_physical_dir "$path")" && path="$dir"
+            else dir="$(_sot_physical_dir "${path%/*}")" && path="${dir%/}/${path##*/}"; fi || true ;;
+    esac
+    PLACE_FILE="$path"
+    [ -n "$PLACE_ROOT" ] || PLACE_ROOT="$(_ws_root "$1")" || exit 1
+    PLACE_REL="$(sot_relative_to "$PLACE_ROOT" "$path")" || PLACE_REL=""
+    case "/$PLACE_REL/" in */../*) PLACE_REL="" ;; esac
+}
+
+_is_page() { case "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" in *.html|*.htm) return 0 ;; *) return 1 ;; esac; }
+
+# The refusal of a file that `_place` found outside the folder of the session $1: what can be done with it. Exits 2.
+_refuse_outside() {
+    local list holder=""
+    echo "NOT SHOWN: $PLACE_FILE lies outside the folder of session $1 ($PLACE_ROOT), and the preview shows a session's own files." >&2
+    if list="$(_ws_list 2>/dev/null)"; then
+        if _far_daemon; then holder=-; else holder="$(_ws_holder "$list" "$PLACE_FILE")"; fi
+    fi
+    case "$holder" in ""|-) ;; *) echo "  Session $holder holds it: sot-fe preview $holder \"$PLACE_FILE\" shows it in the preview there." >&2 ;; esac
+    if [ -n "$holder" ] && _is_page "$PLACE_FILE"; then echo "  The browser can show the page: sot-fe docs $1 \"$PLACE_FILE\"" >&2; fi
+    echo "  Or copy it, with the files beside it that it needs, into that folder and show the copy." >&2
+    exit 2
 }
 
 # Best-effort id resolution for run/eval: echo $1's canonical workspace_id, or

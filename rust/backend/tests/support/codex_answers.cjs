@@ -26,7 +26,7 @@ if (args.join(' ') === 'comm context') {
     const {op, id} = frame;
     if (op === 'hello') return;
     const payload = {
-      'workspace.list': {workspaces:[{workspace_id:process.env.SOT_WORKSPACE_ID, slug:'test', label:'Test', project_root:process.cwd(), repl_state:'ready'}]},
+      'workspace.list': {workspaces:[{workspace_id:process.env.SOT_WORKSPACE_ID, slug:'test', label:'Test', project_root:process.cwd(), canonical_root:fs.realpathSync.native(process.cwd()), repl_state:'ready'}]},
       'repl.execute': {outcome:'ok', stdout:'collected'},
       'repl.run_file': {accepted:true},
       'repl.interrupt': {interrupted:true},

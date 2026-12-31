@@ -169,7 +169,7 @@ answered to you. Full reference: `sot-fe --help`; rarer essays: `references/fe-v
 | `goto <ws>` | switch the FE to a workspace |
 | `mode <mode>` | switch the FE's active mode |
 | `notify <text>` | one-line notice |
-| `docs <ws> <abs-path>` | show an HTML page or a built site's folder in the preview, drawn live, and say whether it is; the browser only where the preview cannot show it (it says why) or with `--browser`, `--fe` or a reply right |
+| `docs <ws> <abs-path>` | show an HTML page or a built site's folder in the preview, and say where it went; the browser only where the preview cannot show it (it says why) or with `--browser`, `--fe` or a reply right |
 | `open-url <http(s)-url>` | open an internet address in the FE machine's OS browser, never a page of the project |
 | `repl run\|eval\|interrupt\|status <ws> ...` | drive a workspace's persistent REPL |
 | `type <ws> [<text>] [--stdin] [--enter]` | type literal bytes into a sibling row's pane (`pty.input`) |

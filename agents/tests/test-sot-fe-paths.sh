@@ -224,11 +224,12 @@ REC_PID=$!
 trap 'kill "$REC_PID" 2>/dev/null; rm -rf "${WORK:?}"' EXIT
 for _ in $(seq 1 50); do [ -S "$REC" ] && break; sleep 0.1; done
 [ -S "$REC" ] || { echo "FATAL: the recording socket did not bind"; exit 2; }
-REFUSED="is absolute and not under the current repo"
+REFUSED="lies outside the folder of session ws"
+FE_ROOT="$WORK/repo"
 fe() {  # PATH ARG — the path sot-fe preview sends from $FE_CWD (the repo when unset), or "refused" when it refuses ARG
     local err
     : > "$RECLOG"
-    err="$(cd "${FE_CWD:-$WORK/repo}" && PATH="$1" bash "$SCRIPTS_DIR/sot-fe" preview ws "$2" \
+    err="$(cd "${FE_CWD:-$WORK/repo}" && PATH="$1" SOT_WORKSPACE=ws SOT_WORKSPACE_ROOT="$FE_ROOT" bash "$SCRIPTS_DIR/sot-fe" preview ws "$2" \
         --endpoint "unix:$REC" --timeout 1 2>&1 >/dev/null)"
     case "$err" in *"$REFUSED"*) printf 'refused'; return 0 ;; esac
     jq -r 'select(.op == "fe.command.send") | .payload.args.path' "$RECLOG" 2>/dev/null | head -n 1
@@ -257,18 +258,18 @@ sent() {  # OP JQ-PATH PATH CMD... — the value at JQ-PATH of the OP request CM
 F="$WORK/repo/a.txt"
 FW="$(PATH="$WIN_PATH" cygpath -m -l "$F")"
 check "docs (windows): a pipe: daemon gets its spelling" \
-    "$(sent fe.command.send .payload.args.path "$WIN_PATH" bash "$SCRIPTS_DIR/sot-fe" docs ws "$F" --endpoint "$PIPE" --timeout 1)" "$FW"
+    "$(sent fe.command.send .payload.args.path "$WIN_PATH" bash "$SCRIPTS_DIR/sot-fe" docs ws "$F" --browser --endpoint "$PIPE" --timeout 1)" "$FW"
 check "docs: a unix: daemon gets the path as written" \
-    "$(sent fe.command.send .payload.args.path "$PATH" bash "$SCRIPTS_DIR/sot-fe" docs ws "$F" --endpoint "unix:$REC" --timeout 1)" "$F"
+    "$(sent fe.command.send .payload.args.path "$PATH" bash "$SCRIPTS_DIR/sot-fe" docs ws "$F" --browser --endpoint "unix:$REC" --timeout 1)" "$F"
 for shared_args in "" --shared; do
     want_shared=false; [ -z "$shared_args" ] || want_shared=true
     check "docs: the opener sends ${shared_args:---no-shared} as the shared right through fe.command" \
-        "$(sent fe.command.send '.payload.args.shared | tojson' "$PATH" bash "$SCRIPTS_DIR/sot-fe" docs ws "$F" ${shared_args:+"$shared_args"} --endpoint "unix:$REC" --timeout 1)" "$want_shared"
+        "$(sent fe.command.send '.payload.args.shared | tojson' "$PATH" bash "$SCRIPTS_DIR/sot-fe" docs ws "$F" "${shared_args:---browser}" --endpoint "unix:$REC" --timeout 1)" "$want_shared"
 done
 check "docs: --shared goes with a reply scope and leaves it as sent" \
     "$(sent fe.command.send '[.payload.args.direct.scope, .payload.args.shared] | tojson' "$PATH" bash "$SCRIPTS_DIR/sot-fe" docs ws "$F" --direct-all --shared --endpoint "unix:$REC" --timeout 1)" '["all",true]'
 for scope in none row all; do
-    direct_args=()
+    direct_args=(--browser)
     case "$scope" in row) direct_args=(--direct) ;; all) direct_args=(--direct-all) ;; esac
     want_scope="$(jq -nc --arg s "$scope" 'if $s == "row" then {scope:$s, workspace_id:"ws"} else {scope:$s} end')"
     check "docs: the opener sends the $scope reply scope through fe.command" \

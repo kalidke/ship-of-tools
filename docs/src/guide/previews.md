@@ -120,9 +120,12 @@ has taken its rectangle, such as when the window is resized while the page loads
 A page that an agent shows you goes to the preview the same way, and no browser tab opens: `show-result <page.html>`,
 `sot-fe preview` and `sot-fe docs` all put it there. `sot-fe docs` opens your browser only where the preview cannot show
 the page, and tells the agent why: your window draws no web pages (macOS, Wayland, a window before 0.7.7, no web view
-installed), the page lies outside the session's folder, a link of it starts with `/`, or it loads a script or a style
-from the internet, which a page in the preview never reaches (a font from there is only replaced by another). Ask the
-agent for the browser and it adds `--browser`. The agent can check that a page is drawn with `sot-fe shown`.
+installed), the page lies in another session's folder, a link of it starts with `/`, or it loads a script, a module or a
+style from the internet, which a page in the preview never reaches (a font from there is only replaced by another). A
+package's documentation built by Documenter does so, and opens in the browser. A page that shows later, because you are in
+another session, are editing a file or have the home page up, waits in the preview and opens no tab. A file from outside the
+session's folder, such as one of another checkout, is never shown in place of the session's own: the agent is told what to do
+instead. Ask the agent for the browser and it adds `--browser`. The agent can check that a page is drawn with `sot-fe shown`.
 
 ## Opens in the browser, not the pane
 

@@ -7,12 +7,15 @@
 # move the terminal; `n` does the same to a number's text. `page_state` says how the window shows the web page of the
 # file `.` (a `file` preview, `$covered` the row's): a window that tells it (`web_page`) is read as it says, `drawn`, `coming`
 # or `text`; one that does not tells a page by its view, no lines for a page and lines for the text shown in its place,
-# which is `seems_drawn` (or up to 2 s on its way) and `seems_text`; `hidden` where a cover leaves even that unknown.
+# which is `seems_drawn` (or up to 2 s on its way) and `seems_text`; `hidden` under a cover, where the view says nothing of
+# the page: the home page and the Projects overview stop it, and its file is told by lines. `page_why` is why the text shows,
+# the window's words or, where it has none, the choice that leaves.
 _SHOWN_JQ_DEFS='def clean: if type == "string" then explode | map(if . < 32 or . == 127 or (. >= 128 and . < 160) or . == 8232 or . == 8233 then 32 else . end) | implode else . end;
 def n: tostring | clean;
 def page_state($covered): if (.web_page | type) == "object" then (if .web_page.drawn == true then "drawn" elif .web_page.why != null then "text" else "coming" end)
     elif .view.kind == "editing" or ((.node_id // "") | ascii_downcase | endswith(".html") or endswith(".htm") | not) then "none"
-    elif .view.kind == "lines" then "seems_text" elif $covered then "hidden" else "seems_drawn" end;
+    elif $covered then "hidden" elif .view.kind == "lines" then "seems_text" else "seems_drawn" end;
+def page_why: (.web_page.why? | strings | clean) // "either this window draws no web page in its preview (macOS, Wayland, no web view installed), or the page was refused there (a link of it starts with /, or its file really lies outside every session'"'"'s folder)";
 def reg: "x=\(.x|n) y=\(.y|n) w=\(.w|n) h=\(.h|n)";'
 
 # The lines for the reply $1, the asking session's words $2 (`this session`, `another session` or `a session of this
@@ -23,7 +26,7 @@ _shown_lines() {
         | "window \($p.window|clean) (\($p.why|clean); \(if $p.used_s == null then "no input seen" else "used \($p.used_s|n) s ago" end)); reported \($p.report_s|n) s ago",
           ($p.row as $r | if $r == null then "session none: the window shows a session of another computer, this computer'"'"'s default session, or none" else
             "session \(if $r.slug == null then "\($r.workspace_id|clean) (not known to this computer)" else "\($r.slug|clean) (\($r.workspace_id|clean))" end): \($who)",
-            (if $r.covered then "covered: the window draws no preview pane (a drawer at full height, a maximized pane or a layout with none)" else empty end),
+            (if $r.covered then "covered: the window draws no preview pane (a drawer at full height, a maximized pane, the home page or a layout with none)" else empty end),
             ($r.preview as $v | if $v.kind == "file" then
                 "preview file \(($r.in_project // ($v.node_id | ltrimstr("files:")))|clean)",
                 (if $r.path != null then "path \($r.path|clean)" else empty end),
@@ -33,8 +36,7 @@ _shown_lines() {
                     elif $page == "seems_drawn" then "page: drawn live, as a web page, or still on its way: ask again in 2 s"
                     elif $page == "coming" then "page: on its way, not drawn yet: ask again in 2 s"
                     elif $page == "hidden" then "page: not known while the preview is covered"
-                    elif $page == "text" then "page: not drawn, the text of the file is shown instead: \($v.web_page.why|clean)"
-                    elif $page == "seems_text" then "page: not drawn, the text of the file is shown instead: this window cannot draw a web page in its preview (macOS, Wayland, no web view installed), or the page was refused there (a link of it starts with /)"
+                    elif $page == "text" or $page == "seems_text" then "page: not drawn, the text of the file is shown instead: \($v|page_why)"
                     else empty end),
                 (if ["drawn", "seems_drawn", "coming", "hidden"] | index([$page]) then empty else $v.view | (if .kind == "image" and .region == null then "image; zoom \(.zoom|n); no region: nothing of it is drawn now"
                     elif .kind == "image" then "image \(.region.width|n)x\(.region.height|n) px; zoom \(.zoom|n); region \(.region|reg)"

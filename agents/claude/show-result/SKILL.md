@@ -18,9 +18,11 @@ otherwise *name a path* or *paste a URL*), and on "show me the page",
 | Any file: image, figure, PDF, markdown, source, an HTML page or report | `show-result <path>` | FE nav + preview pane (badge); an `.html` page is drawn live there |
 | An address on the internet — page, PR, CI run, dashboard | `sot-fe open-url <url>` | FE machine's OS browser |
 
-**A page of the project goes to the preview, never to the browser.** The pane draws an `.html` file as the live page: its
-scripts, WebGL, math and movies run, the files beside it load, and a link to another page of its site opens there. The
-browser is for an address on the internet, and for a person who asks for the browser.
+**A page you made goes to the preview, not to the browser.** The pane draws an `.html` file as the live page: its
+scripts, WebGL, math and movies run, the files beside it load, and a link to another page of its site opens there. It
+reaches nothing on the internet, so keep every script, module and style beside the page. The browser is for an address on
+the internet, for a person who asks for the browser, and for a page the preview cannot show, such as a package's built docs:
+Documenter's sites load code and styles from the internet, and `sot-fe docs` sends them to the browser.
 
 Showing a page is not where it is kept, nor where a question is asked:
 
@@ -34,14 +36,18 @@ Showing a page is not where it is kept, nor where a question is asked:
 
 **Is the page drawn?** `sot-fe shown` says so, once the window shows your session: `page: drawn live, as a web page`, or
 `page: not drawn, the text of the file is shown instead: <why>`. The preview draws no page in a window on macOS or
-Wayland, nor one that is older or has no web view installed; a page whose links start with `/` is refused there; and a
-script or a style from the internet never loads, so keep such a file beside the page. Never make a PDF or a picture of a
-page because you cannot see whether it is drawn: ask `sot-fe shown`.
+Wayland, nor one that is older or has no web view installed, and a page whose links start with `/` is refused there. Never
+make a PDF or a picture of a page because you cannot see whether it is drawn: ask `sot-fe shown`.
 
-**`sot-fe docs <ws> <abs-path>`** shows a page the same way, and looks after it for you: it goes to the preview, waits until
-the window has drawn it, and opens the browser only where the preview cannot show the page, saying why. Use it for a built
-site (its folder, or a page in it), a page of another session's folder, or when you must know that the page is drawn. Its last lines say where the
-page went. When your person asks for the browser, add `--browser`.
+**`sot-fe docs <ws> <abs-path>`** shows a page the same way, and picks the browser itself where the preview cannot show it,
+saying why. Use it for a built site (its folder, or a page in it) and where your person's window may draw no pages. Its last
+lines say where the page went. `<ws>` is the session whose folder holds the page: a page of another session's folder goes to
+the preview under that session's name, and to the browser under yours. When your person asks for the browser, add `--browser`.
+
+**The file must be in your session's folder.** `show-result` and `sot-fe preview` show the very file you name, and refuse one
+from elsewhere, such as a git worktree outside that folder, with exit 2 and what you can do: copy it into your folder and show
+the copy, or for a page let `sot-fe docs` open it in the browser. A page behind a link to storage outside every session's
+folder (results on a network drive) is served to neither: copy it, with the files beside it, into your folder.
 
 `open-url` puts the address on a command line any account on the box can read: never pass it an address with a
 secret in it (a `wglshow` figure, a Pluto notebook, a docs or video page); `wglshow(fig)` opens a figure itself.
@@ -67,7 +73,7 @@ If the user asked for a specific file, badge it immediately — no
 folder-reasoning — then open it and look at it yourself and give your critical read in words.
 
 ```bash
-show-result <path>                                    # workspace-relative
+show-result <path>                                    # from where you are, else from the workspace's folder
 show-result <path> --caption "Recovery vs. SNR, 3 densities, N=500"
 ```
 
@@ -187,7 +193,7 @@ of more than a few minutes. The simplest is one line in the job's loop, `~/.sot-
   `reveal`/`notify`, or just name the path.
 - Hand the user a link or call a headless backend a dead end — `show-result`
   reaches the user's preview pane and `open-url` their real browser.
-- Open the browser for a page of the project, unless your person asks for it.
+- Open the browser for a page the preview can show, unless your person asks for it.
 
 **Bind it to the save** — run `show-result` on the same line you write the
 file, so producing the output *is* surfacing it:
