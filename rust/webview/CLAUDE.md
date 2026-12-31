@@ -82,6 +82,11 @@ URL (a URL carries a grant).
    `set_bounds` and the page's scale), `a_key_pressed_during_the_build_is_kept`, `redraw_arrives_under_the_full_view`,
    `windows_failed_load_is_gone`, `windows_load_overtaken_by_another_is_not_the_views_end`, `windows_browser_process_ended_is_gone`,
    `windows_view_has_the_windows_background_where_it_has_no_page` (the color the engine holds at each of the four moments, not what the screen shows).
+   **A pinch is the page's** (`SetIsPinchZoomEnabled`, set right after the build and alone, since wry has one switch for it and for the engine's own zoom keys, which stay off):
+   the page hears a touchpad's pinch as `wheel` with `ctrlKey`, one that prevents it keeps its own zoom, and any other is enlarged until another page comes. Two fingers on a
+   touchscreen do the same, by the documentation, and the page hears them as touches. Ctrl with the mouse wheel reaches the page and enlarges nothing. The window has no call that ends an enlargement, and it stands
+   through a move inside the page, so from the overview to its Queue, and through the same address loaded again, till the person pinches back. Read from WebView2's documentation and
+   measured in headless Chromium 134, whose engine WebView2 has; no pinch has been seen in the Windows view. Test (desktop): `windows_view_lets_a_pinch_through_and_keeps_the_zoom_keys_off` (the settings, not a pinch).
 9a. **A failed load ends the view only when no other load is still to come.** The engine ends an overtaken load with a failure, and under
    the same number (`CONNECTION_ABORTED`, 9) it gives when a server goes away, so no number excuses one. `rules::Loads` counts what is
    still to come: a load the window asked for from the asking (`open`, `navigate`), and one the engine began (`NavigationStarting`, by its
@@ -460,17 +465,17 @@ runs the client's test with the real helper (`tests/linux_client.rs`: a winit wi
 test program for its length); the client's stand-in helpers are in `cargo test -p sot-webview` on any Linux computer. The
 window's own tests hold a recorder of the `View` trait (`ui/home_drive.rs`), since only the window needs one.
 
-The Windows view's desktop tests (`src/windows_tests.rs`, seventeen) need a logged-in Windows 11 session, since an ssh session has no
+The Windows view's desktop tests (`src/windows_tests.rs`, eighteen) need a logged-in Windows 11 session, since an ssh session has no
 desktop, and open a window; each is `#[ignore]`d and run by name, one process each (winit makes one event loop in a process), by hand on a Windows computer: the
 gate only compiles them. The first eleven were run
 once, by hand, on 2026-12-21, on a hosted Windows runner (build 10.0.26100, WebView2 runtime 158.0.4370.61, an
-interactive console session), and eight passed. Fourteen of the seventeen ran on a person's Windows 11 computer (build 26300, WebView2 runtime 159.0.4402.78) on 2026-12-27, and thirteen passed, the ones written after the first run among them:
+interactive console session), and eight passed. Fourteen of the first seventeen ran on a person's Windows 11 computer (build 26300, WebView2 runtime 159.0.4402.78) on 2026-12-27, and thirteen passed, the ones written after the first run among them:
 `windows_view_has_the_windows_background_where_it_has_no_page` (guarantee 9), `windows_load_overtaken_by_another_is_not_the_views_end` (guarantee 9a),
 `windows_view_leaves_the_chords_a_title_names_to_the_page` (guarantee 21: Ctrl with each arrow, told to the window or left to the page as each title says, and at the next page),
 `windows_view_moves_inside_the_page_on_a_new_fragment` (a navigate to the held address with a new
 fragment, shown and hidden: one `hashchange` for each, the page's variable kept, the same document, no second request) and
 `windows_page_hears_focus_and_blur_when_the_window_moves_the_keys`
-(the page's `focus` and `blur` at `focus_view` and `focus_parent`; no part of the window's design rests on it). Not run there, since each needs a person's click: `windows_view_tells_that_it_took_the_keys` (guarantee 9), which no one has run, and two chord tests
+(the page's `focus` and `blur` at `focus_view` and `focus_parent`; no part of the window's design rests on it). Not run yet: `windows_view_lets_a_pinch_through_and_keeps_the_zoom_keys_off` (guarantee 9), written on 2026-12-31. Not run there, since each needs a person's click: `windows_view_tells_that_it_took_the_keys` (guarantee 9), which no one has run, and two chord tests
 (`windows_view_passes_every_window_chord`, `windows_view_takes_its_chord_before_the_page`), which saw no event in their bound on the hosted runner. The tests' pump returned at the first event until 2026-12-27, however long it was given, so
 that bound was shorter than it says, which may be the reason; it is not tested. And
 `windows_view_sends_other_origins_outside` failed on both: the view told the address outside and stayed on its page, and the other

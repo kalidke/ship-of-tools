@@ -174,9 +174,9 @@ and inbound buffer); rows (a project's chat, and with it a project's place, is r
 Unix, ConPTY on Windows); sidecars (Linux only: the per-child X display, the REPL
 host's guard and the local monitor sampler; a REPL outlives its daemon on all three, on Windows only where every job
 above the daemon allows its host to break away); web views (the system's own: WebView2 on Windows, built in
-`sot-webview` and checked in the gate only by compiling; its seventeen desktop tests are in no gate; fourteen of them were run on a person's
+`sot-webview` and checked in the gate only by compiling; its eighteen desktop tests are in no gate; fourteen of them were run on a person's
 Windows computer on 2026-12-27, by hand, and thirteen passed, the test for the arrows a page's title names among them; one failed there and on a hosted
-runner, WINDOWS-VIEW-ASKS-THE-OTHER-ORIGIN, open; and the three left need a person's click: the two for the window's own chords, which saw no key on that
+runner, WINDOWS-VIEW-ASKS-THE-OTHER-ORIGIN, open; the one for a pinch, written later, has not run; and the three left need a person's click: the two for the window's own chords, which saw no key on that
 runner, and the one for the click into a page, which has never run; on Linux under X11 a WebKitGTK helper
 process of its own that the window starts, tested under a virtual display and not yet used by a person at a window; none on
 macOS or Wayland);

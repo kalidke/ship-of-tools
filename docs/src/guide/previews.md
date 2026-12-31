@@ -111,7 +111,8 @@ navigation pane, and in every case where the preview shows text; while a page ho
 preview's keys it is the page's, so click the navigation pane first. A click into the page
 gives it the keyboard (measured on Linux; on Windows written and not yet seen working), so a field in
 it can be typed in, and the window's own keys still act from the page ([Keybindings](../ref/keybindings.md)
-lists which). On Windows a page that moved its own place in the file (its `#`
+lists which). On Windows a pinch on the touchpad goes to the page, which may zoom by it as a 3D view does; any
+other page is enlarged by it until you pinch back or another page shows. On Windows a page that moved its own place in the file (its `#`
 part) may not load again when the file changes. A page is laid out at the pane's width and height from
 its first view and follows the pane when it changes, and a script that measures the view once, as the page
 loads, reads the pane's size (measured on Linux; on Windows not yet known). One that measures before the pane

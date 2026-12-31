@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use raw_window_handle::HasWindowHandle;
 use webview2_com::Microsoft::Web::WebView2::Win32::{
-    ICoreWebView2Controller, ICoreWebView2Controller2, ICoreWebView2_2, COREWEBVIEW2_COLOR, COREWEBVIEW2_KEY_EVENT_KIND,
+    ICoreWebView2Controller, ICoreWebView2Controller2, ICoreWebView2Settings5, ICoreWebView2_2, COREWEBVIEW2_COLOR, COREWEBVIEW2_KEY_EVENT_KIND,
     COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN,
     COREWEBVIEW2_PHYSICAL_KEY_STATUS, COREWEBVIEW2_PROCESS_FAILED_KIND, COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED,
     COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED, COREWEBVIEW2_WEB_ERROR_STATUS,
@@ -273,6 +273,10 @@ pub(crate) fn open(window: &dyn HasWindowHandle, spec: Spec) -> Result<WindowsVi
             .and_then(|()| core.add_WindowCloseRequested(&on_close, &mut token))
     };
     registered.map_err(|e| failed(&e))?;
+    // A touchpad's pinch comes to the page as the wheel with Ctrl, and enlarges a page that does not take it. wry has one switch for this and
+    // for the engine's own zoom keys, which stay off. It holds from the first page on: that page's load begins only as the window's loop runs again.
+    // SAFETY: as above.
+    let _ = unsafe { core.Settings().and_then(|s| s.cast::<ICoreWebView2Settings5>()).and_then(|s| s.SetIsPinchZoomEnabled(true)) };
     // A view is never lost for its color: one whose WebView2 does not tell when a page has come keeps the engine's white.
     // SAFETY: as above.
     let told = core.cast::<ICoreWebView2_2>().and_then(|core| unsafe { core.add_DOMContentLoaded(&on_read, &mut token) });

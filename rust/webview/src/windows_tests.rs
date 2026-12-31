@@ -249,6 +249,31 @@ fn windows_view_has_the_windows_background_where_it_has_no_page() {
     assert_eq!(under(&view), [255; 3], "under the next page");
 }
 
+/// A pinch is on in the view as it is built and at the next page, and the engine's own zoom keys and Ctrl with the wheel are off.
+#[test]
+#[ignore = "needs a logged-in Windows desktop with the WebView2 runtime"]
+fn windows_view_lets_a_pinch_through_and_keeps_the_zoom_keys_off() {
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings5;
+    use windows::core::{Interface, BOOL};
+    let zooms = |view: &WindowsView| {
+        let (mut pinch, mut keys) = (BOOL(0), BOOL(1));
+        // SAFETY: reads two properties of the view's own settings.
+        unsafe {
+            let settings = view.view.webview().Settings().unwrap().cast::<ICoreWebView2Settings5>().unwrap();
+            settings.IsPinchZoomEnabled(&mut pinch).unwrap();
+            settings.IsZoomControlEnabled(&mut keys).unwrap();
+        }
+        (pinch.as_bool(), keys.as_bool())
+    };
+    let mut desk = Desk::new();
+    let server = Server::start();
+    let (mut view, _events) = desk.view(&url(&server, "/page"));
+    assert_eq!(zooms(&view), (true, false), "at the first page");
+    view.navigate(&url(&server, "/page?next"));
+    desk.eval_until(&view, "location.search + document.readyState", "\"?nextcomplete\"");
+    assert_eq!(zooms(&view), (true, false), "at the next page");
+}
+
 #[test]
 #[ignore = "needs a logged-in Windows desktop with the WebView2 runtime"]
 fn windows_view_shows_hides_and_keeps_its_page() {
