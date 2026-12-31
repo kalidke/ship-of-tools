@@ -58,7 +58,8 @@ names a project alone.
 
 **The Queue alone.** `#queue` shows every question over the whole page, with no bar and no project: the cards in one column at the left, as
 the drawer shows them, the newest first as it is opened, and beside them the decision page (below them in a window too narrow for both), or
-one line that names the key that shows it. `#queue=<session>` shows the questions of one
+one line that names the key that shows it. Once a page is shut the current card is in sight, in the drawer too, and nothing scrolls where it is already.
+`#queue=<session>` shows the questions of one
 session. `<session>` is percent-encoded and equals the `row` or the `handle` of that session's entry in the answer to
 `states`; `row` is empty for a session of another computer, so an empty `<session>` means `#queue` and never such an entry.
 A `<session>` that cannot be decoded makes a fragment the page does not know. These heads need no shared record: they work

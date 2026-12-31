@@ -166,6 +166,7 @@ async function mount(o) {
     pane.hidden = true; frame.classList.remove('lq-paged');
     const f = pane.querySelector('iframe'); if (f) f.remove();
     list.pageShut();
+    if (now) now.node.scrollIntoView({ block: 'nearest' });   // in a narrow window the cards are narrower and higher again
   }
   // told the Queue's current card each time it is set: the pane shows that card's page, or shuts
   function followCard(card, moved) {
