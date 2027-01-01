@@ -40,6 +40,8 @@ pub(crate) struct WindowsView {
     events: Events,
     /// The page makes no sound and is suspended while the view is hidden (`Spec::quiet`).
     quiet: bool,
+    /// The view was emptied last: its address may be the page's until the engine has moved on, and no place of that page is to be kept.
+    emptied: bool,
 }
 
 fn rect(b: Bounds) -> Rect {
@@ -294,7 +296,7 @@ pub(crate) fn open(window: &dyn HasWindowHandle, spec: Spec) -> Result<WindowsVi
         set_background(&controller, color);
     }
     set_muted(&core, spec.quiet);
-    Ok(WindowsView { view, origin, loads, background, events, quiet: spec.quiet })
+    Ok(WindowsView { view, origin, loads, background, events, quiet: spec.quiet, emptied: false })
 }
 
 impl View for WindowsView {
@@ -324,13 +326,15 @@ impl View for WindowsView {
             if let Some(color) = self.background {
                 set_background(&self.view.controller(), color);
             }
+            self.emptied = true;
             self.loads.borrow_mut().asked();
             let _ = self.view.load_url(BLANK);
             return;
         }
         let Some(origin) = Origin::of(url) else { return };
         *self.origin.borrow_mut() = origin;
-        let target = keep_fragment(&self.view.url().unwrap_or_default(), url);
+        let current = if std::mem::take(&mut self.emptied) { BLANK.into() } else { self.view.url().unwrap_or_default() };
+        let target = keep_fragment(&current, url);
         self.loads.borrow_mut().asked();
         let _ = self.view.load_url(&target);
     }

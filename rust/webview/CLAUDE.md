@@ -42,7 +42,7 @@ URL (a URL carries a grant).
    differs between two grants of one page); a fragment the new URL carries is its own. Only the view knows the current URL,
    since the page moves its own fragment, so every view calls it in `navigate`. `navigate(BLANK)` (`about:blank`, which every view
    admits and which names no origin, so the granted origin stays) empties the view: its page stops (no fetch, script or
-   sound), and the view stays for the next page, which the window's thread loads with no helper's end or start. In the Linux helper the empty page is the start of a view's time between pages, which guarantee 12a keeps drawn out of the window's sight. Test: `a_new_url_keeps_the_current_fragment`.
+   sound), and the view stays for the next page, which the window's thread loads with no helper's end or start. In the Linux helper the empty page is the start of a view's time between pages, which guarantee 12a keeps drawn out of the window's sight. The address after `BLANK` takes no fragment: the Windows view may still name the emptied page's address then, so it keeps that itself (`emptied`; from reading, compiled and not run). Test: `a_new_url_keeps_the_current_fragment`.
 5. **A page reaches this computer's own address only, and no other.** `browser_args()` repeats wry 0.58.2's default
    arguments, which a given set replaces (its autoplay argument is left out on purpose), and adds the `DEAD_PROXY` (a proxy
    that refuses every connection, which the helper sets too) with `127.0.0.1` the one name that bypasses it, `<-loopback>`
