@@ -295,6 +295,12 @@ pub(super) fn set_place_root(owner: u64, place: Place, site: Site, entry: &str, 
     Some(nonce)
 }
 
+/// How the preview's page `page` of the grant `nonce` stands, as a word for the window, which keeps `others` of that grant or not
+/// (`Grant::stands`). May block, for 2 s and one file's opening at the most.
+pub(super) fn preview_stands(nonce: &str, page: &str, others: bool) -> Option<String> {
+    root_for(nonce).map(|(_, grant)| grant.stands(page, others, Duration::from_secs(2)).to_string())
+}
+
 /// The nonce of `owner`'s grant of the page of the release's own that is held in `place`, `index.html` of `folder`, which the caller
 /// takes from the install and never from a request. The page answers every session's question, and the Projects page has the
 /// shared right: it is the release's own code, as the daemon is. The grant serves that folder alone and has a place of its own, so
@@ -944,8 +950,8 @@ async fn serve_request(stream: &mut TcpStream, buf: &mut Vec<u8>, request: &Requ
     // blocking filesystem work (a stalled share must not stall the runtime).
     let name = format!("{}/{decoded}", grant.site.url_root.display());
     let opened = {
-        let (grant, decoded) = (grant.clone(), decoded.clone());
-        file_wait(&name, "open", tokio::task::spawn_blocking(move || grant.open(&decoded))).await?
+        let (grant, decoded, by_script) = (grant.clone(), decoded.clone(), request.by_script);
+        file_wait(&name, "open", tokio::task::spawn_blocking(move || grant.open(&decoded, by_script))).await?
     };
     let (file, resolved) = match opened {
         Ok(f) => f,

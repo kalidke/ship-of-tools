@@ -51,7 +51,7 @@ fn docs_open_slot_defaults_and_none_is_left_out() {
 /// The pages a window keeps and the word of how a file stands are left out where there are none, and read as none from a program
 /// that does not know them.
 #[test]
-fn docs_open_names_the_pages_kept_and_its_answer_how_the_file_stands() {
+fn docs_open_names_the_pages_kept_and_its_answer_how_the_page_stands() {
     let mut request: DocsOpenReq = serde_json::from_value(serde_json::json!({"path": "/site/a.html", "slot": "preview"})).unwrap();
     assert!(request.keeps.is_empty());
     assert!(serde_json::to_value(&request).unwrap().get("keeps").is_none());

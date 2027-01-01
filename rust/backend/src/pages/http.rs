@@ -62,6 +62,9 @@ pub(crate) struct Request {
     pub(crate) origin: Option<String>,
     pub(crate) content_length: Option<usize>,
     pub(crate) transfer_encoding: bool,
+    /// A script of the page reads the file itself (`fetch`, an event source), by the browser's word; a browser that says nothing of it
+    /// counts as loading the page's own picture, style, script or document.
+    pub(crate) by_script: bool,
     /// Whether the connection carries the next request after this one's reply: an HTTP/1.1 request that neither says
     /// `Connection: close` nor has an unread body. Only site POSTs consume a body.
     pub(crate) keep: bool,
@@ -107,7 +110,7 @@ pub(crate) async fn read_request<S: AsyncRead + AsyncWrite + Unpin>(
     let (method, target) = (parts.next().unwrap_or("").to_string(), parts.next().unwrap_or("").to_string());
     let mut request = Request {
         method, target, range: None, cookie: None, host: None, origin: None,
-        content_length: None, transfer_encoding: false, keep: parts.next() == Some("HTTP/1.1"),
+        content_length: None, transfer_encoding: false, by_script: false, keep: parts.next() == Some("HTTP/1.1"),
     };
     let (mut hosts, mut origins, mut lengths) = (0, 0, 0);
     for line in lines {
@@ -118,6 +121,7 @@ pub(crate) async fn read_request<S: AsyncRead + AsyncWrite + Unpin>(
             "cookie" => request.cookie = Some(value.to_string()),
             "host" => { hosts += 1; request.host = Some(value.to_string()); }
             "origin" => { origins += 1; request.origin = Some(value.to_string()); }
+            "sec-fetch-dest" => request.by_script = value.eq_ignore_ascii_case("empty"),
             "connection" if value.split(',').any(|t| t.trim().eq_ignore_ascii_case("close")) => request.keep = false,
             "transfer-encoding" => { request.transfer_encoding = true; request.keep = false; }
             "content-length" => {

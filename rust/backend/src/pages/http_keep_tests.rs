@@ -35,7 +35,7 @@ async fn pipelined_requests_are_read_in_turn() {
 }
 
 fn get(keep: bool) -> Request {
-    Request { method: "GET".into(), target: "/".into(), range: None, cookie: None, host: None, origin: None, content_length: None, transfer_encoding: false, keep }
+    Request { method: "GET".into(), target: "/".into(), range: None, cookie: None, host: None, origin: None, content_length: None, transfer_encoding: false, by_script: false, keep }
 }
 
 /// The body's deadline is absolute, just as the head's is: trickled bytes do not renew it.

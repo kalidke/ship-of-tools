@@ -69,11 +69,15 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   grant), but for those it names in `DocsOpenReq.keeps` (`site::set_place_root`): the window says which of its pages it still uses, and
   the daemon counts none, so the two cannot disagree. A window that names none, as every one before 0.8 does, holds one. A page the
   window has let go of is served until its next open in that slot, or the window's end.
-  The answer to a slot's open says how the page's file stands (`DocsOpenRes.stands`: its length, its times and which file it is, as one
-  word), looked at before the window can load it, so a window that keeps a page can ask again whether it still is the file's: the same
-  URL and the same word. Limits: two writes in one step of the file system's clock that leave the length the same have one word; on
-  Windows a file put in the place of one with its length and its last write has that one's; and it is the word of the page's own file,
-  not of what the page loads. A slot's open takes its scope and
+  The answer to an open of the preview's slot says how the page stands (`DocsOpenRes.stands`), so a window that keeps a page can ask again whether
+  it is as it was loaded: the same URL and the same word. The word is a number of the grant's (`Grant::stands`), another once a file that was served there
+  stands otherwise: the grant keeps the files served as a question's page does (`Grant::open`, below), the page's own among them, and the open looks at them again
+  without reading one. What a script of the page reads by itself is not kept, by the browser's word `Sec-Fetch-Dest: empty` (`fetch`, `XMLHttpRequest`, an event source,
+  also in a worker), since a page that reads live data would else be loaded anew at each return; WebKitGTK 2.52 and Chromium 134 send that header to `http://127.0.0.1`, as measured, and a request without
+  it is kept. Where it cannot be told the page counts as changed, so it loads anew: past 256 files, where one was served in two states (a picture a page keeps asking
+  for while it is written), and where the files cannot all be looked at in 2 s. Two pages of one site in two sessions share the grant, so a change of what one was loaded with
+  loads the other anew too; a page the window has left is forgotten at the next one's open, where no other page of that grant is named. Limits: two writes of one length in one step of the file system's clock pass for one, and
+  on Windows a file put in the place of one with its length and its last write passes for it. A slot's open takes its scope and
   right from `direct` and `shared` and is refused as any open is (`not_a_window`); the window asks `all` and `shared`
   for the home base and neither for the preview, which is also what lets an older daemon's home page answer. A slot
   rides the prefix server only (`root_relative_links` refuses a root-relative page: the pool mints its secret anew
@@ -89,7 +93,8 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   not another. Tests: `site/tests.rs::slot_tests` (`an_open_ends_the_slots_pages_the_window_does_not_name`, `a_replaced_slot_ends_the_page_it_framed`, and a change of reply scope alone ends the URL);
   `tests/site_root.rs` (`a_slot_open_after_the_sites_root_moves_serves_what_an_ordinary_open_serves`,
   `a_slot_open_keeps_the_url_of_the_same_page_and_ends_it_for_another_site`,
-  `a_window_keeps_the_previews_pages_it_names_and_hears_when_a_file_has_changed`, also over the window's next connection); `tests/page_channel.rs`
+  `a_window_keeps_the_previews_pages_it_names_and_hears_when_a_file_has_changed`, also over the window's next connection,
+  `a_page_stands_otherwise_once_a_picture_it_was_loaded_with_is_another`); `tests/page_channel.rs`
   (`a_slot_open_asks_for_its_authority_as_any_open_does`, `a_page_grant_is_not_opened_in_a_slot`,
   `a_slot_open_of_a_root_relative_site_is_refused`, `a_slot_open_outside_every_session_folder_is_refused`).
 - **The release's own Projects page** is granted by an op of its own, `projects.page` (`handle_release_page`), and by no

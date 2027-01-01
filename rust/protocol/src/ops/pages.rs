@@ -112,8 +112,8 @@ pub struct DocsOpenReq {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DocsOpenRes {
     pub url: String,
-    /// How the page's file stands, for a slot's open: a word that is another once the file has changed, and says nothing else. A
-    /// daemon that leaves it out ends the slot's page at the next open, whatever `DocsOpenReq::keeps` names.
+    /// How the page stands, for an open of the preview's slot: a word that is another once a file the page was loaded with has changed, and
+    /// says nothing else. A daemon that leaves it out ends the slot's page at the next open, whatever `DocsOpenReq::keeps` names.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stands: Option<String>,
 }

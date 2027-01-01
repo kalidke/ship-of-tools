@@ -277,7 +277,7 @@ mod slot_tests {
     }
 
     /// How a file stood is kept as it is opened, before a byte of it goes: one replaced while it is sent, whose old bytes the reader gets, does
-    /// not stand as it was served. The same path in another session's folder is another page. Only a question's page keeps any of it.
+    /// not stand as it was served. The same path in another session's folder is another page. A widget's room keeps none of it.
     #[test]
     fn a_file_replaced_while_it_is_sent_is_not_as_it_was_served() {
         const OWNER: u64 = 8_000_000_732;
@@ -289,7 +289,7 @@ mod slot_tests {
         let (_, page) = root_for(shown.split('/').nth(1).unwrap()).unwrap();
         let stands = |folder| shown_as_served(&caller, &site(folder), "index.html", &shown);
         assert!(!stands(&folder), "nothing was served");
-        let (mut sent, _) = page.open("index.html").ok().unwrap();
+        let (mut sent, _) = page.open("index.html", false).ok().unwrap();
         assert!(stands(&folder));
         assert!(!stands(&other), "the same path in another folder");
         assert!(!page.as_served("index.html", Duration::ZERO), "files there is no time to look at");
@@ -298,7 +298,7 @@ mod slot_tests {
         assert_eq!(std::io::read_to_string(&mut sent).unwrap(), "<p>projects</p>", "the reader has the old page");
         assert!(!stands(&folder));
         let room = Grant::framed(site(&folder), Framed::Widgets);
-        room.open("index.html").ok().unwrap();
+        room.open("index.html", false).ok().unwrap();
         assert!(room.served.lock().unwrap().is_none(), "a widget's room keeps none");
         remove_root(OWNER);
     }

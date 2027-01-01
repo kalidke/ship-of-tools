@@ -39,9 +39,9 @@ name is in this crate's one op table.
    (`none`, `home_base`, `preview`) defaulting to `none` and left out of the frame when `none`, both named variants from the
    first release that has the field so a later step adds none an older daemon cannot decode
    (`docs_open_slot_defaults_and_none_is_left_out`). `DocsOpenReq.keeps`, the grants of that slot the window still uses, and
-   `DocsOpenRes.stands`, how the page's file stands, are the same: left out where there are none, so an older window holds one page
+   `DocsOpenRes.stands`, how the page stands, are the same: left out where there are none, so an older window holds one page
    of the slot as before, and an answer without `stands` tells a newer one that its daemon does
-   (`docs_open_names_the_pages_kept_and_its_answer_how_the_file_stands`). `projects.page`, a window's ask for the address of the Projects page
+   (`docs_open_names_the_pages_kept_and_its_answer_how_the_page_stands`). `projects.page`, a window's ask for the address of the Projects page
    that came with the daemon's release, is an op of its own and no field of `docs.open`: its request is `{}` with every member
    ignored, its reply `docs.open`'s (`DocsOpenRes`) or `{error, code}`, and a daemon older than it answers
    `{"error": "unknown op: projects.page"}`, so it adds no protocol number and no hello flag. `widgets.page` is the same for the release's

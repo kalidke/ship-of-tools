@@ -6,6 +6,7 @@
 use super::links::{Refusal, Stamp};
 use super::*;
 use sot_protocol::{PageSlot, ReplyScope};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 pub(super) struct Grant {
     pub site: Arc<Site>,
@@ -17,11 +18,13 @@ pub(super) struct Grant {
     framed: Option<Framed>,
     place: Place,
     pub(super) served: Mutex<Served>,
+    /// How often the files of a preview's grant were found to be others than it had served (`stands`).
+    changes: AtomicU64,
 }
 
-/// What a question's page was made of as its address served it: each path asked for, with how its file stood as it was opened, or none where
-/// there was no file to serve. `None` where that cannot be told: a file was changed too lately for its next change to show, stood otherwise at a later
-/// ask, or came past `SERVED_FILES`; and for every other grant.
+/// What a question's page, or the preview's pages, were made of as their address served it: each path asked for, with how its file stood as it
+/// was opened, or none where there was no file to serve. `None` where that cannot be told: a file stood otherwise at a later ask, or came past
+/// `SERVED_FILES`, or was changed too lately for its next change to show; and for every other grant.
 type Served = Option<BTreeMap<String, Option<Stamp>>>;
 
 /// The most files of a page that are kept.
@@ -70,7 +73,7 @@ impl From<PageSlot> for Place {
 
 impl Grant {
     pub fn ordinary(site: Arc<Site>) -> Self {
-        Self { site, entry: None, scope: ReplyScope::None, shared: false, framed: None, place: Place::Open, served: Mutex::new(None) }
+        Self { site, entry: None, scope: ReplyScope::None, shared: false, framed: None, place: Place::Open, served: Mutex::new(None), changes: AtomicU64::new(0) }
     }
 
     pub fn new(site: Site, entry: &str, scope: ReplyScope, shared: bool) -> Self {
@@ -78,7 +81,9 @@ impl Grant {
         Self { entry, scope, shared, ..Self::ordinary(Arc::new(site)) }
     }
 
-    pub fn at(self, place: Place) -> Self { Self { place, ..self } }
+    pub fn at(self, place: Place) -> Self {
+        Self { place, served: Mutex::new((place == Place::Preview).then(BTreeMap::new)), ..self }
+    }
 
     pub fn place(&self) -> Place { self.place }
 
@@ -94,13 +99,16 @@ impl Grant {
         Self { framed: Some(framed), served, ..Self::ordinary(Arc::new(site)) }
     }
 
-    /// Open the file `path` names, and of a question's page keep how it stood. That is before a byte of it is sent, so one written or
-    /// replaced meanwhile stands otherwise later. May block.
-    pub fn open(&self, path: &str) -> std::result::Result<(std::fs::File, PathBuf), Refusal> {
+    /// Open the file `path` names, and of a question's page and the preview's keep how it stood. That is before a byte of it is sent, so one
+    /// written or replaced meanwhile stands otherwise later. Of the preview's, what a script reads `by_script` is not kept: a page that
+    /// reads live data shows what it read itself. And a file just written is kept there: a page is mostly looked at as it was made, and only a
+    /// second write of the same length in one step of the file system's clock goes unseen. May block.
+    pub fn open(&self, path: &str, by_script: bool) -> std::result::Result<(std::fs::File, PathBuf), Refusal> {
         let before = SystemTime::now();
         let opened = resolve_and_open(&self.site, path);
-        if self.framed == Some(Framed::Page) {
-            let now = stood(&opened).filter(|file| file.is_none_or(|stamp| stamp.settled(before)));
+        let preview = self.place == Place::Preview;
+        if self.framed == Some(Framed::Page) || preview && !by_script {
+            let now = stood(&opened).filter(|file| preview || file.is_none_or(|stamp| stamp.settled(before)));
             let mut served = self.served.lock().unwrap_or_else(|p| p.into_inner());
             if let Some(files) = served.as_mut() {
                 let kept = match (files.get(path), now) {
@@ -120,10 +128,26 @@ impl Grant {
     /// not. No file is read. Files that cannot all be looked at in the time `within` are taken for changed. May block, for that time and one
     /// file's opening at the most.
     pub fn as_served(&self, page: &str, within: Duration) -> bool {
-        let Some(files) = self.served.lock().unwrap_or_else(|p| p.into_inner()).clone() else { return false };
+        let files = self.served.lock().unwrap_or_else(|p| p.into_inner()).clone();
+        files.is_some_and(|files| files.get(page).is_some_and(Option::is_some) && self.stand(&files, within))
+    }
+
+    fn stand(&self, files: &BTreeMap<String, Option<Stamp>>, within: Duration) -> bool {
         let until = std::time::Instant::now() + within;
-        files.get(page).is_some_and(Option::is_some)
-            && files.iter().all(|(path, was)| std::time::Instant::now() < until && stood(&resolve_and_open(&self.site, path)) == Some(*was))
+        files.iter().all(|(path, was)| std::time::Instant::now() < until && stood(&resolve_and_open(&self.site, path)) == Some(*was))
+    }
+
+    /// How the preview's page `page`, asked for now, stands: a number that is another once a file served here stands otherwise than it did
+    /// then, or where that cannot be told. What was served is forgotten with it, since the window then loads the page anew, as it does
+    /// each `other` page it keeps of this grant at its return. So it is for a page not served yet where the window keeps no other: what the
+    /// one before it was made of is of no more use. May block, as `as_served` does.
+    pub fn stands(&self, page: &str, others: bool, within: Duration) -> u64 {
+        let files = self.served.lock().unwrap_or_else(|p| p.into_inner()).clone();
+        if files.is_some_and(|files| (others || files.contains_key(page)) && self.stand(&files, within)) {
+            return self.changes.load(Ordering::Relaxed);
+        }
+        *self.served.lock().unwrap_or_else(|p| p.into_inner()) = Some(BTreeMap::new());
+        self.changes.fetch_add(1, Ordering::Relaxed) + 1
     }
 
     /// What its documents are to the page that frames them; `None` for a grant that is opened by itself.

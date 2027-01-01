@@ -53,6 +53,11 @@ async fn open(conn: &mut Conn, id: u64, path: &Path) -> String {
 /// browser resolves it, a `..` stopping at the origin's `/`, and a `/` link at the origin's root. A dedicated origin's
 /// page URL carries its secret, which each request repeats.
 async fn status(page: &str, link: &str) -> u16 {
+    status_of(page, link, None).await
+}
+
+/// The same for what a browser says it asks for (`Sec-Fetch-Dest`).
+async fn status_of(page: &str, link: &str, dest: Option<&str>) -> u16 {
     let rest = page.strip_prefix("http://127.0.0.1:").expect("a loopback page URL");
     let (port, path) = rest.split_once('/').expect("a path");
     let (path, secret) = path.split_once("?secret=").map_or((path, String::new()), |(p, s)| (p, format!("?secret={s}")));
@@ -73,7 +78,8 @@ async fn status(page: &str, link: &str) -> u16 {
         }
     }
     let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.expect("the page server");
-    let request = format!("GET /{}{secret} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n", parts.join("/"));
+    let dest = dest.map(|dest| format!("Sec-Fetch-Dest: {dest}\r\n")).unwrap_or_default();
+    let request = format!("GET /{}{secret} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n{dest}Connection: close\r\n\r\n", parts.join("/"));
     stream.write_all(request.as_bytes()).await.expect("a request");
     let mut reply = Vec::new();
     tokio::time::timeout(BOUND, stream.read_to_end(&mut reply)).await.expect("a reply within the bound").expect("read");
@@ -423,8 +429,16 @@ async fn a_slot_open_keeps_the_url_of_the_same_page_and_ends_it_for_another_site
     env.kill_daemon_bounded().await;
 }
 
-/// The preview's pages: the window names those it keeps and their URLs go on answering; the answer says how the file stands, the
-/// same word until the file is another, also on the window's next connection.
+/// The preview's grant of `path` for a window that keeps the pages at the URLs `keeps`: its URL, and how the page stands.
+async fn open_preview(conn: &mut Conn, id: u64, path: &Path, keeps: &[&str]) -> (String, String) {
+    let keeps: Vec<_> = keeps.iter().map(|url| url.split('/').nth(3).expect("the grant's name")).collect();
+    let reply = call(conn, id, op::DOCS_OPEN, json!({ "path": path, "slot": "preview", "keeps": keeps })).await.payload;
+    let said = |field: &str| reply[field].as_str().unwrap_or_else(|| panic!("{field} in {reply}")).to_string();
+    (said("url"), said("stands"))
+}
+
+/// The preview's pages: the window names those it keeps and their URLs go on answering; the answer says how the page stands, the
+/// same word until its file is another, also on the window's next connection.
 #[tokio::test]
 async fn a_window_keeps_the_previews_pages_it_names_and_hears_when_a_file_has_changed() {
     let env = daemon("siteroot-pages-kept");
@@ -433,14 +447,9 @@ async fn a_window_keeps_the_previews_pages_it_names_and_hears_when_a_file_has_ch
         write(&page(name), "<p>first</p>");
         write(&page(name).with_file_name("data.txt"), name);
     }
-    async fn open_preview(conn: &mut Conn, id: u64, path: &Path, keeps: &[&str]) -> (String, String) {
-        let keeps: Vec<_> = keeps.iter().map(|url| url.split('/').nth(3).expect("the grant's name")).collect();
-        let reply = call(conn, id, op::DOCS_OPEN, json!({ "path": path, "slot": "preview", "keeps": keeps })).await.payload;
-        let said = |field: &str| reply[field].as_str().unwrap_or_else(|| panic!("{field} in {reply}")).to_string();
-        (said("url"), said("stands"))
-    }
     let mut w = window(&env).await;
     let (a, a_stands) = open_preview(&mut w, 2, &page("a"), &[]).await;
+    assert_eq!(status_of(&a, "page.html", Some("document")).await, 200);
     let (b, _) = open_preview(&mut w, 3, &page("b"), &[&a]).await;
     assert_eq!((status(&a, "data.txt").await, status(&b, "data.txt").await), (200, 200), "a page kept can still fetch");
     drop(w);
@@ -453,7 +462,48 @@ async fn a_window_keeps_the_previews_pages_it_names_and_hears_when_a_file_has_ch
     let (c, _) = open_preview(&mut w, 6, &page("c"), &[&b]).await;
     assert_eq!((status(&a, "data.txt").await, status(&b, "data.txt").await, status(&c, "data.txt").await), (404, 200, 200), "the page let go");
     let ordinary = open_reply(&mut w, 7, &page("a")).await;
-    assert!(ordinary.get("stands").is_none(), "an ordinary open says nothing of the file: {ordinary}");
+    assert!(ordinary.get("stands").is_none(), "an ordinary open says nothing of the page: {ordinary}");
+    drop(w);
+    env.kill_daemon_bounded().await;
+}
+
+/// A page stands otherwise once a file it was loaded with does: a picture written again, or one put where there was none. What a script of
+/// the page reads itself does not count where the browser says so, and neither do the files of a page of the same folder left before.
+#[tokio::test]
+async fn a_page_stands_otherwise_once_a_picture_it_was_loaded_with_is_another() {
+    let env = daemon("siteroot-page-made-of");
+    let file = |name: &str| env.daemon_project_root.join("report").join(name);
+    for (name, text) in [("page.html", "<img src=figure.svg>"), ("figure.svg", "<svg>1</svg>"), ("live.json", "1"), ("next.html", "<p>next</p>")] {
+        write(&file(name), text);
+    }
+    async fn load(url: &str) {
+        for (name, dest, status) in [("page.html", "document", 200), ("figure.svg", "image", 200), ("late.png", "image", 404), ("live.json", "empty", 200)] {
+            assert_eq!(status_of(url, name, Some(dest)).await, status, "{name}");
+        }
+    }
+    let mut w = window(&env).await;
+    let (url, first) = open_preview(&mut w, 2, &file("page.html"), &[]).await;
+    load(&url).await;
+    write(&file("live.json"), "22");
+    assert_eq!(open_preview(&mut w, 3, &file("page.html"), &[]).await, (url.clone(), first.clone()), "data a script read");
+    write(&file("figure.svg"), "<svg>2</svg>");
+    let (again, drawn) = open_preview(&mut w, 4, &file("page.html"), &[]).await;
+    assert!(again == url && drawn != first, "the figure was drawn again: {again} {drawn}");
+    load(&url).await;
+    assert_eq!(open_preview(&mut w, 5, &file("page.html"), &[]).await.1, drawn, "loaded with it");
+    assert_eq!(status(&url, "live.json").await, 200, "asked for by a browser that does not say for what");
+    write(&file("live.json"), "333");
+    let (_, untold) = open_preview(&mut w, 6, &file("page.html"), &[]).await;
+    assert_ne!(untold, drawn);
+    load(&url).await;
+    write(&file("late.png"), "a picture");
+    let (_, late) = open_preview(&mut w, 7, &file("page.html"), &[]).await;
+    assert_ne!(late, untold, "a picture that was missing");
+    // the window goes from that page to another of the folder, and keeps the first no more
+    let (next, stands) = open_preview(&mut w, 8, &file("next.html"), &[]).await;
+    assert_eq!(status_of(&next, "next.html", Some("document")).await, 200);
+    write(&file("page.html"), "<p>of no use to the next</p>");
+    assert_eq!(open_preview(&mut w, 9, &file("next.html"), &[]).await.1, stands);
     drop(w);
     env.kill_daemon_bounded().await;
 }
