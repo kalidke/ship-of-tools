@@ -231,7 +231,8 @@ covered: the window draws no preview pane (a drawer at full height, a maximized 
     [ "$bad" = 0 ]
 }
 
-# Native jq.exe writes CRLF. A carriage return left on the id changes the comparison and exit status.
+# Native jq.exe writes CRLF. A carriage return left on the id changes the comparison and exit status, and one left on the
+# daemon's `ok` makes a preview that was shown a failure. (Git Bash alone leaves one in an array: under-bash.sh's scan.)
 case_shown_with_native_jq() {
     local n
     mkdir "$WORK/windows" || return 1
@@ -246,6 +247,9 @@ SH
     n="$(sent_read)"; stop_stub_daemon
     [ "$SH_RC" = 0 ] && [ "$n" = 1 ] && contains "$SH_OUT" "this session" ||
         { echo "rc=$SH_RC sent=$n out=$SH_OUT err=$SH_ERR"; return 1; }
+    SOT_ENV=(SOT_WORKSPACE=alpha "SOT_WORKSPACE_ROOT=$PROJ" "REAL_JQ=$(command -v jq)" "PATH=$WORK/windows:$PATH")
+    fe preview r.html; SOT_ENV=()
+    went 0 "preview r.html" "cmd=preview target=fe@desk via"
 }
 
 # Another session, or none, is exit 3 with the lines printed.
@@ -663,7 +667,7 @@ case_docs_with_a_flag_goes_to_the_browser_as_before() {
 }
 
 check "the window shows this session: the lines in order and exit 0"                 case_the_window_shows_this_session
-check "native jq line endings preserve the session id"                              case_shown_with_native_jq
+check "native jq line endings preserve the session id and the daemon's ok"          case_shown_with_native_jq
 check "another session or none is exit 3"                                           case_another_session_or_none_is_exit_3
 check "each refusal has the daemon's words and exit 2"                              case_each_refusal_has_its_words_and_exit_2
 check "an older daemon is refused as unsupported"                                   case_an_older_daemon_is_refused_unsupported

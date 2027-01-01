@@ -44,7 +44,8 @@ _fields() {
     local json="$1" out line; shift
     FIELD=()
     out="$(jq -r "$@" <<<"$json" 2>/dev/null)" || return 1
-    while IFS= read -r line; do FIELD+=("${line%$'\r'}"); done <<<"$out"
+    # The strip is an assignment of its own: inside an array's parentheses Git Bash leaves the carriage return in place.
+    while IFS= read -r line; do line="${line%$'\r'}"; FIELD+=("$line"); done <<<"$out"
 }
 
 # Frame an `fe.command.send` req from a cmd verb ($1, a literal of the dispatch below) + an args JSON object ($2),

@@ -12,7 +12,9 @@
 # that ends the shell when the utility fails, even where an if, ! or || handles it), and `under-bash: FAIL early-reader
 # SCRIPT:LINE:TEXT` per pipeline whose reader can stop early (sigpipe-scan.awk), and `under-bash: FAIL bare-in-place-sed
 # FILE:LINE:TEXT` per in-place sed with no suffix in any tracked file under comm/, agents/ or scripts/, tests included
-# (macOS's sed takes the expression as the suffix); exits with the count of FAIL lines, or 2 when the setup is wrong.
+# (macOS's sed takes the expression as the suffix), and `under-bash: FAIL cr-strip-in-array FILE:LINE:TEXT` per strip of a
+# carriage return inside an array's parentheses in any tracked shell script (Git Bash leaves it there); exits with the
+# count of FAIL lines, or 2 when the setup is wrong.
 # `--parse-only` after BASH runs the scans and no suite; `--no-parse` runs the suites and no scan (rc-gate.sh runs the
 # scans as one job and each suite as another); `--list` alone prints the default suites, one path per line.
 set -u
@@ -45,6 +47,13 @@ v="$("$want" -c 'echo "$BASH_VERSION"')" && [ "$(bash -c 'echo "$BASH_VERSION"')
     || { echo "under-bash.sh: bash on PATH is not $want" >&2; exit 2; }
 echo "under-bash: scripts run by bash $v; suites outside scripts/tests by bash $BASH_VERSION"
 failed=0 n=0
+# Git Bash (bash 5.2.26) does not take a carriage return away where the strip stands inside an array's parentheses, as it
+# does in a plain assignment: assign the stripped value first, then put it in the array. Read a line at a time, with one
+# level of parentheses inside the array's.
+while IFS= read -r hit; do
+    [ "$mode" != suites ] || break
+    echo "under-bash: FAIL cr-strip-in-array $hit"; failed=$((failed + 1))
+done < <(git grep -nIE "[[:alnum:]_]\+?=\(([^()]|\([^()]*\))*[%/][$]'\\\\r'" -- '*.sh' comm agents scripts || true)
 while IFS= read -r f; do
     [ "$mode" != suites ] || break
     # An in-place sed without a suffix fails on macOS: BSD sed reads the expression as the suffix. Write to a temporary
