@@ -34,8 +34,6 @@ pub(in crate::ui) struct InstalledPreviewSource {
     /// Whether the last install was the chat's picture, opened with no node (`install_chat_picture`); every other install
     /// clears it, since no node does not tell a chat picture from the hello's preamble page.
     chat_picture: bool,
-    /// The last install answered the person's own opening of the file in the tree, and the pane's web page has not taken that up yet.
-    opened: bool,
     /// Whether the daemon said the text of the last install is not the file's own (`extras.generated`: a folder's page, a
     /// plugin's summary, a note); an older daemon says nothing, which reads as the file's own. Every install clears it.
     generated: bool,
@@ -43,7 +41,7 @@ pub(in crate::ui) struct InstalledPreviewSource {
 
 impl Default for InstalledPreviewSource {
     fn default() -> Self {
-        Self { generation: fresh_generation(), source: None, node_id: None, scale: None, md_node_id: None, md_workspace_id: None, chat_picture: false, opened: false, generated: false }
+        Self { generation: fresh_generation(), source: None, node_id: None, scale: None, md_node_id: None, md_workspace_id: None, chat_picture: false, generated: false }
     }
 }
 
@@ -51,7 +49,6 @@ impl InstalledPreviewSource {
     /// A snapshot's source coming back: the same bytes, a new generation, so a job the departed row left is stale.
     pub(in crate::ui) fn renewed(mut self) -> Self {
         self.generation = fresh_generation();
-        self.opened = false;
         self
     }
 
@@ -74,18 +71,12 @@ impl InstalledPreviewSource {
         self.node_id = node_id;
         self.scale = scale;
         self.chat_picture = false;
-        self.opened = false;
         self.generated = false;
     }
 
     /// The install just made is the chat's picture.
     pub(in crate::ui) fn mark_chat_picture(&mut self) { self.chat_picture = true; }
     pub(in crate::ui) fn chat_picture(&self) -> bool { self.chat_picture }
-
-    /// The install just made answered the person's own opening of the file in the tree.
-    pub(in crate::ui) fn mark_opened(&mut self) { self.opened = true; }
-    /// Whether it did, told once.
-    pub(in crate::ui) fn take_opened(&mut self) -> bool { std::mem::take(&mut self.opened) }
 
     /// The install just made carried a text that is not the file's own.
     pub(in crate::ui) fn mark_generated(&mut self) { self.generated = true; }

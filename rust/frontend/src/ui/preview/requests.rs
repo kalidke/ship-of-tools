@@ -25,8 +25,6 @@ pub(in crate::ui) struct PreviewRequests {
     pub(in crate::ui) unconfirmed_scales: std::collections::HashSet<(HostKey, Option<String>, String)>,
     read: std::cell::Cell<PreviewRead>,
     preview_req_gen: u64,
-    /// The request the tree's cursor made for another file than the pane shows: its reply is the person's opening of that file.
-    opening: Option<u64>,
     concept_req_gen: u64,
     concept_target_fired: Option<String>,
     driven_preview_hold_cursor: Option<String>,
@@ -223,15 +221,6 @@ impl PreviewRequests {
     pub(in crate::ui) fn record_fired(&mut self, node_id: String) {
         self.preview_target_fired = Some(node_id);
         self.preview_refused = false;
-    }
-
-    /// The latest request opens another file than the one shown, by the tree's cursor.
-    pub(in crate::ui) fn is_opening(&mut self) {
-        self.opening = Some(self.preview_req_gen);
-    }
-
-    pub(in crate::ui) fn opened_by(&self, generation: u64) -> bool {
-        self.opening == Some(generation)
     }
 
     /// The daemon refused the request for `node_id`, which answers whoever waits for it: the pane keeps its old content,

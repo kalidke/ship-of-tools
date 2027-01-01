@@ -1556,25 +1556,28 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   cannot tell a stale reply from a current one (a reply names no file); only the transport's rules above keep one from
   arriving, and a stall of the window's thread between its drain of events and its ask that outlasts the redial would
   reopen that path (the one such stall known is the drop of a view that reported its own end, up to 1 s).
-  **Pages are kept.** The window keeps the last four pages of the preview (`KEPT`), the shown one among them, each in a view of its own: a page the pane leaves, for another
-  session, another file or the home base, is hidden with its view as it stands (webview's guarantee 23 has what a hidden page still does), and a return shows it
-  again as it was left, angle, scroll and typed text, with nothing loaded. A page is its file on its computer, so two sessions that show one file share its page.
-  A fifth page takes the view of the one shown longest ago, whose page ends (an empty view first, where one stands: `PaneWeb::keep`), and a view is built only
-  while fewer than four stand; the views stay for the pages to come. A page goes when the session that showed it last is closed (`Event::Closed`, from
+  **Pages are kept.** The window keeps one page for each of the last four sessions that have one (`KEPT`), the shown one among them, each in a view of its own: a page the pane leaves, for another
+  session, a file that is no page or the home base, is hidden with its view as it stands (webview's guarantee 23 has what a hidden page still does), and a return shows it
+  again as it was left, angle, scroll and typed text, with nothing loaded. Another page file of the same session goes into that session's own view, whose page ends as the pane moves to
+  it (`Blank`), so a walk through a tree's pages ends no other session's; two sessions that show one file have a view each.
+  A fifth session takes the view of the page shown longest ago, which ends (an empty view first, where one stands: `PaneWeb::keep`), and a view is built only
+  while fewer than four stand; the views stay for the pages to come. A page goes when its session is closed (`Event::Closed`, from
   `forget_destroyed_row_views`, whoever closed it), when its view ends by itself, and with the window.
-  A return asks the daemon once whether the page still is its file's (`answered` is 0 until it has): the ask is the page's own `docs.open`, and the answer the same URL and the same
-  `stands` word where nothing has changed, which loads nothing. The page shows from the return's first frame, before that answer, as a session's text shows before its
-  check; where the answer is another the view is emptied and hidden at once (`Blank`) and loads the page anew (`Navigate`), so from the frame that knows of a change nothing of the old form
+  A hidden page is given no other size (`PaneView::settle`): the pane is another size for a session with another drawer, and a page shown again at the size it was left at is not laid out
+  anew. It is given the pane's as it shows, where webview's guarantee 12a keeps the old frame out of sight, and with the next address it is sent to. The overview's view and the Widgets page's, which are
+  kept ready hidden, are given each new rectangle at once.
+  A return asks the daemon once whether the page is as it was loaded (`answered` is 0 until it has): the ask is the page's own `docs.open`, and the answer the same URL and the same
+  `stands` word where neither its file nor a picture, style or script it was loaded with has changed (pages' contract), which loads nothing. The page shows from the return's first frame, before that answer, as a session's text shows before its
+  check; where the answer is another the view is emptied and hidden at once and loads the page anew (`Navigate`), so from the frame that knows of a change nothing of the old form
   is drawn. The same question is asked, and the page shown stays meanwhile, when the file is installed again while it shows (a change of the file, a reconnect's refetch), and when a link comes
   back (`Reconnected`): the daemon that kept the window's grants answers as before and the page stays; one that restarted answers another URL, and the page loads anew, a hidden one at its next return.
-  A changed file whose page shows is sent to the view that shows it, and the page before stands until the new one has come, as before. A file the person opens in the tree, the cursor
-  coming to it from another file (`PreviewRequests::is_opening`, told once with the install, `Event::Opened`), loads anew whatever is kept, and so is the way to load a page again by hand; a session that shows the
-  same file again does not make it load.
-  Each ask names the grants of that computer's other pages the window keeps (`DocsOpenReq.keeps`), and the daemon ends the rest, so a kept page can go on fetching. A daemon that says nothing of how the file stands (before 0.8's
+  A changed file whose page shows is sent to the view that shows it, and the page before stands until the new one has come, as before. An answer for a page the pane has left changes nothing. To load a page
+  again by hand a person goes to another page of the session and back.
+  Each ask names the grants of that computer's pages the window keeps for other sessions (`DocsOpenReq.keeps`), and the daemon ends the rest, so a kept page can go on fetching. A daemon that says nothing of how a page stands (before 0.8's
   pages were kept) ends a page's URL at the next grant: its page is emptied as the pane leaves it and loads at each return, as it did (`an_older_daemons_page_is_emptied_as_the_pane_leaves_it`).
-  Limits: the old form of a changed file shows for the time of one answer at a return (24 and 19 ms with the daemon on the same computer; a far one's round trip more); a change of what a page loads, and not of its file, loads nothing anew;
+  Limits: the old form of a changed page shows for the time of one answer at a return (24 and 19 ms with the daemon on the same computer; a far one's round trip more); a picture redrawn while its page is on the screen shows at the next return, not before;
   four views take memory for the window's life (measured on Linux with a 12 MB WebGL2 page: 361 MB with one, 584 MB with two, 1.0 GB with four, and up to 1.2 GB once views had taken other pages,
-  since the engine keeps what it had); the second, third and fourth page a window shows wait for a view to start, 0.7 s from the ask where a page into a standing view takes 0.1 to 0.3 s; what a page stored in its
+  since the engine keeps what it had); the second, third and fourth session's first page waits for a view to start, 0.7 s from the ask where a page into a standing view takes 0.1 to 0.3 s; what a page stored in its
   session or local storage is its own view's, where every page of the preview shared one.
   Measured in the built window under a virtual display on Linux, two sessions with a WebGL2 page each, twenty switches: the page was on the screen 16 to 31 ms after the key, where it had been 132 to 363 ms, and each page had been loaded once.
   A refused page, and a view that ended, leave today's text with
@@ -1645,14 +1648,14 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   measurement already taken. Whether a page in a Windows view is laid out at the pane's size while the view is hidden is not known:
   the Windows view is unchanged, builds, and has not been run with the pane's rectangle given while it is hidden.
   Tests: `layout::layout_tests::{an_html_file_shows_as_a_web_page_where_a_view_exists, fatal_edit_and_canvas_win_over_the_web_page}`;
-  `web_drive::tests::{the_view_is_built_at_the_panes_rectangle, a_hidden_view_is_given_the_panes_rectangle_when_it_changes, a_kept_view_comes_to_the_front_at_the_panes_rectangle}`;
+  `web_drive::tests::{the_view_is_built_at_the_panes_rectangle, a_hidden_view_is_given_the_panes_rectangle_when_it_changes, a_hidden_page_is_not_given_another_size, a_kept_view_comes_to_the_front_at_the_panes_rectangle}`;
   `web::tests::{a_new_html_file_asks_the_preview_grant_on_its_rows_host, a_computer_has_at_most_one_open_in_flight,
   an_unanswered_ask_of_one_computer_does_not_hold_back_another_and_a_reply_is_of_its_own_computer,
   a_lost_link_loses_its_asks_and_nothing_is_asked_until_it_is_back,
   a_refused_page_falls_back_to_the_text_preview_with_its_words, a_change_of_the_file_reloads_the_page,
   a_return_shows_the_page_that_was_kept_and_loads_nothing, a_return_to_a_page_that_is_another_now_loads_it_again,
-  the_window_keeps_the_last_four_pages_and_a_fifth_ends_the_one_shown_longest_ago, a_page_opened_by_hand_loads_again,
-  a_closed_session_ends_the_pages_it_showed_last, an_older_daemons_page_is_emptied_as_the_pane_leaves_it,
+  the_window_keeps_the_pages_of_the_last_four_sessions_and_a_fifth_ends_the_one_shown_longest_ago,
+  a_walk_through_one_sessions_pages_ends_no_other_sessions_page, a_closed_session_ends_its_page, an_older_daemons_page_is_emptied_as_the_pane_leaves_it,
   the_page_is_coming_from_the_frame_that_wants_it_until_it_is_granted_or_cannot_come,
   a_page_not_granted_within_the_bound_leaves_its_text_and_a_late_grant_still_shows_the_page,
   a_second_page_file_behind_an_unanswered_ask_has_its_own_bound,
@@ -1664,7 +1667,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   `a_new_html_file_asks_the_preview_grant_on_its_rows_host`, `a_refused_page_falls_back_to_the_text_preview_with_its_words`,
   `no_view_keeps_todays_text_preview_in_the_window`, `html_preview_shows_live` (the step's done test: the page in the pane's
   rectangle, the close dialog and a help box hiding it, a change reloading it, a cut back hiding it before the full view shows),
-  `a_return_to_a_page_shows_it_as_it_was_left` (two sessions with a page each: the calls each view was given, the asks, a file that changed meanwhile, a session closed), `a_page_opened_in_the_tree_loads_again`,
+  `a_return_to_a_page_shows_it_as_it_was_left` (two sessions with a page each: the calls each view was given, the asks, a file that changed meanwhile, a session closed),
   `the_pane_page_hides_before_the_home_base_shows`, `the_pane_page_is_kept_under_the_home_base`, `a_reply_of_another_computer_is_dropped`,
   `a_link_that_ended_loses_its_ask_and_the_return_asks_the_file_now_wanted`,
   `the_pane_view_tells_the_window_its_key_and_its_end`, `a_window_chord_from_the_page_runs_its_action` and `the_help_chord_told_from_a_page_shows_the_actions_box_over_it` (in `native_children.rs`, which holds the loop's handle), `focus_onto_a_page_pane_gives_the_page_the_keys`, `a_click_on_the_window_takes_the_keys_back`, `a_click_into_the_page_moves_the_focus_to_its_pane_and_a_click_outside_moves_it_back` (in `native_children.rs`, which holds the loop's handle: the event through `drain_pane_view`, the presses through `mouse_input`), `a_click_outside_gives_the_focus_back_after_the_page_was_hidden`, `a_click_into_the_page_is_heard_before_the_press_that_follows_it` and `the_pane_a_click_left_is_forgotten_when_the_focus_moves_and_unused_when_not_drawn` (there too), `the_wheel_scrolls_the_pane_a_click_into_the_page_left`, `a_click_into_the_home_page_moves_no_focus`, `the_page_a_click_gave_the_keys_has_them_again_when_the_window_regains_the_focus` (there too, through the window's focus events), `a_page_hidden_and_shown_again_gets_the_keys_back`, `a_page_key_runs_through_the_windows_own_wiring` (in `native_children.rs`: a press through `mouse_input`, frames through `redraw_requested`, the focus event), `a_shown_page_reports_its_file_and_no_lines`,

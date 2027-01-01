@@ -1,6 +1,6 @@
 //! The preview's web pages: for a file the tree types `text/html`, the page the daemon grants in the window's `preview`
-//! slot. The owner holds what the window knows of them (the file wanted, the pages kept, the grant in flight on each
-//! computer, the page refused) and returns what to do for each event; it draws nothing and touches no view. No `impl State`
+//! slot. The owner holds what the window knows of them (the file wanted, the page kept for each session, the grant in flight on
+//! each computer, the page refused) and returns what to do for each event; it draws nothing and touches no view. No `impl State`
 //! lives here (`web_drive.rs`). The pane shows the page while `shows` holds and today's text otherwise, so a refused,
 //! lost or unavailable page leaves the text.
 
@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 /// gives a page's first draw.
 pub(in crate::ui) const PAGE_WAIT_BOUND: Duration = Duration::from_secs(2);
 
-/// How many pages the window keeps, the shown one among them, each in a view of its own.
+/// How many sessions the window keeps the page of, the shown one among them, each in a view of its own.
 pub(in crate::ui) const KEPT: usize = 4;
 
 /// A view of the preview pane, by the number the owner gave it. None is 0.
@@ -37,8 +37,8 @@ pub(in crate::ui) struct Want {
     pub(in crate::ui) row: WsKey,
 }
 
-/// The daemon's grant of a page: the URL the window reaches it by, and how its file stands, a word that is another once the file has
-/// changed. A daemon that says no such word keeps one page for the window and ends its URL at the grant of the next.
+/// The daemon's grant of a page: the URL the window reaches it by, and how the page stands, a word that is another once a file it was
+/// loaded with has changed. A daemon that says no such word keeps one page for the window and ends its URL at the grant of the next.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(in crate::ui) struct Grant {
     pub(in crate::ui) url: String,
@@ -49,8 +49,6 @@ pub(in crate::ui) struct Grant {
 pub(in crate::ui) enum Event {
     /// What the installed preview asks for: told every frame, so the same again changes nothing.
     Wants(Option<Want>),
-    /// The file wanted was opened by hand in the tree: its page loads again, whatever the window keeps of it.
-    Opened,
     /// A computer's daemon answered the ask it was sent, or why it refused the page.
     Granted(HostKey, Result<Grant, String>),
     /// A view ended, with the engine's words.
@@ -72,34 +70,41 @@ pub(in crate::ui) enum Effect {
     Front(ViewId),
     /// Make a view, hidden, on this URL, and have it be the pane's.
     Build(ViewId, String),
-    /// Send a view to this URL; its fragment is kept where the page is the same.
-    Navigate(ViewId, String),
-    /// Empty a view and hide it: its page stops, and nothing of it is drawn again.
-    Blank(ViewId),
+    /// Send the pane's view to this URL; its fragment is kept where the page is the same.
+    Navigate(String),
+    /// Empty the pane's view and hide it: its page stops, and nothing of it is drawn again.
+    Blank,
     /// End a view.
     End(ViewId),
     /// Words for the preview's box.
     Say(String),
 }
 
-/// A page the window keeps in a view of its own.
+/// The page the window keeps of a session, in a view of its own.
 struct Kept {
     view: ViewId,
-    page: Page,
-    /// The session that showed it last, which it goes with.
     row: WsKey,
-    /// What the view holds: none once the window knows it to be no more the file's page, and the view is empty then.
+    /// The page file the session showed last.
+    page: Page,
+    /// What the view holds: none until the page is granted, and once the window knows it to be no more the file's; the view is empty then.
     held: Option<Grant>,
     /// The generation of the install the daemon has answered for; 0 from the frame the pane comes to the page, or its computer's link
     /// comes back, until the daemon has said whether it still is the file's page.
     answered: u64,
 }
 
+impl Kept {
+    /// The page is not the session's any more: its view, which is the pane's by then, is emptied, once.
+    fn empty(&mut self) -> Option<Effect> {
+        self.held.take().map(|_| Effect::Blank)
+    }
+}
+
 pub(in crate::ui) struct PaneWeb {
     /// A view can be made on this window at all; where none can, the pane stays today's text and nothing is asked.
     available: bool,
     want: Option<Want>,
-    /// The pages kept, the one shown longest ago first.
+    /// The pages kept, one at most of a session, the one shown longest ago first.
     kept: Vec<Kept>,
     /// The last number given to a view.
     last_view: ViewId,
@@ -130,14 +135,14 @@ impl PaneWeb {
         Self { available, want: None, kept: Vec::new(), last_view: 0, asked: Vec::new(), down: HashSet::new(), refused: None, waiting: None, waited_out: false, bound: PAGE_WAIT_BOUND }
     }
 
-    /// The pane shows the web page: the file wanted is one the window keeps the page of. A page kept shows from the frame that wants
-    /// it, before the daemon has said that its file stands as it did, as a session's text does before its check.
+    /// The pane shows the web page: the window keeps the one the session wants. A page kept shows from the frame that wants it, before
+    /// the daemon has said that it stands as it did, as a session's text does before its check.
     pub(in crate::ui) fn shows(&self) -> bool {
-        self.want.as_ref().and_then(|want| self.kept_of(&want.page)).is_some_and(|at| self.kept[at].held.is_some())
+        self.want.as_ref().and_then(|want| self.kept_of(&want.row)).is_some_and(|at| self.kept[at].held.is_some())
     }
 
-    fn kept_of(&self, page: &Page) -> Option<usize> {
-        self.kept.iter().position(|kept| kept.page == *page)
+    fn kept_of(&self, row: &WsKey) -> Option<usize> {
+        self.kept.iter().position(|kept| kept.row == *row)
     }
 
     /// The page wanted is on its way: asked or about to be, not yet granted, not refused, its computer's link is up to
@@ -203,13 +208,6 @@ impl PaneWeb {
     pub(in crate::ui) fn on(&mut self, event: Event) -> Vec<Effect> {
         match event {
             Event::Wants(want) => self.wants(want),
-            Event::Opened => {
-                let Some(at) = self.want.as_ref().and_then(|want| self.kept_of(&want.page)) else { return Vec::new() };
-                let mut effects = self.empty(at);
-                self.kept[at].answered = 0;
-                effects.extend(self.ask_wanted());
-                effects
-            }
             Event::Granted(host, result) => {
                 // A reply answers the ask of the computer it comes from, and no other: one from a computer asked nothing
                 // is dropped.
@@ -224,17 +222,13 @@ impl PaneWeb {
                 let Some(at) = self.kept.iter().position(|kept| kept.view == view) else { return Vec::new() };
                 let gone = self.kept.remove(at);
                 let mut effects = vec![Effect::End(view)];
-                if let Some(want) = self.want.as_ref().filter(|want| want.page == gone.page && gone.held.is_some()) {
+                if let Some(want) = self.want.as_ref().filter(|want| want.row == gone.row && gone.held.is_some()) {
                     self.refused = Some((gone.page, want.generation, words.clone()));
                     effects.push(Effect::Say(words));
                 }
                 effects
             }
-            Event::Closed(row) => {
-                let ended = self.kept.iter().filter(|kept| kept.row == row).map(|kept| Effect::End(kept.view)).collect();
-                self.kept.retain(|kept| kept.row != row);
-                ended
-            }
+            Event::Closed(row) => self.kept_of(&row).map(|at| Effect::End(self.kept.remove(at).view)).into_iter().collect(),
             Event::Lost(host) => {
                 self.asked.retain(|(page, _)| page.host != host);
                 self.down.insert(host);
@@ -253,100 +247,83 @@ impl PaneWeb {
         if !self.available || self.want == want {
             return self.ask_wanted();
         }
-        let before = std::mem::replace(&mut self.want, want);
-        let came = before.map(|before| before.page) != self.want.as_ref().map(|want| want.page.clone());
+        let file_of = |want: &Option<Want>| want.as_ref().map(|want| (want.row.clone(), want.page.clone()));
+        let came = file_of(&self.want) != file_of(&want);
+        self.want = want;
         let mut effects = Vec::new();
         if came {
             self.refused = None;
-            // a daemon that does not say how a file stands keeps no page for a return
-            for at in 0..self.kept.len() {
-                if self.kept[at].held.as_ref().is_some_and(|held| held.stands.is_none()) {
-                    effects.extend(self.empty(at));
-                }
-            }
+            // a daemon that does not say how a page stands keeps none for a return
+            let untold = self.kept.iter_mut().filter(|kept| kept.held.as_ref().is_some_and(|held| held.stands.is_none()));
+            effects.extend(untold.filter_map(Kept::empty));
         }
-        let Some(want) = &self.want else { return effects };
-        if let Some(at) = self.kept_of(&want.page) {
-            let mut kept = Kept { row: want.row.clone(), ..self.kept.remove(at) };
-            if came {
-                kept.answered = 0;
-                effects.push(Effect::Front(kept.view));
+        if let (true, Some(want), Some(at)) = (came, &self.want, self.want.as_ref().and_then(|want| self.kept_of(&want.row))) {
+            let mut kept = self.kept.remove(at);
+            effects.push(Effect::Front(kept.view));
+            if kept.page != want.page {
+                effects.extend(kept.empty());
             }
-            self.kept.push(kept);
+            self.kept.push(Kept { page: want.page.clone(), answered: 0, ..kept });
         }
         effects.extend(self.ask_wanted());
         effects
     }
 
-    /// The daemon's answer for `page`, asked for the install `generation`.
+    /// The daemon's answer for `page`, asked for the install `generation`. One for a page the pane has left changes nothing: the page is
+    /// asked for again when it is wanted.
     fn answered(&mut self, page: Page, generation: u64, result: Result<Grant, String>) -> Vec<Effect> {
-        let wanted = self.want.as_ref().is_some_and(|want| want.page == page);
-        let at = self.kept_of(&page);
+        let Some(Want { row, .. }) = self.want.clone().filter(|want| want.page == page) else { return Vec::new() };
+        let at = self.kept_of(&row);
         let grant = match result {
             Ok(grant) => grant,
             Err(words) => {
-                let mut effects = at.map(|at| self.empty(at)).unwrap_or_default();
-                if wanted {
-                    self.refused = Some((page, generation, words.clone()));
-                    effects.push(Effect::Say(words));
-                }
+                let mut effects: Vec<_> = at.and_then(|at| self.kept[at].empty()).into_iter().collect();
+                self.refused = Some((page, generation, words.clone()));
+                effects.push(Effect::Say(words));
                 return effects;
             }
         };
-        if !wanted {
-            // the page left meanwhile loads again when it is wanted, where what the window holds of it is another
-            return at.filter(|at| self.kept[*at].held.as_ref() != Some(&grant)).map(|at| self.empty(at)).unwrap_or_default();
-        }
         // the grant replaces the text of a refused page asked again
         self.refused = None;
-        let Some(at) = at else { return self.keep(page, generation, grant) };
-        let came = std::mem::replace(&mut self.kept[at].answered, generation) == 0;
-        if grant.stands.is_some() && self.kept[at].held.as_ref() == Some(&grant) {
+        let Some(at) = at else { return self.keep(Kept { view: 0, row, page, held: Some(grant.clone()), answered: generation }, grant.url) };
+        let kept = &mut self.kept[at];
+        let came = std::mem::replace(&mut kept.answered, generation) == 0;
+        if grant.stands.is_some() && kept.held.as_ref() == Some(&grant) {
             return Vec::new();
         }
         // of a page the pane came back to that is an old one nothing is drawn from here on; one that changes while it shows stands until
         // the new one has come
-        let mut effects = if came { self.empty(at) } else { Vec::new() };
-        effects.push(Effect::Navigate(self.kept[at].view, grant.url.clone()));
-        self.kept[at].held = Some(grant);
-        effects
+        let emptied = if came { kept.empty() } else { None };
+        let url = kept.held.insert(grant).url.clone();
+        emptied.into_iter().chain([Effect::Navigate(url)]).collect()
     }
 
-    /// A page the window does not keep yet is loaded: into a view that is empty, into a new one while fewer than `KEPT` stand, else into
-    /// the one of the page shown longest ago, which ends.
-    fn keep(&mut self, page: Page, generation: u64, grant: Grant) -> Vec<Effect> {
-        let row = self.want.as_ref().map(|want| want.row.clone()).unwrap_or_default();
-        let url = grant.url.clone();
+    /// The first page of a session is loaded: into a view that is empty, into a new one while fewer than `KEPT` stand, else into the one
+    /// of the page shown longest ago, which ends.
+    fn keep(&mut self, first: Kept, url: String) -> Vec<Effect> {
         let taken = self.kept.iter().position(|kept| kept.held.is_none()).or((self.kept.len() >= KEPT).then_some(0));
         let (view, effects) = match taken {
             Some(at) => {
-                let emptied = self.empty(at);
-                let view = self.kept.remove(at).view;
-                (view, [Effect::Front(view)].into_iter().chain(emptied).chain([Effect::Navigate(view, url)]).collect())
+                let mut kept = self.kept.remove(at);
+                (kept.view, [Effect::Front(kept.view)].into_iter().chain(kept.empty()).chain([Effect::Navigate(url)]).collect())
             }
             None => {
                 self.last_view += 1;
                 (self.last_view, vec![Effect::Build(self.last_view, url)])
             }
         };
-        self.kept.push(Kept { view, page, row, held: Some(grant), answered: generation });
+        self.kept.push(Kept { view, ..first });
         effects
     }
 
-    /// The page of a view is not the file's any more: the view is emptied, once.
-    fn empty(&mut self, at: usize) -> Vec<Effect> {
-        let kept = &mut self.kept[at];
-        kept.held.take().map(|_| Effect::Blank(kept.view)).into_iter().collect()
-    }
-
     fn ask_wanted(&mut self) -> Vec<Effect> {
-        let Some(Want { page, generation, .. }) = &self.want else { return Vec::new() };
+        let Some(Want { page, generation, row }) = &self.want else { return Vec::new() };
         let known = self.refused.as_ref().is_some_and(|(refused, g, _)| refused == page && g == generation)
-            || self.kept.iter().any(|kept| kept.page == *page && kept.held.is_some() && kept.answered == *generation);
+            || self.kept.iter().any(|kept| kept.row == *row && kept.held.is_some() && kept.answered == *generation);
         if known || self.down.contains(&page.host) || self.asked.iter().any(|(asked, _)| asked.host == page.host) {
             return Vec::new();
         }
-        let others = self.kept.iter().filter(|kept| kept.page.host == page.host && kept.page != *page);
+        let others = self.kept.iter().filter(|kept| kept.page.host == page.host && kept.row != *row);
         let keeps = others.filter_map(|kept| Some(name_of(&kept.held.as_ref()?.url)?.to_string())).collect();
         self.asked.push((page.clone(), *generation));
         vec![Effect::Ask(page.clone(), keeps)]

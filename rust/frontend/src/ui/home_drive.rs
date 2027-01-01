@@ -26,8 +26,8 @@ pub(in crate::ui) struct ViewHolder {
     pub(in crate::ui) by_title: ByTitle,
     /// The window has those chords told as named, and leaves the page none (`Spec::named_are_told`): the Widgets page's.
     pub(in crate::ui) named_are_told: bool,
-    /// The page is quiet while its view is hidden (`Spec::quiet`): the preview's.
-    quiet: bool,
+    /// The page is kept as it is left while its view is hidden, quiet (`Spec::quiet`) and at its size (`PaneView::settle`): the preview's.
+    pub(in crate::ui) quiet: bool,
     /// The chords the view took from its page, in the order its events index them: the window's own keys.
     chords: Vec<Chord>,
     /// Why no view can be made on this window at all (the platform's answer, asked once): the window then asks for no grant.

@@ -117,21 +117,24 @@ loads, reads the pane's size (measured on Linux; on Windows not yet known). One 
 has taken its rectangle, such as when the window is resized while the page loads, may read the earlier size.
 
 **A page stays as you left it.** Go to another session or to the home base and come back: the page stands as it was, a
-figure as you turned and zoomed it, at the same step and scroll, with the text you typed, and nothing is loaded again. The window keeps the last four pages you had in the preview, whichever sessions and computers they are
-from; a fifth ends the one you had not looked at for the longest time, and that one loads again when you come back to it.
-Closing a session ends the pages it showed last, and closing the window ends them all.
+figure as you turned and zoomed it, at the same step and scroll, with the text you typed, and nothing is loaded again. Each
+session keeps the last page you had in its preview, and the window keeps the pages of the last four sessions that have one,
+on whichever computers they are. A fifth session's page ends the one you had not looked at for the longest time, and that one
+loads again when you come back to it. Another page opened in the same session takes the first one's place. Closing a session
+ends its page, and closing the window ends them all.
 
 A kept page loads again, from its start, when
 
-- its file has changed, on your return at the latest (the old page can show for a moment, until the session's computer has
-  said that the file is another one). A change of a picture or data file beside the page does not count;
-- you open it yourself in the navigation tree: move to another file and back to the page. That is how to load a page
-  again when something beside it changed;
+- its file, or a picture, style, script or other file it was loaded with, has changed since, on your return at the latest (the
+  old page can show for a moment, until the session's computer has said so). Data that a script of the page fetches by itself
+  does not count, so a page that reads live data stays as you left it;
+- you have had another page in the same session since. That is also how to load a page again yourself;
 - the service (`sotd`) of its computer was started again. A connection that dropped and came back changes nothing.
 
 While it is not on screen a page is quiet: it draws nothing and makes no sound, and it goes on when you come back. On
-Windows it is put to sleep. On Linux its timers run once a second, which costs about one percent of a processor core for a
-3D page; only a script that computes in the background without pause, or fetches without pause, goes on at full speed.
+Windows the window asks the system to put it to sleep, which has not been tried yet. On Linux its timers run once a second,
+which costs about one percent of a processor core for a 3D page; only a script that computes in the background without pause,
+or fetches without pause, goes on at full speed.
 Four pages take memory: four 3D pages of 12 MB each took 1.0 GB on Linux, one of them 0.36 GB. The first showing of the
 second, third and fourth page in a window takes about half a second longer than later ones. With a service older than
 the window, one page is held and each return loads it, as before 0.8.

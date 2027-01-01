@@ -211,12 +211,13 @@ impl State {
             matches!(docs_asks(&mut sent).as_slice(), [OutgoingReq::DocsOpen { keeps, .. }] if *keeps == ["nonce"]),
             "the ask for the other session's page did not name the one kept"
         );
+        // a session with no page yet, whose pane is another size
         let (second, moved) = ("http://127.0.0.1:1236/second/b.html", sot_webview::Bounds { x: 7, y: 8, width: 90, height: 60 });
         self.on_pane_opened(HUB.to_string(), granted(second));
         self.redraw()?;
         anyhow::ensure!(made.borrow().len() == 2 && made.borrow()[1].url == second && self.preview_shows().web, "the other session's page has no view of its own");
-        self.pane_page.pane_is(Some(moved));
-        anyhow::ensure!(probe.calls().last() == Some(&Call::Hide), "a page behind the shown one was laid out anew: {:?}", probe.calls());
+        self.pane_page.settle(Some(moved), None, false);
+        anyhow::ensure!(probe.calls().last() == Some(&Call::Hide), "a hidden page was laid out anew: {:?}", probe.calls());
         made.borrow()[0].events.push(sot_webview::Event::Chord(0));
         self.drain_pane_view();
         anyhow::ensure!(self.pane_page.told.is_empty(), "a chord of a page that is not shown was kept to run");
@@ -256,32 +257,6 @@ impl State {
         self.pane_web_event(crate::ui::preview::web::Event::Reconnected(HUB.to_string()));
         self.on_pane_opened(HUB.to_string(), Err("root_relative_links".into()));
         anyhow::ensure!(self.preview_shows().md && !self.preview_shows().coming, "a refused page did not leave the text");
-        Ok(())
-    }
-
-    /// A page the tree's cursor comes to from another file loads again, though the window keeps it; one a session has the window show does not.
-    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
-    pub(in crate::ui) fn a_page_opened_in_the_tree_loads_again(&mut self) -> Result<()> {
-        let (mut sent, _made, probe) = self.pane_page_shown()?;
-        let shown = |s: &mut Self, node: &str, by_hand: bool| -> Result<()> {
-            let generation = s.next_preview_gen();
-            if by_hand {
-                s.preview_requests.is_opening();
-            }
-            let (workspace_id, mime) = (s.selected.workspace_id().clone(), if node.ends_with("html") { "text/html" } else { "text/plain" });
-            s.on_preview(HUB.to_string(), Some(node.into()), workspace_id, mime.into(), b"<p>a".to_vec(), None, generation);
-            s.redraw()?;
-            s.on_pane_opened(HUB.to_string(), granted(URL));
-            s.redraw()
-        };
-        let _ = docs_asks(&mut sent);
-        let loads = || probe.calls().iter().filter(|c| **c == Call::Navigate(URL.into())).count();
-        for (by_hand, loaded) in [(false, 0), (true, 1), (false, 1)] {
-            shown(self, "files:site/notes.txt", true)?;
-            anyhow::ensure!(probe.calls().last() == Some(&Call::Hide), "the page was not hidden behind the text: {:?}", probe.calls());
-            shown(self, "files:site/a.html", by_hand)?;
-            anyhow::ensure!(loads() == loaded && self.preview_shows().web, "by hand {by_hand}: the page was loaded again {} times", loads());
-        }
         Ok(())
     }
 

@@ -40,11 +40,11 @@ fn url_of(name: &str) -> String {
     format!("http://127.0.0.1:1236/n-{name}/{name}.html")
 }
 
-/// The pages named, each shown in turn, the last one now: views 1, 2 and on.
+/// The sessions named, each with a page of its name, shown in turn, the last one now: views 1, 2 and on.
 fn shown_in_turn(names: &[&str]) -> PaneWeb {
     let mut owner = PaneWeb::new(true);
     for (at, name) in names.iter().enumerate() {
-        let _ = wants(&mut owner, name, at as u64 + 1);
+        let _ = owner.on(want(page(name), at as u64 + 1, name));
         let _ = granted(&mut owner, HUB, &url_of(name));
         assert!(owner.shows(), "{name}");
     }
@@ -67,10 +67,10 @@ fn a_new_html_file_asks_the_preview_grant_on_its_rows_host() {
     assert!(!owner.shows(), "the text shows until the grant is back");
     assert_eq!(granted(&mut owner, HUB, URL), [Effect::Build(1, URL.into())], "its URL builds the view, hidden");
     assert!(owner.shows());
-    // another file of the same pane has a view of its own, and the first page is kept
-    assert_eq!(wants(&mut owner, "/p/b.html", 2), [ask_beside("/p/b.html", &["nonce"])]);
+    // another file of the session goes into the same view, whose page stops at once
+    assert_eq!(wants(&mut owner, "/p/b.html", 2), [Effect::Front(1), Effect::Blank, ask("/p/b.html")]);
     assert!(!owner.shows(), "the pane does not show a page for another file");
-    assert_eq!(granted(&mut owner, HUB, &url_of("b")), [Effect::Build(2, url_of("b"))]);
+    assert_eq!(granted(&mut owner, HUB, &url_of("b")), [Effect::Navigate(url_of("b"))]);
 }
 
 #[test]
@@ -134,7 +134,7 @@ fn a_change_of_the_file_reloads_the_page() {
     let mut owner = shown("/p/a.html");
     assert_eq!(wants(&mut owner, "/p/a.html", 1), []);
     assert_eq!(wants(&mut owner, "/p/a.html", 2), [ask("/p/a.html")]);
-    assert_eq!(answers(&mut owner, HUB, URL, "changed"), [Effect::Navigate(1, URL.into())]);
+    assert_eq!(answers(&mut owner, HUB, URL, "changed"), [Effect::Navigate(URL.into())]);
     assert!(owner.shows());
     assert_eq!(wants(&mut owner, "/p/a.html", 3), [ask("/p/a.html")]);
     assert_eq!(answers(&mut owner, HUB, URL, "changed"), []);
@@ -142,7 +142,7 @@ fn a_change_of_the_file_reloads_the_page() {
     assert_eq!(wants(&mut owner, "/p/a.html", 4), [ask("/p/a.html")]);
     assert_eq!(wants(&mut owner, "/p/a.html", 5), []);
     assert_eq!(answers(&mut owner, HUB, URL, "changed"), [ask("/p/a.html")]);
-    assert_eq!(answers(&mut owner, HUB, URL, "again"), [Effect::Navigate(1, URL.into())]);
+    assert_eq!(answers(&mut owner, HUB, URL, "again"), [Effect::Navigate(URL.into())]);
 }
 
 /// The page stands as the person left it: shown from the frame that wants it, with nothing loaded, once the daemon says its file and its
@@ -168,78 +168,83 @@ fn a_return_to_a_page_that_is_another_now_loads_it_again() {
         let mut owner = shown("/p/a.html");
         let _ = owner.on(Event::Wants(None));
         let _ = wants(&mut owner, "/p/a.html", 3);
-        assert_eq!(answers(&mut owner, HUB, url, stands), [Effect::Blank(1), Effect::Navigate(1, url.into())], "{url} {stands}");
+        assert_eq!(answers(&mut owner, HUB, url, stands), [Effect::Blank, Effect::Navigate(url.into())], "{url} {stands}");
         assert!(owner.shows());
     }
     let mut owner = shown("/p/a.html");
     let _ = owner.on(Event::Wants(None));
     let _ = wants(&mut owner, "/p/a.html", 3);
-    assert_eq!(owner.on(Event::Granted(HUB.into(), Err("no such path".into()))), [Effect::Blank(1), Effect::Say("no such path".into())]);
+    assert_eq!(owner.on(Event::Granted(HUB.into(), Err("no such path".into()))), [Effect::Blank, Effect::Say("no such path".into())]);
     assert!(!owner.shows());
-    // the answer for a page left meanwhile is of no use but for this: the page is not shown again as it was
+    // the answer for a page left meanwhile changes nothing, and the next return asks anew
     let mut owner = shown("/p/a.html");
     let _ = owner.on(Event::Wants(None));
     let _ = wants(&mut owner, "/p/a.html", 3);
     let _ = owner.on(Event::Wants(None));
-    assert_eq!(answers(&mut owner, HUB, URL, "changed"), [Effect::Blank(1)]);
+    assert_eq!(answers(&mut owner, HUB, URL, "changed"), []);
     assert_eq!(wants(&mut owner, "/p/a.html", 4), [Effect::Front(1), ask("/p/a.html")]);
-    assert!(owner.coming(), "it is loaded first");
+    assert_eq!(answers(&mut owner, HUB, URL, "changed"), [Effect::Blank, Effect::Navigate(URL.into())]);
 }
 
-/// Four pages are kept, the shown one among them; a fifth takes the view of the one shown longest ago, whose page ends, and the daemon
-/// is told at each ask which of its grants are still of use.
+/// The pages of four sessions are kept, the shown one among them; a fifth session takes the view of the one shown longest ago, whose page
+/// ends, and the daemon is told at each ask which of its grants the other sessions still use.
 #[test]
-fn the_window_keeps_the_last_four_pages_and_a_fifth_ends_the_one_shown_longest_ago() {
+fn the_window_keeps_the_pages_of_the_last_four_sessions_and_a_fifth_ends_the_one_shown_longest_ago() {
     let mut owner = shown_in_turn(&["a", "b", "c", "d"]);
-    assert_eq!(wants(&mut owner, "a", 11), [Effect::Front(1), ask_beside("a", &["n-b", "n-c", "n-d"])], "a return makes it the last shown");
+    let back = |owner: &mut PaneWeb, name: &str, generation: u64| owner.on(want(page(name), generation, name));
+    assert_eq!(back(&mut owner, "a", 11), [Effect::Front(1), ask_beside("a", &["n-b", "n-c", "n-d"])], "a return makes it the last shown");
     assert_eq!(granted(&mut owner, HUB, &url_of("a")), []);
-    assert_eq!(wants(&mut owner, "e", 12), [ask_beside("e", &["n-b", "n-c", "n-d", "n-a"])], "none ends before the new page may come");
-    assert_eq!(granted(&mut owner, HUB, &url_of("e")), [Effect::Front(2), Effect::Blank(2), Effect::Navigate(2, url_of("e"))]);
-    for (generation, name, view) in [(13, "c", 3), (14, "d", 4), (15, "a", 1)] {
-        let _ = wants(&mut owner, name, generation);
+    assert_eq!(back(&mut owner, "e", 12), [ask_beside("e", &["n-b", "n-c", "n-d", "n-a"])], "none ends before the new page may come");
+    assert_eq!(granted(&mut owner, HUB, &url_of("e")), [Effect::Front(2), Effect::Blank, Effect::Navigate(url_of("e"))]);
+    for (generation, name) in [(13, "c"), (14, "d"), (15, "a")] {
+        let _ = back(&mut owner, name, generation);
         assert!(owner.shows(), "{name} was kept");
-        assert_eq!(granted(&mut owner, HUB, &url_of(name)), [], "{name} in view {view}");
+        assert_eq!(granted(&mut owner, HUB, &url_of(name)), [], "{name}");
     }
-    let asked = wants(&mut owner, "b", 16);
-    assert_eq!(asked, [ask_beside("b", &["n-e", "n-c", "n-d", "n-a"])]);
+    assert_eq!(back(&mut owner, "b", 16), [ask_beside("b", &["n-e", "n-c", "n-d", "n-a"])]);
     assert!(owner.coming(), "the one that ended is loaded anew");
-    // an empty view is taken before any page ends
+    // a session whose page is refused has none, and its view is taken before any page ends
+    let _ = back(&mut owner, "d", 17);
     let _ = owner.on(Event::Granted(HUB.into(), Err("no".into())));
-    let _ = wants(&mut owner, "c", 17);
-    assert_eq!(answers(&mut owner, HUB, &url_of("c"), "changed").first(), Some(&Effect::Blank(3)));
-    let _ = wants(&mut owner, "d", 18);
     let _ = owner.on(Event::Granted(HUB.into(), Err("no".into())));
-    let _ = wants(&mut owner, "b", 19);
-    assert_eq!(granted(&mut owner, HUB, &url_of("b")), [Effect::Front(4), Effect::Navigate(4, url_of("b"))]);
+    assert!(!owner.shows());
+    let _ = back(&mut owner, "b", 18);
+    assert_eq!(granted(&mut owner, HUB, &url_of("b")), [Effect::Front(4), Effect::Navigate(url_of("b"))]);
 }
 
-/// The person's own opening of the file in the tree loads its page again, though it stands as it did; the same install told again, after
-/// the home page has been up, does not.
+/// A walk through the page files of one session's tree stays in that session's own view: no other session's page ends by it, and the page
+/// left last is not kept.
 #[test]
-fn a_page_opened_by_hand_loads_again() {
-    let mut owner = shown("/p/a.html");
-    let _ = owner.on(Event::Wants(None));
-    assert_eq!(wants(&mut owner, "/p/a.html", 3), [Effect::Front(1), ask("/p/a.html")]);
-    assert_eq!(owner.on(Event::Opened), [Effect::Blank(1)]);
-    assert!(owner.coming());
-    assert_eq!(granted(&mut owner, HUB, URL), [Effect::Navigate(1, URL.into())]);
-    let mut owner = PaneWeb::new(true);
-    let _ = wants(&mut owner, "/p/a.html", 1);
-    assert_eq!(owner.on(Event::Opened), [], "a page the window does not keep is on its way as it is");
-}
-
-/// A closed session ends the pages it showed last, and no other's: one that another session has shown since stays.
-#[test]
-fn a_closed_session_ends_the_pages_it_showed_last() {
-    let mut owner = PaneWeb::new(true);
-    for (generation, path, row) in [(1, "a", "one"), (2, "b", "two"), (3, "c", "one"), (4, "a", "two")] {
-        let _ = owner.on(want(page(path), generation, row));
-        let _ = granted(&mut owner, HUB, &url_of(path));
+fn a_walk_through_one_sessions_pages_ends_no_other_sessions_page() {
+    let mut owner = shown_in_turn(&["a", "b", "c"]);
+    let shows = |owner: &mut PaneWeb, generation: u64, name: &str, row: &str| {
+        let _ = owner.on(want(page(name), generation, row));
+        let at_once = owner.shows();
+        let _ = granted(owner, HUB, &url_of(name));
+        assert!(owner.shows(), "{name}");
+        at_once
+    };
+    for (generation, name) in [(11, "d"), (12, "e"), (13, "f")] {
+        assert!(!shows(&mut owner, generation, name, "walked"), "{name} is loaded");
     }
-    assert_eq!(owner.on(Event::Closed((HUB.into(), "one".into()))), [Effect::End(3)]);
-    assert_eq!(owner.on(Event::Closed(("<far>".into(), "two".into()))), [], "a session of that name on another computer");
+    for (generation, name) in [(21, "a"), (22, "b"), (23, "c")] {
+        assert!(shows(&mut owner, generation, name, name), "the walk ended {name}");
+    }
+    assert!(!shows(&mut owner, 31, "e", "walked"), "a page the walk has left");
+}
+
+/// A closed session ends its page, and no other's, also where another session shows the same file.
+#[test]
+fn a_closed_session_ends_its_page() {
+    let mut owner = PaneWeb::new(true);
+    for (generation, row) in [(1, "one"), (2, "two")] {
+        let _ = owner.on(want(page("a"), generation, row));
+        assert_eq!(granted(&mut owner, HUB, &url_of("a")), [Effect::Build(generation, url_of("a"))]);
+    }
+    assert_eq!(owner.on(Event::Closed(("<far>".into(), "one".into()))), [], "a session of that name on another computer");
+    assert_eq!(owner.on(Event::Closed((HUB.into(), "one".into()))), [Effect::End(1)]);
     assert!(owner.shows());
-    assert_eq!(owner.on(Event::Closed((HUB.into(), "two".into()))), [Effect::End(2), Effect::End(1)]);
+    assert_eq!(owner.on(Event::Closed((HUB.into(), "two".into()))), [Effect::End(2)]);
     assert!(!owner.shows());
 }
 
@@ -252,11 +257,11 @@ fn an_older_daemons_page_is_emptied_as_the_pane_leaves_it() {
     let _ = wants(&mut owner, "a", 1);
     assert_eq!(old(&mut owner, "a"), [Effect::Build(1, url_of("a"))]);
     assert_eq!(wants(&mut owner, "a", 2), [ask("a")], "installed again");
-    assert_eq!(old(&mut owner, "a"), [Effect::Navigate(1, url_of("a"))], "it may have changed, so it loads again");
-    assert_eq!(wants(&mut owner, "b", 3), [Effect::Blank(1), ask("b")]);
-    assert_eq!(old(&mut owner, "b"), [Effect::Front(1), Effect::Navigate(1, url_of("b"))], "one view does");
-    assert_eq!(owner.on(Event::Wants(None)), [Effect::Blank(1)]);
-    assert_eq!(wants(&mut owner, "b", 4), [Effect::Front(1), ask("b")]);
+    assert_eq!(old(&mut owner, "a"), [Effect::Navigate(url_of("a"))], "it may have changed, so it loads again");
+    assert_eq!(owner.on(want(page("b"), 3, "other")), [Effect::Blank, ask("b")]);
+    assert_eq!(old(&mut owner, "b"), [Effect::Front(1), Effect::Navigate(url_of("b"))], "one view does");
+    assert_eq!(owner.on(Event::Wants(None)), [Effect::Blank]);
+    assert_eq!(owner.on(want(page("b"), 4, "other")), [Effect::Front(1), ask("b")]);
     assert!(owner.coming());
 }
 
@@ -270,8 +275,7 @@ fn the_page_is_coming_from_the_frame_that_wants_it_until_it_is_granted_or_cannot
     assert!(owner.coming() && !owner.shows(), "asked: the page is on its way and the text is not drawn");
     let _ = granted(&mut owner, HUB, URL);
     assert!(!owner.coming() && owner.shows(), "granted: the page is the pane's");
-    // a page opened again by hand
-    assert_eq!(owner.on(Event::Opened), [Effect::Blank(1), ask("/p/a.html")]);
+    let _ = wants(&mut owner, "/p/b.html", 2);
     assert!(owner.coming() && !owner.shows(), "it holds neither the page as it was nor the text");
     // where no page can come the text shows: refused, its view ended, the link down
     let _ = owner.on(Event::Granted(HUB.into(), Err("root_relative_links".into())));
@@ -334,9 +338,6 @@ fn a_refused_page_that_changes_keeps_its_text_while_it_is_asked_again() {
     assert_eq!(wants(&mut owner, "/p/a.html", 5), [ask("/p/a.html")]);
     assert_eq!(granted(&mut owner, HUB, URL), [Effect::Build(1, URL.into())]);
     assert!(owner.shows() && !owner.coming());
-    // and a page granted after a refusal is not taken for refused when it is opened again: no text between
-    assert_eq!(owner.on(Event::Opened), [Effect::Blank(1), ask("/p/a.html")]);
-    assert!(owner.coming(), "the refusal was let go with the grant");
 }
 
 /// The wait for a page has an end: a daemon that answers pings and never answers the ask leaves no page file blank for longer
@@ -370,7 +371,9 @@ fn a_page_not_granted_within_the_bound_leaves_its_text_and_a_late_grant_still_sh
     assert!(owner.shows() && !owner.coming());
     // a page that loads again has its whole bound
     owner.tick(at(5300));
-    let _ = owner.on(Event::Opened);
+    let _ = wants(&mut owner, "/p/b.html", 3);
+    let _ = granted(&mut owner, HUB, &url_of("b"));
+    let _ = wants(&mut owner, "/p/a.html", 4);
     owner.tick(at(5400));
     assert!(owner.coming(), "a page asked again after it was shown is waited for afresh");
     assert_eq!(owner.due(), Some(at(7400)));
@@ -433,7 +436,7 @@ fn a_link_that_came_back_leaves_the_page_and_a_restarted_daemon_has_it_load_agai
     assert_eq!(granted(&mut owner, HUB, URL), [], "the same daemon");
     assert_eq!(owner.on(Event::Reconnected(HUB.into())), [ask("/p/a.html")]);
     let other = "http://127.0.0.1:1236/other/a.html";
-    assert_eq!(granted(&mut owner, HUB, other), [Effect::Blank(1), Effect::Navigate(1, other.into())], "one that keeps no URL of the last");
+    assert_eq!(granted(&mut owner, HUB, other), [Effect::Blank, Effect::Navigate(other.into())], "one that keeps no URL of the last");
 }
 
 #[test]
@@ -442,6 +445,6 @@ fn a_view_that_ends_behind_the_shown_one_is_dropped_without_words() {
     assert_eq!(owner.on(Event::Gone(1, "the web process ended".into())), [Effect::End(1)]);
     assert!(owner.shows());
     assert_eq!(owner.on(Event::Gone(1, "again".into())), [], "a view told of once");
-    assert_eq!(wants(&mut owner, "a", 4), [ask_beside("a", &["n-b"])]);
+    assert_eq!(owner.on(want(page("a"), 4, "a")), [ask_beside("a", &["n-b"])]);
     assert_eq!(granted(&mut owner, HUB, &url_of("a")), [Effect::Build(3, url_of("a"))]);
 }

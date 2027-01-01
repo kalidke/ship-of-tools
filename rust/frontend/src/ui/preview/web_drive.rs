@@ -74,8 +74,12 @@ impl PaneView {
         self.chords = chords;
     }
 
-    /// The view is sent to `url`, keeping the page's place where only the fragment differs.
+    /// The view is sent to `url`, keeping the page's place where only the fragment differs; it is given the pane's rectangle first, so the
+    /// page is laid out at it also where the view is hidden.
     pub(in crate::ui) fn navigate(&mut self, url: &str) {
+        if let Some(rect) = self.rect {
+            self.holder.give(rect);
+        }
         self.holder.navigate(url);
     }
 
@@ -100,26 +104,16 @@ impl PaneView {
         }
     }
 
-    fn holder_of(&mut self, view: ViewId) -> Option<&mut ViewHolder> {
-        if self.front == view { Some(&mut self.holder) } else { self.behind.iter_mut().find(|(kept, _)| *kept == view).map(|(_, holder)| holder) }
-    }
-
-    /// The view `view` is sent to `url`, in front or behind.
-    pub(in crate::ui) fn send(&mut self, view: ViewId, url: &str) {
-        self.holder_of(view).into_iter().for_each(|holder| holder.navigate(url));
-    }
-
-    /// A view is hidden first, so nothing of the empty page shows, then emptied.
-    pub(in crate::ui) fn blank(&mut self, view: ViewId) {
-        if self.front == view {
-            self.place(None);
-        }
-        self.send(view, sot_webview::BLANK);
+    /// The view is hidden first, so nothing of the empty page shows, then emptied.
+    pub(in crate::ui) fn blank(&mut self) {
+        self.place(None);
+        self.holder.navigate(sot_webview::BLANK);
     }
 
     /// The view `view` is gone.
     pub(in crate::ui) fn end(&mut self, view: ViewId) {
         if self.front == view {
+            self.place(None);
             self.ended();
         }
         self.behind.retain(|(kept, _)| *kept != view);
@@ -169,9 +163,10 @@ impl PaneView {
 
     /// One frame's placing of the view: `rect` is the pane's rectangle (kept for the next build), `at` where it shows or
     /// `None`, and `focus_here` that the window's focus is on the pane it fills. The keys follow the focus only where the
-    /// view shows.
+    /// view shows. A kept page that is hidden is not given the rectangle: the pane is another size for a session with another drawer,
+    /// and a page shown again at the size it was left at is not laid out anew.
     pub(in crate::ui) fn settle(&mut self, rect: Option<Bounds>, at: Option<Bounds>, focus_here: bool) {
-        self.pane_is(rect);
+        self.pane_is(rect, at.is_some() || !self.holder.quiet);
         if !focus_here {
             self.clicked_from = None;
         }
@@ -271,13 +266,14 @@ impl PaneView {
         self.placed = None;
     }
 
-    /// The pane's rectangle this frame (`None` where it has none, which leaves the last): the view in front is given it at once, shown or
-    /// hidden, so the next page loaded into a hidden view is laid out at the pane's size. One behind keeps its own until it is in front:
-    /// the pane is another size for a session with another drawer, and a page left at a size and shown at it again is not laid out anew.
-    fn pane_is(&mut self, rect: Option<Bounds>) {
+    /// The pane's rectangle this frame (`None` where it has none, which leaves the last), kept for the next page; the view is given it at
+    /// once where `given`.
+    fn pane_is(&mut self, rect: Option<Bounds>, given: bool) {
         let Some(rect) = rect else { return };
         self.rect = Some(rect);
-        self.holder.give(rect);
+        if given {
+            self.holder.give(rect);
+        }
     }
 }
 
@@ -312,11 +308,7 @@ impl State {
     /// Run in the frame's upkeep: tells the owner what the preview asks for now.
     pub(in crate::ui) fn sync_pane_web(&mut self) {
         let want = self.pane_page_wanted();
-        let opened = want.is_some() && self.preview_source.take_opened();
         self.pane_web_event(Event::Wants(want));
-        if opened {
-            self.pane_web_event(Event::Opened);
-        }
         self.pane_web.tick(std::time::Instant::now());
     }
 
@@ -361,8 +353,8 @@ impl State {
                         self.pane_web_event(Event::Gone(view, words));
                     }
                 }
-                Effect::Navigate(view, url) => self.pane_page.send(view, &url),
-                Effect::Blank(view) => self.pane_page.blank(view),
+                Effect::Navigate(url) => self.pane_page.navigate(&url),
+                Effect::Blank => self.pane_page.blank(),
                 Effect::End(view) => self.pane_page.end(view),
             }
         }

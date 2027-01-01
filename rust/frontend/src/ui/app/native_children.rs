@@ -410,7 +410,7 @@ fn a_close_request_cuts_in_first(
 }
 
 fn run_state_fixtures(state: &mut State) -> Result<()> {
-    let fixtures: [(&str, fn(&mut State) -> Result<()>); 133] = [
+    let fixtures: [(&str, fn(&mut State) -> Result<()>); 132] = [
         // First: the window's start-up picture is still the preview's.
         (
             "primary_u_over_the_start_picture_says_the_preview_shows_no_file",
@@ -585,7 +585,6 @@ fn run_state_fixtures(state: &mut State) -> Result<()> {
         ("a_return_to_a_page_shows_it_as_it_was_left", State::a_return_to_a_page_shows_it_as_it_was_left),
         ("a_page_never_granted_shows_its_text_after_the_bound", State::a_page_never_granted_shows_its_text_after_the_bound),
         ("a_refused_page_that_changes_keeps_its_text_in_every_frame", State::a_refused_page_that_changes_keeps_its_text_in_every_frame),
-        ("a_page_opened_in_the_tree_loads_again", State::a_page_opened_in_the_tree_loads_again),
         ("the_pane_page_is_kept_under_the_home_base", State::the_pane_page_is_kept_under_the_home_base),
         ("a_reply_of_another_computer_is_dropped", State::a_reply_of_another_computer_is_dropped),
         ("a_link_that_ended_loses_its_ask_and_the_return_asks_the_file_now_wanted", State::a_link_that_ended_loses_its_ask_and_the_return_asks_the_file_now_wanted),

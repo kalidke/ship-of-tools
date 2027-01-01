@@ -37,10 +37,10 @@ fn the_pane_page_shows_only_when_nothing_covers_it() {
 fn the_view_is_built_at_the_panes_rectangle() {
     let pane = Bounds { x: 300, y: 40, width: 700, height: 500 };
     let (mut view, made) = PaneView::recording();
-    view.pane_is(pane_rect(rect(300.0, 40.0, 700.0, 500.0)));
+    view.pane_is(pane_rect(rect(300.0, 40.0, 700.0, 500.0)), true);
     view.build("http://127.0.0.1:1/p".into()).unwrap();
     assert_eq!(made.borrow()[0].bounds, pane, "built after a frame laid the pane out");
-    view.pane_is(None);
+    view.pane_is(None, true);
     view.build("http://127.0.0.1:1/p".into()).unwrap();
     assert_eq!(made.borrow()[1].bounds, pane, "a frame that gives the pane no pixel leaves the last rectangle");
     let (mut view, made) = PaneView::recording();
@@ -48,28 +48,52 @@ fn the_view_is_built_at_the_panes_rectangle() {
     assert_eq!(made.borrow()[0].bounds, Bounds { x: 0, y: 0, width: 1000, height: 600 }, "built before any frame laid the pane out");
 }
 
-/// A view the pane dropped is hidden, and a page loaded into it next is laid out at the pane's size as it is then: the view
-/// is given each new rectangle of the pane while hidden, and a change while it shows is told once.
+/// The one view of a pane that keeps none, the overview's and the Widgets page's, is given each new rectangle of the pane while hidden, so
+/// a page loaded into it meanwhile is laid out at the pane's size, and a change while it shows is told once.
 #[test]
 fn a_hidden_view_is_given_the_panes_rectangle_when_it_changes() {
     use crate::ui::home_drive::recorder::Call;
     let (pane, moved) = (Bounds { x: 300, y: 40, width: 700, height: 500 }, Bounds { x: 200, y: 30, width: 500, height: 400 });
     let (mut view, made) = PaneView::recording();
-    view.pane_is(Some(pane));
+    view.pane_is(Some(pane), true);
     view.build("http://127.0.0.1:1/p".into()).unwrap();
     view.place(Some(pane));
     view.place(None);
-    view.pane_is(Some(moved));
+    view.pane_is(Some(moved), true);
     let probe = made.borrow()[0].probe.clone();
     // the build's own `SetZoom` is the first call
     let calls = || probe.calls().split_off(1);
     assert_eq!(calls(), [Call::Show, Call::Hide, Call::SetBounds(moved)], "the new rectangle reaches the hidden view, which stays hidden");
-    view.pane_is(Some(moved));
+    view.pane_is(Some(moved), true);
     view.place(Some(moved));
     assert_eq!(calls()[3..], [Call::Show], "shown at the rectangle it was given, it is told nothing again");
-    view.pane_is(Some(pane));
+    view.pane_is(Some(pane), true);
     view.place(Some(pane));
     assert_eq!(calls()[4..], [Call::SetBounds(pane)], "a change while shown is told once");
+}
+
+/// A kept page that is hidden keeps the size it was left at, whatever size the pane has for the session shown meanwhile, one with no page
+/// too; it is given the pane's as it shows again, and with the next address it is sent to.
+#[test]
+fn a_hidden_page_is_not_given_another_size() {
+    use crate::ui::home_drive::recorder::Call;
+    let (pane, moved) = (Bounds { x: 300, y: 40, width: 700, height: 500 }, Bounds { x: 200, y: 30, width: 500, height: 400 });
+    let (mut view, made) = PaneView::recording();
+    view.settle(Some(pane), None, false);
+    view.bring(1);
+    view.build("http://127.0.0.1:1/n/p.html".into()).unwrap();
+    view.settle(Some(pane), Some(pane), false);
+    let calls = || made.borrow()[0].probe.calls().split_off(1);
+    view.settle(Some(moved), None, false);
+    assert_eq!(calls(), [Call::Show, Call::Hide], "the next session has no page and another drawer");
+    view.settle(Some(pane), Some(pane), false);
+    assert_eq!(calls()[2..], [Call::Show], "back at the size it was left at");
+    view.settle(Some(pane), None, false);
+    view.settle(Some(moved), Some(moved), false);
+    assert_eq!(calls()[3..], [Call::Hide, Call::SetBounds(moved), Call::Show]);
+    view.settle(Some(pane), None, false);
+    view.navigate("http://127.0.0.1:1/n/q.html");
+    assert_eq!(calls()[6..], [Call::Hide, Call::SetBounds(pane), Call::Navigate("http://127.0.0.1:1/n/q.html".into())]);
 }
 
 /// Each page kept has a view of its own, and the pane one in front: another comes to the front with the pane's rectangle before it shows,
