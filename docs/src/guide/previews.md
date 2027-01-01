@@ -128,15 +128,20 @@ A kept page loads again, from its start, when
 - its file, or a picture, style, script or other file it was loaded with, has changed since, on your return at the latest (the
   old page can show for a moment, until the session's computer has said so). Data that a script of the page fetches by itself
   does not count, so a page that reads live data stays as you left it;
-- you have had another page in the same session since. That is also how to load a page again yourself;
+- you have had another page in the same session since;
 - the service (`sotd`) of its computer was started again. A connection that dropped and came back changes nothing.
+
+To load a page again yourself, such as one whose script read its data as it loaded, right-click it and choose **Reload** in
+the menu (on Windows **Refresh**, which has not been tried yet). A page that uses the right button itself may show no menu:
+open another page of the session and come back. Where storage is slow to say whether a page's files have changed, the page
+stays as you left it, and a change shows on a later return.
 
 While it is not on screen a page is quiet: it draws nothing and makes no sound, and it goes on when you come back. On
 Windows the window asks the system to put it to sleep, which has not been tried yet. On Linux its timers run once a second,
 which costs about one percent of a processor core for a 3D page; only a script that computes in the background without pause,
 or fetches without pause, goes on at full speed.
-Four pages take memory: four 3D pages of 12 MB each took 1.0 GB on Linux, one of them 0.36 GB. The first showing of the
-second, third and fourth page in a window takes about half a second longer than later ones. With a service older than
+Four pages take memory: four 3D pages of 12 MB each took 1.0 GB on Linux, one of them 0.36 GB. The first page of a session
+takes about half a second longer to show than the next ones. With a service older than
 the window, one page is held and each return loads it, as before 0.8.
 
 A page that an agent shows you goes to the preview the same way, and no browser tab opens: `show-result <page.html>`,

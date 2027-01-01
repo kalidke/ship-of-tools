@@ -174,7 +174,7 @@ fn a_return_to_a_page_that_is_another_now_loads_it_again() {
     let mut owner = shown("/p/a.html");
     let _ = owner.on(Event::Wants(None));
     let _ = wants(&mut owner, "/p/a.html", 3);
-    assert_eq!(owner.on(Event::Granted(HUB.into(), Err("no such path".into()))), [Effect::Blank, Effect::Say("no such path".into())]);
+    assert_eq!(owner.on(Event::Granted(HUB.into(), Err("no such path".into()))), [Effect::End(1), Effect::Say("no such path".into())]);
     assert!(!owner.shows());
     // the answer for a page left meanwhile changes nothing, and the next return asks anew
     let mut owner = shown("/p/a.html");
@@ -186,8 +186,8 @@ fn a_return_to_a_page_that_is_another_now_loads_it_again() {
     assert_eq!(answers(&mut owner, HUB, URL, "changed"), [Effect::Blank, Effect::Navigate(URL.into())]);
 }
 
-/// The pages of four sessions are kept, the shown one among them; a fifth session takes the view of the one shown longest ago, whose page
-/// ends, and the daemon is told at each ask which of its grants the other sessions still use.
+/// The pages of four sessions are kept, the shown one among them; a fifth session's ends the one shown longest ago with its view and has a
+/// view of its own, so nothing of another session's page is in it, and the daemon is told at each ask which of its grants the other sessions still use.
 #[test]
 fn the_window_keeps_the_pages_of_the_last_four_sessions_and_a_fifth_ends_the_one_shown_longest_ago() {
     let mut owner = shown_in_turn(&["a", "b", "c", "d"]);
@@ -195,7 +195,7 @@ fn the_window_keeps_the_pages_of_the_last_four_sessions_and_a_fifth_ends_the_one
     assert_eq!(back(&mut owner, "a", 11), [Effect::Front(1), ask_beside("a", &["n-b", "n-c", "n-d"])], "a return makes it the last shown");
     assert_eq!(granted(&mut owner, HUB, &url_of("a")), []);
     assert_eq!(back(&mut owner, "e", 12), [ask_beside("e", &["n-b", "n-c", "n-d", "n-a"])], "none ends before the new page may come");
-    assert_eq!(granted(&mut owner, HUB, &url_of("e")), [Effect::Front(2), Effect::Blank, Effect::Navigate(url_of("e"))]);
+    assert_eq!(granted(&mut owner, HUB, &url_of("e")), [Effect::End(2), Effect::Build(5, url_of("e"))], "the view goes with its page");
     for (generation, name) in [(13, "c"), (14, "d"), (15, "a")] {
         let _ = back(&mut owner, name, generation);
         assert!(owner.shows(), "{name} was kept");
@@ -203,13 +203,12 @@ fn the_window_keeps_the_pages_of_the_last_four_sessions_and_a_fifth_ends_the_one
     }
     assert_eq!(back(&mut owner, "b", 16), [ask_beside("b", &["n-e", "n-c", "n-d", "n-a"])]);
     assert!(owner.coming(), "the one that ended is loaded anew");
-    // a session whose page is refused has none, and its view is taken before any page ends
+    // a session whose page is refused has none, and its view goes
     let _ = back(&mut owner, "d", 17);
     let _ = owner.on(Event::Granted(HUB.into(), Err("no".into())));
-    let _ = owner.on(Event::Granted(HUB.into(), Err("no".into())));
-    assert!(!owner.shows());
+    assert_eq!(owner.on(Event::Granted(HUB.into(), Err("no".into()))), [Effect::End(4), Effect::Say("no".into())]);
     let _ = back(&mut owner, "b", 18);
-    assert_eq!(granted(&mut owner, HUB, &url_of("b")), [Effect::Front(4), Effect::Navigate(url_of("b"))]);
+    assert_eq!(granted(&mut owner, HUB, &url_of("b")), [Effect::Build(6, url_of("b"))]);
 }
 
 /// A walk through the page files of one session's tree stays in that session's own view: no other session's page ends by it, and the page
@@ -259,9 +258,9 @@ fn an_older_daemons_page_is_emptied_as_the_pane_leaves_it() {
     assert_eq!(wants(&mut owner, "a", 2), [ask("a")], "installed again");
     assert_eq!(old(&mut owner, "a"), [Effect::Navigate(url_of("a"))], "it may have changed, so it loads again");
     assert_eq!(owner.on(want(page("b"), 3, "other")), [Effect::Blank, ask("b")]);
-    assert_eq!(old(&mut owner, "b"), [Effect::Front(1), Effect::Navigate(url_of("b"))], "one view does");
+    assert_eq!(old(&mut owner, "b"), [Effect::Build(2, url_of("b"))]);
     assert_eq!(owner.on(Event::Wants(None)), [Effect::Blank]);
-    assert_eq!(owner.on(want(page("b"), 4, "other")), [Effect::Front(1), ask("b")]);
+    assert_eq!(owner.on(want(page("b"), 4, "other")), [Effect::Front(2), ask("b")]);
     assert!(owner.coming());
 }
 

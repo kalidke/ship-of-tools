@@ -277,10 +277,9 @@ impl PaneWeb {
         let grant = match result {
             Ok(grant) => grant,
             Err(words) => {
-                let mut effects: Vec<_> = at.and_then(|at| self.kept[at].empty()).into_iter().collect();
+                let ended = at.map(|at| Effect::End(self.kept.remove(at).view));
                 self.refused = Some((page, generation, words.clone()));
-                effects.push(Effect::Say(words));
-                return effects;
+                return ended.into_iter().chain([Effect::Say(words)]).collect();
             }
         };
         // the grant replaces the text of a refused page asked again
@@ -298,22 +297,13 @@ impl PaneWeb {
         emptied.into_iter().chain([Effect::Navigate(url)]).collect()
     }
 
-    /// The first page of a session is loaded: into a view that is empty, into a new one while fewer than `KEPT` stand, else into the one
-    /// of the page shown longest ago, which ends.
+    /// The first page of a session is loaded into a view of its own, and where `KEPT` stand the page shown longest ago ends with its view: no
+    /// view goes from one session to another, where the page it held would be heard, and on Windows seen, until the next one came.
     fn keep(&mut self, first: Kept, url: String) -> Vec<Effect> {
-        let taken = self.kept.iter().position(|kept| kept.held.is_none()).or((self.kept.len() >= KEPT).then_some(0));
-        let (view, effects) = match taken {
-            Some(at) => {
-                let mut kept = self.kept.remove(at);
-                (kept.view, [Effect::Front(kept.view)].into_iter().chain(kept.empty()).chain([Effect::Navigate(url)]).collect())
-            }
-            None => {
-                self.last_view += 1;
-                (self.last_view, vec![Effect::Build(self.last_view, url)])
-            }
-        };
-        self.kept.push(Kept { view, ..first });
-        effects
+        let pushed_out = (self.kept.len() >= KEPT).then(|| Effect::End(self.kept.remove(0).view));
+        self.last_view += 1;
+        self.kept.push(Kept { view: self.last_view, ..first });
+        pushed_out.into_iter().chain([Effect::Build(self.last_view, url)]).collect()
     }
 
     fn ask_wanted(&mut self) -> Vec<Effect> {

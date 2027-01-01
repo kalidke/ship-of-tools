@@ -1560,24 +1560,27 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   session, a file that is no page or the home base, is hidden with its view as it stands (webview's guarantee 23 has what a hidden page still does), and a return shows it
   again as it was left, angle, scroll and typed text, with nothing loaded. Another page file of the same session goes into that session's own view, whose page ends as the pane moves to
   it (`Blank`), so a walk through a tree's pages ends no other session's; two sessions that show one file have a view each.
-  A fifth session takes the view of the page shown longest ago, which ends (an empty view first, where one stands: `PaneWeb::keep`), and a view is built only
-  while fewer than four stand; the views stay for the pages to come. A page goes when its session is closed (`Event::Closed`, from
-  `forget_destroyed_row_views`, whoever closed it), when its view ends by itself, and with the window.
+  The first page of a session has a new view, and where four stand the page shown longest ago ends with its view, hidden first (`PaneWeb::keep`): a view never goes from one session to another, since an
+  address overtakes the empty page sent before it, and the page that was there would be heard, and on Windows seen, under the other session's name until the new one came. A page goes, its view with it, when its
+  session is closed (`Event::Closed`, from `forget_destroyed_row_views`, whoever closed it), when the daemon refuses it, when its view ends by itself, and with the window.
   A hidden page is given no other size (`PaneView::settle`): the pane is another size for a session with another drawer, and a page shown again at the size it was left at is not laid out
   anew. It is given the pane's as it shows, where webview's guarantee 12a keeps the old frame out of sight, and with the next address it is sent to. The overview's view and the Widgets page's, which are
   kept ready hidden, are given each new rectangle at once.
   A return asks the daemon once whether the page is as it was loaded (`answered` is 0 until it has): the ask is the page's own `docs.open`, and the answer the same URL and the same
   `stands` word where neither its file nor a picture, style or script it was loaded with has changed (pages' contract), which loads nothing. The page shows from the return's first frame, before that answer, as a session's text shows before its
   check; where the answer is another the view is emptied and hidden at once and loads the page anew (`Navigate`), so from the frame that knows of a change nothing of the old form
-  is drawn. The same question is asked, and the page shown stays meanwhile, when the file is installed again while it shows (a change of the file, a reconnect's refetch), and when a link comes
+  is drawn on Linux, where the view waits out of sight; by reading, WebView2 goes on showing it until the new one has come. The same question is asked, and the page shown stays meanwhile, when the file is installed again while it shows (a change of the file, a reconnect's refetch), and when a link comes
   back (`Reconnected`): the daemon that kept the window's grants answers as before and the page stays; one that restarted answers another URL, and the page loads anew, a hidden one at its next return.
   A changed file whose page shows is sent to the view that shows it, and the page before stands until the new one has come, as before. An answer for a page the pane has left changes nothing. To load a page
-  again by hand a person goes to another page of the session and back.
+  again by hand a person takes `Reload` in the web view's own right-click menu, which a page that uses the right button itself does not show, or goes to another page of the session and back. The reload is the
+  engine's: the address, the grant and the view are the same, the daemon keeps how the files then served stand, and the window hears nothing of it, which it needs not (seen on Linux: the data a script of the page had
+  read came back new, and the page was kept as before at the next returns). Where a file the page had been loaded with was another by then, the next return loads the page once more. On Windows the menu is WebView2's default
+  one, which wry leaves on and Microsoft describes with a `Refresh`; not seen.
   Each ask names the grants of that computer's pages the window keeps for other sessions (`DocsOpenReq.keeps`), and the daemon ends the rest, so a kept page can go on fetching. A daemon that says nothing of how a page stands (before 0.8's
   pages were kept) ends a page's URL at the next grant: its page is emptied as the pane leaves it and loads at each return, as it did (`an_older_daemons_page_is_emptied_as_the_pane_leaves_it`).
   Limits: the old form of a changed page shows for the time of one answer at a return (24 and 19 ms with the daemon on the same computer; a far one's round trip more); a picture redrawn while its page is on the screen shows at the next return, not before;
-  four views take memory for the window's life (measured on Linux with a 12 MB WebGL2 page: 361 MB with one, 584 MB with two, 1.0 GB with four, and up to 1.2 GB once views had taken other pages,
-  since the engine keeps what it had); the second, third and fourth session's first page waits for a view to start, 0.7 s from the ask where a page into a standing view takes 0.1 to 0.3 s; what a page stored in its
+  four views take memory as long as their pages are kept (measured on Linux with a 12 MB WebGL2 page: 361 MB with one, 584 MB with two, 1.0 GB with four, and up to 1.2 GB once views had taken other pages,
+  since the engine keeps what it had); each session's first page waits for a view to start, 0.7 s from the ask where a page into a standing view takes 0.1 to 0.3 s; what a page stored in its
   session or local storage is its own view's, where every page of the preview shared one.
   Measured in the built window under a virtual display on Linux, two sessions with a WebGL2 page each, twenty switches: the page was on the screen 16 to 31 ms after the key, where it had been 132 to 363 ms, and each page had been loaded once.
   A refused page, and a view that ended, leave today's text with
