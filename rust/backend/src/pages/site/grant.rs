@@ -18,8 +18,10 @@ pub(super) struct Grant {
     framed: Option<Framed>,
     place: Place,
     pub(super) served: Mutex<Served>,
-    /// How often the files of a preview's grant were found to be others than it had served (`stands`).
+    /// How often the files of a preview's grant were found to be others than it had served (`look`).
     changes: AtomicU64,
+    /// Held by the one look under way at the files of a preview's page but its own.
+    looking: tokio::sync::Mutex<()>,
 }
 
 /// What a question's page, or the preview's pages, were made of as their address served it: each path asked for, with how its file stood as it
@@ -73,7 +75,7 @@ impl From<PageSlot> for Place {
 
 impl Grant {
     pub fn ordinary(site: Arc<Site>) -> Self {
-        Self { site, entry: None, scope: ReplyScope::None, shared: false, framed: None, place: Place::Open, served: Mutex::new(None), changes: AtomicU64::new(0) }
+        Self { site, entry: None, scope: ReplyScope::None, shared: false, framed: None, place: Place::Open, served: Mutex::new(None), changes: AtomicU64::new(0), looking: tokio::sync::Mutex::new(()) }
     }
 
     pub fn new(site: Site, entry: &str, scope: ReplyScope, shared: bool) -> Self {
@@ -128,26 +130,41 @@ impl Grant {
     /// not. No file is read. Files that cannot all be looked at in the time `within` are taken for changed. May block, for that time and one
     /// file's opening at the most.
     pub fn as_served(&self, page: &str, within: Duration) -> bool {
-        let files = self.served.lock().unwrap_or_else(|p| p.into_inner()).clone();
-        files.is_some_and(|files| files.get(page).is_some_and(Option::is_some) && self.stand(&files, within))
-    }
-
-    fn stand(&self, files: &BTreeMap<String, Option<Stamp>>, within: Duration) -> bool {
+        let Some(files) = self.served.lock().unwrap_or_else(|p| p.into_inner()).clone() else { return false };
         let until = std::time::Instant::now() + within;
-        files.iter().all(|(path, was)| std::time::Instant::now() < until && stood(&resolve_and_open(&self.site, path)) == Some(*was))
+        files.get(page).is_some_and(Option::is_some)
+            && files.iter().all(|(path, was)| std::time::Instant::now() < until && self.stands_as(path, *was))
     }
 
-    /// How the preview's page `page`, asked for now, stands: a number that is another once a file served here stands otherwise than it did
-    /// then, or where that cannot be told. What was served is forgotten with it, since the window then loads the page anew, as it does
-    /// each `other` page it keeps of this grant at its return. So it is for a page not served yet where the window keeps no other: what the
-    /// one before it was made of is of no more use. May block, as `as_served` does.
-    pub fn stands(&self, page: &str, others: bool, within: Duration) -> u64 {
+    fn stands_as(&self, path: &str, was: Option<Stamp>) -> bool {
+        sot_platform::hold_point!("pages.look", format!("{}/{path}", self.site.url_root.display()));
+        stood(&resolve_and_open(&self.site, path)) == Some(was)
+    }
+
+    /// How the preview's pages of this grant stand: a number that is another once a look found a file served here to be another.
+    pub fn stands(&self) -> u64 { self.changes.load(Ordering::Relaxed) }
+
+    /// Look whether what the preview's page `page`, asked for now, was loaded with is as it was served, its own file first. Where a file is
+    /// another, or that cannot be told (`Served`), the number is raised and what was served forgotten: the window loads the page anew, and each
+    /// `other` page it keeps of this grant at its return. So it is for a page not served yet where the window keeps no other: what the one
+    /// before it was made of is of no more use. May block for as long as the file system takes; one look at the other files runs at a time, so
+    /// a file system that does not answer holds one thread, however often the page is asked for meanwhile.
+    pub fn look(&self, page: &str, others: bool) {
+        let told = self.stands();
         let files = self.served.lock().unwrap_or_else(|p| p.into_inner()).clone();
-        if files.is_some_and(|files| (others || files.contains_key(page)) && self.stand(&files, within)) {
-            return self.changes.load(Ordering::Relaxed);
+        let stand = match files {
+            None => false,
+            Some(files) if !files.contains_key(page) => others,
+            Some(files) => self.stands_as(page, files[page]) && {
+                let Ok(_one) = self.looking.try_lock() else { return };
+                files.iter().all(|(path, was)| path == page || self.stands_as(path, *was))
+            },
+        };
+        let mut served = self.served.lock().unwrap_or_else(|p| p.into_inner());
+        // a page loaded anew while this look ran is of files it did not look at
+        if !stand && self.changes.compare_exchange(told, told + 1, Ordering::Relaxed, Ordering::Relaxed).is_ok() {
+            *served = Some(BTreeMap::new());
         }
-        *self.served.lock().unwrap_or_else(|p| p.into_inner()) = Some(BTreeMap::new());
-        self.changes.fetch_add(1, Ordering::Relaxed) + 1
     }
 
     /// What its documents are to the page that frames them; `None` for a grant that is opened by itself.

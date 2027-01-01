@@ -415,8 +415,7 @@ pub async fn handle_docs_open(
             return Ok(err(crate::pages::site::RNG_UNAVAILABLE.into(), "rng_unavailable"));
         };
         if req.slot == PageSlot::Preview {
-            let (nonce, page, others) = (nonce.clone(), rel.clone(), req.keeps.contains(&nonce));
-            stands = tokio::task::spawn_blocking(move || crate::pages::site::preview_stands(&nonce, &page, others)).await?;
+            stands = crate::pages::site::preview_stands(&nonce, &rel, req.keeps.contains(&nonce)).await;
         }
         format!(
             "http://127.0.0.1:{}/{}/{}",

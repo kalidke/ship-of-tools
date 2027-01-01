@@ -295,10 +295,18 @@ pub(super) fn set_place_root(owner: u64, place: Place, site: Site, entry: &str, 
     Some(nonce)
 }
 
-/// How the preview's page `page` of the grant `nonce` stands, as a word for the window, which keeps `others` of that grant or not
-/// (`Grant::stands`). May block, for 2 s and one file's opening at the most.
-pub(super) fn preview_stands(nonce: &str, page: &str, others: bool) -> Option<String> {
-    root_for(nonce).map(|(_, grant)| grant.stands(page, others, Duration::from_secs(2)).to_string())
+/// The bound of the whole look at the files a page of the preview was loaded with: the window's next ask of this computer waits for the
+/// answer, and a pane gives its page 2 s before it draws the file's text.
+const LOOK_BOUND: Duration = Duration::from_secs(1);
+
+/// How the preview's page `page` of the grant `nonce` stands, as a word for the window, which keeps `others` of that grant or not. Past the
+/// bound it is the word told before, so the page is kept as it is: loading it from storage that does not answer in time gains nothing.
+/// The look goes on to its end, and what it finds is told at the next ask.
+pub(super) async fn preview_stands(nonce: &str, page: &str, others: bool) -> Option<String> {
+    let (_, grant) = root_for(nonce)?;
+    let (looks, page) = (grant.clone(), page.to_string());
+    let _ = tokio::time::timeout(LOOK_BOUND, tokio::task::spawn_blocking(move || looks.look(&page, others))).await;
+    Some(grant.stands().to_string())
 }
 
 /// The nonce of `owner`'s grant of the page of the release's own that is held in `place`, `index.html` of `folder`, which the caller

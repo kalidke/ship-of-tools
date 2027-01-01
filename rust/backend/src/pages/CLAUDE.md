@@ -72,10 +72,12 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   The answer to an open of the preview's slot says how the page stands (`DocsOpenRes.stands`), so a window that keeps a page can ask again whether
   it is as it was loaded: the same URL and the same word. The word is a number of the grant's (`Grant::stands`), another once a file that was served there
   stands otherwise: the grant keeps the files served as a question's page does (`Grant::open`, below), the page's own among them, and the open looks at them again
-  without reading one. What a script of the page reads by itself is not kept, by the browser's word `Sec-Fetch-Dest: empty` (`fetch`, `XMLHttpRequest`, an event source,
+  without reading one, the page's own first (`Grant::look`). The whole look has 1 s (`LOOK_BOUND`), on a thread of its own, since the window asks a computer for one page at a time and its next ask waits for the answer: past it the word is the one
+  told before, so the page is kept, and what the look finds after that is told at the next ask. One look at the files beside the page runs at a time for a grant, and an ask that comes meanwhile answers at once, so a file system that does not
+  answer holds one thread and no ask; while it does, a change of another file beside the page is not told, a change of the page's own is. What a script of the page reads by itself is not kept, by the browser's word `Sec-Fetch-Dest: empty` (`fetch`, `XMLHttpRequest`, an event source,
   also in a worker), since a page that reads live data would else be loaded anew at each return; WebKitGTK 2.52 and Chromium 134 send that header to `http://127.0.0.1`, as measured, and a request without
   it is kept. Where it cannot be told the page counts as changed, so it loads anew: past 256 files, where one was served in two states (a picture a page keeps asking
-  for while it is written), and where the files cannot all be looked at in 2 s. Two pages of one site in two sessions share the grant, so a change of what one was loaded with
+  for while it is written). Two pages of one site in two sessions share the grant, so a change of what one was loaded with
   loads the other anew too; a page the window has left is forgotten at the next one's open, where no other page of that grant is named. Limits: two writes of one length in one step of the file system's clock pass for one, and
   on Windows a file put in the place of one with its length and its last write passes for it. A slot's open takes its scope and
   right from `direct` and `shared` and is refused as any open is (`not_a_window`); the window asks `all` and `shared`
@@ -94,7 +96,7 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   `tests/site_root.rs` (`a_slot_open_after_the_sites_root_moves_serves_what_an_ordinary_open_serves`,
   `a_slot_open_keeps_the_url_of_the_same_page_and_ends_it_for_another_site`,
   `a_window_keeps_the_previews_pages_it_names_and_hears_when_a_file_has_changed`, also over the window's next connection,
-  `a_page_stands_otherwise_once_a_picture_it_was_loaded_with_is_another`); `tests/page_channel.rs`
+  `a_page_stands_otherwise_once_a_picture_it_was_loaded_with_is_another`, `a_picture_whose_file_system_does_not_answer_holds_back_no_ask`); `tests/page_channel.rs`
   (`a_slot_open_asks_for_its_authority_as_any_open_does`, `a_page_grant_is_not_opened_in_a_slot`,
   `a_slot_open_of_a_root_relative_site_is_refused`, `a_slot_open_outside_every_session_folder_is_refused`).
 - **The release's own Projects page** is granted by an op of its own, `projects.page` (`handle_release_page`), and by no

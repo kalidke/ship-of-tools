@@ -9,6 +9,7 @@
 mod support;
 
 use std::path::Path;
+use std::time::Duration;
 
 use serde_json::json;
 use sot_protocol::{op, HelloReq};
@@ -464,6 +465,54 @@ async fn a_window_keeps_the_previews_pages_it_names_and_hears_when_a_file_has_ch
     let ordinary = open_reply(&mut w, 7, &page("a")).await;
     assert!(ordinary.get("stands").is_none(), "an ordinary open says nothing of the page: {ordinary}");
     drop(w);
+    env.kill_daemon_bounded().await;
+}
+
+/// A file system that does not answer for a picture holds back neither the answer, in which the page stands as it did, nor the next ask,
+/// and a page asked for again and again meanwhile leaves one look waiting for it. The page's own file is looked at first, so its change is
+/// told all the same, and a change the late look finds is told at the next ask.
+#[tokio::test]
+async fn a_picture_whose_file_system_does_not_answer_holds_back_no_ask() {
+    let env = daemon("siteroot-look-held");
+    let file = |name: &str| env.daemon_project_root.join("report").join(name);
+    for (name, text) in [("page.html", "<img src=a.svg><img src=z.svg>"), ("a.svg", "<svg>1</svg>"), ("z.svg", "<svg>1</svg>")] {
+        write(&file(name), text);
+    }
+    async fn load(url: &str) {
+        for (name, dest) in [("page.html", "document"), ("a.svg", "image"), ("z.svg", "image")] {
+            assert_eq!(status_of(url, name, Some(dest)).await, 200, "{name}");
+        }
+    }
+    let mut w = window(&env).await;
+    let (url, first) = open_preview(&mut w, 2, &file("page.html"), &[]).await;
+    load(&url).await;
+    let arm = env.holds.arm("pages.look").key(file("a.svg").canonicalize().unwrap().display()).hold(2);
+    write(&file("z.svg"), "<svg>drawn again</svg>");
+    let mut id = 2;
+    let mut ask = async |w: &mut Conn| {
+        id += 1;
+        let asked = tokio::time::timeout(Duration::from_secs(5), open_preview(w, id, &file("page.html"), &[])).await;
+        asked.expect("the ask waits for the file system").1
+    };
+    for _ in 0..3 {
+        assert_eq!(ask(&mut w).await, first, "kept as it stands");
+    }
+    assert_eq!(arm.arrivals(), 1, "one look waits");
+    arm.release(0);
+    let second = loop {
+        let now = ask(&mut w).await;
+        if now != first {
+            break now;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    load(&url).await;
+    assert_eq!(ask(&mut w).await, second, "the file system does not answer again");
+    write(&file("page.html"), "<img src=a.svg><img src=z.svg><p>more");
+    assert_ne!(ask(&mut w).await, second, "its own file is looked at first");
+    assert_eq!(arm.arrivals(), 2);
+    drop(w);
+    arm.release(1);
     env.kill_daemon_bounded().await;
 }
 
