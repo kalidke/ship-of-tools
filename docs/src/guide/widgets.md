@@ -18,7 +18,7 @@ The file `.sot-widgets/epoch.json` is the widget named `epoch`. It holds one JSO
 {"form": "progress", "label": "epoch", "value": 3, "of": 10}
 {"form": "value", "label": "stage position", "text": "142.5", "unit": "um"}
 {"form": "series", "label": "loss", "points": [0.91, 0.84, 0.80], "unit": ""}
-{"form": "image", "label": "latest fit", "file": "dev/output/fit.png"}
+{"form": "image", "label": "latest fit", "file": "dev/output/fit-12.png"}
 ```
 
 - `label` is the card's title. It may be left out, and so may `unit`. A `text` may be a number, as in `"text": 0.93`.
@@ -72,7 +72,7 @@ In a shell, with the command that Ship of Tools installs:
 sot-fe widget progress 3 10 --label epoch
 sot-fe widget value 142.5 --unit um --label "stage position"
 sot-fe widget series 0.91 0.84 --label loss
-sot-fe widget image dev/output/fit.png --label "latest fit"
+sot-fe widget image dev/output/fit-12.png --label "latest fit"
 sot-fe widget series 0.80 --label loss --now "training network 2" --value 255 --of 700 --every 60
 ```
 
@@ -80,9 +80,10 @@ The file belongs in the project's folder, the one the session runs in. The Julia
 script runs in, so a script that runs elsewhere, a subfolder of the project too, names the file by its full path, such as
 `/home/me/project/.sot-widgets/epoch.json`. An image's `file` is still its path from the project's folder.
 
-A job may write as often as it likes. For an image, save the picture first and write the widget's file after it: the
-picture is read again when that file is written. Two processes that add points to one series lose some of them, so give
-each process a file of its own.
+A job may write as often as it likes. The picture of an image is read when a card draws it, which can be long after the
+widget's file was written, so under an old name a new picture can stand beside old words. Save a picture that changed under a new name, then write
+the widget's file that names it, also when the job has ended. Keep the picture before it, which a card may still ask for, and delete older
+ones. Two processes that add points to one series lose some of them, so give each process a file of its own.
 
 ## The Widgets drawer
 

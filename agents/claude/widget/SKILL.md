@@ -35,7 +35,7 @@ It answers three questions in two seconds, and a file says the answers:
 |---|---|
 | a number that should fall or rise: a loss, a drift, a rate | `series`: the line and its last number |
 | how much is done, and nothing else yet | `progress`: a ring and the numbers |
-| what comes out is a picture: a fit, a frame, a map | `image`: the last one, saved before the widget's file is written |
+| what comes out is a picture: a fit, a frame, a map | `image`: the last one |
 | one number or one word: how many were found, `free`, the stage's position | `value`: large, with its unit |
 
 One graphic, and no second thing in it. An image is seen at about 340 by 120 pixels: give it no axes and no small words. A curve that says nothing yet is worse than a ring.
@@ -51,7 +51,7 @@ the folder. `sot-fe widget` writes the same file:
 ~/.sot-comm/bin/sot-fe widget series 0.91 --label loss --now "network 2 of 9" --value 255 --of 700 --every 60   # adds to the line there is
 ~/.sot-comm/bin/sot-fe widget progress 3 10 --label epoch                       # {"form": "progress", "label": "epoch", "value": 3, "of": 10}
 ~/.sot-comm/bin/sot-fe widget value 142.5 --unit um --label "stage position"    # {"form": "value", "label": "stage position", "text": "142.5", "unit": "um"}
-~/.sot-comm/bin/sot-fe widget image dev/output/fit.png --label "latest fit"     # {"form": "image", "label": "latest fit", "file": "dev/output/fit.png"}
+~/.sot-comm/bin/sot-fe widget image dev/output/fit-12.png --label "latest fit"  # {"form": "image", "label": "latest fit", "file": "dev/output/fit-12.png"}
 ```
 
 Each takes `--now`, `--value`, `--of`, `--read`, `--every`, `--label`, `--name` and `--state`. `progress` has its value and its whole as its two numbers. A picture of a session on another computer
@@ -59,10 +59,14 @@ than the hub, the one marked `hub` in `sotd status` (skill `sot-status`), is wor
 
 **`state`**, in the file or as `--state`; a job that runs has none:
 
-- `done` or `failed`, once, when the job has ended. A done card is there until the end of the day; a failed one for a day, or until it is written again or taken away.
+- `done` or `failed`, in every write once the job has ended. A done card is there until the end of the day; a failed one for a day, or until it is written again or taken away.
 - `asks`: it stands still until your person does something. The card is pink, says `waits for you`, comes first and stays for as long as the file says so, also when nothing is written meanwhile. Say in `now` what for,
   and in your pane too, and write it anew or take it away as soon as they have answered.
 - `idle`: it is there and in order and does not run, such as an instrument that is free. It still turns amber when its reading is old.
+
+**Both cards say the same.** At each reading work out once how the job stands, and make `now`, `value`, `state`, the picture and the page's data all from that: a number in `now` counts what the page draws.
+Whatever changes one of them writes the JSON again, also when the card is `done`. A picture is read when a card draws it, not when the JSON was written. So one that changed gets a new name: write it
+first, then replace the JSON that names it, whole. Keep the picture before it, which a card may still ask for, and delete older ones.
 
 When you go on to other work, take the widget away (`sot-fe widget clear --name NAME`): the cards are for what goes on now.
 
@@ -175,8 +179,8 @@ What makes one good:
 - What moves means something, and stands still when nothing changes. No spinner.
 - It is never empty: before the first data it says what it waits for.
 
-**Look at it once yourself**, before you tell your person that it is there: with its first data and with an error in it. Then compare its words, and those of the file, with the job. Where this
-computer has a Chrome, Chromium or Edge (name yours in the last line; one that a test tool fetched, under `~/.cache/puppeteer`, does too), this draws the page with the data its file holds now:
+**Look at it yourself**, before you tell your person that it is there, with its first data and with an error in it, and again after its state has changed: the page, and the small card's words and
+picture as the file gives them, side by side with the job's own record. Where this computer has a Chrome, Chromium or Edge (name yours in the last line; one that a test tool fetched, under `~/.cache/puppeteer`, does too), this draws the page with the data its file holds now:
 
 ```bash
 (cd .sot-widgets && { echo "<body style='margin:0'><iframe id=f src='files.html' style='border:0;width:1600px;height:800px'></iframe>
