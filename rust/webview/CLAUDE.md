@@ -430,7 +430,7 @@ URL (a URL carries a grant).
    On Windows the page is muted (`put_IsMuted`) and WebView2 is asked to suspend it (`TrySuspend`, once it is not visible), which by its documentation pauses the
    page's scripts, timers and drawing once a running script has ended, and lets the system take its memory; a show, or an address, resumes it,
    which WebView2 does by itself. It is best effort: a page that plays a sound, or holds a web lock or an open database transaction, is not
-   suspended, by the documentation of the browser's sleeping tabs, and is then only muted and slowed; no one is told. Compiled and not run. A page loaded into a
+   suspended, by the documentation of the browser's sleeping tabs, and is then only muted and slowed; no one is told. Seen on a Windows computer on 2027-01-01, with small pages: hidden ones slept at once and made no sound. A page loaded into a
    hidden view that no show follows, under a drawer over the whole window, is not suspended until its next hide. The protocol is 6 since.
    No test hears the sound; the window's test reads that the preview's views are built so (`a_return_to_a_page_shows_it_as_it_was_left`).
 

@@ -1549,6 +1549,9 @@ owned by `docs/CLAUDE.md`.
 - **WIDGETS-PAGE-OF-A-SESSION-LEFT-RUNS-ON** [note] A full card's page that is kept while the window shows another session (`widgets_page_of` in `rust/frontend/src/ui/drawer/widgets/page.rs`) is asked nothing and asks nothing, so where its widget goes meanwhile, or its script does not end, it runs on unseen until cards show again. Read on 2026-12-30.
 - **WIDGETS-FOOT-SAYS-KEYS-WITH-NO-BOX** [note] A widget's page that takes the caret out of its own text box still has the keys, so the card's foot says that the page has them, though no box takes the letters. Read on 2026-12-30.
 - **DRAWER-BACK-WITHOUT-THE-KEYS** [note] After a visit to another session a drawer is open again without the keys, as every drawer is, so an `Enter` pressed at once for a card of the Widgets drawer goes to the tree. Read on 2026-12-30.
+- **PREVIEWED-FILE-LOST-AFTER-A-SHORT-FIRST-SHOW** [session] Seen on 2027-01-01 by a session operating the 0.8 line on Windows, at `6c7d8032d` and the same at `972da03e0`: a session that is left within about 0.24 s of its first show, just after the window's start, can lose the file its
+  preview showed. At the return its tree stands at the root and the preview shows the root's own text, `Files-mode root`. Six switches 240 ms apart did it; later rounds did not. Once, `show-result` sent right after a session's first show still told the preview at the folder's root 1 s later. Opening the
+  file again brings it back. The cause is not established; that session guesses a race with the tree's first load.
 
 ## distribution
 

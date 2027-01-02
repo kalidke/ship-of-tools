@@ -137,7 +137,7 @@ open another page of the session and come back. Where storage is slow to say whe
 stays as you left it, and a change shows on a later return.
 
 While it is not on screen a page is quiet: it draws nothing and makes no sound, and it goes on when you come back. On
-Windows the window asks the system to put it to sleep, which has not been tried yet. On Linux its timers run once a second,
+Windows the window asks the system to put it to sleep. On Linux its timers run once a second,
 which costs about one percent of a processor core for a 3D page; only a script that computes in the background without pause,
 or fetches without pause, goes on at full speed.
 Four pages take memory: four 3D pages of 12 MB each took 1.0 GB on Linux, one of them 0.36 GB. The first page of a session
